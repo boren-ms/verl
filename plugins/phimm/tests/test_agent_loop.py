@@ -934,6 +934,17 @@ def test_own_reference_text_history_keeps_empty_turns(multi_turn_loop, window, e
     assert prompts == ["", "Previous context: First reference.", expected]
 
 
+@pytest.mark.parametrize("trajectory", ["sampled", "greedy"])
+def test_original_single_clip_needs_no_reference_history(multi_turn_loop, trajectory):
+    loop, rows, _ = multi_turn_loop
+    loop.config.asr = {"context_aware": {"enable": True, "training_source": "reference"}}
+    row = dict(rows[0])
+    row.pop("asr_reference_text", None)
+    outputs, _ = asyncio.run(loop.generate_segments([row], {}, validate=trajectory == "greedy", training_context=True))
+    assert len(outputs) == 1
+    assert outputs[0].extra_fields["asr_previous_context"] == ""
+
+
 @pytest.mark.parametrize("invalid", [None, 1, ["text"]])
 def test_own_reference_text_rejects_malformed_segments_before_decode(multi_turn_loop, invalid):
     loop, rows, _ = multi_turn_loop

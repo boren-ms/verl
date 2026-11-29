@@ -1,0 +1,15 @@
+# @package _global_
+# ReMax with Base4c's matched merged Earnings/FL and Fisher plus noisy LS/AISHELL.
+# Shared 2611s3a model, GSPO, context and trainer settings come from base.yaml.
+defaults:
+  - base@_global_
+  - /data/base4c@_global_
+  - _self_
+
+algorithm:
+  adv_estimator: remax
+
+trainer:
+  experiment_name: remax_2611s3a_base4c
+  # floor(254,200 / 256) = 992 updates in one epoch (248 leftover rows).
+  total_training_steps: 992

@@ -1,0 +1,25 @@
+# Original 266,555 Fisher clips used to prepare moe_fisher_contiguous23.
+# Verbatim ASR uses plain text; add_task_info replaces diarization gt_output.
+- dataset_name: jsonl
+  jsonl_paths:
+  - az://orngwus2cresco/data/boren/data/Training/diarization/moe_en/full_v1/manifests/moe_fisher/part-0000.jsonl.gz
+  - az://orngwus2cresco/data/boren/data/Training/diarization/moe_en/full_v1/manifests/moe_fisher/part-0001.jsonl.gz
+  - az://orngwus2cresco/data/boren/data/Training/diarization/moe_en/full_v1/manifests/moe_fisher/part-0002.jsonl.gz
+  - az://orngwus2cresco/data/boren/data/Training/diarization/moe_en/full_v1/manifests/moe_fisher/part-0003.jsonl.gz
+  - az://orngwus2cresco/data/boren/data/Training/diarization/moe_en/full_v1/manifests/moe_fisher/part-0004.jsonl.gz
+  - az://orngwus2cresco/data/boren/data/Training/diarization/moe_en/full_v1/manifests/moe_fisher/part-0005.jsonl.gz
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: moe_fisher_original
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - recording_id
+      - duration_s
+      - source_start_s
+      - source_end_s

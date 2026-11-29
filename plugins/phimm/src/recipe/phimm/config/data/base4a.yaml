@@ -1,0 +1,49 @@
+# @package _global_
+# Shared Base4a: native original/merged Earnings+FL and merged Fisher, plus LS/AISHELL.
+# Source A: 01a21e2e-b973-72f1-afda-a65ffc52be9a.
+
+defaults:
+  - /data/train_data/offline_audio/fl_earnings_short_random_merge23_x4_reference_text_v2@_fl_earnings_reference_train
+  - /data/train_data/offline_audio/moe_fisher_contiguous23@_fisher_reference_train
+  - /data/train_data/fl_earnings_short_original@_fl_earnings_original_train
+  - /data/train_data/noisy/ls_rir_verb_langhint@_noisy_ls_train
+  - /data/train_data/aishell/aishell1_train_top10k_2611r2_verb_langhint@_aishell_train
+  - /data/val_data/openasr/openlong_reference_context_zip@_openlong_reference_val
+  - /data/val_data/openasr/zh_aishell_urgent2024_verb_langhint_zip@_zh_urgent_val
+  - _self_
+
+data:
+  train_batch_size: 256
+  # Merged 2/3-segment rows can exceed a fixed audio-duration limit.
+  max_audio_dur: null
+  # Audio prompt plus two previous transcript turns.
+  max_prompt_length: 4096
+  train_data:
+    - ${_fl_earnings_reference_train}
+    - ${_fisher_reference_train}
+    - ${_fl_earnings_original_train}
+    - ${_noisy_ls_train}
+    - ${_aishell_train}
+  mix:
+    - shuffle: true
+      datasource:
+        # Native source counts before training-time repeats or subsampling.
+        - {name: flshort_rm23x4, sample: 111888, shuffle: true}
+        - {name: flshort_original, sample: 27972, shuffle: true}
+        - {name: moe_fisher, sample: 266458, shuffle: true}
+        # Preserve Base3a's noisy LS and AISHELL-1 training budgets.
+        - {name: noisy_ls, sample: 20424, shuffle: true}
+        - {name: aishell1_train_top10k, sample: 10000, shuffle: true}
+  val_data:
+    - ${_openlong_reference_val}
+    - ${_zh_urgent_val}
+
+reward_map:
+  flshort_rm23x4: train_librispeech
+  moe_fisher: train_librispeech
+  flshort_original: train_librispeech
+  noisy_ls: train_librispeech
+  aishell1_train_top10k: train_aishell1_char
+
+asr:
+  expected_training_rows: 436742
