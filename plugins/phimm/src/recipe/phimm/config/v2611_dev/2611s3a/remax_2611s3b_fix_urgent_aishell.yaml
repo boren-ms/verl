@@ -1,5 +1,5 @@
 # @package _global_
-# Base4b refinement from A's step600 checkpoint exported as Qwen HF weights.
+# URGENT/AISHELL refinement from A's step600 checkpoint exported as Qwen HF weights.
 # Keep Base4b's model/GSPO/validation; train only on noisy LS and AISHELL.
 defaults:
   - remax_2611s3a_base4b@_global_
@@ -26,7 +26,7 @@ asr:
   expected_training_rows: 30424
 
 trainer:
-  experiment_name: remax_2611s3a_base4b_refine
+  experiment_name: remax_2611s3b_fix_urgent_aishell
   nnodes: 2
   save_freq: 50
   test_freq: 50
