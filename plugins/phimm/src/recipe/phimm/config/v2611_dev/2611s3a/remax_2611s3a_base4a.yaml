@@ -1,14 +1,11 @@
 # @package _global_
 # A-exp settings with Base4a training data and expanded validation.
 # A: 01a21e2e-b973-72f1-afda-a65ffc52be9a (BS256/PPO1/LR2.4e-6).
-# ReMax experiment overrides on top of 2611s3a/base.yaml and data/base4a.yaml.
+# ReMax experiment overrides on top of 2611s3a_gspo_base.yaml and data/base4a.yaml.
 defaults:
-  - base@_global_
+  - 2611s3a_gspo_base@_global_
   - /data/base4a@_global_
   - _self_
-
-algorithm:
-  adv_estimator: remax
 
 trainer:
   experiment_name: remax_2611s3a_base4a

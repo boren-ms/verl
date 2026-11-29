@@ -1,13 +1,10 @@
 # @package _global_
 # ReMax with Base4c's matched merged Earnings/FL and Fisher plus noisy LS/AISHELL.
-# Shared 2611s3a model, GSPO, context and trainer settings come from base.yaml.
+# Shared 2611s3a model, GSPO, context and trainer settings come from 2611s3a_gspo_base.yaml.
 defaults:
-  - base@_global_
+  - 2611s3a_gspo_base@_global_
   - /data/base4c@_global_
   - _self_
-
-algorithm:
-  adv_estimator: remax
 
 trainer:
   experiment_name: remax_2611s3a_base4c
