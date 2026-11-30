@@ -1,0 +1,12 @@
+# @package _global_
+# Base5b: half-sized Base5a Fisher/Earnings sampling with target-only prompts.
+# Shared 2611s3a model, GSPO, context and trainer settings come from 2611s3a_gspo_base.yaml.
+defaults:
+  - 2611s3a_gspo_base@_global_
+  - /data/base5b@_global_
+  - _self_
+
+trainer:
+  experiment_name: remax_2611s3a_base5b
+  # floor(142,312 / 256) = 555 updates in one epoch (232 leftover rows).
+  total_training_steps: 555

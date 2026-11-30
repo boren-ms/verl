@@ -1,0 +1,46 @@
+# @package _global_
+# Base5a: Base4c with target-only Fisher/Earnings training and OpenLong validation.
+# Preserve the matched merged source mix, noisy LS, AISHELL and extra validation.
+# Source A: 01a21e2e-b973-72f1-afda-a65ffc52be9a.
+
+defaults:
+  - /data/train_data/offline_audio/fl_earnings_short_random_merge23_x4_reference_text_v2_target_only@_fl_earnings_reference_train
+  - /data/train_data/offline_audio/moe_fisher_contiguous23_target_only@_fisher_reference_train
+  - /data/train_data/noisy/ls_rir_verb_langhint@_noisy_ls_train
+  - /data/train_data/aishell/aishell1_train_top10k_2611r2_verb_langhint@_aishell_train
+  - /data/val_data/openasr/openlong_reference_context_zip_target_only@_openlong_reference_val
+  - /data/val_data/openasr/zh_aishell_urgent2024_verb_langhint_zip@_zh_urgent_val
+  - _self_
+
+data:
+  train_batch_size: 256
+  # Merged 2/3-segment rows can exceed a fixed audio-duration limit.
+  max_audio_dur: null
+  # Audio prompt plus two previous transcript turns.
+  max_prompt_length: 4096
+  train_data:
+    - ${_fl_earnings_reference_train}
+    - ${_fisher_reference_train}
+    - ${_noisy_ls_train}
+    - ${_aishell_train}
+  mix:
+    - shuffle: true
+      datasource:
+        # Match the native RM23 x4 row count for both merged sources.
+        - {name: flshort_rm23x4, sample: 111888, shuffle: true}
+        - {name: moe_fisher, sample: 111888, shuffle: true}
+        # AISHELL remains the selected Top10k prefix of its Top20k manifest.
+        - {name: noisy_ls, sample: 20424, shuffle: true}
+        - {name: aishell1_train_top10k, sample: 10000, shuffle: true}
+  val_data:
+    - ${_openlong_reference_val}
+    - ${_zh_urgent_val}
+
+reward_map:
+  flshort_rm23x4: train_librispeech
+  moe_fisher: train_librispeech
+  noisy_ls: train_librispeech
+  aishell1_train_top10k: train_aishell1_char
+
+asr:
+  expected_training_rows: 254200
