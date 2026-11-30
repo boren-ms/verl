@@ -1,0 +1,15 @@
+# @package data.val_data
+# Spanish MLS from canonical OpenML ZIP validation; target-only disabled.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_ml_jsonl/mls/es/data_zip.jsonl
+  add_task_info:
+    style: verb
+    language: Spanish
+    lang_hint: true
+    target_only: false
+  post_process:
+    add_field:
+      fields:
+        data_source: es_mls
+    verl_format:
+      prompt_key: prompt
