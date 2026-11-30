@@ -1,0 +1,68 @@
+# @package _global_
+# Contiguous-merge counterpart of remax_2611s3a_org_sc23_v1.
+# Match its sampled row budget, generated history2, trainer and validation settings.
+# Separate org/contig23 sources; only FL uses target-only training prompts.
+# contig23 quotas count merged windows, not duration-matched original utterances.
+# Existing rm23 data YAMLs are retained as separate variants.
+defaults:
+  - gspo_base@_global_
+  - /data/train_data/offline_audio/merge/fl_org@_fl_org_train
+  - /data/train_data/offline_audio/merge/fl_contig23@_fl_contig23_train
+  - /data/train_data/offline_audio/merge/earnings_org@_earnings_org_train
+  - /data/train_data/offline_audio/merge/earnings_contig23@_earnings_contig23_train
+  - /data/train_data/offline_audio/merge/fisher_org@_fisher_org_train
+  - /data/train_data/offline_audio/merge/fisher_contig23@_fisher_contig23_train
+  - /data/train_data/noisy/ls_rir_verb_langhint@_noisy_ls_train
+  - /data/train_data/aishell/aishell1_train_top10k_2611r2_verb_langhint@_aishell_train
+  - /data/val_data/openasr/openlong_seg_verb_langhint_zip_target_only@_openlong_gspo
+  - /data/val_data/openasr/zh_aishell_urgent2024_verb_langhint_zip@_zh_urgent_val
+  - /data/val_data/openasr/es_mls_verb_langhint_zip@_es_mls_val
+  - _self_
+
+data:
+  train_batch_size: 128
+  max_prompt_length: 4096
+  val_data:
+    - ${_openlong_gspo}
+    - ${_zh_urgent_val}
+    - ${_es_mls_val}
+  train_data:
+    - ${_fl_org_train}
+    - ${_fl_contig23_train}
+    - ${_earnings_org_train}
+    - ${_earnings_contig23_train}
+    - ${_fisher_org_train}
+    - ${_fisher_contig23_train}
+    - ${_noisy_ls_train}
+    - ${_aishell_train}
+  mix:
+    - shuffle: true
+      datasource:
+        # Match Split v1's org/sc23 quotas, replacing sc23 with merged windows.
+        - {name: earnings_org, sample: 24868, shuffle: true}
+        - {name: earnings_contig23, sample: 22481, shuffle: true}
+        - {name: fl_org, sample: 2712, shuffle: true}
+        - {name: fl_contig23, sample: 1928, shuffle: true}
+        - {name: fisher_org, sample: 25995, shuffle: true}
+        - {name: fisher_contig23, sample: 25994, shuffle: true}
+        - {name: noisy_ls, sample: 20424, shuffle: true}
+        - {name: aishell1_train_top10k, sample: 10000, shuffle: true}
+
+reward_map:
+  fl_org: train_librispeech
+  fl_contig23: train_librispeech
+  earnings_org: train_librispeech
+  earnings_contig23: train_librispeech
+  fisher_org: train_librispeech
+  fisher_contig23: train_librispeech
+  noisy_ls: train_librispeech
+  aishell1_train_top10k: train_aishell1_char
+
+asr:
+  expected_training_rows: 134402
+  expected_training_steps: 1050
+
+trainer:
+  experiment_name: remax_2611s3a_contig_v1
+  # floor(134,402 / 128) = 1050 full batches; 2 leftover rows.
+  total_training_steps: 1050

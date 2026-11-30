@@ -1,0 +1,24 @@
+# Consecutive 2/3-segment windows; source: moe_fisher_contiguous23_target_only.yaml.
+# Separate contig23 variant; rm23 YAMLs remain available.
+- dataset_name: jsonl
+  jsonl_paths:
+  - az://orngwus2cresco/data/boren/data/Training/moe_fisher_contiguous23_20261126_v1/part-0000.jsonl.gz
+  - az://orngwus2cresco/data/boren/data/Training/moe_fisher_contiguous23_20261126_v1/part-0001.jsonl.gz
+  - az://orngwus2cresco/data/boren/data/Training/moe_fisher_contiguous23_20261126_v1/part-0002.jsonl.gz
+  - az://orngwus2cresco/data/boren/data/Training/moe_fisher_contiguous23_20261126_v1/part-0003.jsonl.gz
+  - az://orngwus2cresco/data/boren/data/Training/moe_fisher_contiguous23_20261126_v1/part-0004.jsonl.gz
+  - az://orngwus2cresco/data/boren/data/Training/moe_fisher_contiguous23_20261126_v1/part-0005.jsonl.gz
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+    target_only: false
+  post_process:
+    add_field:
+      fields:
+        data_source: fisher_contig23
+        original_data_source: moe_fisher
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - segment_reference_texts

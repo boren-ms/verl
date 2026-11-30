@@ -1,0 +1,17 @@
+# FL rm23 source selected from quartr_fl_segments_random_segment23.yaml.
+# Random 2–3 segments per original clip, seed 42; full reference preserved.
+# 2,732 available rows; sampling quota belongs to the ReMax recipe.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/quartr_fl_segments_23_v1/random_segment23/data.jsonl.gz
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+    target_only: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fl_rm23
+        original_data_source: quartr_fl_segments
+    verl_format:
+      prompt_key: prompt

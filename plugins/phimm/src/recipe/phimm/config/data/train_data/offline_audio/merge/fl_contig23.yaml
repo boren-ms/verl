@@ -1,0 +1,16 @@
+# Target-only consecutive 2/3-segment windows; source: quartr_fl_segments_contiguous23.yaml.
+# Separate contig23 variant; rm23 YAMLs remain available.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/quartr_fl_segments_23_v1/contiguous23/data.jsonl.gz
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+    target_only: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fl_contig23
+        original_data_source: quartr_fl_segments
+    verl_format:
+      prompt_key: prompt

@@ -1,0 +1,72 @@
+# Dedicated Earnings-only random-merge23 manifests (not the FL/Earnings mixed pool).
+# Regular transcription instructions; preserve original source labels and merge provenance.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_short_random_merge23_context_v1/earnings_batch1/data.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+    target_only: false
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_rm23
+        original_data_source: earn_fy27
+    verl_format:
+      prompt_key: prompt
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_short_random_merge23_context_v1/earnings_batch2/data.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+    target_only: false
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_rm23
+        original_data_source: earn_fy27
+    verl_format:
+      prompt_key: prompt
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_short_random_merge23_context_v1/quartr_first23/data.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+    target_only: false
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_rm23
+        original_data_source: quartr_1st23
+    verl_format:
+      prompt_key: prompt
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_short_random_merge23_context_v1/quartr_second48/data.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+    target_only: false
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_rm23
+        original_data_source: quartr_2nd48
+    verl_format:
+      prompt_key: prompt
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_short_random_merge23_context_v1/quartr_third38/data.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+    target_only: false
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_rm23
+        original_data_source: quartr_3rd38
+    verl_format:
+      prompt_key: prompt
