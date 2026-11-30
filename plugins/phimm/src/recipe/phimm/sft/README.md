@@ -107,10 +107,11 @@ the custom model wrapper.
 Only formatted assistant reference tokens and their chat-template closing
 tokens contribute to loss. Prompt and acoustic placeholder tokens are masked.
 The dataset retains extracted audio features for the model forward pass.
-Oversized token sequences or training audio beyond 40 seconds fail explicitly
-instead of cropping audio against a complete reference. Override
-`data.max_audio_dur=null` and increase the token budgets if full longer clips
-are intended. Validation loads full audio, including lists of audio paths,
+Oversized token sequences fail explicitly instead of cropping audio against a
+complete reference. Training audio has no duration limit by default
+(`data.max_audio_dur=null`); set a numeric limit to reject longer clips.
+Increase the token budgets as needed for longer clips.
+Validation loads full audio, including lists of audio paths,
 and computes loss on each source row without RL parent grouping. Increase
 `data.max_length` and `data.max_token_len_per_gpu` together if validation
 examples exceed the default 8192 tokens.

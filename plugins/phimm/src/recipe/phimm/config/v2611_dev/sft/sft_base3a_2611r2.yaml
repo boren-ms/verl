@@ -43,7 +43,7 @@ data:
   max_length: 8192
   pad_mode: no_padding
   truncation: error
-  max_audio_dur: 40
+  max_audio_dur: null
   # Validation keeps full reference audio, including multi-part audio paths.
   val_max_audio_dur: null
   chunk_load_mode: indexed

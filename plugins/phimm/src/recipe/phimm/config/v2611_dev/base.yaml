@@ -109,7 +109,8 @@ data:
     name: ASRDataset
   version: 2609
   max_model_length: ${eval:${data.max_prompt_length}+${data.max_response_length}}
-  max_audio_dur: 40
+  # Keep complete audio by default; set a numeric limit to reject longer segments.
+  max_audio_dur: null
   chunk_load_mode: indexed
 
 algorithm:
