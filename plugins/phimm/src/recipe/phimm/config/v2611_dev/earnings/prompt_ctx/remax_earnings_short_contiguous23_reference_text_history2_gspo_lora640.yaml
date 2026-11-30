@@ -1,0 +1,13 @@
+# @package _global_
+# Reference-text GSPO recipe with doubled LoRA rank and alpha (alpha/rank = 2).
+defaults:
+  - remax_earnings_short_contiguous23_reference_text_history2_gspo
+  - _self_
+
+actor_rollout_ref:
+  model:
+    lora_rank: 640
+    lora_alpha: 1280
+
+trainer:
+  experiment_name: remax_earnings_short_contiguous23_reference_text_history2_gspo_lora640
