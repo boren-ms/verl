@@ -316,6 +316,47 @@ The training loader consumes the saved list unchanged. All sampled rollouts,
 greedy baselines and epochs reuse the same saved boundaries; validation is
 never randomly augmented. The normal per-segment token limits still apply.
 
+### Target-language-only transcription prompts
+
+Use `target_only` to explicitly ask the model to omit speech
+outside the configured target languages, without translating it:
+
+```yaml
+add_task_info:
+  style: verb
+  language: English
+  lang_hint: true
+  target_only: true
+```
+
+This adds `Transcribe only speech in English. Omit speech in all other languages
+without translating it.` on a new line after the language hint. The flag defaults to false and works
+with `verb`, `lex`, and `display`. It requires `lang_hint: true` and explicit
+known target languages. Set `language: en_fr` (or `language: English French`)
+to allow both English and French; `en_fr_zh` allows English, French, and Chinese.
+For example:
+
+```yaml
+add_task_info:
+  style: verb
+  language: en_fr
+  lang_hint: true
+  target_only: true
+```
+
+The prompt ends with:
+
+```text
+The languages are English and French.
+Transcribe only speech in English and French. Omit speech in all other languages without translating it.
+```
+
+For merged audio,
+the configured targets take precedence over the source-language union.
+The flag guides generation only: it does not filter audio, rewrite reference
+text/components, or guarantee model compliance. Prepare references for the
+desired transcription policy before using it for training or scoring.
+
 ### Random Merge: ordered audio lists
 
 Use `+asr_training=random_merge` with `recipe.phimm.tools.offline_audio`.

@@ -10,6 +10,7 @@ import blobfile as bf
 import pyarrow as pa
 import pyarrow.json as pjson
 from datasets import Dataset, Sequence, Value, concatenate_datasets
+
 from recipe.phimm.data.prompts import get_task_output, get_task_prompt, resolve_language
 from recipe.phimm.utils.languages import LANGUAGES
 from recipe.phimm.utils.shared import (
@@ -18,7 +19,6 @@ from recipe.phimm.utils.shared import (
     get_value,
     rank_print,
 )
-
 from verl.audio_cache import submit_audio_cache_dataset
 
 
@@ -388,18 +388,27 @@ def mask_foreign_language(ds, *, task_info, **kwargs):
     return ds.map(transform, **pop_map_kwargs(kwargs), desc="Masking foreign-language speech")
 
 
-def add_task_info(ds, *, style="verb", language=None, lang_hint=False, **kwargs):
+def add_task_info(ds, *, style="verb", language=None, lang_hint=False, target_only=False, **kwargs):
     """Add the prompt, formatted output, and resolved language without changing text."""
+    if target_only:
+        # Validate the configured targets before resolving per-row languages,
+        # including for empty datasets and mixed-language merged audio.
+        get_task_prompt(style=style, language=language, lang_hint=lang_hint, target_only=True)
 
     def add_info(row):
         # A merged list can contain multiple spoken languages. The configured
         # source hint filled missing languages before merging; retain the union
-        # here when constructing the language hint and formatted reference.
+        # here unless an explicit target-language-only prompt is requested.
         merged_list = row.get("random_merge_count") is not None and isinstance(row.get("audio_path"), list)
-        hint = row.get("language") if merged_list else language
+        hint = row.get("language") if merged_list and not target_only else language
         lang = resolve_language(hint or row.get("language") or "English")
         return {
-            "prompt": get_task_prompt(style=style, language=lang, lang_hint=lang_hint),
+            "prompt": get_task_prompt(
+                style=style,
+                language=lang,
+                lang_hint=lang_hint,
+                target_only=target_only,
+            ),
             "gt_output": get_task_output(
                 style=style,
                 language=lang,

@@ -1,6 +1,7 @@
 """Style, language, and language-selection behavior for ASR prompts and outputs."""
 
 import pytest
+
 from recipe.phimm.data.prompts import get_task_output, get_task_prompt
 from recipe.phimm.reward.asr_response import get_hyp_text
 
@@ -47,6 +48,43 @@ def test_language_hint_can_describe_multiple_languages():
     prompt = get_task_prompt(language="en_fr")
     assert prompt.endswith("<audio>\nThe languages are English and French.")
     assert prompt.count("<audio>") == 1
+
+
+@pytest.mark.parametrize("style", ["verb", "lex", "display"])
+@pytest.mark.parametrize(
+    "language,targets",
+    [
+        ("en", "English"),
+        ("en_fr", "English and French"),
+        ("English French", "English and French"),
+        ("en_fr_zh", "English and French and Chinese"),
+    ],
+)
+def test_target_only_guides_transcription(style, language, targets):
+    prompt = get_task_prompt(style=style, language=language, target_only=True)
+    hint = f"The language is {targets}." if language == "en" else f"The languages are {targets}."
+    assert prompt.endswith(
+        f"<audio>\n{hint}\nTranscribe only speech in {targets}."
+        " Omit speech in all other languages without translating it."
+    )
+    assert "Detect the language" not in prompt
+    assert prompt.count("<audio>") == 1
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {},
+        {"language": "unknown"},
+        {"language": "not-a-language"},
+        {"language": "en_unknown"},
+        {"language": "random"},
+        {"language": "English", "lang_hint": False},
+    ],
+)
+def test_excluding_languages_requires_explicit_known_targets(kwargs):
+    with pytest.raises(ValueError, match="requires lang_hint=True and explicit known target languages"):
+        get_task_prompt(target_only=True, **kwargs)
 
 
 @pytest.mark.parametrize("style", ["verb", "lex", "display"])

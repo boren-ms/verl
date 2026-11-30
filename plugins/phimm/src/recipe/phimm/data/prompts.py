@@ -32,7 +32,23 @@ def add_language_hint(prompt, languages):
     return prompt
 
 
-def get_task_prompt(style="verb", language=None, *, lang_hint=True):
+def add_target_language_guidance(prompt, language, *, lang_hint=True):
+    """Validate target languages and ask the model to omit other speech."""
+    languages = resolve_language(language).split() if language else []
+    if (
+        not lang_hint
+        or not languages
+        or language.lower() == "random"
+        or any(lang.casefold() not in LANGUAGES for lang in languages)
+    ):
+        raise ValueError("target_only requires lang_hint=True and explicit known target languages")
+    return (
+        f"{prompt}\nTranscribe only speech in {' and '.join(languages)}."
+        " Omit speech in all other languages without translating it."
+    )
+
+
+def get_task_prompt(style="verb", language=None, *, lang_hint=True, target_only=False):
     """Build a complete ASR prompt with its audio marker and optional language hint."""
     if style not in STYLES:
         raise ValueError(f"Unknown style: {style!r}; expected verb, lex, or display")
@@ -40,7 +56,10 @@ def get_task_prompt(style="verb", language=None, *, lang_hint=True):
     if instruction := STYLES[style][0]:
         prompt += f" {instruction}"
     languages = resolve_language(language).split() if language else []
-    return add_language_hint(f"{prompt}<audio>", languages if lang_hint else [])
+    prompt = add_language_hint(f"{prompt}<audio>", languages if lang_hint else [])
+    if target_only:
+        prompt = add_target_language_guidance(prompt, language, lang_hint=lang_hint)
+    return prompt
 
 
 def get_task_output(style="verb", language=None, text="", components=None):

@@ -1,5 +1,6 @@
 import pytest
 from datasets import Dataset
+
 from recipe.phimm.data.dataset import add_task_info, augment, mask_foreign_language
 from recipe.phimm.data.prompts import get_task_output, get_task_prompt, resolve_language
 
@@ -54,6 +55,39 @@ def test_language_hint_can_be_disabled():
     assert "The language is" not in row["prompt"]
     assert row["language"] == "English"
     assert row["gt_output"] == "<src=English><tgt=English>\n<VERBATIM>\nHello"
+
+
+def test_exclusion_uses_configured_target_for_merged_audio_without_rewriting_references():
+    ds = Dataset.from_list(
+        [{"audio_path": ["en.wav", "fr.wav"], "random_merge_count": 2, "language": "en_fr", "text": "Hello bonjour"}]
+    )
+    row = augment(ds, add_task_info={**TASK, "target_only": True})[0]
+    assert row["language"] == "English"
+    assert "Transcribe only speech in English." in row["prompt"]
+    assert "The languages are English and French." not in row["prompt"]
+    assert row["text"] == "Hello bonjour"
+    assert row["gt_output"].endswith("Hello bonjour")
+
+
+def test_exclusion_does_not_infer_target_from_source_language():
+    ds = Dataset.from_list([{"text": "Bonjour", "language": "fr"}])
+    with pytest.raises(ValueError, match="explicit known target languages"):
+        add_task_info(ds, lang_hint=True, target_only=True)
+
+
+@pytest.mark.parametrize("language", ["en_fr", "English French"])
+def test_multiple_targets_override_merged_source_languages(language):
+    ds = Dataset.from_list(
+        [{"audio_path": ["en.wav", "zh.wav"], "random_merge_count": 2, "language": "en_zh", "text": "Hello"}]
+    )
+    row = augment(ds, add_task_info={**TASK, "language": language, "target_only": True})[0]
+    assert row["language"] == "English French"
+    assert row["prompt"].endswith(
+        "The languages are English and French.\n"
+        "Transcribe only speech in English and French."
+        " Omit speech in all other languages without translating it."
+    )
+    assert row["text"] == "Hello"
 
 
 @pytest.mark.parametrize(
