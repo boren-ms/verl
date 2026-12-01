@@ -1,5 +1,5 @@
 # @package data.val_data
-# Full AISHELL-1 Chinese and paired URGENT2024 noisy/clean validation.
+# Full AISHELL-1 Chinese and URGENT2024 noisy validation.
 # Canonical ZIP manifests; AISHELL retains its CER/metric metadata.
 
 - dataset_name: jsonl
@@ -32,17 +32,5 @@
     add_field:
       fields:
         data_source: urgent2024
-    verl_format:
-      prompt_key: prompt
-- dataset_name: jsonl
-  jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/urgent2024_clean/data_zip.jsonl
-  add_task_info:
-    style: verb
-    language: English
-    lang_hint: true
-  post_process:
-    add_field:
-      fields:
-        data_source: urgent2024_clean
     verl_format:
       prompt_key: prompt
