@@ -1,0 +1,25 @@
+# @package _global_
+defaults:
+  - eval_base
+  - /data/val_data/openasr/earnings22_clean_long_verb_langhint_zip@_earnings22_clean
+  - _self_
+
+data:
+  dataloader_num_workers: 0
+  max_prompt_length: 2048
+  max_audio_dur: null
+  val_data:
+    - ${_earnings22_clean}
+
+trainer:
+  nnodes: 1
+  n_gpus_per_node: 8
+  resume_mode: disable
+
+asr:
+  context_aware:
+    enable: true
+    validation_source: generated
+    mode: text
+    max_history: 2
+    chain_size: -1
