@@ -10,6 +10,7 @@ defaults:
   - /data/train_data/aishell/aishell1_train_top10k_2611r2_verb_langhint@_aishell_train
   - /data/val_data/openasr/openlong_reference_context_zip_target_only@_openlong_reference_val
   - /data/val_data/openasr/zh_aishell_urgent2024_verb_langhint_zip@_zh_urgent_val
+  - /data/val_data/openasr/es_mls_verb_langhint_zip@_es_mls_val
   - _self_
 
 data:
@@ -35,6 +36,7 @@ data:
   val_data:
     - ${_openlong_reference_val}
     - ${_zh_urgent_val}
+    - ${_es_mls_val}
 
 reward_map:
   flshort_rm23x4: train_librispeech
