@@ -1,0 +1,93 @@
+# @package _global_
+# Four-version v1 mix: org, rm23, contiguous23 and sc23, on 4 x 8 GPUs.
+# FL rm23 is random_segment23; Earnings rm23 is random_merge23.
+# Fisher rm23 and contig23 use the same contiguous23 manifests, sampled
+# under separate source labels. They are not independent transformations.
+# Keep org/variant Earnings and FL quotas; Fisher total matches Earnings + FL.
+defaults:
+  - gspo_base@_global_
+  - /data/train_data/offline_audio/merge/fl_org@_fl_org_train
+  - /data/train_data/offline_audio/merge/fl_rm23@_fl_rm23_train
+  - /data/train_data/offline_audio/merge/fl_contig23@_fl_contig23_train
+  - /data/train_data/offline_audio/split/fl_sc23_target_only@_fl_sc23_train
+  - /data/train_data/offline_audio/merge/earnings_org@_earnings_org_train
+  - /data/train_data/offline_audio/merge/earnings_rm23@_earnings_rm23_train
+  - /data/train_data/offline_audio/merge/earnings_contig23@_earnings_contig23_train
+  - /data/train_data/offline_audio/split/earnings_sc23@_earnings_sc23_train
+  - /data/train_data/offline_audio/merge/fisher_org@_fisher_org_train
+  - /data/train_data/offline_audio/merge/fisher_rm23@_fisher_rm23_train
+  - /data/train_data/offline_audio/merge/fisher_contig23@_fisher_contig23_train
+  - /data/train_data/offline_audio/split/fisher_sc23@_fisher_sc23_train
+  - /data/train_data/noisy/ls_rir_verb_langhint@_noisy_ls_train
+  - /data/train_data/aishell/aishell1_train_top10k_2611r2_verb_langhint@_aishell_train
+  - /data/val_data/openasr/openlong_seg_verb_langhint_zip_target_only@_openlong_gspo
+  - /data/val_data/openasr/zh_aishell_urgent2024_verb_langhint_zip@_zh_urgent_val
+  - /data/val_data/openasr/es_mls_verb_langhint_zip@_es_mls_val
+  - _self_
+
+data:
+  train_batch_size: 256
+  max_prompt_length: 4096
+  val_data:
+    - ${_openlong_gspo}
+    - ${_zh_urgent_val}
+    - ${_es_mls_val}
+  train_data:
+    - ${_fl_org_train}
+    - ${_fl_rm23_train}
+    - ${_fl_contig23_train}
+    - ${_fl_sc23_train}
+    - ${_earnings_org_train}
+    - ${_earnings_rm23_train}
+    - ${_earnings_contig23_train}
+    - ${_earnings_sc23_train}
+    - ${_fisher_org_train}
+    - ${_fisher_rm23_train}
+    - ${_fisher_contig23_train}
+    - ${_fisher_sc23_train}
+    - ${_noisy_ls_train}
+    - ${_aishell_train}
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: fl_org, sample: 2712, shuffle: true}
+        - {name: fl_rm23, sample: 1928, shuffle: true}
+        - {name: fl_contig23, sample: 1928, shuffle: true}
+        - {name: fl_sc23, sample: 1928, shuffle: true}
+        - {name: earnings_org, sample: 24868, shuffle: true}
+        - {name: earnings_rm23, sample: 22481, shuffle: true}
+        - {name: earnings_contig23, sample: 22481, shuffle: true}
+        - {name: earnings_sc23, sample: 22481, shuffle: true}
+        - {name: fisher_org, sample: 25995, shuffle: true}
+        - {name: fisher_rm23, sample: 24938, shuffle: true}
+        - {name: fisher_contig23, sample: 24937, shuffle: true}
+        - {name: fisher_sc23, sample: 24937, shuffle: true}
+        - {name: noisy_ls, sample: 20424, shuffle: true}
+        - {name: aishell1_train_top10k, sample: 10000, shuffle: true}
+
+reward_map:
+  fl_org: train_librispeech
+  fl_rm23: train_librispeech
+  fl_contig23: train_librispeech
+  fl_sc23: train_librispeech
+  earnings_org: train_librispeech
+  earnings_rm23: train_librispeech
+  earnings_contig23: train_librispeech
+  earnings_sc23: train_librispeech
+  fisher_org: train_librispeech
+  fisher_rm23: train_librispeech
+  fisher_contig23: train_librispeech
+  fisher_sc23: train_librispeech
+  noisy_ls: train_librispeech
+  aishell1_train_top10k: train_aishell1_char
+
+asr:
+  expected_training_rows: 232038
+  expected_training_steps: 906
+
+trainer:
+  experiment_name: remax_2611s3a_org_rm23_cm23_sc23_v1
+  nnodes: 4
+  n_gpus_per_node: 8
+  # floor(232,038 / 256) = 906 full batches; 102 leftover rows.
+  total_training_steps: 906
