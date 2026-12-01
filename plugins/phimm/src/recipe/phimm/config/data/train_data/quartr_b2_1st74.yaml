@@ -1,0 +1,25 @@
+# Quartr FY27 batch 2 first 74 events: 9,704 rows, approximately 48.36 hours.
+# 23 rows await foreign-language or long-segment review; one source-end row
+# records user approval. All delivery metadata and edited timings are retained.
+# Preparation and counts: quartr_b2_1st74.provenance.json beside the JSONL.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/speech/users/qimiao/EarningsCall_Quartr_FY27_Batch2_Partial_First74/quartr_b2_1st74.jsonl
+  pre_process:
+    path_map:
+      field: audio_path
+      src_part: "audio/"
+      dst_part: "az://orngwus2cresco/data/speech/users/qimiao/EarningsCall_Quartr_FY27_Batch2_Partial_First74/audio/"
+    rename_fields:
+      mappings:
+        text: display_ne_tagged
+    clean_tagged_text: {}
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: quartr_b2_1st74
+    verl_format:
+      prompt_key: prompt

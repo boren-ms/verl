@@ -1,0 +1,18 @@
+# 9,435 records; minimum chunk duration 1 second.
+# Preparation: preparation.json; upload/readback verification: publication.json.
+# Whole original clips; 269 source clips shorter than 1 second excluded.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/quartr_b2_1st74_split_20261201_v1/quartr_b2_1st74_org.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: quartr_b2_1st74_org
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
