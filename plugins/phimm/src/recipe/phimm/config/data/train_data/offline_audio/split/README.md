@@ -15,3 +15,18 @@ Data sources are `earnings_org`, `fl_org`, `fisher_org`, `earnings_sc23`, `fl_sc
 Original means the complete existing training clip, not an entire recording. Segmented uses the saved 2–3 chunks with the complete original transcript. FL includes the existing FL_only/TypeA/TypeB/TypeC examples, including empty references. All source metadata and transcripts are retained. The source audio already resides on Orange and is referenced, not duplicated. Some Earnings and FL originals have no eligible segmented counterpart.
 
 The completed Split experiment used a mixed original+segmented Earnings/FL pool and segmented Fisher. These separated dataset lists are new inputs; they do not alter the historical experiment configuration.
+
+`ml1k_sc23.yaml` contains 11,000 samples (1,000 each for en, de,
+es, fr, it, nl, pl, pt, ja, ko and zh), derived from the original
+`foreign_language_1k_09e24427354c1064/train_1k.jsonl` manifest. It uses
+`ml1k_sc23` as its data source. Each sample has two or three fixed,
+ordered percentage selectors in `audio_path`, covering its entire source audio
+without gaps or overlaps. The existing `random_segment` transform uses seed 42
+and a minimum segment fraction of 0.1. There are 5,510 two-segment samples and
+5,490 three-segment samples, totaling 27,490 segments. The complete original
+transcript remains the parent reference; segment-level transcripts are not
+invented. Language hints follow each row's language, with no English override
+or foreign-language masking. Source metadata is retained. The source manifest
+does not provide audio durations, so this YAML does not request `audio_length`.
+`multilingual_1k_sc23.preparation.json` records counts, settings, hashes and
+Orange publication verification separately from the Earnings/FL/Fisher audit.

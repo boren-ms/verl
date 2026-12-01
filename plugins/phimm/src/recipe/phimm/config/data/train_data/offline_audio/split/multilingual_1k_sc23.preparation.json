@@ -1,0 +1,81 @@
+{
+  "source_uri": "az://orngwus2cresco/data/speech/users/boren/foreign_language_1k_09e24427354c1064/train_1k.jsonl",
+  "source_sha256": "09e24427354c10646e858778cea14349acfe7be8bd3f1b66e3236c4d49b10abc",
+  "output_sha256": "49bcfb20a5e139a56f16093bfcf3f31d6918491f541ec9619c7c3317f5b8c593",
+  "rows": 11000,
+  "seed": 42,
+  "segment_count": [
+    2,
+    3
+  ],
+  "min_segment_fraction": 0.1,
+  "languages": {
+    "de": {
+      "rows": 1000,
+      "two_segments": 503,
+      "three_segments": 497
+    },
+    "en": {
+      "rows": 1000,
+      "two_segments": 502,
+      "three_segments": 498
+    },
+    "es": {
+      "rows": 1000,
+      "two_segments": 496,
+      "three_segments": 504
+    },
+    "fr": {
+      "rows": 1000,
+      "two_segments": 475,
+      "three_segments": 525
+    },
+    "it": {
+      "rows": 1000,
+      "two_segments": 500,
+      "three_segments": 500
+    },
+    "ja": {
+      "rows": 1000,
+      "two_segments": 520,
+      "three_segments": 480
+    },
+    "ko": {
+      "rows": 1000,
+      "two_segments": 507,
+      "three_segments": 493
+    },
+    "nl": {
+      "rows": 1000,
+      "two_segments": 505,
+      "three_segments": 495
+    },
+    "pl": {
+      "rows": 1000,
+      "two_segments": 501,
+      "three_segments": 499
+    },
+    "pt": {
+      "rows": 1000,
+      "two_segments": 507,
+      "three_segments": 493
+    },
+    "zh": {
+      "rows": 1000,
+      "two_segments": 494,
+      "three_segments": 506
+    }
+  },
+  "total_segments": 27490,
+  "reference_policy": "Full original transcript per parent; per-row language hints; no foreign masking.",
+  "verification": "All rows: source text and ID preserved, 2/3 contiguous non-overlapping ranges covering 0-100%, >=10% per segment, Arrow JSONL readback; prompt validation for all 11 languages. All 11,000 rows also passed configured prompt and verl formatting with original ground truth and language metadata.",
+  "publication": {
+    "orange_uri": "az://orngwus2cresco/data/boren/data/Training/multilingual_1k_sc23_20261201_v1/multilingual_1k_sc23.jsonl",
+    "bridge_uri": "az://orngtransfer/data/boren/data/Training/multilingual_1k_sc23_20261201_v1/multilingual_1k_sc23.jsonl",
+    "bytes": 11965231,
+    "readback_sha256_verified": true,
+    "verified_utc": "2026-12-01T21:57:02.366006+00:00",
+    "local_directory": "/home/boren/data/Training/multilingual_1k_sc23_20261201_v1",
+    "reproduce": "/home/boren/code/verl/.venv/bin/python /home/boren/data/Training/multilingual_1k_sc23_20261201_v1/prepare.py"
+  }
+}

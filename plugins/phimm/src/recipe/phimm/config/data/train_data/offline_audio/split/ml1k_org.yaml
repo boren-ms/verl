@@ -1,0 +1,13 @@
+# 11,000 original unsplit samples: 1,000 per language across 11 languages.
+# Full original transcripts and per-row language hints; no foreign masking.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/speech/users/boren/foreign_language_1k_09e24427354c1064/train_1k.jsonl
+  add_task_info:
+    style: verb
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ml1k_org
+    verl_format:
+      prompt_key: prompt
