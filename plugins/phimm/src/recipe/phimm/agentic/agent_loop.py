@@ -93,17 +93,40 @@ class ASRAgentLoop(AgentLoopBase):
         source = context_source(config, training=training, global_steps=global_steps)
 
         if source == "generated":
-            outputs, texts = [], []
-            context = self._context_prompt(config)
-            for row in rows:
-                output = await self.generate_row(
-                    row, sampling_params, validate=validate, previous_context=context.prompt
-                )
-                text = self.tokenizer.decode(output.response_ids, skip_special_tokens=True)
-                outputs.append(output)
-                texts.append(text)
-                context.observe(text)
-            return outputs, texts
+            chain_size = config.get("chain_size", -1)
+            if not isinstance(chain_size, int) or isinstance(chain_size, bool) or (chain_size != -1 and chain_size < 1):
+                raise ValueError("asr.context_aware.chain_size must be -1 or a positive integer")
+
+            async def decode_chain(chain):
+                outputs, texts = [], []
+                context = self._context_prompt(config)
+                for row in chain:
+                    output = await self.generate_row(
+                        row, sampling_params, validate=validate, previous_context=context.prompt
+                    )
+                    text = self.tokenizer.decode(output.response_ids, skip_special_tokens=True)
+                    outputs.append(output)
+                    texts.append(text)
+                    context.observe(text)
+                return outputs, texts
+
+            if chain_size == -1 or chain_size >= len(rows):
+                return await decode_chain(rows)
+            # Each chain owns its history. Gather preserves source order even
+            # when later chains finish first, keeping scoring and actor rows aligned.
+            tasks = [
+                asyncio.create_task(decode_chain(rows[i : i + chain_size])) for i in range(0, len(rows), chain_size)
+            ]
+            try:
+                chains = await asyncio.gather(*tasks)
+            except BaseException:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+                raise
+            return [output for outputs, _ in chains for output in outputs], [
+                text for _, texts in chains for text in texts
+            ]
 
         if source == "reference":
             prompts = self._reference_prompts(config, rows)

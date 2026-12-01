@@ -1110,6 +1110,117 @@ def test_no_context_source_submits_segments_in_parallel(multi_turn_loop, source)
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("trajectory", ["sampled", "greedy", "validation"])
+@pytest.mark.parametrize("mode", ["text", "bias"])
+@pytest.mark.parametrize("chain_size", [-1, 1, 2, 3, 10])
+def test_generated_context_parallel_chains_preserve_order_and_isolate_history(agent_loop, trajectory, mode, chain_size):
+    loop = agent_loop["ASRAgentLoop"]()
+    loop.config = OmegaConf.create(
+        {
+            "asr": {
+                "context_aware": {
+                    "enable": True,
+                    "mode": mode,
+                    "max_history": 2,
+                    "training_source": "generated",
+                    "validation_source": "generated",
+                    "chain_size": chain_size,
+                }
+            }
+        }
+    )
+    names = ["NVIDIA", "OpenAI", "Cytiva", "Pall", "Danaher"]
+    loop.tokenizer = SimpleNamespace(decode=lambda ids, **kwargs: names[ids[0]])
+    rows = [{"index": i} for i in range(len(names))]
+    size = len(rows) if chain_size == -1 else chain_size
+    heads = set(range(0, len(rows), size))
+    contexts, finished = {}, []
+
+    async def run():
+        all_heads_started, other_chains_finished = asyncio.Event(), asyncio.Event()
+        started = set()
+
+        async def generate(row, sampling_params, *, validate, previous_context):
+            i = row["index"]
+            assert validate == (trajectory != "sampled")
+            # Every prior segment in this chain must have completed first.
+            assert all(j in finished for j in range((i // size) * size, i))
+            contexts[i] = previous_context
+            started.add(i)
+            if heads <= started:
+                all_heads_started.set()
+            await all_heads_started.wait()  # A serial implementation deadlocks here when size < len(rows).
+            if len(heads) > 1 and i == 0:
+                await other_chains_finished.wait()  # Force completion out of input order.
+            finished.append(i)
+            if all(j in finished for j in range(size, len(rows))):
+                other_chains_finished.set()
+            return SimpleNamespace(response_ids=[i], extra_fields={"asr_previous_context": previous_context})
+
+        loop.generate_row = generate
+        return await asyncio.wait_for(
+            loop.generate_segments(
+                rows, {}, validate=trajectory != "sampled", training_context=trajectory != "validation"
+            ),
+            timeout=5,
+        )
+
+    outputs, texts = asyncio.run(run())
+    assert texts == names
+    assert [o.response_ids for o in outputs] == [[i] for i in range(len(rows))]
+    for i, output in enumerate(outputs):
+        history = names[max((i // size) * size, i - 2) : i]
+        if not history:
+            expected = ""
+        elif mode == "text":
+            expected = "Previous context: " + "\n".join(history)
+        else:
+            terms = ", ".join(f"*{name}*" for name in reversed(history))
+            expected = f"Pay extra attention to the following phrases/words: {terms}."
+        assert contexts[i] == output.extra_fields["asr_previous_context"] == expected
+    if len(heads) > 1:
+        assert finished[0] != 0
+
+
+@pytest.mark.parametrize("chain_size", [0, -2, True, False, 1.5, "2", None])
+def test_generated_context_rejects_invalid_chain_size(agent_loop, chain_size):
+    loop = agent_loop["ASRAgentLoop"]()
+    loop.config = SimpleNamespace(asr={"context_aware": {"enable": True, "chain_size": chain_size}})
+    loop.generate_row = AsyncMock()
+    with pytest.raises(ValueError, match="chain_size must be -1 or a positive integer"):
+        asyncio.run(loop.generate_segments([{}], {}, validate=False))
+    loop.generate_row.assert_not_called()
+
+
+def test_generated_chain_failure_cancels_other_chains(agent_loop):
+    loop = agent_loop["ASRAgentLoop"]()
+    loop.config = SimpleNamespace(asr={"context_aware": {"enable": True, "chain_size": 2}})
+    cancelled, started = [], []
+
+    async def run():
+        second_chain_started = asyncio.Event()
+
+        async def generate(row, *args, **kwargs):
+            started.append(row)
+            if row == 0:
+                await second_chain_started.wait()
+                raise RuntimeError("decode failed")
+            second_chain_started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                cancelled.append(row)
+                raise
+
+        loop.generate_row = generate
+        with pytest.raises(RuntimeError, match="decode failed"):
+            await asyncio.wait_for(loop.generate_segments(list(range(4)), {}, validate=False), timeout=5)
+
+    asyncio.run(run())
+    assert started == [0, 2]
+    assert cancelled == [2]
+
+
 def test_u2_validation_decodes_with_history_and_scores_full_reference_once(agent_loop):
     import json
 

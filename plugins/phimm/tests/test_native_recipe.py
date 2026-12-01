@@ -37,7 +37,14 @@ def test_context_defaults_to_one_previous_text_response(compose_recipe):
     assert config.asr.context_aware.mode == "text"
     assert config.asr.context_aware.max_history == 1
     assert config.asr.context_aware.max_terms == -1
+    assert config.asr.context_aware.chain_size == -1
     assert config.asr.context_aware.validation_source is None
+
+
+@pytest.mark.parametrize("kind", ["main", "eval"])
+def test_generated_chain_size_supports_native_override(compose_recipe, kind):
+    config = compose_recipe(kind=kind, overrides=["asr.context_aware.chain_size=3"])
+    assert config.asr.context_aware.chain_size == 3
 
 
 @pytest.mark.parametrize(
@@ -367,6 +374,7 @@ def test_evaluation_requires_explicit_model_and_experiment(compose_recipe):
 
 def test_raw_dataset_mixes_without_loading_audio_or_tokenizing(monkeypatch):
     import datasets
+
     from recipe.phimm.agentic import dataset
 
     sources = {
@@ -474,6 +482,7 @@ def test_incomplete_eval_fails_before_initializing_gpu_workers(compose_recipe):
 
 def test_removed_transform_is_rejected():
     import datasets
+
     from recipe.phimm.data.dataset import process_ds
 
     with pytest.raises(ValueError, match="Unsupported Base3a data transforms"):
@@ -488,6 +497,7 @@ def test_entrypoint_sends_resolved_config_to_fresh_worker(compose_recipe, monkey
     from types import ModuleType
 
     import ray
+
     from recipe.phimm.main_asr_remax import main
 
     received = []
@@ -578,6 +588,7 @@ def test_sampling_applies_configured_no_repeat_window(compose_recipe, validate, 
 
 def test_jsonl_loading_reads_updated_manifest_without_dataset_disk_cache(tmp_path, monkeypatch):
     import datasets
+
     from recipe.phimm.data.dataset import create_audio_dataset
 
     def forbidden(*args, **kwargs):

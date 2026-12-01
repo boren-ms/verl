@@ -704,6 +704,29 @@ examples. Set `offline_data.random_segment.segment_count` to choose another supp
 segment count, or enable the flag directly on an existing multi-segment config.
 Single-segment samples have no preceding context.
 
+Generated context can decode a recording as independent parallel chains. Set
+`asr.context_aware.chain_size=N` to process segments `1..N`,
+`N+1..2N`, and so on concurrently. Each chain decodes sequentially with its
+own initially empty history; `max_history` still controls the previous responses
+retained inside that chain. For example, with `N=3`:
+
+```text
+segment 1 → segment 2 → segment 3
+segment 4 → segment 5 → segment 6
+segment 7 → segment 8 → ...
+```
+
+The default `-1` keeps the full recording serial. `1` decodes all segments
+independently, without history. A positive N at least as large as the recording's
+segment count also keeps one serial chain. The final chain can be shorter.
+Outputs and saved previous-context instructions retain original segment order.
+This setting applies to generated context in sampled training, the greedy
+baseline and validation, in both text and bias modes. Reference and disabled
+context retain their existing behavior. Resetting context at chain boundaries
+changes recognition inputs; comparisons should record this setting. This limits
+chain length, not the number of concurrent requests; the rollout server controls
+execution capacity.
+
 Context settings live in one mapping:
 
 ```yaml
@@ -712,6 +735,7 @@ asr:
     enable: true
     mode: bias
     max_history: 1
+    chain_size: -1  # Set N for independent parallel chains of up to N segments.
     filter_common: true
     filter_numbers: true
     filter_fillers: true
