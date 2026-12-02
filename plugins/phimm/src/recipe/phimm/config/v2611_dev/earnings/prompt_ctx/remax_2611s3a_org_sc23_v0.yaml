@@ -57,6 +57,6 @@ asr:
   expected_training_steps: 1050
 
 trainer:
-  experiment_name: remax_2611s3a_org_sc23
+  experiment_name: remax_2611s3a_org_sc23_v0
   # floor(134,402 / 128) = 1050 full batches; 2 leftover rows.
   total_training_steps: 1050
