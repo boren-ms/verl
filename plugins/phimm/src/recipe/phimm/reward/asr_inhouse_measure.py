@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import uuid
 from pathlib import Path
 
@@ -195,23 +196,28 @@ def ensure_pack_dir(pack_dir: str | Path | None, remote_pack_root: str | None = 
     return pack
 
 
-_TER_BACKENDS: dict[str, object] = {}
+_TER_BACKENDS = threading.local()
 
 
 def _get_ter_backend(locale: str = "en-us"):
     """Return a cached ``dfmetrics.ter.TER`` configured for DisfluencyTolerant TER.
 
-    Backends are cached per ``locale`` so a single worker can score multiple
-    languages. The ``ter`` wheel is installed by ``ensure_pack_dir``; importing
-    here lets us bail out cleanly if it's not on the worker.
+    Cache per thread and ``locale``: agent loops score concurrently through
+    ``asyncio.to_thread``, while TER resets mutable disfluency-range state on
+    every call. Sharing an instance across threads can silently corrupt counts.
+    The ``ter`` wheel is installed by ``ensure_pack_dir``; importing here lets
+    us bail out cleanly if it's not on the worker.
     """
     loc = (locale or "en-us").lower()
-    backend = _TER_BACKENDS.get(loc)
+    backends = getattr(_TER_BACKENDS, "by_locale", None)
+    if backends is None:
+        backends = _TER_BACKENDS.by_locale = {}
+    backend = backends.get(loc)
     if backend is None:
         from dfmetrics.ter import TER  # type: ignore
 
         backend = TER(locale=loc, ter_type="disfluencytolerant")
-        _TER_BACKENDS[loc] = backend
+        backends[loc] = backend
     return backend
 
 
