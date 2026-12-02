@@ -3,7 +3,7 @@
 # Independent segment decoding; parent-level MoE disfluency-tolerant TER.
 defaults:
   - eval_base
-  - /data/val_data/inhouse/ter@_entity
+  - /data/val_data/inhouse/enus_dtest@_entity
   - _self_
 
 actor_rollout_ref:
@@ -17,7 +17,12 @@ data:
   max_prompt_length: 2048
   dataloader_num_workers: 0
   val_data:
-    - ${_entity}
+    # Keep the five TER datasets when using this compatibility preset.
+    - - ${_entity.0}
+      - ${_entity.1}
+      - ${_entity.2}
+      - ${_entity.3}
+      - ${_entity.4}
 
 asr:
   context_aware:

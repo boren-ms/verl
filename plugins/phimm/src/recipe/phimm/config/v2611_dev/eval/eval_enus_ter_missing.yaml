@@ -1,0 +1,11 @@
+# @package _global_
+# Complete en-US TER suite is reported by merging these two missing datasets
+# with audited existing Meetings / Product / Shiproom outputs. Never re-decode those three.
+defaults:
+  - eval_enus_ter
+  - _self_
+
+data:
+  val_data:
+    - - ${_entity.0}
+      - ${_entity.4}
