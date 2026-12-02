@@ -1,0 +1,31 @@
+# Retained Fisher rm23 uses contiguous23 physical manifests; split each component into 2 or 3 parts.
+# Original parent segment_reference_texts stay in manifests for provenance;
+# do not pass them as references aligned to the newly split audio paths.
+# Full transcription prompts: target_only disabled.
+- dataset_name: jsonl
+  jsonl_paths:
+  - az://orngwus2cresco/data/boren/data/Training/rm23_sc23_fl_fisher_context_v1/fisher_rm23/0000/data.jsonl.gz
+  - az://orngwus2cresco/data/boren/data/Training/rm23_sc23_fl_fisher_context_v1/fisher_rm23/0001/data.jsonl.gz
+  - az://orngwus2cresco/data/boren/data/Training/rm23_sc23_fl_fisher_context_v1/fisher_rm23/0002/data.jsonl.gz
+  - az://orngwus2cresco/data/boren/data/Training/rm23_sc23_fl_fisher_context_v1/fisher_rm23/0003/data.jsonl.gz
+  - az://orngwus2cresco/data/boren/data/Training/rm23_sc23_fl_fisher_context_v1/fisher_rm23/0004/data.jsonl.gz
+  - az://orngwus2cresco/data/boren/data/Training/rm23_sc23_fl_fisher_context_v1/fisher_rm23/0005/data.jsonl.gz
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+    target_only: false
+  post_process:
+    add_field:
+      fields:
+        data_source: fisher_rm23_sc23
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - rm23_sc23_source_paths
+      - rm23_sc23_source_manifest
+      - rm23_sc23_source_row
+      - rm23_sc23_split_counts
+      - rm23_sc23_parent_indices
+      - rm23_sc23_audio_lengths
+      - rm23_sc23_seed
