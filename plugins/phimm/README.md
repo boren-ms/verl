@@ -316,6 +316,32 @@ The training loader consumes the saved list unchanged. All sampled rollouts,
 greedy baselines and epochs reuse the same saved boundaries; validation is
 never randomly augmented. The normal per-segment token limits still apply.
 
+### Locale script hints
+
+Pass an explicit `locale` to `add_task_info` to append MoE's script guidance:
+
+```yaml
+add_task_info:
+  style: display
+  language: Chinese
+  lang_hint: true
+  locale: zh-TW
+```
+
+This produces:
+
+```text
+Transcribe the audio clip into text.<audio>
+The language is Chinese. Use Traditional Chinese for the transcription.
+```
+
+Locale matching is case-insensitive. The MoE mappings cover Bosnian/Croatian/
+Maltese Latin script, Kazakh/Kyrgyz/Serbian Cyrillic script, Traditional Chinese
+for `zh-TW`/`zh-HK`, and Simplified Chinese for `yue-CN`.
+Omitting `locale` or using an unmapped locale leaves the prompt unchanged.
+The option applies to `verb`, `lex`, and `display`; it does not infer a locale
+from row metadata or convert references or output text.
+
 ### Target-language-only transcription prompts
 
 Use `target_only` to explicitly ask the model to omit speech

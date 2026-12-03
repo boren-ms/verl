@@ -23,6 +23,19 @@ def test_language_alias_is_normalized():
     assert "The language is English." in get_task_prompt(language="en")
 
 
+def test_configured_script_hint_preserves_reference_and_row_locale():
+    ds = Dataset.from_list([{"text": "臺灣軟體", "language": "zh", "locale": "zh-HK"}])
+    task = dict(style="display", language="Chinese", lang_hint=True)
+    original = add_task_info(ds, **task)[0]
+    row = augment(ds, add_task_info={**task, "locale": "zh-TW"})[0]
+    assert original["prompt"] == "Transcribe the audio clip into text.<audio>\nThe language is Chinese."
+    assert row["prompt"] == original["prompt"] + " Use Traditional Chinese for the transcription."
+    assert row["gt_output"] == original["gt_output"] == "<src=Chinese><tgt=Chinese>\n<READABLE>\n臺灣軟體"
+    assert row["text"] == original["text"] == "臺灣軟體"
+    assert row["locale"] == original["locale"] == "zh-HK"
+    assert row["language"] == original["language"] == "Chinese"
+
+
 def test_config_language_overrides_audio_language():
     ds = Dataset.from_list([{"text": "Hello", "language": "en_fr"}])
     row = add_task_info(ds, **TASK)[0]

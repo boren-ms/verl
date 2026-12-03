@@ -51,6 +51,46 @@ def test_language_hint_can_describe_multiple_languages():
 
 
 @pytest.mark.parametrize("style", ["verb", "lex", "display"])
+@pytest.mark.parametrize("locale", ["zh-TW", "zh-tw", "ZH-TW", "zh-HK"])
+def test_traditional_chinese_script_hint(style, locale):
+    base = get_task_prompt(style, "Chinese")
+    assert get_task_prompt(style, "Chinese", locale=locale) == (
+        base + " Use Traditional Chinese for the transcription."
+    )
+
+
+@pytest.mark.parametrize(
+    "locale,language,script",
+    [
+        ("bs-BA", "Bosnian", "Bosnian Latin script"),
+        ("hr", "Croatian", "Croatian Latin script"),
+        ("kk-KZ", "Kazakh", "Kazakh Cyrillic script"),
+        ("ky-KG", "Kyrgyz", "Kyrgyz Cyrillic script"),
+        ("mt-MT", "Maltese", "Maltese Latin script"),
+        ("sr-Cyrl-RS", "Serbian", "Serbian Cyrillic script"),
+        ("yue-CN", "Cantonese", "Simplified Chinese"),
+    ],
+)
+def test_other_moe_script_hints(locale, language, script):
+    assert get_task_prompt(language=language, locale=locale).endswith(f" Use {script} for the transcription.")
+
+
+@pytest.mark.parametrize("locale", [None, "", "en-US", "zh-CN", "unknown"])
+def test_unmapped_locale_preserves_prompt(locale):
+    assert get_task_prompt(language="Chinese", locale=locale) == get_task_prompt(language="Chinese")
+
+
+def test_script_hint_with_detection_and_target_only():
+    prompt = get_task_prompt("display", "Chinese", lang_hint=False, locale="zh-TW")
+    assert prompt == (
+        "Detect the language and transcribe the audio clip into text.<audio>"
+        " Use Traditional Chinese for the transcription."
+    )
+    targeted = get_task_prompt("display", "Chinese", target_only=True, locale="zh-TW")
+    assert "The language is Chinese. Use Traditional Chinese for the transcription.\nTranscribe only" in targeted
+
+
+@pytest.mark.parametrize("style", ["verb", "lex", "display"])
 @pytest.mark.parametrize(
     "language,targets",
     [

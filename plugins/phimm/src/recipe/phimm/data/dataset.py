@@ -388,7 +388,7 @@ def mask_foreign_language(ds, *, task_info, **kwargs):
     return ds.map(transform, **pop_map_kwargs(kwargs), desc="Masking foreign-language speech")
 
 
-def add_task_info(ds, *, style="verb", language=None, lang_hint=False, target_only=False, **kwargs):
+def add_task_info(ds, *, style="verb", language=None, lang_hint=False, target_only=False, locale=None, **kwargs):
     """Add the prompt, formatted output, and resolved language without changing text."""
     if target_only:
         # Validate the configured targets before resolving per-row languages,
@@ -408,6 +408,7 @@ def add_task_info(ds, *, style="verb", language=None, lang_hint=False, target_on
                 language=lang,
                 lang_hint=lang_hint,
                 target_only=target_only,
+                locale=locale,
             ),
             "gt_output": get_task_output(
                 style=style,

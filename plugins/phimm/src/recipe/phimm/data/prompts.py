@@ -13,6 +13,26 @@ STYLES = {
     "display": ("", "READABLE"),
 }
 
+# Match MoE's LOCALE_SCRIPT_IN_PROMPT, using case-insensitive locale keys.
+LOCALE_SCRIPTS = {
+    "bs": "Bosnian Latin script",
+    "bs-ba": "Bosnian Latin script",
+    "hr": "Croatian Latin script",
+    "hr-hr": "Croatian Latin script",
+    "kk": "Kazakh Cyrillic script",
+    "kk-kz": "Kazakh Cyrillic script",
+    "ky": "Kyrgyz Cyrillic script",
+    "ky-kg": "Kyrgyz Cyrillic script",
+    "mt": "Maltese Latin script",
+    "mt-mt": "Maltese Latin script",
+    "sr": "Serbian Cyrillic script",
+    "sr-rs": "Serbian Cyrillic script",
+    "sr-cyrl-rs": "Serbian Cyrillic script",
+    "zh-hk": "Traditional Chinese",
+    "zh-tw": "Traditional Chinese",
+    "yue-cn": "Simplified Chinese",
+}
+
 
 def resolve_language(language):
     """Normalize language names/codes and resolve a random language if requested."""
@@ -48,8 +68,8 @@ def add_target_language_guidance(prompt, language, *, lang_hint=True):
     )
 
 
-def get_task_prompt(style="verb", language=None, *, lang_hint=True, target_only=False):
-    """Build a complete ASR prompt with its audio marker and optional language hint."""
+def get_task_prompt(style="verb", language=None, *, lang_hint=True, target_only=False, locale=None):
+    """Build an ASR prompt with optional language and explicit locale script hints."""
     if style not in STYLES:
         raise ValueError(f"Unknown style: {style!r}; expected verb, lex, or display")
     prompt = "Transcribe the audio clip into text."
@@ -57,6 +77,8 @@ def get_task_prompt(style="verb", language=None, *, lang_hint=True, target_only=
         prompt += f" {instruction}"
     languages = resolve_language(language).split() if language else []
     prompt = add_language_hint(f"{prompt}<audio>", languages if lang_hint else [])
+    if locale and (script := LOCALE_SCRIPTS.get(locale.casefold())):
+        prompt += f" Use {script} for the transcription."
     if target_only:
         prompt = add_target_language_guidance(prompt, language, lang_hint=lang_hint)
     return prompt
