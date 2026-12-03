@@ -1,0 +1,32 @@
+# @package _global_
+# Continue the original v0 checkpoint at 1050 for one more original-data epoch.
+# Cosine decay over the additional 1050 updates: 2.4e-6 -> 2.4e-7 (10%).
+defaults:
+  - remax_2611s3a_org_sc23_v0@_global_
+  - _self_
+
+actor_rollout_ref:
+  actor:
+    optim:
+      lr: 2.4e-6
+      lr_scheduler_type: cosine
+      min_lr_ratio: 0.1
+      num_cycles: 0.5
+      # LambdaLR restores its absolute step from the checkpoint. The warmup
+      # prefix is already consumed at resume; all NEW updates use cosine decay.
+      lr_warmup_steps: 1050
+      lr_warmup_steps_ratio: 0.0
+      total_training_steps: 2100
+      zero_indexed_step: true
+    checkpoint:
+      load_contents: [model, optimizer, extra]
+
+asr:
+  expected_training_steps: 2100
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v0_cos
+  total_epochs: 2
+  total_training_steps: 2100
+  resume_mode: resume_path
+  resume_from_path: az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_org_sc23/global_step_1050
