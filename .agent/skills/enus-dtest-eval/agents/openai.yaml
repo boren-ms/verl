@@ -1,0 +1,4 @@
+interface:
+  display_name: "EN-US Dtest Evaluation"
+  short_description: "Evaluate TER/EER suites and compare with baseline"
+  default_prompt: "Use $enus-dtest-eval to evaluate EN-US dtest and compare TER and EER with the baseline on their respective five-dataset suites."
