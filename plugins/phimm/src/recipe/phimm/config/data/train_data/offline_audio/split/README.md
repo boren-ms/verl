@@ -15,6 +15,10 @@ Data sources are `earnings_org`, `fl_org`, `fisher_org`, `earnings_sc23`, `fl_sc
 the loader's later normalization to the model's 16 kHz input rate. It uses the
 same manifest, data source, prompts and metadata fields as `fisher_sc23.yaml`.
 
+`fisher_sc23_sr44100_snrn5p10.yaml` additionally sets `snr: [-5, 10]`.
+The tag `snrn5p10` denotes -5 to +10 dB, sampled uniformly per utterance load;
+FFmpeg adds white noise after resampling.
+
 `fl_org_sc23_target_only.yaml` is a variant of `fl_org_sc23.yaml` with `add_task_info.target_only: true` for both FL entries. It instructs English-only transcription; JSONL paths, references, and data source names stay the same. `fl_org_sc23.yaml` explicitly disables target-only; the other dataset lists leave it unset.
 
 Original means the complete existing training clip, not an entire recording. Segmented uses the saved 2–3 chunks with the complete original transcript. FL includes the existing FL_only/TypeA/TypeB/TypeC examples, including empty references. All source metadata and transcripts are retained. The source audio already resides on Orange and is referenced, not duplicated. Some Earnings and FL originals have no eligible segmented counterpart.
