@@ -9,6 +9,8 @@ import subprocess
 import numpy as np
 import soundfile as sf
 
+from verl.audio_source import sample_audio_settings
+
 
 def _run_ffmpeg(arguments, payload=None, *, measure=False):
     command = [
@@ -59,24 +61,6 @@ def _process(data, rate, filters, *, measure=False, output_rate=None):
     if output_rate is not None:
         arguments += ["-ar", str(output_rate)]
     return _run_ffmpeg(arguments, np.asarray(data, dtype="<f8").tobytes(), measure=measure)
-
-
-def _sample_settings(settings):
-    sampled = {}
-    for key, value in settings.items():
-        if isinstance(value, dict):
-            sampled[key] = _sample_settings(value)
-        elif isinstance(value, list):
-            low, high = value
-            if low == high:
-                sampled[key] = low
-            elif key in {"aresample", "asetrate"}:
-                sampled[key] = int(np.random.randint(low, high + 1))
-            else:
-                sampled[key] = float(np.random.uniform(low, high))
-        else:
-            sampled[key] = value
-    return sampled
 
 
 def _filter_chain(settings, rate):
@@ -151,13 +135,13 @@ def duration_preview_spec(spec):
 
 
 def postprocess_audio(data, rate, *, target_rate=None, settings=None):
-    """Uniformly sample named settings and execute all signal processing in FFmpeg."""
+    """Apply stored settings; resolve ranges in direct, unmapped references if needed."""
     settings = dict(settings or {})
     if target_rate is not None and target_rate != rate:
         settings["aresample"] = target_rate
     if not settings:
         return data, rate
-    sampled = _sample_settings(settings)
+    sampled = sample_audio_settings(settings)
     chain, output_rate = _filter_chain(sampled, rate)
     if not chain and "snr" not in sampled:
         return data, rate

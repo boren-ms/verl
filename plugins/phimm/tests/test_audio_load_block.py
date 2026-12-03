@@ -2,12 +2,67 @@
 
 import json
 
+import numpy as np
 import pytest
 from datasets import Dataset
 from omegaconf import OmegaConf
 from recipe.phimm.agentic.dataset import ASRDataset
 from recipe.phimm.data.dataset import process_ds
 from recipe.phimm.utils.audio import load_raw_audio
+
+
+def test_block_samples_fixed_parameters_reproducibly_across_workers():
+    data = Dataset.from_list([{"audio_path": ["first.wav", "second.wav"], "id": index} for index in range(4)])
+    settings = {
+        "seed": 17,
+        "aresample": [8000, 16000],
+        "snr": [-5, 5],
+        "aecho": {"delays": [250, 500], "decays": [0.6, 0.85]},
+    }
+    first = process_ds(data, audio_augment=settings)
+    parallel = process_ds(data, audio_augment={**settings, "num_proc": 2})
+    assert first.to_list() == parallel.to_list()
+    assert first.to_list() == process_ds(data, audio_augment=settings).to_list()
+    assert first.to_list() != process_ds(data, audio_augment={**settings, "seed": 18}).to_list()
+    delays = []
+    for row in first:
+        for source in row["audio_path"]:
+            for bounds, low, high in [
+                (source["aresample"], 8000, 16000),
+                (source["snr"], -5, 5),
+                (source["aecho"]["delays"], 250, 500),
+                (source["aecho"]["decays"], 0.6, 0.85),
+            ]:
+                assert low <= bounds[0] == bounds[1] <= high
+            assert isinstance(source["aresample"][0], int)
+            delays.append(source["aecho"]["delays"][0])
+    assert len(set(delays)) == 8
+
+
+def test_mapped_echo_load_reuses_draw_without_sampling(tmp_path, monkeypatch):
+    import soundfile as sf
+
+    path = tmp_path / "impulse.wav"
+    waveform = np.zeros(16000, dtype=np.float32)
+    waveform[0] = 0.5
+    sf.write(path, waveform, 16000, subtype="FLOAT")
+    data = Dataset.from_list([{"audio_path": str(path)}])
+    source = process_ds(
+        data,
+        audio_augment={"aecho": {"delays": [250, 500], "decays": [0.6, 0.85]}},
+    )[0]["audio_path"][0]
+
+    def forbid_sampling(*args, **kwargs):
+        raise AssertionError("Loading mapped echo must not sample parameters")
+
+    monkeypatch.setattr(np.random, "uniform", forbid_sampling)
+    monkeypatch.setattr(np.random, "randint", forbid_sampling)
+    first, rate = load_raw_audio({"audio_path": source})
+    second, second_rate = load_raw_audio({"audio_path": source})
+    assert rate == second_rate == 16000
+    np.testing.assert_array_equal(first, second)
+    echo_index = np.flatnonzero(first[1:])[0] + 1
+    assert echo_index == pytest.approx(source["aecho"]["delays"][0] * 16, abs=1)
 
 
 @pytest.mark.parametrize(

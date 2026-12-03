@@ -160,14 +160,15 @@ def test_snr_is_sampled_uniformly_per_utterance_load(source, json_encoded):
     assert not np.allclose(observed, np.round(observed))
 
 
-def test_data_block_preserves_range_until_loading(source):
+def test_data_block_samples_snr_before_loading(source):
     data = Dataset.from_list([{"audio_path": [source, source]}])
     processed = process_ds(data, audio_augment=OmegaConf.create({"snr": [0, 12]}))
     specs = processed[0]["audio_path"]
-    assert [spec["snr"] for spec in specs] == [[0, 12], [0, 12]]
+    assert all(0 <= spec["snr"][0] == spec["snr"][1] <= 12 for spec in specs)
+    assert specs[0]["snr"] != specs[1]["snr"]
     clean, _ = load_raw_audio({"audio_path": source})
     measured = [measured_snr(clean, load_raw_audio({"audio_path": spec})[0]) for spec in specs]
-    assert all(0 <= value <= 12 for value in measured)
+    assert measured == pytest.approx([spec["snr"][0] for spec in specs], abs=1e-4)
     assert abs(measured[0] - measured[1]) > 1e-5
 
 

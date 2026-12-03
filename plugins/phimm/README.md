@@ -97,12 +97,17 @@ post_process:
 ```
 
 Each numerical setting accepts a fixed value or `[min, max]`, except `snr`,
-which always requires a range. Values are independently sampled uniformly on
-each utterance/segment load, not during dataset mapping. `aresample` and
+which always requires a range. The `audio_augment` block independently samples
+values uniformly for each utterance/segment during dataset mapping. Its optional
+`seed` defaults to 0; draws depend on the seed and source-row index and are stable
+across map worker counts. Audio loading uses the stored values without drawing
+new parameter values. `aresample` and
 `asetrate` ranges sample integer Hz uniformly, including both endpoints.
 Other ranges sample continuous values in their stated units. `[x, x]` fixes a
-value. NumPy's global random state chooses parameters and the FFmpeg noise seed,
-following worker seeding. Categorical and boolean settings remain fixed.
+value. Direct structured audio references that bypass this block still resolve
+ranges at load time. FFmpeg noise realizations use NumPy's worker random state
+and remain fresh on each load, even with a fixed SNR. Categorical and boolean
+settings remain fixed.
 
 These named FFmpeg filters and options are supported:
 
@@ -182,18 +187,18 @@ converts segment lists entry by entry, preserving their order and boundaries:
 audio_path:
   - audio_path: clip.wav
     aresample: [44100, 44100]
-    atempo: [0.9, 1.1]
-    snr: [0, 12]
+    atempo: [1.02, 1.02]  # Example stored draw from [0.9, 1.1].
+    snr: [7.4, 7.4]      # Example stored draw from [0, 12].
 ```
 
-Scalar numeric settings become `[x, x]` in the mapped dictionaries so Arrow
-can align fixed and ranged settings across sources.
+Sampled and scalar numeric settings become `[x, x]` in the mapped dictionaries
+so Arrow can align settings across sources and retain each fixed draw.
 
 Explicit block settings override existing settings. `audio_augment: {}` wraps
 paths without adding effects. Arrow-inserted null optional fields are treated
 as unset. Mapping runs after path mapping/field renaming and before caching
 and RL formatting. Caching deduplicates physical files and retains settings;
-augmentation is applied fresh when audio is loaded. Source manifests are not
+audio loading applies the stored parameters. Source manifests are not
 rewritten. The old `audio_load`, `sr`, `snr_db` and `ffmpeg_filters` interfaces
 are rejected; use `audio_augment` with named FFmpeg settings instead.
 

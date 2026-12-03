@@ -3,6 +3,29 @@
 import json
 import math
 
+import numpy as np
+
+
+def sample_audio_settings(settings, rng=None):
+    """Resolve numeric ranges, retaining fixed categorical and boolean settings."""
+    rng = np.random if rng is None else rng
+    sampled = {}
+    for key, value in settings.items():
+        if isinstance(value, dict):
+            sampled[key] = sample_audio_settings(value, rng)
+        elif isinstance(value, list):
+            low, high = value
+            if low == high:
+                sampled[key] = low
+            elif key in {"aresample", "asetrate"}:
+                randint = rng.integers if hasattr(rng, "integers") else rng.randint
+                sampled[key] = int(randint(low, high + 1))
+            else:
+                sampled[key] = float(rng.uniform(low, high))
+        else:
+            sampled[key] = value
+    return sampled
+
 
 def _range_selector(value: dict) -> str:
     """Convert flat start/end fields to the existing selector syntax."""

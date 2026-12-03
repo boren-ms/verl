@@ -8,6 +8,7 @@ import string
 from pathlib import Path
 
 import blobfile as bf
+import numpy as np
 import pyarrow as pa
 import pyarrow.json as pjson
 from datasets import Dataset, Sequence, Value, concatenate_datasets
@@ -22,7 +23,7 @@ from recipe.phimm.utils.shared import (
 )
 
 from verl.audio_cache import submit_audio_cache_dataset
-from verl.audio_source import AUDIO_AUGMENT_FIELDS, canonical_audio_spec, parse_audio_spec
+from verl.audio_source import AUDIO_AUGMENT_FIELDS, canonical_audio_spec, parse_audio_spec, sample_audio_settings
 
 
 def jsonl_dataset(jsonl_paths, **kwargs):
@@ -202,8 +203,11 @@ def cache_audio(ds, **kwargs):
 
 
 def audio_augment(ds, **kwargs):
-    """Assign load requirements as a list of dictionaries, one per segment."""
+    """Sample fixed augmentation settings per source during dataset preparation."""
     map_kwargs = pop_map_kwargs(kwargs)
+    seed = kwargs.pop("seed", 0)
+    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+        raise ValueError("audio_augment seed must be a nonnegative integer")
     kwargs = {
         key: OmegaConf.to_container(value, resolve=True) if OmegaConf.is_config(value) else value
         for key, value in kwargs.items()
@@ -216,24 +220,33 @@ def audio_augment(ds, **kwargs):
     if "audio_path" not in ds.column_names:
         raise ValueError("audio_augment requires an audio_path column")
 
-    def prepare_source(source):
+    def prepare_source(source, rng):
         if not isinstance(source, str | dict) or not source:
             raise ValueError("audio_augment requires non-empty audio_path strings or dictionaries")
         spec = parse_audio_spec(source)
         if spec is None:
             spec = {"audio_path": source}
         result = {**spec, **kwargs}
+        settings = sample_audio_settings(
+            {key: value for key, value in result.items() if key in AUDIO_AUGMENT_FIELDS}, rng
+        )
+        # Keep Arrow's range-shaped representation, but fix both bounds to the draw.
+        if "snr" in settings:
+            settings["snr"] = [settings["snr"], settings["snr"]]
+        result.update(settings)
         return canonical_audio_spec(parse_audio_spec(result))
 
-    def map_fn(row):
+    def map_fn(row, index):
+        # Stable across map worker counts and independent of rollout worker RNG.
+        rng = np.random.default_rng(np.random.SeedSequence([seed, index]))
         paths = row["audio_path"]
         if isinstance(paths, list):
             if not paths:
                 raise ValueError("audio_augment requires a non-empty audio_path list")
-            return {"audio_path": [prepare_source(path) for path in paths]}
-        return {"audio_path": [prepare_source(paths)]}
+            return {"audio_path": [prepare_source(path, rng) for path in paths]}
+        return {"audio_path": [prepare_source(paths, rng)]}
 
-    return ds.map(map_fn, **map_kwargs, desc="Assigning audio augmentation settings")
+    return ds.map(map_fn, with_indices=True, **map_kwargs, desc="Sampling audio augmentation settings")
 
 
 def rename_fields(ds, **kwargs):
