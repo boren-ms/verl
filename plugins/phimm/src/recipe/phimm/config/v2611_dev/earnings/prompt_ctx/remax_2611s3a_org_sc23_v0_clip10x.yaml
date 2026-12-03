@@ -1,0 +1,13 @@
+# @package _global_
+# v0 with both GSPO clipping bounds multiplied by 10.
+defaults:
+  - remax_2611s3a_org_sc23_v0@_global_
+  - _self_
+
+actor_rollout_ref:
+  actor:
+    clip_ratio_low: 0.003
+    clip_ratio_high: 0.004
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v0_clip10x
