@@ -1,0 +1,29 @@
+# @package _global_
+# 2611r2 Base1a step 900: clean Earnings22 chunks, longform, and VoxPopuli.
+defaults:
+  - eval_base
+  - /data/val_data/openasr/earnings22_voxpopuli_clean_verb_langhint_zip@_clean_val
+  - _self_
+
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/boren/outputs/v2611_eval/main2611_r2_finalbest_20261109/exports/main_base1a_2611r2_s900/qwen_hf
+    lora_rank: 0
+
+data:
+  dataloader_num_workers: 0
+  max_audio_dur: null
+  val_data:
+    - ${_clean_val}
+
+trainer:
+  project_name: v2611_eval
+  experiment_name: 2611r2_s900_earnings22_voxpopuli_clean
+  nnodes: 1
+  n_gpus_per_node: 8
+  resume_mode: disable
+  val_only: true
+
+asr:
+  context_aware:
+    enable: false
