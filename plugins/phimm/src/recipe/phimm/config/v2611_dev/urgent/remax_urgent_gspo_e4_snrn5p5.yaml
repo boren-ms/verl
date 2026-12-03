@@ -1,0 +1,14 @@
+# @package _global_
+# Parent GSPO settings with online uniform SNR [-5, +5] dB white noise.
+# Preserve training rows, validation, model, optimizer and rewards.
+defaults:
+  - remax_urgent_gspo_e4
+  - /data/train_data/noisy/ls_rir_verb_langhint_snrn5p5@_urgent_snrn5p5_train
+  - _self_
+
+data:
+  train_data:
+    - ${_urgent_snrn5p5_train}
+
+trainer:
+  experiment_name: remax_urgent_gspo_e4_snrn5p5
