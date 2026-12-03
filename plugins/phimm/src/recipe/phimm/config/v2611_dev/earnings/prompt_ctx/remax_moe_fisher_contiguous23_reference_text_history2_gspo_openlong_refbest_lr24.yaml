@@ -5,7 +5,7 @@
 # Export and merge that checkpoint to hf_export/ before launching this recipe.
 
 defaults:
-  - remax_moe_fisher_contiguous23_reference_text_history2_gspo_coraal
+  - fisher/remax_moe_fisher_contiguous23_reference_text_history2_gspo_coraal
   - /data/val_data/openasr/openlong_seg_verb_langhint_zip@_fisher_openlong_val
   - _self_
 
