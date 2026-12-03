@@ -27,15 +27,16 @@ def test_block_samples_fixed_parameters_reproducibly_across_workers():
     delays = []
     for row in first:
         for source in row["audio_path"]:
-            for bounds, low, high in [
+            for value, low, high in [
                 (source["aresample"], 8000, 16000),
                 (source["snr"], -5, 5),
                 (source["aecho"]["delays"], 250, 500),
                 (source["aecho"]["decays"], 0.6, 0.85),
             ]:
-                assert low <= bounds[0] == bounds[1] <= high
-            assert isinstance(source["aresample"][0], int)
-            delays.append(source["aecho"]["delays"][0])
+                assert isinstance(value, int | float)
+                assert low <= value <= high
+            assert isinstance(source["aresample"], int)
+            delays.append(source["aecho"]["delays"])
     assert len(set(delays)) == 8
 
 
@@ -62,7 +63,7 @@ def test_mapped_echo_load_reuses_draw_without_sampling(tmp_path, monkeypatch):
     assert rate == second_rate == 16000
     np.testing.assert_array_equal(first, second)
     echo_index = np.flatnonzero(first[1:])[0] + 1
-    assert echo_index == pytest.approx(source["aecho"]["delays"][0] * 16, abs=1)
+    assert echo_index == pytest.approx(source["aecho"]["delays"] * 16, abs=1)
 
 
 @pytest.mark.parametrize(
@@ -83,7 +84,7 @@ def test_audio_augment_block_wraps_paths_and_preserves_metadata(paths, json_enco
     actual = process_ds(data, audio_augment={"aresample": 44100})[0]
 
     wrapped = actual["audio_path"]
-    assert wrapped == [{"audio_path": path, "aresample": [44100, 44100]} for path in originals]
+    assert wrapped == [{"audio_path": path, "aresample": 44100} for path in originals]
     assert actual["text"] == "reference"
     assert actual["id"] == "original"
     assert data[0]["audio_path"] == paths
@@ -97,7 +98,7 @@ def test_audio_augment_updates_existing_json_and_preserves_path_selectors():
     twice = process_ds(once, audio_augment={"aresample": 8000})
 
     assert once.to_list() == twice.to_list()
-    assert once[0]["audio_path"] == [{"audio_path": "original.wav#1:3#0%:50%", "aresample": [8000, 8000]}]
+    assert once[0]["audio_path"] == [{"audio_path": "original.wav#1:3#0%:50%", "aresample": 8000}]
 
 
 def test_empty_audio_augment_block_wraps_plain_paths_but_retains_existing_settings():
@@ -107,7 +108,7 @@ def test_empty_audio_augment_block_wraps_plain_paths_but_retains_existing_settin
     paths = process_ds(data, audio_augment={})[0]["audio_path"]
     assert paths == [
         {"audio_path": "plain.wav", "aresample": None},
-        {"audio_path": "other.wav", "aresample": [8000, 8000]},
+        {"audio_path": "other.wav", "aresample": 8000},
     ]
 
 
@@ -127,7 +128,7 @@ def test_audio_augment_follows_path_mapping_and_field_rename():
         rename_fields={"mappings": {"audio_path": "source"}},
         audio_augment={"aresample": 8000},
     )
-    assert result[0]["audio_path"] == [{"audio_path": "new/clip.wav", "aresample": [8000, 8000]}]
+    assert result[0]["audio_path"] == [{"audio_path": "new/clip.wav", "aresample": 8000}]
 
 
 def test_audio_augment_updates_existing_dictionaries_idempotently():
@@ -135,16 +136,16 @@ def test_audio_augment_updates_existing_dictionaries_idempotently():
     once = process_ds(data, audio_augment={"aresample": 44100})
     twice = process_ds(once, audio_augment={"aresample": 44100})
     assert once.to_list() == twice.to_list()
-    assert once[0]["audio_path"] == [{"audio_path": "clip.wav", "aresample": [44100, 44100], "start": 0, "end": -1}]
+    assert once[0]["audio_path"] == [{"audio_path": "clip.wav", "aresample": 44100, "start": 0, "end": -1}]
 
 
 def test_flat_block_updates_start_and_retains_existing_end():
     data = Dataset.from_list([{"audio_path": [{"audio_path": "clip.wav", "start": 1, "end": 3}]}])
     result = process_ds(data, audio_augment={"aresample": 44100, "start": 0})
-    assert result[0]["audio_path"] == [{"audio_path": "clip.wav", "aresample": [44100, 44100], "start": 0, "end": 3}]
+    assert result[0]["audio_path"] == [{"audio_path": "clip.wav", "aresample": 44100, "start": 0, "end": 3}]
     restored = process_ds(result, audio_augment={"start": "10%", "end": "-10%"})
     assert restored[0]["audio_path"] == [
-        {"audio_path": "clip.wav", "aresample": [44100, 44100], "start": "10%", "end": "-10%"}
+        {"audio_path": "clip.wav", "aresample": 44100, "start": "10%", "end": "-10%"}
     ]
 
 
@@ -237,7 +238,8 @@ def test_scalar_and_range_settings_align_across_training_sources(tmp_path):
     for index in range(2):
         segment = data[index]["asr_segments"][0]
         spec = segment["audio_path"]
-        assert len(spec["aresample"]) == len(spec["equalizer"]["g"]) == 2
+        assert isinstance(spec["aresample"], int)
+        assert isinstance(spec["equalizer"]["g"], float)
         audio, rate = load_raw_audio(segment)
         assert 8000 <= rate <= 16000
         assert len(audio) == rate

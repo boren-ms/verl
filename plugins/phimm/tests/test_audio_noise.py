@@ -31,10 +31,11 @@ def measured_snr(clean, noisy):
 @pytest.mark.parametrize("snr", [-10, 0, 10, 30])
 @pytest.mark.parametrize("rate", [8000, 44100])
 @pytest.mark.parametrize("json_encoded", [False, True])
-def test_noise_snr_after_selection_and_resampling(source, snr, rate, json_encoded):
+@pytest.mark.parametrize("as_range", [False, True])
+def test_noise_snr_after_selection_and_resampling(source, snr, rate, json_encoded, as_range):
     settings = {"audio_path": source + "#0.25:1.75", "start": "10%", "end": "90%", "aresample": rate}
     clean, clean_rate = load_raw_audio({"audio_path": settings})
-    spec = {**settings, "snr": [snr, snr]}
+    spec = {**settings, "snr": [snr, snr] if as_range else snr}
     reference = json.dumps(spec) if json_encoded else spec
 
     noisy, noisy_rate = load_raw_audio({"audio_path": reference})
@@ -70,7 +71,8 @@ def test_silence_stays_silent(tmp_path):
     "snr",
     [
         True,
-        10,
+        float("nan"),
+        float("inf"),
         "10",
         None,
         [],
@@ -97,7 +99,7 @@ def test_block_assigns_noise_and_allows_overrides(source):
     processed = process_ds(data, audio_augment=settings)
     clean, _ = load_raw_audio({"audio_path": {"audio_path": source, "aresample": 44100}})
     for spec in processed[0]["audio_path"]:
-        assert spec["snr"] == [10, 10]
+        assert spec["snr"] == 10.0
         noisy, _ = load_raw_audio({"audio_path": spec})
         assert measured_snr(clean, noisy) == pytest.approx(10, abs=1e-4)
     assert data[0]["audio_path"][0] == source
@@ -164,12 +166,17 @@ def test_data_block_samples_snr_before_loading(source):
     data = Dataset.from_list([{"audio_path": [source, source]}])
     processed = process_ds(data, audio_augment=OmegaConf.create({"snr": [0, 12]}))
     specs = processed[0]["audio_path"]
-    assert all(0 <= spec["snr"][0] == spec["snr"][1] <= 12 for spec in specs)
+    assert all(isinstance(spec["snr"], float) and 0 <= spec["snr"] <= 12 for spec in specs)
     assert specs[0]["snr"] != specs[1]["snr"]
     clean, _ = load_raw_audio({"audio_path": source})
     measured = [measured_snr(clean, load_raw_audio({"audio_path": spec})[0]) for spec in specs]
-    assert measured == pytest.approx([spec["snr"][0] for spec in specs], abs=1e-4)
+    assert measured == pytest.approx([spec["snr"] for spec in specs], abs=1e-4)
     assert abs(measured[0] - measured[1]) > 1e-5
+    first, _ = load_raw_audio({"audio_path": specs[0]})
+    second, _ = load_raw_audio({"audio_path": specs[0]})
+    assert not np.array_equal(first, second)
+    assert measured_snr(clean, first) == pytest.approx(specs[0]["snr"], abs=1e-4)
+    assert measured_snr(clean, second) == pytest.approx(specs[0]["snr"], abs=1e-4)
 
 
 def test_old_scalar_snr_field_is_rejected():

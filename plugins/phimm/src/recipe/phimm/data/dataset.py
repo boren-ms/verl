@@ -230,9 +230,6 @@ def audio_augment(ds, **kwargs):
         settings = sample_audio_settings(
             {key: value for key, value in result.items() if key in AUDIO_AUGMENT_FIELDS}, rng
         )
-        # Keep Arrow's range-shaped representation, but fix both bounds to the draw.
-        if "snr" in settings:
-            settings["snr"] = [settings["snr"], settings["snr"]]
         result.update(settings)
         return canonical_audio_spec(parse_audio_spec(result))
 
