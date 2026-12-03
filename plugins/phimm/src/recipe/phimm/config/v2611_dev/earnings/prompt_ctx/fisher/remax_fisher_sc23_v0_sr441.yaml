@@ -1,0 +1,12 @@
+# @package _global_
+# Fisher SC23 v0 with FFmpeg resampling to 44.1 kHz before model processing.
+defaults:
+  - /v2611_dev/earnings/prompt_ctx/fisher/remax_fisher_sc23_v0@_global_
+  - /data/train_data/offline_audio/split/fisher_sc23_sr44100@_fisher_sc23_sr441_train
+  - _self_
+
+data:
+  train_data: ${_fisher_sc23_sr441_train}
+
+trainer:
+  experiment_name: remax_fisher_sc23_v0_sr441
