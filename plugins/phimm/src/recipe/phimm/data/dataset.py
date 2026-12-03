@@ -1,6 +1,7 @@
 """JSONL loading and transforms required by Base3a training and validation."""
 
 import gzip
+import json
 import os
 import re
 import string
@@ -10,7 +11,7 @@ import blobfile as bf
 import pyarrow as pa
 import pyarrow.json as pjson
 from datasets import Dataset, Sequence, Value, concatenate_datasets
-
+from omegaconf import OmegaConf
 from recipe.phimm.data.prompts import get_task_output, get_task_prompt, resolve_language
 from recipe.phimm.utils.languages import LANGUAGES
 from recipe.phimm.utils.shared import (
@@ -19,7 +20,9 @@ from recipe.phimm.utils.shared import (
     get_value,
     rank_print,
 )
+
 from verl.audio_cache import submit_audio_cache_dataset
+from verl.audio_source import AUDIO_AUGMENT_FIELDS, canonical_audio_spec, parse_audio_spec
 
 
 def jsonl_dataset(jsonl_paths, **kwargs):
@@ -198,6 +201,41 @@ def cache_audio(ds, **kwargs):
     return ds
 
 
+def audio_augment(ds, **kwargs):
+    """Assign load requirements as a list of dictionaries, one per segment."""
+    map_kwargs = pop_map_kwargs(kwargs)
+    kwargs = {
+        key: OmegaConf.to_container(value, resolve=True) if OmegaConf.is_config(value) else value
+        for key, value in kwargs.items()
+    }
+    unsupported = set(kwargs) - AUDIO_AUGMENT_FIELDS - {"start", "end"}
+    if unsupported:
+        raise ValueError(f"Unsupported audio_augment requirements: {sorted(unsupported)}")
+    # Validate settings even for an empty dataset, before any audio I/O.
+    parse_audio_spec(json.dumps({"audio_path": "validation", **kwargs}))
+    if "audio_path" not in ds.column_names:
+        raise ValueError("audio_augment requires an audio_path column")
+
+    def prepare_source(source):
+        if not isinstance(source, str | dict) or not source:
+            raise ValueError("audio_augment requires non-empty audio_path strings or dictionaries")
+        spec = parse_audio_spec(source)
+        if spec is None:
+            spec = {"audio_path": source}
+        result = {**spec, **kwargs}
+        return canonical_audio_spec(parse_audio_spec(result))
+
+    def map_fn(row):
+        paths = row["audio_path"]
+        if isinstance(paths, list):
+            if not paths:
+                raise ValueError("audio_augment requires a non-empty audio_path list")
+            return {"audio_path": [prepare_source(path) for path in paths]}
+        return {"audio_path": [prepare_source(paths)]}
+
+    return ds.map(map_fn, **map_kwargs, desc="Assigning audio augmentation settings")
+
+
 def rename_fields(ds, **kwargs):
     """Map the dataset fields."""
     mappings = kwargs.get("mappings", {})
@@ -292,6 +330,7 @@ def process_ds(ds, **kwargs):
         "path_map",
         "rename_fields",
         "clean_tagged_text",
+        "audio_augment",
         "cache_audio",
         "add_field",
         "verl_format",
@@ -307,6 +346,9 @@ def process_ds(ds, **kwargs):
     if "clean_tagged_text" in kwargs:
         clean_tagged_text_kwargs = dict(kwargs.get("clean_tagged_text") or {})
         ds = clean_tagged_text(ds, **merge_kwargs(map_kwargs, clean_tagged_text_kwargs))
+    if "audio_augment" in kwargs:
+        audio_augment_kwargs = dict(kwargs.get("audio_augment") or {})
+        ds = audio_augment(ds, **merge_kwargs(map_kwargs, audio_augment_kwargs))
     if "cache_audio" in kwargs:
         cache_audio_kwargs = kwargs.get("cache_audio") or {}
         ds = cache_audio(ds, **merge_kwargs(map_kwargs, cache_audio_kwargs))

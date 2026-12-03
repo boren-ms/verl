@@ -7,10 +7,12 @@ import blobfile as bf
 import numpy as np
 import soundfile as sf
 from cachetools import FIFOCache, cached
-
 from recipe.phimm.data.chunk import load_chunk_example, load_chunk_sample
+from recipe.phimm.utils.audio_ffmpeg import postprocess_audio
+
 from verl.audio_cache import localize_audio_source, split_audio_sources
 from verl.audio_chunk import read_chunk_audio, split_chunk_audio_source
+from verl.audio_source import AUDIO_AUGMENT_FIELDS, audio_spec_source, parse_audio_spec
 from verl.audio_zip import read_zip_audio, split_zip_audio_source
 
 logger = logging.getLogger(__name__)
@@ -68,14 +70,7 @@ def sf_write(file_path, audio, sr):
 
 def resample_audio(x, fs, target_fs=TARGET_SAMPLE_RATE):
     """Resample audio to target_fs if needed."""
-    if fs != target_fs:
-        import torch
-        import torchaudio.functional as F
-
-        waveform = torch.from_numpy(x.T if x.ndim > 1 else x)
-        x = F.resample(waveform, fs, target_fs).numpy()
-        fs = target_fs
-    return x, fs
+    return postprocess_audio(x, fs, target_rate=target_fs)
 
 
 def limit_audio(x, fs, max_dur=None, min_dur=MIN_AUDIO_DURATION):
@@ -137,12 +132,26 @@ def _parse_range_endpoint(value: str, default=None):
 
 
 def get_audio_duration(source):
-    """Read duration from headers without decoding waveforms or using ChunkManager.
+    """Read source duration, or preview the longest time-changing augmentation.
 
+    Unaugmented sources use headers without decoding waveforms or ChunkManager.
     Archive references read only the selected encoded entry. Legacy chunk
     references use the byte index rather than ChunkManager. Ordinary remote
     files use a seekable BlobFile, preferring an existing local copy.
     """
+    spec = parse_audio_spec(source)
+    if spec is not None:
+        if any(name in spec for name in ("asetrate", "atempo", "aecho", "adelay", "apad")):
+            # Preview duration-changing effects at their longest configured settings.
+            # Keep waveform loaders out of dataset transform fingerprints, which
+            # would otherwise traverse their populated decode caches.
+            from recipe.phimm.utils.audio import load_raw_audio
+            from recipe.phimm.utils.audio_ffmpeg import duration_preview_spec
+
+            data, rate = load_raw_audio({"audio_path": duration_preview_spec(spec)})
+            return len(data) / rate
+        # Resampling changes the sample count, not the intended duration.
+        return get_audio_duration(audio_spec_source(spec))
     if _is_time_chunk_spec(source) and (";" not in source or _is_time_chunk_spec(source.rpartition("#")[0])):
         inner, _, tail = source.rpartition("#")
         duration = get_audio_duration(inner)
@@ -286,6 +295,12 @@ def _load_chunk(spec):
 
 def _load_audio_source(source):
     """Load one source, or concatenate semicolon-separated sources in order."""
+    spec = parse_audio_spec(source)
+    if spec is not None:
+        data, sr = _load_audio_source(audio_spec_source(spec))
+        return postprocess_audio(
+            data, sr, settings={key: value for key, value in spec.items() if key in AUDIO_AUGMENT_FIELDS}
+        )
     # Apply an outer selector before splitting concatenated inner time ranges.
     if _is_time_chunk_spec(source) and _is_time_chunk_spec(source.rpartition("#")[0]):
         data, sr = _load_time_chunk(source)

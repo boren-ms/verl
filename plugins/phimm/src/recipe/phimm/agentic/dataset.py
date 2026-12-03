@@ -7,10 +7,11 @@ from collections.abc import Mapping, Sequence
 
 import datasets
 import pyarrow as pa
+from recipe.phimm.data.dataset import audio_augment, create_audio_dataset
+from recipe.phimm.utils.audio import set_chunk_load_mode
 from torch.utils.data import Dataset
 
-from recipe.phimm.data.dataset import create_audio_dataset
-from recipe.phimm.utils.audio import set_chunk_load_mode
+from verl.audio_source import parse_audio_spec
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +92,14 @@ def _align_null_features(data_sets):
 
 def _align_source_features(data_sets):
     """Align scalar/list audio and provenance metadata before merging sources."""
+    audio_features = [ds.features.get("audio_path") for ds in data_sets]
+    if any(
+        isinstance(getattr(feature, "feature", None), dict)
+        or (isinstance(feature, list) and feature and isinstance(feature[0], dict))
+        for feature in audio_features
+    ):
+        # Arrow cannot combine list-of-struct paths with scalar/list strings.
+        data_sets = [audio_augment(ds) if "audio_path" in ds.column_names else ds for ds in data_sets]
     list_audio_fields = {
         name
         for ds in data_sets
@@ -358,9 +367,11 @@ class ASRDataset(Dataset):
             if overrides:
                 fields["extra_info"] = overrides
             if isinstance(paths, list):
-                if not paths or any(not isinstance(path, str) or not path for path in paths):
+                if not paths or any(not isinstance(path, str | dict) or not path for path in paths):
                     raise ValueError("ASR audio_path lists must contain at least one non-empty path")
                 for i, path in enumerate(paths):
+                    if isinstance(path, dict):
+                        parse_audio_spec(path)
                     segment = {**fields, "audio_path": path}
                     if references is not None:
                         segment["asr_reference_text"] = references[i]

@@ -49,6 +49,154 @@ The ASR scorer computes the delta/absolute vote reward. The
 trainer passes the baseline score to the standard ReMax advantage estimator.
 Validation groups and sorts segments before scoring full parent references;
 corpus error rates use summed error/reference counts.
+
+Audio references support dictionaries, plain strings and JSON-encoded settings.
+The `audio_path` value in a JSONL row can contain a plain path or a JSON string:
+
+```jsonl
+{"audio_path": "clip.wav", "text": "reference"}
+{"audio_path": "{\"audio_path\": \"clip.wav#0:5\", \"aresample\": 44100, \"snr\": [0, 12]}", "text": "reference"}
+```
+
+Plain files, Blob URIs, archive/chunk references, concatenation and nested
+`#start:end` selectors retain their existing formats inside `audio_path`.
+Selectors appended after the closing JSON brace are rejected. Only flat
+`start` and `end` fields are accepted; nested `time_range` is rejected.
+Numbers are seconds; quoted strings ending with `%` are percentages. Both
+endpoints must use the same unit. Omitted/null endpoints mean beginning/end.
+
+| `start` / `end` | Selection |
+| --- | --- |
+| `0` / `10` | First 10 seconds |
+| `"10%"` / `"90%"` | Middle 80% |
+| `0` / `-1` | Exclude the last second |
+| `"10%"` / `"-10%"` | Trim 10% at both ends |
+
+Use the `audio_augment` data block to assign post-load settings without
+rewriting source manifests or decoding audio during dataset mapping:
+
+```yaml
+post_process:
+  audio_augment:
+    aresample: 44100
+    atempo: [0.9, 1.1]
+    volume: [0.8, 1.2]
+    highpass: [60, 120]
+    lowpass: [6000, 7500]
+    equalizer:
+      f: [300, 3000]
+      t: q
+      w: [0.5, 2]
+      g: [-6, 6]
+    aecho:
+      delays: [30, 100]
+      decays: [0.1, 0.3]
+    snr: [0, 12]
+    anoisesrc:
+      color: white
+```
+
+Each numerical setting accepts a fixed value or `[min, max]`, except `snr`,
+which always requires a range. Values are independently sampled uniformly on
+each utterance/segment load, not during dataset mapping. `aresample` and
+`asetrate` ranges sample integer Hz uniformly, including both endpoints.
+Other ranges sample continuous values in their stated units. `[x, x]` fixes a
+value. NumPy's global random state chooses parameters and the FFmpeg noise seed,
+following worker seeding. Categorical and boolean settings remain fixed.
+
+These named FFmpeg filters and options are supported:
+
+| Setting | Meaning / supported options |
+| --- | --- |
+| `aresample` | Positive integer output sampling rate in Hz; scalar or range |
+| `asetrate` | Positive integer declared sampling rate; changes pitch and duration |
+| `atempo` | Tempo factor, 0.5–100; preserves pitch |
+| `volume` | Nonnegative linear amplitude multiplier |
+| `highpass`, `lowpass` | Cutoff Hz, positive and below the sampled Nyquist frequency |
+| `equalizer` | `f` Hz, `w` width, `g` dB; `t`: `q` (default), `h`, `o`, `s`, `k` |
+| `aecho` | `in_gain`, `out_gain` in 0–1; `delays` in (0, 90000] ms; `decays` in 0–1 |
+| `adelay` | `delays` ms, `all` boolean; inserts leading silence |
+| `acompressor` | `threshold` amplitude, `ratio`, `attack`/`release` ms, `makeup` multiplier |
+| `alimiter` | `limit` amplitude, `attack`/`release` ms, `level`/`latency` booleans |
+| `loudnorm` | `I` target LUFS (-70 to -5), `TP` dBTP (-9 to 0), `LRA` LU (1–50) |
+| `afftdn` | `nr` noise reduction dB (0.01–97), `nf` noise floor dB (-80 to -20) |
+| `afade` | `t`: `in`/`out`; `d` duration seconds, optional `st` start seconds |
+| `apad` | Required `pad_dur` seconds; adds trailing silence |
+| `areverse` | Boolean; reverses sample order |
+| `snr` | Target signal-to-noise ratio range in dB; lower adds stronger noise |
+| `anoisesrc` | Optional `color`: white/pink/brown/blue/violet/velvet; requires `snr` |
+
+Nested option numbers also accept ranges. For example:
+
+```yaml
+post_process:
+  audio_augment:
+    acompressor:
+      threshold: [0.08, 0.2]
+      ratio: [2, 4]
+      attack: [5, 20]
+      release: [50, 200]
+    alimiter:
+      limit: [0.8, 1.0]
+      level: false  # Disable automatic level compensation.
+      latency: true
+    loudnorm:
+      I: [-24, -16]
+      TP: -1.5
+      LRA: 11
+```
+
+Unspecified options use FFmpeg defaults. `aecho.delays` and `decays` ranges
+configure one sampled echo tap, rather than a list of multiple taps.
+`afade: {t: out, d: [0.1, 0.3]}` fades relative to the actual clip end;
+providing `st` uses an absolute start time instead. `asetrate` changes both
+pitch and speed; `atempo` changes speed while preserving pitch.
+
+All resampling and enhancement run through FFmpeg subprocesses. Python passes
+samples, selects settings and computes the SNR gain; FFmpeg performs all
+waveform transformations, RMS measurement (`astats`), noise generation
+(`anoisesrc`) and mixing (`pan`). There is no Python waveform-processing
+fallback for these operations. Install `ffmpeg` on PATH or set `FFMPEG_BINARY`
+to its executable. The training Dockerfile installs FFmpeg. Commands run as
+argument lists without a shell.
+
+Processing order: existing decoding/range selection/concatenation → `aresample`
+→ `asetrate` → high/low-pass → equalizer → tempo → volume → echo/delay →
+compressor/limiter → loudness normalization → denoising → padding → fade →
+reverse → sampled-SNR noise → model input conversion to 16 kHz. Thus SNR is
+measured against the waveform after all configured effects. White noise uses
+FFmpeg's uniformly distributed samples. Noise power is measured on its finite
+waveform, then scaled to meet `SNR_dB = 10*log10(signal_power/noise_power)`.
+Silence stays silent. The mix is not clipped or peak-normalized. Later model
+rate conversion may change SNR.
+
+Duration queries for time-changing effects return a deterministic preview at
+the longest configured settings, without consuming augmentation randomness.
+Actual training durations come from the processed waveforms. Other duration
+queries use the existing header/selector path.
+
+The block converts scalar paths to a one-element list of dictionaries and
+converts segment lists entry by entry, preserving their order and boundaries:
+
+```yaml
+audio_path:
+  - audio_path: clip.wav
+    aresample: [44100, 44100]
+    atempo: [0.9, 1.1]
+    snr: [0, 12]
+```
+
+Scalar numeric settings become `[x, x]` in the mapped dictionaries so Arrow
+can align fixed and ranged settings across sources.
+
+Explicit block settings override existing settings. `audio_augment: {}` wraps
+paths without adding effects. Arrow-inserted null optional fields are treated
+as unset. Mapping runs after path mapping/field renaming and before caching
+and RL formatting. Caching deduplicates physical files and retains settings;
+augmentation is applied fresh when audio is loaded. Source manifests are not
+rewritten. The old `audio_load`, `sr`, `snr_db` and `ffmpeg_filters` interfaces
+are rejected; use `audio_augment` with named FFmpeg settings instead.
+
 The default U2 cohort uses
 `openlong_all_2parents_error_2609r2b_u2.yaml`: 1,085 unchanged audio clips
 from eight parent recordings, with the original full reference repeated on
