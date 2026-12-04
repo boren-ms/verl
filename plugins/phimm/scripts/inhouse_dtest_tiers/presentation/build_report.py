@@ -6,6 +6,7 @@ import io
 import json
 import math
 import shutil
+import textwrap
 from pathlib import Path
 
 import fitz
@@ -20,10 +21,12 @@ def build_report(tables, output, full_history, config_diff):
     evidence = json.loads((tables / "evidence.json").read_text())
     rows = json.loads((tables / "locale_averages.json").read_text())
     groups = list(evidence["groups"])
-    assert groups == ["T1", "T2", "T3", "T4"]
+    assert groups and set(groups) <= {"T1", "T2", "T3", "T4"}
     assert evidence["workbook_numeric_verified"]
     assert evidence["no_decode_no_rescore"]
-    assert len(rows) == evidence["unique_locale_metric_means"] + 8
+    assert len(rows) == evidence["unique_locale_metric_means"] + 2 * len(groups)
+    differences = json.loads(config_diff.read_text())
+    assert isinstance(differences, list) and all(isinstance(row, dict) and "setting" in row for row in differences)
     for group in groups:
         for metric in ("TER", "EER"):
             subset = [r for r in rows if r["display_group"] == group and r["metric"] == metric]
@@ -51,32 +54,40 @@ def build_report(tables, output, full_history, config_diff):
     doc = fitz.open()
     page = doc.new_page(width=595, height=842)
     page.insert_text((28, 34), "Configuration differences", fontsize=14)
-    columns = (28, 150, 330, 567)
-    config_rows = [
-        ["Setting", "Original", "Script-hint rerun"],
-        ["Prompt", "Source language instruction", "Explicit MoE locale/script instruction; fixed override removed"],
-    ]
-    for row_index, cells in enumerate(config_rows):
-        top, bottom = (55, 90) if row_index == 0 else (90, 145)
-        for column, value in enumerate(cells):
-            rect = fitz.Rect(columns[column], top, columns[column + 1], bottom)
-            page.draw_rect(rect, color=(0.7, 0.75, 0.8), fill=(0.9, 0.94, 0.98) if row_index == 0 else None)
+    top = 55
+    config_lines = []
+    for row in differences:
+        details = "; ".join(f"{key}: {value}" for key, value in row.items() if key != "setting")
+        config_lines.append((str(row["setting"]), details))
+    if not config_lines:
+        config_lines = [("Unknown", "No configuration differences supplied; this does not establish upstream parity.")]
+    for setting, details in config_lines:
+        # Full structured values remain in config_diff.json; keep the document readable.
+        setting = "\n".join(textwrap.wrap(textwrap.shorten(setting, width=100), width=22))
+        details = "\n".join(textwrap.wrap(textwrap.shorten(details, width=600), width=78))
+        height = max(len(setting.splitlines()), len(details.splitlines())) * 12 + 16
+        if top + height > 610:
+            page = doc.new_page(width=595, height=842)
+            page.insert_text((28, 34), "Configuration differences (continued)", fontsize=14)
+            top = 55
+        for left, right, value in ((28, 150, setting), (150, 567, details)):
+            rect = fitz.Rect(left, top, right, top + height)
+            page.draw_rect(rect, color=(0.7, 0.75, 0.8))
             assert page.insert_textbox(rect + (5, 5, -5, -5), value, fontsize=9) >= 0
-    page.insert_textbox(
-        fitz.Rect(28, 150, 567, 180),
-        "Only zh-TW selects the verified rerun. Other locales retain original scores. "
-        "Step40 v2 40_merged, Display and no context remain fixed.",
-        fontsize=9,
-    )
-    page.insert_text((28, 200), "Validation: locale RER comparison", fontsize=14)
-    page.insert_textbox(
-        fitz.Rect(28, 218, 567, 320),
-        "Baseline: supplied Reference. Target label: Repro.\n"
-        "RER = (Reference - Repro) / Reference x 100%; positive is better.\n"
-        "Final Average = arithmetic mean of unrounded locale RERs within each Tier / metric.\n"
-        "TER and EER remain separate. Only complete locale coverage enters an Average.\n"
-        "Upstream checkpoint / prompt / reference / scorer / historical VAD parity is unverified.",
-        fontsize=10,
+        top += height
+    page.insert_text((28, top + 32), "Validation: locale RER comparison", fontsize=14)
+    assert (
+        page.insert_textbox(
+            fitz.Rect(28, top + 48, 567, top + 165),
+            "Baseline: supplied Reference. Target label: Repro.\n"
+            "RER = (Reference - Repro) / Reference x 100%; positive is better.\n"
+            "Final Average = arithmetic mean of unrounded locale RERs within each Tier / metric.\n"
+            "TER and EER remain separate. Only complete locale coverage enters an Average.\n"
+            "Scope and saved-score selections are retained in data/evidence.json.\n"
+            "Supplied reference values alone do not prove upstream parity.",
+            fontsize=10,
+        )
+        >= 0
     )
     fragments = []
     for group in groups:
@@ -130,28 +141,25 @@ def build_report(tables, output, full_history, config_diff):
         draw.text(xy, f"Page {index + 1}", fill="black")
     sheet.save(output / "pages" / "contact_sheet.png")
     markdown = [
-        "# Step40 v2 Inhouse: locale-average Repro RER",
+        "# Inhouse: locale-average Repro RER",
         "",
         "## Configuration differences",
         "",
-        "| Setting | Original | Script-hint rerun |",
-        "|---|---|---|",
-        "| Prompt | Source language hint | Explicit MoE locale/script hint; fixed override removed |",
-        "",
-        "Only zh-TW selects verified saved rerun scores for this presentation. Other locales retain original scores.",
+        "Configuration differences are preserved in [config_diff.json](config_diff.json).",
+        "Saved-score selections and source identities are preserved in [data/evidence.json](data/evidence.json).",
         "",
         "## Validation",
         "",
         "Reference is the baseline; our results are Repro. Only RER (%) is displayed; positive is better.",
         "The final Average is the arithmetic mean of all unrounded locale RERs within each Tier and metric.",
-        "TER and EER remain separate. T2-1 through T2-4 display groups are removed.",
+        "TER and EER remain separate. Selected Tiers: " + ", ".join(groups) + ".",
         "",
     ]
     for group in groups:
         markdown.extend([f"![{group}](figures/{group.lower()}_locale_averages.png)", ""])
     markdown.extend(
         [
-            "Historical upstream parity is unverified; original Tier4 and rerun producer-node SHA gaps remain.",
+            "Supplied reference values alone do not establish matched upstream evaluation conditions.",
             "No decoding, CPU scoring, resource mutation, or canonical-data change was performed for this report.",
             "",
             "[PDF](report.pdf) | [RER workbook](comparison.xlsx) | [Full history](comparison_full_history.xlsx)",

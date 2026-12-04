@@ -48,9 +48,12 @@ for row in averages:
             sum(x["ours_percent"] for x in datasets) / len(datasets), row["ours_percent"], abs_tol=1e-10
         )
         assert math.isclose(row["ours_percent"] - row["reference_percent"], row["difference_pp"], abs_tol=1e-10)
-        assert math.isclose(
-            -row["difference_pp"] / row["reference_percent"] * 100, row["relative_reduction_percent"], abs_tol=1e-10
-        )
+        if row["reference_percent"]:
+            assert math.isclose(
+                -row["difference_pp"] / row["reference_percent"] * 100, row["relative_reduction_percent"], abs_tol=1e-10
+            )
+        else:
+            assert row["relative_reduction_percent"] is None
 wb = Workbook()
 wb.remove(wb.active)
 figures = {}
@@ -83,7 +86,8 @@ for name, definition in groups.items():
             ref = sum(r["reference_percent"] for r in rows) / len(rows)
             ours = sum(r["ours_percent"] for r in rows) / len(rows) if complete else None
             delta = ours - ref if complete else None
-            rer = sum(r["relative_reduction_percent"] for r in rows) / len(rows) if complete else None
+            rer_defined = complete and all(r["relative_reduction_percent"] is not None for r in rows)
+            rer = sum(r["relative_reduction_percent"] for r in rows) / len(rows) if rer_defined else None
             rows = rows + [
                 dict(
                     tier=definition["tier"],
@@ -111,7 +115,7 @@ for name, definition in groups.items():
                     r["locale"],
                     *[
                         (
-                            "Pending"
+                            ("Undefined" if r["ours_percent"] is not None else "Pending")
                             if r[k] is None
                             else (
                                 f"{r[k]:+.2f}"
@@ -150,7 +154,7 @@ for name, definition in groups.items():
     fig.text(
         0.025,
         0.25 / fig.get_figheight(),
-        "Display overrides use pinned, CPU-verified saved rerun scores. Upstream parity unverified.",
+        "Overrides require pinned, CPU-verified saved scores. Supplied references do not prove upstream parity.",
         fontsize=8,
         color="#556070",
     )
@@ -207,10 +211,22 @@ evidence = dict(
     figures=figures,
     figures_sha256={k: sha(v) for k, v in figures.items()},
     workbook_numeric_verified=True,
-    unique_locale_metric_means=len(averages),
+    source_locale_metric_means=len(averages),
+    unique_locale_metric_means=len(
+        {(r["tier"], r["locale"], r["metric"]) for r in selected if r["locale"] != "Average"}
+    ),
     display_rows_including_group_repeats=len(selected),
     no_decode_no_rescore=True,
     overall_average="Arithmetic mean of all locale RER values, separately by Tier and metric",
 )
 (D / "evidence.json").write_text(json.dumps(evidence, indent=2, ensure_ascii=False) + "\n")
-print(json.dumps(dict(output=str(D), figures=figures, unique_means=len(averages), display_rows=len(selected))))
+print(
+    json.dumps(
+        dict(
+            output=str(D),
+            figures=figures,
+            unique_means=evidence["unique_locale_metric_means"],
+            display_rows=len(selected),
+        )
+    )
+)

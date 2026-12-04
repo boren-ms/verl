@@ -24,7 +24,7 @@ Each override requires unchanged dataset identities and references, completed
 coverage, and native/CPU verified saved scores. Original scores remain in the
 display evidence; the canonical source is unchanged.
 
-Outputs include four table PNGs, a numerically verified Excel workbook, CSV/JSON
+Outputs include one PNG per selected group, a numerically verified Excel workbook, CSV/JSON
 rows, the complete display comparison, and source/figure hashes in evidence.json.
 `coverage` and `unique_locale_metric_means` count locale rows, excluding the
 additional overall Average rows.
@@ -40,7 +40,7 @@ python plugins/phimm/scripts/inhouse_dtest_tiers/presentation/build_report.py \
   --output /path/to/new-report-directory
 ```
 
-The report retains the four PNGs unchanged, splits long figures across A4
+The report supports any nonempty subset of T1/T2/T3/T4 and retains its PNGs unchanged, splitting long figures across A4
 portrait pages, renders every PDF page for visual review, and preserves both
 the RER-only workbook and full comparison history. Review `pages/contact_sheet.png`
 and dense pages before publishing. Report generation never changes experiment state.
