@@ -106,10 +106,10 @@ FFMPEG_FLAGS = {"alimiter": {"level", "latency"}, "adelay": {"all"}}
 AUDIO_AUGMENT_FIELDS = set(FFMPEG_NUMERIC) | set(FFMPEG_OPTIONS) | {"snr", "areverse"}
 
 
-def _validate_number(value, name, bounds, *, require_range=False):
+def _validate_number(value, name, bounds):
     minimum, maximum, integer = bounds
     values = value if isinstance(value, list) else [value]
-    if (require_range and not isinstance(value, list)) or (isinstance(value, list) and len(value) != 2):
+    if isinstance(value, list) and len(value) != 2:
         raise ValueError(f"{name} requires [min, max]")
     for number in values:
         if (
@@ -188,18 +188,20 @@ def parse_audio_spec(source: str | dict) -> dict | None:
 
 
 def canonical_audio_spec(spec):
-    """Use range-shaped numerical settings so mixed Arrow schemas align."""
+    """Normalize numeric types so sampled scalars share an Arrow schema."""
 
-    def as_range(value, bounds):
+    def as_number(value, bounds):
         kind = int if bounds[2] else float
-        return [kind(item) for item in (value if isinstance(value, list) else [value, value])]
+        return [kind(item) for item in value] if isinstance(value, list) else kind(value)
 
     result = dict(spec)
     for key in FFMPEG_NUMERIC.keys() & result.keys():
-        result[key] = as_range(result[key], FFMPEG_NUMERIC[key])
+        result[key] = as_number(result[key], FFMPEG_NUMERIC[key])
+    if "snr" in result:
+        result["snr"] = as_number(result["snr"], (None, None, False))
     for key in FFMPEG_OPTIONS.keys() & result.keys():
         result[key] = {
-            name: as_range(value, FFMPEG_OPTIONS[key][name]) if name in FFMPEG_OPTIONS[key] else value
+            name: as_number(value, FFMPEG_OPTIONS[key][name]) if name in FFMPEG_OPTIONS[key] else value
             for name, value in result[key].items()
         }
     return result

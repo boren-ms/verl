@@ -178,6 +178,11 @@ def test_data_block_samples_snr_before_loading(source, monkeypatch):
     assert all(0 <= value <= 12 for value in measured)
     assert measured == pytest.approx([spec["snr"] for spec in specs], abs=1e-4)
     assert abs(measured[0] - measured[1]) > 1e-5
+    first, _ = load_raw_audio({"audio_path": specs[0]})
+    second, _ = load_raw_audio({"audio_path": specs[0]})
+    assert not np.array_equal(first, second)
+    assert measured_snr(clean, first) == pytest.approx(specs[0]["snr"], abs=1e-4)
+    assert measured_snr(clean, second) == pytest.approx(specs[0]["snr"], abs=1e-4)
 
 
 def test_old_scalar_snr_field_is_rejected():

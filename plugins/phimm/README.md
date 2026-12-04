@@ -96,7 +96,7 @@ post_process:
       color: white
 ```
 
-Each numerical setting, including `snr`, accepts a fixed value or `[min, max]`.
+Each numerical setting, including `snr`, accepts a scalar value or `[min, max]`.
 The `audio_augment` block independently samples
 values uniformly for each utterance/segment during dataset mapping. Its optional
 `seed` defaults to 0; draws depend on the seed and source-row index and are stable
@@ -128,7 +128,7 @@ These named FFmpeg filters and options are supported:
 | `afade` | `t`: `in`/`out`; `d` duration seconds, optional `st` start seconds |
 | `apad` | Required `pad_dur` seconds; adds trailing silence |
 | `areverse` | Boolean; reverses sample order |
-| `snr` | Target signal-to-noise ratio in dB (scalar or range); lower adds stronger noise |
+| `snr` | Target signal-to-noise ratio in dB; scalar or range; lower adds stronger noise |
 | `anoisesrc` | Optional `color`: white/pink/brown/blue/violet/velvet; requires `snr` |
 
 Nested option numbers also accept ranges. For example:
@@ -186,14 +186,14 @@ converts segment lists entry by entry, preserving their order and boundaries:
 ```yaml
 audio_path:
   - audio_path: clip.wav
-    aresample: [44100, 44100]
-    atempo: [1.02, 1.02]  # Example stored draw from [0.9, 1.1].
-    snr: 7.4            # Example stored draw from [0, 12].
+    aresample: 44100
+    atempo: 1.02  # Example stored draw from [0.9, 1.1].
+    snr: 7.4      # Example stored draw from [0, 12].
 ```
 
-Sampled SNR is stored as a scalar. Other numeric settings become `[x, x]` in
-the mapped dictionaries so Arrow can align settings across sources and retain
-each fixed draw.
+Sampled numeric settings are stored as scalar values in the mapped dictionaries.
+Integer rates and floating-point effect values use consistent types across sources
+so Arrow can align their schemas.
 
 Explicit block settings override existing settings. `audio_augment: {}` wraps
 paths without adding effects. Arrow-inserted null optional fields are treated
