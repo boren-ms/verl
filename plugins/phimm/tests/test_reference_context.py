@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
+
 from recipe.phimm.agentic.dataset import ASRDataset
 from recipe.phimm.tools.offline_reference_context import materialize, reference_texts
 
@@ -27,6 +28,29 @@ def merged_row():
         "keywords": ["producer"],
         "random_merge_source_indices": [4, 9, 2],
     }
+
+
+def test_aligned_sources_without_reference_metadata_keep_audio_segments():
+    from datasets import Dataset, concatenate_datasets
+
+    from recipe.phimm.agentic.dataset import _align_source_features
+
+    sources = [
+        Dataset.from_list(
+            [{"audio_path": ["long.wav"], "prompt": [], "extra_info": {"segment_reference_texts": ["long reference"]}}]
+        ),
+        Dataset.from_list([{"audio_path": "aishell.wav", "prompt": [], "extra_info": {}}]),
+    ]
+    dataset = ASRDataset.__new__(ASRDataset)
+    dataset.ds = concatenate_datasets(_align_source_features(sources))
+    dataset.groups = None
+    dataset.prompt_key = "prompt"
+    assert dataset[0]["asr_segments"][0]["asr_reference_text"] == "long reference"
+    assert dataset.ds[1]["extra_info"]["segment_reference_texts"] is None
+    segments = dataset[1]["asr_segments"]
+    assert len(segments) == 1
+    assert segments[0]["audio_path"] == "aishell.wav"
+    assert "asr_reference_text" not in segments[0]
 
 
 @pytest.mark.parametrize(
@@ -114,7 +138,7 @@ def test_unaligned_or_repeated_preparation_is_rejected(corruption):
         reference_texts(row)
 
 
-@pytest.mark.parametrize("references", [None, [], ["a", "b"], ["a", None, "c"], ["a", 1, "c"]])
+@pytest.mark.parametrize("references", [[], ["a", "b"], ["a", None, "c"], ["a", 1, "c"]])
 def test_dataset_rejects_misaligned_own_segment_texts(references):
     ds = ASRDataset.__new__(ASRDataset)
     ds.ds = [{"audio_path": ["a", "b", "c"], "prompt": [], "extra_info": {"segment_reference_texts": references}}]
