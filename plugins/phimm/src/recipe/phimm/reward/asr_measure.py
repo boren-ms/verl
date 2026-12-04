@@ -15,6 +15,7 @@ from itertools import zip_longest
 from numbers import Real
 
 from jiwer import process_characters, process_words
+
 from recipe.phimm.reward.asr_metrics import measure, normalize_text
 from recipe.phimm.reward.asr_response import get_hyp_text, parse_response_outputs
 from recipe.phimm.utils.languages import LANGUAGES, get_language_code
@@ -43,6 +44,7 @@ ALL_MEASURES = frozenset(
         "bracket_del",
         "repeat",
         "tail_hallu",
+        "bnd",
     }
 )
 
@@ -417,6 +419,9 @@ def _parse_response(solution_str, ground_truth=None, *, requested=None, **kwargs
     parsed text or an incomplete leading tag in the raw parsed text.
     ``word_fmt`` is one minus ``(1 - fmt)`` divided by
     ``max(total_reference_words, 1)``.
+    ``bnd`` is the fraction of internal response boundaries
+    without word errors within ``boundary_window`` words per side (default 2).
+    One response scores 1; an empty adjacent response makes a boundary fail.
     """
     extra_info = kwargs.get("extra_info") or {}
     tgt_lang = extra_info.get("language", kwargs.get("language", "English")).lower().strip()
@@ -426,6 +431,17 @@ def _parse_response(solution_str, ground_truth=None, *, requested=None, **kwargs
     needed = ALL_MEASURES if requested is None else set(requested)
 
     result: dict[str, float] = {"fixed": 1.0}
+    if "bnd" in needed:
+        from recipe.phimm.reward.asr_boundary import compute_boundary_acc
+
+        responses = solution_str if isinstance(solution_str, list) else [solution_str]
+        result["bnd"] = compute_boundary_acc(
+            [get_hyp_text(response, version=version) for response in responses],
+            ground_truth or "",
+            window=kwargs.get("boundary_window", 2),
+            text_norm=kwargs.get("text_norm"),
+            language=tgt_lang,
+        )
     lang_acc = None
     if needed & {"lang", "char_lang", "word_lang"}:
         lang_acc = sum(check_lang(output, tgt_lang)["acc"] for output in task_outputs) / len(task_outputs)

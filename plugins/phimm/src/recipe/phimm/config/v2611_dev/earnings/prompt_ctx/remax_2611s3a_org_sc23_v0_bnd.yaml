@@ -1,0 +1,32 @@
+# @package _global_
+# V0 plus Boundary Error Free Rate on segmented English training sources.
+defaults:
+  - remax_2611s3a_org_sc23_v0@_global_
+  - _self_
+
+rewards:
+  train_asr_bnd:
+    path: recipe/phimm/reward/asr_vote.py
+    name: compute_score
+    reward_kwargs:
+      version: 2609
+      # Inspect the last 2 words of the left segment and first 2 of the right.
+      boundary_window: 2
+      reduce: {mode: average, total: 3}
+      measures:
+        char: {delta: abs, beta: 1.0, vote: delta, clip: [-2, 2]}
+        word: {delta: abs, beta: 1.0, vote: delta, clip: [-2, 2]}
+        word_del: {delta: abs, beta: 0.2, vote: delta, clip: [-2, 2]}
+        word_ins: {delta: abs, beta: 0.1, vote: delta, clip: [-2, 2]}
+        word_kw: {delta: abs, beta: 0.2, vote: delta, clip: [-2, 2]}
+        lang: {score: acc, beta: 0.05, vote: abs, clip: [-2, 2]}
+        fmt: {score: acc, beta: 0.05, vote: abs, clip: [-2, 2]}
+        bnd: {score: acc, delta: abs, beta: 0.1, vote: delta, clip: [-2, 2]}
+
+reward_map:
+  earnings_sc23: train_asr_bnd
+  fl_sc23: train_asr_bnd
+  fisher_sc23: train_asr_bnd
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v0_bnd
