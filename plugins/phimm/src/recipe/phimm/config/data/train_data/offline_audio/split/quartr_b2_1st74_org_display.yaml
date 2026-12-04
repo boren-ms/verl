@@ -1,0 +1,17 @@
+# Display-prompt view of the existing 9,435 Quartr original records.
+# A distinct source name preserves independent sampling and reward routing.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/quartr_b2_1st74_split_20261201_v1/quartr_b2_1st74_org.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: quartr_b2_1st74_org_display
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
