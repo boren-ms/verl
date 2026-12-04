@@ -159,7 +159,7 @@ def parse_audio_spec(source: str | dict) -> dict | None:
         if name in spec:
             _validate_number(spec[name], name, bounds)
     if "snr" in spec:
-        _validate_number(spec["snr"], "snr", (None, None, False), require_range=True)
+        _validate_number(spec["snr"], "snr", (None, None, False))
     if "areverse" in spec and not isinstance(spec["areverse"], bool):
         raise ValueError("areverse must be true or false")
     for name, options in FFMPEG_OPTIONS.items():

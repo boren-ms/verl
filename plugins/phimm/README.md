@@ -96,8 +96,8 @@ post_process:
       color: white
 ```
 
-Each numerical setting accepts a fixed value or `[min, max]`, except `snr`,
-which always requires a range. The `audio_augment` block independently samples
+Each numerical setting, including `snr`, accepts a fixed value or `[min, max]`.
+The `audio_augment` block independently samples
 values uniformly for each utterance/segment during dataset mapping. Its optional
 `seed` defaults to 0; draws depend on the seed and source-row index and are stable
 across map worker counts. Audio loading uses the stored values without drawing
@@ -128,7 +128,7 @@ These named FFmpeg filters and options are supported:
 | `afade` | `t`: `in`/`out`; `d` duration seconds, optional `st` start seconds |
 | `apad` | Required `pad_dur` seconds; adds trailing silence |
 | `areverse` | Boolean; reverses sample order |
-| `snr` | Target signal-to-noise ratio range in dB; lower adds stronger noise |
+| `snr` | Target signal-to-noise ratio in dB (scalar or range); lower adds stronger noise |
 | `anoisesrc` | Optional `color`: white/pink/brown/blue/violet/velvet; requires `snr` |
 
 Nested option numbers also accept ranges. For example:
@@ -188,11 +188,12 @@ audio_path:
   - audio_path: clip.wav
     aresample: [44100, 44100]
     atempo: [1.02, 1.02]  # Example stored draw from [0.9, 1.1].
-    snr: [7.4, 7.4]      # Example stored draw from [0, 12].
+    snr: 7.4            # Example stored draw from [0, 12].
 ```
 
-Sampled and scalar numeric settings become `[x, x]` in the mapped dictionaries
-so Arrow can align settings across sources and retain each fixed draw.
+Sampled SNR is stored as a scalar. Other numeric settings become `[x, x]` in
+the mapped dictionaries so Arrow can align settings across sources and retain
+each fixed draw.
 
 Explicit block settings override existing settings. `audio_augment: {}` wraps
 paths without adding effects. Arrow-inserted null optional fields are treated
@@ -494,6 +495,25 @@ for `zh-TW`/`zh-HK`, and Simplified Chinese for `yue-CN`.
 Omitting `locale` or using an unmapped locale leaves the prompt unchanged.
 The option applies to `verb`, `lex`, and `display`; it does not infer a locale
 from row metadata or convert references or output text.
+
+`language` also accepts hyphenated locale IDs: `zh-TW` resolves to Chinese,
+`zh-HK` to Cantonese, and `sr-Cyrl-RS` to Serbian. When `locale` is omitted,
+a locale supplied as `language` supplies the script hint too. Known multiword
+names such as `Tok Pisin` and `Norwegian Bokmål` remain one language; `en_fr`
+and `English French` still describe code-switching.
+
+Set `output_locale: zh-TW` separately to format the assistant reference as
+`<src=Chinese><tgt=Taiwanese>` using MoE's output-label convention. `zh-CN`
+uses `<src=Chinese><tgt=Mandarin>`; `zh-HK`/`yue-CN` use Cantonese. This changes
+the label only, preserving transcript text, foreign-language components, and
+explicit translation targets. Leaving `output_locale` unset retains existing
+assistant labels, allowing prompt-only comparisons.
+
+The Tier generator passes both locales and retains the prompt produced by
+`add_task_info`. Scorer routing remains independent: it uses the actual data
+locale, including `sr-RS` and the TER `ha-NE` → `ha-NG` alias. Existing generated
+evaluation configurations are preserved; generating a new configuration opts
+into this behavior.
 
 ### Target-language-only transcription prompts
 

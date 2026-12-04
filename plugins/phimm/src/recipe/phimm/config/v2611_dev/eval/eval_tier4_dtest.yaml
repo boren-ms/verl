@@ -1,0 +1,538 @@
+# @package _global_
+# Generated from inhouse_dtest_tiers/catalog.json; see tiers_dtest.md.
+defaults:
+- eval_base
+- /data/val_data/inhouse/tier4_dtest@_entity
+- _self_
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/
+    lora_rank: 0
+data:
+  max_audio_dur: 60
+  max_prompt_length: 2048
+  dataloader_num_workers: 0
+  val_data:
+  - ${_entity}
+asr:
+  context_aware:
+    enable: false
+rewards: ${_inhouse_rewards}
+_inhouse_rewards:
+  as_in_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: as-in
+      compute_eer: false
+  bn_in_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: bn-in
+      compute_eer: false
+  et_ee_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: et-ee
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  et_ee_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: et-ee
+      compute_eer: false
+  lt_lt_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: lt-lt
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  lt_lt_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: lt-lt
+      compute_eer: false
+  ml_in_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ml-in
+      compute_eer: false
+  or_in_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: or-in
+      compute_eer: false
+  pa_in_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: pa-in
+      compute_eer: false
+  ur_in_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ur-in
+      compute_eer: false
+  af_za_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: af-za
+      compute_eer: false
+  am_et_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: am-et
+      compute_eer: false
+  az_az_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: az-az
+      compute_eer: false
+  bs_ba_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: bs-ba
+      compute_eer: false
+  dv_mv_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: dv-mv
+      compute_eer: false
+  dz_bt_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: dz-bt
+      compute_eer: false
+  fil_ph_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: fil-ph
+      compute_eer: false
+  fj_fj_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: fj-fj
+      compute_eer: false
+  ga_ie_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ga-ie
+      compute_eer: false
+  gl_es_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: gl-es
+      compute_eer: false
+  ha_ng_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ha-ng
+      compute_eer: false
+  ht_ht_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ht-ht
+      compute_eer: false
+  hy_am_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: hy-am
+      compute_eer: false
+  ig_ng_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ig-ng
+      compute_eer: false
+  is_is_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: is-is
+      compute_eer: false
+  jv_id_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: jv-id
+      compute_eer: false
+  ka_ge_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ka-ge
+      compute_eer: false
+  kk_kz_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: kk-kz
+      compute_eer: false
+  km_kh_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: km-kh
+      compute_eer: false
+  ky_kg_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ky-kg
+      compute_eer: false
+  lo_la_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: lo-la
+      compute_eer: false
+  mg_mg_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: mg-mg
+      compute_eer: false
+  mk_mk_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: mk-mk
+      compute_eer: false
+  mn_mn_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: mn-mn
+      compute_eer: false
+  mt_mt_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: mt-mt
+      compute_eer: false
+  my_mm_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: my-mm
+      compute_eer: false
+  ne_np_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ne-np
+      compute_eer: false
+  ny_mw_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ny-mw
+      compute_eer: false
+  ps_af_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ps-af
+      compute_eer: false
+  rn_bi_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: rn-bi
+      compute_eer: false
+  rw_rw_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: rw-rw
+      compute_eer: false
+  so_so_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: so-so
+      compute_eer: false
+  sr_rs_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: sr-rs
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  sr_rs_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: sr-rs
+      compute_eer: false
+  su_id_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: su-id
+      compute_eer: false
+  sw_ke_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: sw-ke
+      compute_eer: false
+  tg_tj_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: tg-tj
+      compute_eer: false
+  ti_er_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ti-er
+      compute_eer: false
+  tk_tm_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: tk-tm
+      compute_eer: false
+  tn_bw_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: tn-bw
+      compute_eer: false
+  tpi_pg_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: tpi-pg
+      compute_eer: false
+  uz_uz_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: uz-uz
+      compute_eer: false
+  yo_ng_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: yo-ng
+      compute_eer: false
+  zu_za_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: zu-za
+      compute_eer: false
+reward_map: ${_inhouse_reward_map}
+_inhouse_reward_map:
+  as_in__dictation_displaygpt: as_in_ter
+  bn_in__dictation_displaygpt: bn_in_ter
+  bn_in__devicecommands_displaygpt: bn_in_ter
+  et_ee__conversation_onlinemeetings_dtest_fy24q4_2_et_ee_dtest_offlinedatacollection: et_ee_entity
+  et_ee__dictation_dtest_l_d_fy25q2_et_ee_dtest_offlinedatacollection: et_ee_ter
+  lt_lt__conversation_onlinemeetings_dtest_fy24q4_2_lt_lt_dtest_offlinedatacollection: lt_lt_entity
+  lt_lt__dictation_dtest_l_d_fy25q2_lt_lt_dtest_offlinedatacollection: lt_lt_ter
+  ml_in__dictation_displaygpt: ml_in_ter
+  ml_in__devicecommands_displaygpt: ml_in_ter
+  or_in__dictation_displaygpt: or_in_ter
+  pa_in__dictation_displaygpt: pa_in_ter
+  ur_in__dictation_displaygpt: ur_in_ter
+  af_za__dictation_dtest_fy22q3_af_za_dtest: af_za_ter
+  am_et__dictation_dtest_fy22q3_am_et_dtest: am_et_ter
+  az_az__dictation_dtest_fy23q2_az_az_dtest: az_az_ter
+  bs_ba__dictation_dtest_fy23q1_bs_ba_dtest: bs_ba_ter
+  dv_mv__dictation_dtest_fy27q2_dv_mv_dtest_offlinedatacollection: dv_mv_ter
+  dz_bt__dictation_dtest_fy27q2_dz_bt_dtest_offlinedatacollection: dz_bt_ter
+  fil_ph__dictation_dtest_fy26q2_fil_ph_dtest_offlinedatacollection: fil_ph_ter
+  fj_fj__dictation_dtest_fy27q2_fj_fj_dtest_offlinedatacollection: fj_fj_ter
+  ga_ie__dictation_dtest_fy23q1_ga_ie_dtest: ga_ie_ter
+  gl_es__dictation_dtest_fy23q1_gl_es_dtest: gl_es_ter
+  ha_ng__dictation_dtest_fy27q2_ha_ng_dtest_offlinedatacollection: ha_ng_ter
+  ht_ht__conversation_dtest_fy27q2_ht_ht_dtest_offlinedatacollection: ht_ht_ter
+  hy_am__dictation_dtest_fy23q2_hy_am_dtest: hy_am_ter
+  ig_ng__dictation_dtest_fy27q2_ig_ng_dtest_offlinedatacollection: ig_ng_ter
+  is_is__dictation_dtest_fy22q3_is_is_dtest: is_is_ter
+  jv_id__dictation_dtest_fy22q3_jv_id_dtest: jv_id_ter
+  ka_ge__dictation_dtest_fy23q2_ka_ge_dtest: ka_ge_ter
+  kk_kz__dictation_dtest_fy23q2_kk_kz_dtest: kk_kz_ter
+  km_kh__dictation_dtest_fy22q3_km_kh_dtest: km_kh_ter
+  ky_kg__conversation_dtest_fy27q2_ky_kg_dtest_offlinedatacollection: ky_kg_ter
+  lo_la__dictation_dtest_fy22q3_lo_la_dtest: lo_la_ter
+  mg_mg__dictation_dtest_fy27q2_mg_mg_dtest_offlinedatacollection: mg_mg_ter
+  mk_mk__conversation_dtest_fy27q2_mk_mk_dtest_offlinedatacollection: mk_mk_ter
+  mk_mk__dictation_dtest_fy22q3_mk_mk_dtest: mk_mk_ter
+  mn_mn__dictation_dtest_fy23q2_mn_mn_dtest: mn_mn_ter
+  mt_mt__dictation_dtest_fy23q1_mt_mt_dtest: mt_mt_ter
+  my_mm__dictation_dtest_fy22q3_my_mm_dtest: my_mm_ter
+  ne_np__dictation_dtest_fy23q2_ne_np_dtest: ne_np_ter
+  ny_mw__dictation_dtest_fy27q2_ny_mw_dtest_offlinedatacollection: ny_mw_ter
+  ps_af__dictation_dtest_fy23q1_ps_af_dtest: ps_af_ter
+  rn_bi__dictation_dtest_fy27q2_rn_bi_dtest_offlinedatacollection: rn_bi_ter
+  rw_rw__dictation_dtest_fy27q2_rw_rw_dtest_offlinedatacollection: rw_rw_ter
+  so_so__dictation_dtest_fy22q3_so_so_dtest: so_so_ter
+  sr_cyrl_rs__conversation_onlinemeetings_dtest_fy24q4_sr_rs_dtest_offlinedatacollection: sr_rs_entity
+  sr_cyrl_rs__dictation_dtest_l_d_fy25q2_sr_rs_dtest_offlinedatacollection: sr_rs_ter
+  su_id__dictation_dtest_fy27q2_su_id_dtest_offlinedatacollection: su_id_ter
+  sw_ke__dictation_dtest_fy21q3_sw_ke_dtest: sw_ke_ter
+  tg_tj__dictation_dtest_fy27q2_tg_tj_dtest_offlinedatacollection: tg_tj_ter
+  ti_er__dictation_dtest_fy27q2_ti_er_dtest_offlinedatacollection: ti_er_ter
+  tk_tm__dictation_dtest_fy27q2_tk_tm_dtest_offlinedatacollection: tk_tm_ter
+  tn_bw__dictation_dtest_fy27q2_tn_bw_dtest_offlinedatacollection: tn_bw_ter
+  tpi_pg__dictation_dtest_fy27q2_tpi_pg_dtest_offlinedatacollection: tpi_pg_ter
+  uz_uz__dictation_dtest_fy22q3_uz_uz_dtest: uz_uz_ter
+  yo_ng__dictation_dtest_fy27q2_yo_ng_dtest_offlinedatacollection: yo_ng_ter
+  zu_za__dictation_dtest_fy22q3_zu_za_dtest: zu_za_ter
+  ha_ne__dictation_dtest_fy23q1_ha_ne_dtest: ha_ng_ter
+_inhouse_suites:
+  ter:
+    as-IN:
+    - as_in__dictation_displaygpt
+    bn-IN:
+    - bn_in__dictation_displaygpt
+    - bn_in__devicecommands_displaygpt
+    et-EE:
+    - et_ee__conversation_onlinemeetings_dtest_fy24q4_2_et_ee_dtest_offlinedatacollection
+    - et_ee__dictation_dtest_l_d_fy25q2_et_ee_dtest_offlinedatacollection
+    lt-LT:
+    - lt_lt__conversation_onlinemeetings_dtest_fy24q4_2_lt_lt_dtest_offlinedatacollection
+    - lt_lt__dictation_dtest_l_d_fy25q2_lt_lt_dtest_offlinedatacollection
+    ml-IN:
+    - ml_in__dictation_displaygpt
+    - ml_in__devicecommands_displaygpt
+    or-IN:
+    - or_in__dictation_displaygpt
+    pa-IN:
+    - pa_in__dictation_displaygpt
+    ur-IN:
+    - ur_in__dictation_displaygpt
+    af-ZA:
+    - af_za__dictation_dtest_fy22q3_af_za_dtest
+    am-ET:
+    - am_et__dictation_dtest_fy22q3_am_et_dtest
+    az-AZ:
+    - az_az__dictation_dtest_fy23q2_az_az_dtest
+    bs-BA:
+    - bs_ba__dictation_dtest_fy23q1_bs_ba_dtest
+    dv-MV:
+    - dv_mv__dictation_dtest_fy27q2_dv_mv_dtest_offlinedatacollection
+    dz-BT:
+    - dz_bt__dictation_dtest_fy27q2_dz_bt_dtest_offlinedatacollection
+    fil-PH:
+    - fil_ph__dictation_dtest_fy26q2_fil_ph_dtest_offlinedatacollection
+    fj-FJ:
+    - fj_fj__dictation_dtest_fy27q2_fj_fj_dtest_offlinedatacollection
+    ga-IE:
+    - ga_ie__dictation_dtest_fy23q1_ga_ie_dtest
+    gl-ES:
+    - gl_es__dictation_dtest_fy23q1_gl_es_dtest
+    ha-NG:
+    - ha_ng__dictation_dtest_fy27q2_ha_ng_dtest_offlinedatacollection
+    ht-HT:
+    - ht_ht__conversation_dtest_fy27q2_ht_ht_dtest_offlinedatacollection
+    hy-AM:
+    - hy_am__dictation_dtest_fy23q2_hy_am_dtest
+    ig-NG:
+    - ig_ng__dictation_dtest_fy27q2_ig_ng_dtest_offlinedatacollection
+    is-IS:
+    - is_is__dictation_dtest_fy22q3_is_is_dtest
+    jv-ID:
+    - jv_id__dictation_dtest_fy22q3_jv_id_dtest
+    ka-GE:
+    - ka_ge__dictation_dtest_fy23q2_ka_ge_dtest
+    kk-KZ:
+    - kk_kz__dictation_dtest_fy23q2_kk_kz_dtest
+    km-KH:
+    - km_kh__dictation_dtest_fy22q3_km_kh_dtest
+    ky-KG:
+    - ky_kg__conversation_dtest_fy27q2_ky_kg_dtest_offlinedatacollection
+    lo-LA:
+    - lo_la__dictation_dtest_fy22q3_lo_la_dtest
+    mg-MG:
+    - mg_mg__dictation_dtest_fy27q2_mg_mg_dtest_offlinedatacollection
+    mk-MK:
+    - mk_mk__conversation_dtest_fy27q2_mk_mk_dtest_offlinedatacollection
+    - mk_mk__dictation_dtest_fy22q3_mk_mk_dtest
+    mn-MN:
+    - mn_mn__dictation_dtest_fy23q2_mn_mn_dtest
+    mt-MT:
+    - mt_mt__dictation_dtest_fy23q1_mt_mt_dtest
+    my-MM:
+    - my_mm__dictation_dtest_fy22q3_my_mm_dtest
+    ne-NP:
+    - ne_np__dictation_dtest_fy23q2_ne_np_dtest
+    ny-MW:
+    - ny_mw__dictation_dtest_fy27q2_ny_mw_dtest_offlinedatacollection
+    ps-AF:
+    - ps_af__dictation_dtest_fy23q1_ps_af_dtest
+    rn-BI:
+    - rn_bi__dictation_dtest_fy27q2_rn_bi_dtest_offlinedatacollection
+    rw-RW:
+    - rw_rw__dictation_dtest_fy27q2_rw_rw_dtest_offlinedatacollection
+    so-SO:
+    - so_so__dictation_dtest_fy22q3_so_so_dtest
+    sr-Cyrl-RS:
+    - sr_cyrl_rs__conversation_onlinemeetings_dtest_fy24q4_sr_rs_dtest_offlinedatacollection
+    - sr_cyrl_rs__dictation_dtest_l_d_fy25q2_sr_rs_dtest_offlinedatacollection
+    su-ID:
+    - su_id__dictation_dtest_fy27q2_su_id_dtest_offlinedatacollection
+    sw-KE:
+    - sw_ke__dictation_dtest_fy21q3_sw_ke_dtest
+    tg-TJ:
+    - tg_tj__dictation_dtest_fy27q2_tg_tj_dtest_offlinedatacollection
+    ti-ER:
+    - ti_er__dictation_dtest_fy27q2_ti_er_dtest_offlinedatacollection
+    tk-TM:
+    - tk_tm__dictation_dtest_fy27q2_tk_tm_dtest_offlinedatacollection
+    tn-BW:
+    - tn_bw__dictation_dtest_fy27q2_tn_bw_dtest_offlinedatacollection
+    tpi-PG:
+    - tpi_pg__dictation_dtest_fy27q2_tpi_pg_dtest_offlinedatacollection
+    uz-UZ:
+    - uz_uz__dictation_dtest_fy22q3_uz_uz_dtest
+    yo-NG:
+    - yo_ng__dictation_dtest_fy27q2_yo_ng_dtest_offlinedatacollection
+    zu-ZA:
+    - zu_za__dictation_dtest_fy22q3_zu_za_dtest
+    ha-NE:
+    - ha_ne__dictation_dtest_fy23q1_ha_ne_dtest
+  eer:
+    et-EE:
+    - et_ee__conversation_onlinemeetings_dtest_fy24q4_2_et_ee_dtest_offlinedatacollection
+    lt-LT:
+    - lt_lt__conversation_onlinemeetings_dtest_fy24q4_2_lt_lt_dtest_offlinedatacollection
+    sr-Cyrl-RS:
+    - sr_cyrl_rs__conversation_onlinemeetings_dtest_fy24q4_sr_rs_dtest_offlinedatacollection
+trainer:
+  experiment_name: eval_tier4_dtest
+  nnodes: 2
+  n_gpus_per_node: 8
+  resume_mode: disable

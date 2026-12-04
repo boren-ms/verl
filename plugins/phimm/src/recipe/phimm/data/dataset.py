@@ -13,6 +13,7 @@ import pyarrow as pa
 import pyarrow.json as pjson
 from datasets import Dataset, Sequence, Value, concatenate_datasets
 from omegaconf import OmegaConf
+
 from recipe.phimm.data.prompts import get_task_output, get_task_prompt, resolve_language
 from recipe.phimm.utils.languages import LANGUAGES
 from recipe.phimm.utils.shared import (
@@ -21,7 +22,6 @@ from recipe.phimm.utils.shared import (
     get_value,
     rank_print,
 )
-
 from verl.audio_cache import submit_audio_cache_dataset
 from verl.audio_source import AUDIO_AUGMENT_FIELDS, canonical_audio_spec, parse_audio_spec, sample_audio_settings
 
@@ -230,9 +230,6 @@ def audio_augment(ds, **kwargs):
         settings = sample_audio_settings(
             {key: value for key, value in result.items() if key in AUDIO_AUGMENT_FIELDS}, rng
         )
-        # Keep Arrow's range-shaped representation, but fix both bounds to the draw.
-        if "snr" in settings:
-            settings["snr"] = [settings["snr"], settings["snr"]]
         result.update(settings)
         return canonical_audio_spec(parse_audio_spec(result))
 
@@ -443,7 +440,9 @@ def mask_foreign_language(ds, *, task_info, **kwargs):
     return ds.map(transform, **pop_map_kwargs(kwargs), desc="Masking foreign-language speech")
 
 
-def add_task_info(ds, *, style="verb", language=None, lang_hint=False, target_only=False, locale=None, **kwargs):
+def add_task_info(
+    ds, *, style="verb", language=None, lang_hint=False, target_only=False, locale=None, output_locale=None, **kwargs
+):
     """Add the prompt, formatted output, and resolved language without changing text."""
     if target_only:
         # Validate the configured targets before resolving per-row languages,
@@ -456,20 +455,22 @@ def add_task_info(ds, *, style="verb", language=None, lang_hint=False, target_on
         # here unless an explicit target-language-only prompt is requested.
         merged_list = row.get("random_merge_count") is not None and isinstance(row.get("audio_path"), list)
         hint = row.get("language") if merged_list and not target_only else language
-        lang = resolve_language(hint or row.get("language") or "English")
+        identifier = hint or row.get("language") or "English"
+        lang = resolve_language(identifier)
         return {
             "prompt": get_task_prompt(
                 style=style,
                 language=lang,
                 lang_hint=lang_hint,
                 target_only=target_only,
-                locale=locale,
+                locale=locale or (identifier if "-" in identifier else None),
             ),
             "gt_output": get_task_output(
                 style=style,
                 language=lang,
                 text=row.get("text", ""),
                 components=row.get("components"),
+                locale=output_locale,
             ),
             "language": lang,
         }

@@ -1,0 +1,310 @@
+{
+  "cluster": "prod-westus2-cw-6",
+  "namespace": "boren",
+  "priority": "team-critical",
+  "team": "team-moonfire-speech",
+  "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+  "topology_per_case": {
+    "nodes": 1,
+    "gpus_per_node": 8
+  },
+  "config_name": "eval_enus_ter_missing",
+  "data_sources": [
+    "conversation",
+    "dictation"
+  ],
+  "export_assets": [
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/audio_embedding.py",
+      "sha256": "f033d8147f7c47413a24013a9958d55c6d9d5140a26cd2c239d5c4f4c05b5f57",
+      "size_bytes": 12548
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/cascade_encoder.py",
+      "sha256": "cf96f040180793731a899510cf97a838cc694bcff0747a8512aa25beded190a0",
+      "size_bytes": 44843
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/config.json",
+      "sha256": "530f52d9faf74dd44e676ffca2cd992b5ea9fc1e56ec10bb59e40b53dc1750d6",
+      "size_bytes": 4019
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/configuration_qwen3_5_audio.py",
+      "sha256": "c06a05e40484fcdaf0d402b801f13dd9b2ac6af1073cda2c90015bda84dd4eab",
+      "size_bytes": 3735
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/export_proof.json",
+      "sha256": "52fe8b54ac045d935d3586f8ff4e3b9153481ddab3427ab6507949ffd4b72d9e",
+      "size_bytes": 73502
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/flash_encoder.py",
+      "sha256": "80976a3ef71b8bb939640b30639ce945309ae3c292cad718eba20eb281628605",
+      "size_bytes": 55893
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/merges.txt",
+      "sha256": "a9d356d7bdf1ef4949e3e748e95b8e10ad9d4e2e838eddc38a0a7b6b94d1db8d",
+      "size_bytes": 3353259
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/modeling_qwen3_5_audio.py",
+      "sha256": "c85b292fbabe989cdc966f0d0bdf9c50db85b93293cec7d2d9dd42a4f195d8aa",
+      "size_bytes": 41178
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/preprocessor_config.json",
+      "sha256": "0aa526c4f2cf5d1258d522c5b08be56c4a50bba17b2d6c3f1bb4be022e1de04a",
+      "size_bytes": 381
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/processing_qwen3_5_audio.py",
+      "sha256": "673a6f7874a705e47aea9eaf3415219ccbacb46158d56596f3237d8c8ee53d35",
+      "size_bytes": 10990
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/tokenizer.json",
+      "sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+      "size_bytes": 12807982
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/tokenizer_config.json",
+      "sha256": "49e2b6e395f959f077f1e992b338919c0d4a9732fc6e613995e06557f843500c",
+      "size_bytes": 16709
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/verify_hf_model.py",
+      "sha256": "b77497002f4a87f374ab567e069dd0972dbb422ba72f4bf757e465a32bedf30a",
+      "size_bytes": 5689
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/vocab.json",
+      "sha256": "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003",
+      "size_bytes": 6722759
+    }
+  ],
+  "created_utc": "2026-12-02T21:19:34.597308+00:00",
+  "thread_id": "01a2337c-ff97-79c3-93e5-c6d5eeea09bd",
+  "cases": {
+    "chain2": {
+      "pool": "eer-f2082-chain2-n1-critical",
+      "pool_uid": "b6efc186-7631-4822-91d1-7df0f784e0a0",
+      "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+      "old_case": "chain2",
+      "phase": "PREPARED_RESOURCE_AUDIT",
+      "planned_work": "Only current chat chain_size=2 TER supplement, Conversation and Dictation; reuse other 3 completed datasets",
+      "plan_path": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_ter_chain2_20261202/plan.json",
+      "submission_id": "enus-ter-chain2-20261202T211906Z-3b7412",
+      "experiment_name": "enus-ter-chain2-20261202T211906Z-3b7412",
+      "overrides": [
+        "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+        "actor_rollout_ref.model.lora_rank=0",
+        "trainer.experiment_name=enus-ter-chain2-20261202T211906Z-3b7412",
+        "trainer.project_name=v2611_eval",
+        "trainer.nnodes=1",
+        "trainer.n_gpus_per_node=8",
+        "trainer.resume_mode=disable",
+        "trainer.val_only=true",
+        "asr.context_aware.enable=true",
+        "asr.context_aware.validation_source=generated",
+        "asr.context_aware.mode=text",
+        "asr.context_aware.max_history=2",
+        "asr.context_aware.chain_size=2",
+        "data.max_audio_dur=60"
+      ],
+      "context_enable": true,
+      "chain_size": 2,
+      "result_root": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-ter-chain2-20261202T211906Z-3b7412/val_data_gen",
+      "plan": {
+        "case": "chain2",
+        "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+        "experiment_name": "enus-ter-chain2-20261202T211906Z-3b7412",
+        "submission_id": "enus-ter-chain2-20261202T211906Z-3b7412",
+        "suite": "ter",
+        "expected": {
+          "conversation": [
+            32,
+            731
+          ],
+          "meetings": [
+            10,
+            740
+          ],
+          "product": [
+            5,
+            596
+          ],
+          "shiproom": [
+            5,
+            734
+          ],
+          "dictation": [
+            113,
+            774
+          ]
+        },
+        "primary_aggregation": "equal_dataset_mean",
+        "context": {
+          "enable": true,
+          "validation_source": "generated",
+          "mode": "text",
+          "prefix": null,
+          "max_history": 2,
+          "chain_size": 2,
+          "max_terms": -1,
+          "filter_common": true,
+          "filter_numbers": true,
+          "filter_fillers": true,
+          "common_words": []
+        },
+        "overrides": [
+          "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+          "actor_rollout_ref.model.lora_rank=0",
+          "trainer.experiment_name=enus-ter-chain2-20261202T211906Z-3b7412",
+          "trainer.project_name=v2611_eval",
+          "trainer.nnodes=1",
+          "trainer.n_gpus_per_node=8",
+          "trainer.resume_mode=disable",
+          "trainer.val_only=true",
+          "asr.context_aware.enable=true",
+          "asr.context_aware.validation_source=generated",
+          "asr.context_aware.mode=text",
+          "asr.context_aware.max_history=2",
+          "asr.context_aware.chain_size=2",
+          "data.max_audio_dur=60"
+        ],
+        "topology": {
+          "nnodes": 1,
+          "gpus_per_node": 8
+        },
+        "result_root": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-ter-chain2-20261202T211906Z-3b7412/val_data_gen",
+        "metric": "disfluencytolerant TER 2.22.1 / DisplayTranscription",
+        "resolved_config_sha256": "1cf5530a40d087491c9338fa84812ab88d2e718b6a889870268bb263d2dd2e5c",
+        "manifest_evidence": [
+          {
+            "dataset": "conversation",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_DTEST_FY21Q1_en-US.jsonl",
+            "parents": 32,
+            "segments": 731,
+            "sha256": "f5518f117768a87ebecf196b6b257babec5e0e887a398b5a3722e5051dce3836"
+          },
+          {
+            "dataset": "meetings",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+            "parents": 10,
+            "segments": 740,
+            "sha256": "fe92b5ad69f4546ca9f0cc92885b07192acd05df236c3ca943b7d4c0ada6d4e7"
+          },
+          {
+            "dataset": "product",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Product_FY22_en-US_DTEST.jsonl",
+            "parents": 5,
+            "segments": 596,
+            "sha256": "61606c4b282e5b02a9e7d62bf3d1878a5328dc67f60c15763708b36ad679192d"
+          },
+          {
+            "dataset": "shiproom",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST.jsonl",
+            "parents": 5,
+            "segments": 734,
+            "sha256": "8d7c728e4ee0fc9ea896d569f292344cd2b81fbe7d6a45e5d6fa534470cb435b"
+          },
+          {
+            "dataset": "dictation",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Dictation_Commonset_OfficeOffline_FY24Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+            "parents": 113,
+            "segments": 774,
+            "sha256": "9ea3d897fa9b3df630d503e29af53f3e05d4974161d748435eec729dcb2b6f58"
+          }
+        ],
+        "command": [
+          "python",
+          "-u",
+          "-m",
+          "recipe.phimm.main_asr_eval",
+          "--config-name",
+          "eval_enus_ter_missing",
+          "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+          "actor_rollout_ref.model.lora_rank=0",
+          "trainer.experiment_name=enus-ter-chain2-20261202T211906Z-3b7412",
+          "trainer.project_name=v2611_eval",
+          "trainer.nnodes=1",
+          "trainer.n_gpus_per_node=8",
+          "trainer.resume_mode=disable",
+          "trainer.val_only=true",
+          "asr.context_aware.enable=true",
+          "asr.context_aware.validation_source=generated",
+          "asr.context_aware.mode=text",
+          "asr.context_aware.max_history=2",
+          "asr.context_aware.chain_size=2",
+          "data.max_audio_dur=60"
+        ],
+        "submit_command": [
+          "python",
+          "plugins/phimm/submit.py",
+          "--evaluate",
+          "--config-path",
+          "config/v2611_dev/eval",
+          "--config-name",
+          "eval_enus_ter_missing",
+          "--submission-id",
+          "enus-ter-chain2-20261202T211906Z-3b7412",
+          "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+          "actor_rollout_ref.model.lora_rank=0",
+          "trainer.experiment_name=enus-ter-chain2-20261202T211906Z-3b7412",
+          "trainer.project_name=v2611_eval",
+          "trainer.nnodes=1",
+          "trainer.n_gpus_per_node=8",
+          "trainer.resume_mode=disable",
+          "trainer.val_only=true",
+          "asr.context_aware.enable=true",
+          "asr.context_aware.validation_source=generated",
+          "asr.context_aware.mode=text",
+          "asr.context_aware.max_history=2",
+          "asr.context_aware.chain_size=2",
+          "data.max_audio_dur=60"
+        ],
+        "config_name": "eval_enus_ter_missing",
+        "decode_sources": [
+          "conversation",
+          "dictation"
+        ],
+        "reuse_sources": [
+          "meetings",
+          "product",
+          "shiproom"
+        ],
+        "preparation_only": true,
+        "created_utc": "2026-12-02T21:19:34.512332+00:00"
+      }
+    }
+  },
+  "scope": "Only Conversation 32/731 and Dictation 113/774 decode, chain_size=2; reuse Meetings/Product/Shiproom from audited chain2 EER outputs; TER only",
+  "primary_aggregation": "equal_dataset_mean",
+  "expected_parents": 165,
+  "expected_segments": 3575,
+  "new_parents": 145,
+  "new_segments": 1505,
+  "old_state": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_eer_split_final2082_20261201/state.json",
+  "reuse_root": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_eer_split_final2082_20261201/artifacts/chain2",
+  "fixed_summary": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_fixed_ter_eer_rescore_20261202/summary.json",
+  "config_path": "config/v2611_dev/eval",
+  "observed_fingerprints": {},
+  "reported_fingerprints": {},
+  "delivered_fingerprints": {},
+  "status": "PREPARED",
+  "cadence_minutes": 30,
+  "timezone": "America/Los_Angeles",
+  "report_root": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_ter_chain2_20261202/report",
+  "end_condition": "Full 5-dataset fixed-code TER chain2 result durable, verified and reported with chain-size figure; exact owned pool paused after fresh no-conflict audit; disable only this monitor",
+  "resource_ownership_evidence": "Same chat prior chain2 success retained; freshly verified same UID and suspended with zero pods, no other known assignment/reservation",
+  "skip_completed_datasets": [
+    "meetings",
+    "product",
+    "shiproom"
+  ],
+  "launch_script": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_ter_chain2_20261202/launch_when_ready.py",
+  "collect_script": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_ter_chain2_20261202/collect_snapshot.py"
+}

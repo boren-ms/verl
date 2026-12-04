@@ -8,7 +8,6 @@
     lang_hint: true
   post_process:
     audio_augment:
-      seed: 0
       aresample: 44100
       snr: [-5, 10]
     add_field:

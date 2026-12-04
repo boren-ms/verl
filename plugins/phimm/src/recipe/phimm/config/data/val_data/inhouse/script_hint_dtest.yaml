@@ -1,0 +1,365 @@
+# @package data.val_data
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier2/zh-TW/Conversation_DTEST_FY23Q2_zh-TW_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Chinese
+    lang_hint: true
+    locale: zh-TW
+  post_process:
+    add_field:
+      fields:
+        data_source: zh_tw__conversation_dtest_fy23q2_zh_tw_dtest
+        language: Chinese
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier2/zh-TW/Conversation_OnlineMeetings_DTEST_FY23Q1_zh-TW_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Chinese
+    lang_hint: true
+    locale: zh-TW
+  post_process:
+    add_field:
+      fields:
+        data_source: zh_tw__conversation_onlinemeetings_dtest_fy23q1_zh_tw_dtest
+        language: Chinese
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier2/zh-TW/Dictation_DTEST_L_D_FY23Q4_zh-TW_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Chinese
+    lang_hint: true
+    locale: zh-TW
+  post_process:
+    add_field:
+      fields:
+        data_source: zh_tw__dictation_dtest_l_d_fy23q4_zh_tw_dtest
+        language: Chinese
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier2/zh-TW/Conversation_DomainSet_DTEST_Banking_Entity_FY24Q2_zh-TW_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Chinese
+    lang_hint: true
+    locale: zh-TW
+  post_process:
+    add_field:
+      fields:
+        data_source: zh_tw__conversation_domainset_dtest_banking_entity_fy24q2_zh_tw_dtest_offlinedatacollection
+        language: Chinese
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier2/zh-TW/Conversation_DomainSet_DTEST_Medical_Entity_FY24Q2_zh-TW_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Chinese
+    lang_hint: true
+    locale: zh-TW
+  post_process:
+    add_field:
+      fields:
+        data_source: zh_tw__conversation_domainset_dtest_medical_entity_fy24q2_zh_tw_dtest_offlinedatacollection
+        language: Chinese
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier3/hr-HR/Conversation_DTEST_FY26Q3_hr-HR_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Croatian
+    lang_hint: true
+    locale: hr-HR
+  post_process:
+    add_field:
+      fields:
+        data_source: hr_hr__conversation_dtest_fy26q3_hr_hr_dtest_offlinedatacollection
+        language: Croatian
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier3/hr-HR/Conversation_OnlineMeetings_DTEST_FY24Q2_hr-HR.jsonl
+  add_task_info:
+    style: display
+    language: Croatian
+    lang_hint: true
+    locale: hr-HR
+  post_process:
+    add_field:
+      fields:
+        data_source: hr_hr__conversation_onlinemeetings_dtest_fy24q2_hr_hr
+        language: Croatian
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier3/hr-HR/Dictation_DTEST_L_D_FY25Q2_hr-HR_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Croatian
+    lang_hint: true
+    locale: hr-HR
+  post_process:
+    add_field:
+      fields:
+        data_source: hr_hr__dictation_dtest_l_d_fy25q2_hr_hr_dtest_offlinedatacollection
+        language: Croatian
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/bs-BA/Dictation_DTEST_FY23Q1_bs-BA_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Bosnian
+    lang_hint: true
+    locale: bs-BA
+  post_process:
+    add_field:
+      fields:
+        data_source: bs_ba__dictation_dtest_fy23q1_bs_ba_dtest
+        language: Bosnian
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/kk-KZ/Dictation_DTEST_FY23Q2_kk-KZ_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Kazakh
+    lang_hint: true
+    locale: kk-KZ
+  post_process:
+    add_field:
+      fields:
+        data_source: kk_kz__dictation_dtest_fy23q2_kk_kz_dtest
+        language: Kazakh
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ky-KG/Conversation_DTEST_FY27Q2_ky-KG_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Kirghiz
+    lang_hint: true
+    locale: ky-KG
+  post_process:
+    add_field:
+      fields:
+        data_source: ky_kg__conversation_dtest_fy27q2_ky_kg_dtest_offlinedatacollection
+        language: Kirghiz
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/mt-MT/Dictation_DTEST_FY23Q1_mt-MT_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Maltese
+    lang_hint: true
+    locale: mt-MT
+  post_process:
+    add_field:
+      fields:
+        data_source: mt_mt__dictation_dtest_fy23q1_mt_mt_dtest
+        language: Maltese
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/sr-Cyrl-RS/Conversation_OnlineMeetings_DTEST_FY24Q4_sr-RS_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Serbian
+    lang_hint: true
+    locale: sr-RS
+  post_process:
+    add_field:
+      fields:
+        data_source: sr_cyrl_rs__conversation_onlinemeetings_dtest_fy24q4_sr_rs_dtest_offlinedatacollection
+        language: Serbian
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/sr-Cyrl-RS/Dictation_DTEST_L_D_FY25Q2_sr-RS_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Serbian
+    lang_hint: true
+    locale: sr-RS
+  post_process:
+    add_field:
+      fields:
+        data_source: sr_cyrl_rs__dictation_dtest_l_d_fy25q2_sr_rs_dtest_offlinedatacollection
+        language: Serbian
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites

@@ -1,4 +1,4 @@
-"""Dataset audio_augment blocks assign requirements without reading audio."""
+"""Dataset audio_augment blocks sample fixed requirements without reading audio."""
 
 import json
 
@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from datasets import Dataset
 from omegaconf import OmegaConf
+
 from recipe.phimm.agentic.dataset import ASRDataset
 from recipe.phimm.data.dataset import process_ds
 from recipe.phimm.utils.audio import load_raw_audio
@@ -29,11 +30,11 @@ def test_block_samples_fixed_parameters_reproducibly_across_workers():
         for source in row["audio_path"]:
             for bounds, low, high in [
                 (source["aresample"], 8000, 16000),
-                (source["snr"], -5, 5),
                 (source["aecho"]["delays"], 250, 500),
                 (source["aecho"]["decays"], 0.6, 0.85),
             ]:
                 assert low <= bounds[0] == bounds[1] <= high
+            assert isinstance(source["snr"], float) and -5 <= source["snr"] <= 5
             assert isinstance(source["aresample"][0], int)
             delays.append(source["aecho"]["delays"][0])
     assert len(set(delays)) == 8

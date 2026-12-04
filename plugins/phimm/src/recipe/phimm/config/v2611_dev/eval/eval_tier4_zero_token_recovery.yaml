@@ -1,0 +1,5324 @@
+model_engine: dp
+actor_rollout_ref:
+  actor:
+    optim:
+      _target_: verl.workers.config.FSDPOptimizerConfig
+      optimizer: AdamW
+      optimizer_impl: torch.optim
+      lr: 6.0e-07
+      lr_warmup_steps_ratio: 0.0
+      total_training_steps: -1
+      weight_decay: 0.01
+      lr_warmup_steps: 0
+      betas:
+      - 0.9
+      - 0.999
+      clip_grad: 1.0
+      min_lr_ratio: 0.01
+      num_cycles: 0.5
+      lr_scheduler_type: constant
+      zero_indexed_step: true
+      warmup_style: null
+      override_optimizer_config: null
+    fsdp_config:
+      _target_: verl.workers.config.FSDPEngineConfig
+      wrap_policy:
+        min_num_params: 0
+      param_offload: true
+      optimizer_offload: true
+      offload_policy: false
+      reshard_after_forward: true
+      fsdp_size: -1
+      forward_prefetch: false
+      model_dtype: fp32
+      use_orig_params: true
+      seed: 42
+      full_determinism: false
+      ulysses_sequence_parallel_size: 1
+      entropy_from_logits_with_chunking: false
+      entropy_from_logits_chunk_size: 2048
+      use_torch_compile: false
+      entropy_checkpointing: false
+      pad_to_length: false
+      pad_to_length_bucket: 1024
+      forward_only: false
+      strategy: fsdp
+      dtype: bfloat16
+      qat:
+        _target_: verl.workers.config.QATEngineConfig
+        enable: false
+        mode: w4a16
+        group_size: 16
+        ignore_patterns:
+        - lm_head
+        - embed_tokens
+        - re:.*mlp.gate$
+        activation_observer: static_minmax
+        quantization_config_path: null
+      turbo_config:
+        distributed:
+          fully_shard_parallel_size: 16
+          tensor_parallel_size: 1
+          expert_parallel_size: 1
+          expert_fully_shard_parallel_size: 1
+          ulysses_parallel_size: 1
+          fsdp_plan:
+            param_dtype: bf16
+            reduce_dtype: fp32
+            output_dtype: bf16
+            fsdp_implementation: native
+            num_to_forward_prefetch: 1
+            num_to_backward_prefetch: 1
+    _target_: verl.workers.config.FSDPActorConfig
+    rollout_n: 8
+    strategy: fsdp2
+    ppo_mini_batch_size: 64
+    ppo_micro_batch_size: null
+    ppo_micro_batch_size_per_gpu: 4
+    use_dynamic_bsz: true
+    ppo_max_token_len_per_gpu: 2048
+    clip_ratio: 0.2
+    clip_ratio_low: 0.2
+    clip_ratio_high: 0.28
+    tau_pos: 1.0
+    tau_neg: 1.05
+    freeze_vision_tower: false
+    policy_loss:
+      _target_: verl.workers.config.PolicyLossConfig
+      loss_mode: vanilla
+      clip_cov_ratio: 0.0002
+      clip_cov_lb: 1.0
+      clip_cov_ub: 5.0
+      kl_cov_ratio: 0.0002
+      ppo_kl_coef: 0.1
+      dro_beta: null
+    clip_ratio_c: 3.0
+    loss_agg_mode: seq-mean-token-sum
+    loss_scale_factor: null
+    entropy_coeff: 0
+    calculate_entropy: false
+    calculate_sum_pi_squared: false
+    use_kl_loss: true
+    use_prefix_grouper: false
+    use_torch_compile: false
+    kl_loss_coef: 0.001
+    kl_loss_type: low_var_kl
+    ppo_epochs: 1
+    shuffle: false
+    data_loader_seed: 42
+    checkpoint:
+      _target_: verl.trainer.config.CheckpointConfig
+      save_contents:
+      - model
+      - optimizer
+      - extra
+      load_contents:
+      - model
+      - optimizer
+      - extra
+      async_save: false
+      strict: true
+    use_fused_kernels: false
+    profiler:
+      _target_: verl.utils.profiler.ProfilerConfig
+      tool: null
+      enable: false
+      all_ranks: false
+      ranks: []
+      save_path: outputs/profile
+      relocate_results: false
+      finish_hook_cmd: null
+      finish_hook_all_ranks: false
+      finish_hook_ranks: []
+      tool_config:
+        nsys:
+          _target_: verl.utils.profiler.config.NsightToolConfig
+          discrete: false
+        npu:
+          _target_: verl.utils.profiler.config.NPUToolConfig
+          contents: []
+          level: level0
+          analysis: true
+          discrete: false
+        torch:
+          _target_: verl.utils.profiler.config.TorchProfilerToolConfig
+          contents: []
+          discrete: false
+          schedule:
+            _target_: verl.utils.profiler.config.TorchProfilerScheduleConfig
+            skip_first: 0
+            wait: 0
+            warmup: 0
+            active: 0
+            repeat: 0
+        torch_memory:
+          _target_: verl.utils.profiler.config.TorchMemoryToolConfig
+          trace_alloc_max_entries: 100000
+          stack_depth: 32
+        precision_debugger:
+          _target_: verl.utils.profiler.config.PrecisionDebuggerToolConfig
+          config_path: null
+          steps: null
+          stages: null
+          strict: false
+    qat:
+      enable: false
+      mode: w4a16
+      group_size: 16
+      ignore_patterns:
+      - lm_head
+      - embed_tokens
+      - re:.*mlp.gate$
+      activation_observer: static_minmax
+      quantization_config_path: null
+    grad_clip: 1.0
+    ulysses_sequence_parallel_size: 1
+    entropy_from_logits_with_chunking: false
+    entropy_from_logits_chunk_size: 2048
+    entropy_checkpointing: false
+    pad_to_length: false
+    use_remove_padding: true
+  ref:
+    rollout_n: 8
+    strategy: fsdp2
+    use_torch_compile: false
+    log_prob_micro_batch_size: null
+    log_prob_micro_batch_size_per_gpu: 8
+    log_prob_use_dynamic_bsz: true
+    log_prob_max_token_len_per_gpu: 2048
+    profiler:
+      _target_: verl.utils.profiler.ProfilerConfig
+      tool: null
+      enable: false
+      all_ranks: false
+      ranks: []
+      save_path: outputs/profile
+      relocate_results: false
+      finish_hook_cmd: null
+      finish_hook_all_ranks: false
+      finish_hook_ranks: []
+      tool_config:
+        nsys:
+          _target_: verl.utils.profiler.config.NsightToolConfig
+          discrete: false
+        npu:
+          _target_: verl.utils.profiler.config.NPUToolConfig
+          contents: []
+          level: level0
+          analysis: true
+          discrete: false
+        torch:
+          _target_: verl.utils.profiler.config.TorchProfilerToolConfig
+          contents: []
+          discrete: false
+          schedule:
+            _target_: verl.utils.profiler.config.TorchProfilerScheduleConfig
+            skip_first: 0
+            wait: 0
+            warmup: 0
+            active: 0
+            repeat: 0
+        torch_memory:
+          _target_: verl.utils.profiler.config.TorchMemoryToolConfig
+          trace_alloc_max_entries: 100000
+          stack_depth: 32
+        precision_debugger:
+          _target_: verl.utils.profiler.config.PrecisionDebuggerToolConfig
+          config_path: null
+          steps: null
+          stages: null
+          strict: false
+    fsdp_config:
+      _target_: verl.workers.config.FSDPEngineConfig
+      wrap_policy:
+        min_num_params: 0
+      param_offload: true
+      optimizer_offload: false
+      offload_policy: false
+      reshard_after_forward: true
+      fsdp_size: -1
+      forward_prefetch: false
+      model_dtype: fp32
+      use_orig_params: false
+      seed: 42
+      full_determinism: false
+      ulysses_sequence_parallel_size: 1
+      entropy_from_logits_with_chunking: false
+      entropy_from_logits_chunk_size: 2048
+      use_torch_compile: false
+      entropy_checkpointing: false
+      pad_to_length: false
+      pad_to_length_bucket: 1024
+      forward_only: true
+      strategy: fsdp
+      dtype: bfloat16
+      qat:
+        _target_: verl.workers.config.QATEngineConfig
+        enable: false
+        mode: w4a16
+        group_size: 16
+        ignore_patterns:
+        - lm_head
+        - embed_tokens
+        - re:.*mlp.gate$
+        activation_observer: static_minmax
+        quantization_config_path: null
+      turbo_config:
+        distributed:
+          fully_shard_parallel_size: 16
+          tensor_parallel_size: 1
+          expert_parallel_size: 1
+          expert_fully_shard_parallel_size: 1
+          ulysses_parallel_size: 1
+          fsdp_plan:
+            param_dtype: bf16
+            reduce_dtype: fp32
+            output_dtype: bf16
+            fsdp_implementation: native
+            num_to_forward_prefetch: 1
+            num_to_backward_prefetch: 1
+    _target_: verl.workers.config.FSDPActorConfig
+    ulysses_sequence_parallel_size: 1
+    entropy_from_logits_with_chunking: false
+    entropy_from_logits_chunk_size: 2048
+    entropy_checkpointing: false
+    pad_to_length: false
+  rollout:
+    _target_: verl.workers.config.RolloutConfig
+    name: vllm
+    mode: async
+    nnodes: 0
+    n_gpus_per_node: 8
+    temperature: 1.0
+    top_k: -1
+    top_p: 1
+    full_determinism: false
+    seed: 0
+    prompt_length: 2048
+    response_length: 768
+    dtype: bfloat16
+    gpu_memory_utilization: 0.9
+    ignore_eos: false
+    enforce_eager: false
+    cudagraph_capture_sizes: null
+    free_cache_engine: true
+    tensor_model_parallel_size: 1
+    data_parallel_size: 1
+    expert_parallel_size: 1
+    pipeline_model_parallel_size: 1
+    max_num_batched_tokens: 90112
+    max_model_len: null
+    max_num_seqs: 32
+    enable_chunked_prefill: true
+    enable_prefix_caching: true
+    logprobs_mode: raw_logprobs
+    scheduling_policy: fcfs
+    load_format: safetensors
+    layered_summon: true
+    log_prob_micro_batch_size: null
+    log_prob_micro_batch_size_per_gpu: 8
+    log_prob_use_dynamic_bsz: true
+    log_prob_max_token_len_per_gpu: 2048
+    disable_log_stats: true
+    do_sample: true
+    'n': 8
+    over_sample_rate: 0
+    multi_stage_wake_up: false
+    engine_kwargs:
+      vllm:
+        compilation_config:
+          mode: 0
+        gdn_prefill_backend: triton
+        lora_target_modules:
+        - gate_proj
+        - up_proj
+        - down_proj
+        - q_proj
+        - k_proj
+        - v_proj
+        - o_proj
+        - in_proj_qkv
+        - out_proj
+        logits_processors:
+        - vllm.model_executor.models.deepseek_ocr:NGramPerReqLogitsProcessor
+        seed: 0
+        mm_processor_cache_gb: 0
+      sglang: {}
+      trtllm: {}
+    val_kwargs:
+      _target_: verl.workers.config.SamplingConfig
+      top_k: -1
+      top_p: 1.0
+      temperature: 0
+      'n': 1
+      do_sample: false
+    multi_turn:
+      _target_: verl.workers.config.MultiTurnConfig
+      enable: false
+      max_assistant_turns: null
+      tool_config_path: null
+      function_tool_path: null
+      max_user_turns: null
+      max_parallel_calls: 1
+      max_tool_response_length: 256
+      tool_response_truncate_side: middle
+      use_inference_chat_template: false
+      tokenization_sanity_check_mode: strict
+      format: hermes
+      num_repeat_rollouts: null
+    calculate_log_probs: true
+    agent:
+      _target_: verl.workers.config.AgentLoopConfig
+      num_workers: 8
+      default_agent_loop: asr
+      agent_loop_config_path: null
+      custom_async_server:
+        _target_: verl.workers.config.CustomAsyncServerConfig
+        path: null
+        name: null
+      agent_loop_manager_class: recipe.phimm.agentic.agent_loop.ASRManager
+    checkpoint_engine:
+      _target_: verl.workers.config.CheckpointEngineConfig
+      backend: naive
+      update_weights_bucket_megabytes: 2048
+      engine_kwargs: {}
+      custom_backend_module: null
+    trace:
+      _target_: verl.workers.config.TraceConfig
+      project_name: v2611_eval
+      experiment_name: tiers-step40-display-tier4-20261203
+      backend: null
+      token2text: false
+      max_samples_per_step_per_worker: null
+    skip_tokenizer_init: true
+    enable_rollout_routing_replay: false
+    moe_load_balance_metrics_interval: 0
+    profiler:
+      _target_: verl.utils.profiler.ProfilerConfig
+      tool: null
+      enable: false
+      all_ranks: false
+      ranks: []
+      save_path: outputs/profile
+      relocate_results: false
+      finish_hook_cmd: null
+      finish_hook_all_ranks: false
+      finish_hook_ranks: []
+      tool_config:
+        npu:
+          _target_: verl.utils.profiler.config.NPUToolConfig
+          contents: []
+          level: level0
+          analysis: true
+          discrete: false
+          profile_token_start: null
+          profile_token_end: null
+        torch:
+          _target_: verl.utils.profiler.config.TorchProfilerToolConfig
+          contents: []
+          discrete: false
+          profile_token_start: null
+          profile_token_end: null
+        precision_debugger:
+          _target_: verl.utils.profiler.config.PrecisionDebuggerToolConfig
+          config_path: null
+          steps: null
+          stages: null
+          strict: false
+    prometheus:
+      _target_: verl.workers.config.PrometheusConfig
+      enable: false
+      port: 9090
+      file: /tmp/ray/session_latest/metrics/prometheus/prometheus.yml
+      served_model_name: az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/
+    quantization: null
+    quantization_config_file: null
+    mtp:
+      _target_: verl.workers.config.MtpConfig
+      enable: false
+      enable_train: false
+      enable_rollout: false
+      detach_encoder: false
+      mtp_loss_scaling_factor: 0.1
+      speculative_algorithm: EAGLE
+      speculative_num_steps: 3
+      speculative_eagle_topk: 1
+      speculative_num_draft_tokens: 4
+      method: mtp
+      num_speculative_tokens: 1
+    qat:
+      _target_: verl.workers.config.QATEngineConfig
+      enable: false
+      mode: w4a16
+      group_size: 16
+      ignore_patterns:
+      - lm_head
+      - embed_tokens
+      - re:.*mlp.gate$
+      activation_observer: static_minmax
+      quantization_config_path: null
+    disaggregation:
+      enabled: false
+      prefill_replicas: 1
+      decode_replicas: 1
+      decode_tensor_model_parallel_size: null
+      transfer_backend: nixl
+      bootstrap_port: null
+      ib_device: null
+    custom:
+      stop:
+      - <|im_end|>
+      stop_token_ids:
+      - 248044
+      - 248046
+      no_repeat_ngram_size: 15
+      no_repeat_ngram_window_size: 512
+      validation_no_repeat_ngram_size: 15
+      validation_no_repeat_ngram_window_size: 512
+      validation_response_length: 512
+  model:
+    _target_: verl.workers.config.HFModelConfig
+    path: az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/
+    hf_config_path: null
+    tokenizer_path: null
+    use_shm: false
+    trust_remote_code: false
+    custom_chat_template: null
+    external_lib: hf_qwen35_audio
+    override_config: {}
+    enable_gradient_checkpointing: false
+    enable_activation_offload: false
+    use_remove_padding: true
+    lora_rank: 0
+    lora_alpha: 0
+    target_modules: model.layers.*(gate_proj|up_proj|down_proj|q_proj|k_proj|v_proj|o_proj|in_proj_qkv|out_proj).*
+    exclude_modules: model.embed_tokens_extend.*
+    lora_adapter_path: null
+    use_liger: false
+    use_fused_kernels: false
+    fused_kernel_options:
+      impl_backend: torch
+    tiled_mlp:
+      enabled: false
+      num_shards: 4
+    mtp:
+      _target_: verl.workers.config.MtpConfig
+      enable: false
+      enable_train: false
+      enable_rollout: false
+      detach_encoder: false
+      mtp_loss_scaling_factor: 0.1
+      speculative_algorithm: EAGLE
+      speculative_num_steps: 3
+      speculative_eagle_topk: 1
+      speculative_num_draft_tokens: 4
+      method: mtp
+      num_speculative_tokens: 1
+    lora:
+      type: lora
+      merge: false
+      rank: 0
+      alpha: 32
+      dropout: 0.0
+      target_modules:
+      - linear_qkv
+      - linear_proj
+      - linear_fc1
+      - linear_fc2
+      exclude_modules: []
+      dropout_position: pre
+      lora_A_init_method: xavier
+      lora_B_init_method: zero
+      a2a_experimental: false
+      dtype: null
+      adapter_path: null
+      freeze_vision_model: true
+      freeze_vision_projection: true
+      freeze_language_model: true
+  hybrid_engine: true
+  nccl_timeout: 3600
+data:
+  tokenizer: null
+  use_shm: false
+  train_files: __asr_train__
+  val_files: __asr_val__
+  train_max_samples: -1
+  val_max_samples: -1
+  prompt_key: prompt
+  reward_fn_key: data_source
+  max_prompt_length: 2048
+  max_response_length: 768
+  train_batch_size: 64
+  gen_batch_size: 64
+  val_batch_size: 512
+  tool_config_path: null
+  function_tool_path: null
+  return_raw_input_ids: false
+  return_raw_chat: true
+  return_full_prompt: false
+  shuffle: false
+  seed: null
+  dataloader_num_workers: 0
+  image_patch_size: 14
+  validation_shuffle: false
+  filter_overlong_prompts: false
+  filter_overlong_prompts_workers: 1
+  truncation: error
+  image_key: images
+  video_key: videos
+  audio_key: audios
+  trust_remote_code: false
+  custom_cls:
+    path: pkg://recipe.phimm.agentic.dataset
+    name: ASRDataset
+  return_multi_modal_inputs: true
+  apply_chat_template_kwargs: {}
+  mm_processor_kwargs: {}
+  version: 2609
+  max_model_length: 2816
+  max_audio_dur: 60
+  chunk_load_mode: indexed
+  train_data:
+  - - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/as-IN/Dictation_DisplayGPT.jsonl
+      add_task_info:
+        style: display
+        language: Assamese
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: as_in__dictation_displaygpt
+            language: Assamese
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Assamese.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/bn-IN/Dictation_DisplayGPT.jsonl
+      add_task_info:
+        style: display
+        language: Bengali
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: bn_in__dictation_displaygpt
+            language: Bengali
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Bengali.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/bn-IN/DeviceCommands_DisplayGPT.jsonl
+      add_task_info:
+        style: display
+        language: Bengali
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: bn_in__devicecommands_displaygpt
+            language: Bengali
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Bengali.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/et-EE/Conversation_OnlineMeetings_DTEST_FY24Q4_2_et-EE_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Estonian
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: et_ee__conversation_onlinemeetings_dtest_fy24q4_2_et_ee_dtest_offlinedatacollection
+            language: Estonian
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Estonian.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/et-EE/Dictation_DTEST_L_D_FY25Q2_et-EE_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Estonian
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: et_ee__dictation_dtest_l_d_fy25q2_et_ee_dtest_offlinedatacollection
+            language: Estonian
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Estonian.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/lt-LT/Conversation_OnlineMeetings_DTEST_FY24Q4_2_lt-LT_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Lithuanian
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: lt_lt__conversation_onlinemeetings_dtest_fy24q4_2_lt_lt_dtest_offlinedatacollection
+            language: Lithuanian
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Lithuanian.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/lt-LT/Dictation_DTEST_L_D_FY25Q2_lt-LT_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Lithuanian
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: lt_lt__dictation_dtest_l_d_fy25q2_lt_lt_dtest_offlinedatacollection
+            language: Lithuanian
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Lithuanian.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ml-IN/Dictation_DisplayGPT.jsonl
+      add_task_info:
+        style: display
+        language: Malayalam
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: ml_in__dictation_displaygpt
+            language: Malayalam
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Malayalam.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ml-IN/DeviceCommands_DisplayGPT.jsonl
+      add_task_info:
+        style: display
+        language: Malayalam
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: ml_in__devicecommands_displaygpt
+            language: Malayalam
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Malayalam.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/or-IN/Dictation_DisplayGPT.jsonl
+      add_task_info:
+        style: display
+        language: Odia
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: or_in__dictation_displaygpt
+            language: Odia
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Odia.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/pa-IN/Dictation_DisplayGPT.jsonl
+      add_task_info:
+        style: display
+        language: Punjabi
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: pa_in__dictation_displaygpt
+            language: Punjabi
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Punjabi.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ur-IN/Dictation_DisplayGPT.jsonl
+      add_task_info:
+        style: display
+        language: Urdu
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: ur_in__dictation_displaygpt
+            language: Urdu
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Urdu.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/af-ZA/Dictation_DTEST_FY22Q3_af-ZA_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Afrikaans
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: af_za__dictation_dtest_fy22q3_af_za_dtest
+            language: Afrikaans
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Afrikaans.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/am-ET/Dictation_DTEST_FY22Q3_am-ET_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Amharic
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: am_et__dictation_dtest_fy22q3_am_et_dtest
+            language: Amharic
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Amharic.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/az-AZ/Dictation_DTEST_FY23Q2_az-AZ_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Azerbaijani
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: az_az__dictation_dtest_fy23q2_az_az_dtest
+            language: Azerbaijani
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Azerbaijani.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/bs-BA/Dictation_DTEST_FY23Q1_bs-BA_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Bosnian
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: bs_ba__dictation_dtest_fy23q1_bs_ba_dtest
+            language: Bosnian
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Bosnian.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/dv-MV/Dictation_DTEST_FY27Q2_dv-MV_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Dhivehi
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: dv_mv__dictation_dtest_fy27q2_dv_mv_dtest_offlinedatacollection
+            language: Dhivehi
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Dhivehi.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/dz-BT/Dictation_DTEST_FY27Q2_dz-BT_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Dzongkha
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: dz_bt__dictation_dtest_fy27q2_dz_bt_dtest_offlinedatacollection
+            language: Dzongkha
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Dzongkha.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/fil-PH/Dictation_DTEST_FY26Q2_fil-PH_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Filipino
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: fil_ph__dictation_dtest_fy26q2_fil_ph_dtest_offlinedatacollection
+            language: Filipino
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Filipino.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/fj-FJ/Dictation_DTEST_FY27Q2_fj-FJ_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Fijian
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: fj_fj__dictation_dtest_fy27q2_fj_fj_dtest_offlinedatacollection
+            language: Fijian
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Fijian.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ga-IE/Dictation_DTEST_FY23Q1_ga-IE_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Irish
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: ga_ie__dictation_dtest_fy23q1_ga_ie_dtest
+            language: Irish
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Irish.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/gl-ES/Dictation_DTEST_FY23Q1_gl-ES_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Galician
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: gl_es__dictation_dtest_fy23q1_gl_es_dtest
+            language: Galician
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Galician.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ha-NG/Dictation_DTEST_FY27Q2_ha-NG_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Hausa
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: ha_ng__dictation_dtest_fy27q2_ha_ng_dtest_offlinedatacollection
+            language: Hausa
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Hausa.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ht-HT/Conversation_DTEST_FY27Q2_ht-HT_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Haitian
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: ht_ht__conversation_dtest_fy27q2_ht_ht_dtest_offlinedatacollection
+            language: Haitian
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Haitian.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/hy-AM/Dictation_DTEST_FY23Q2_hy-AM_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Armenian
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: hy_am__dictation_dtest_fy23q2_hy_am_dtest
+            language: Armenian
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Armenian.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ig-NG/Dictation_DTEST_FY27Q2_ig-NG_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Igbo
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: ig_ng__dictation_dtest_fy27q2_ig_ng_dtest_offlinedatacollection
+            language: Igbo
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Igbo.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/is-IS/Dictation_DTEST_FY22Q3_is-IS_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Icelandic
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: is_is__dictation_dtest_fy22q3_is_is_dtest
+            language: Icelandic
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Icelandic.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/jv-ID/Dictation_DTEST_FY22Q3_jv-ID_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Javanese
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: jv_id__dictation_dtest_fy22q3_jv_id_dtest
+            language: Javanese
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Javanese.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ka-GE/Dictation_DTEST_FY23Q2_ka-GE_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Georgian
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: ka_ge__dictation_dtest_fy23q2_ka_ge_dtest
+            language: Georgian
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Georgian.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/kk-KZ/Dictation_DTEST_FY23Q2_kk-KZ_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Kazakh
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: kk_kz__dictation_dtest_fy23q2_kk_kz_dtest
+            language: Kazakh
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Kazakh.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/km-KH/Dictation_DTEST_FY22Q3_km-KH_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Khmer
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: km_kh__dictation_dtest_fy22q3_km_kh_dtest
+            language: Khmer
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Khmer.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ky-KG/Conversation_DTEST_FY27Q2_ky-KG_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Kirghiz
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: ky_kg__conversation_dtest_fy27q2_ky_kg_dtest_offlinedatacollection
+            language: Kirghiz
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Kirghiz.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/lo-LA/Dictation_DTEST_FY22Q3_lo-LA_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Lao
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: lo_la__dictation_dtest_fy22q3_lo_la_dtest
+            language: Lao
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Lao.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/mg-MG/Dictation_DTEST_FY27Q2_mg-MG_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Malagasy
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: mg_mg__dictation_dtest_fy27q2_mg_mg_dtest_offlinedatacollection
+            language: Malagasy
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Malagasy.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/mk-MK/Conversation_DTEST_FY27Q2_mk-MK_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Macedonian
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: mk_mk__conversation_dtest_fy27q2_mk_mk_dtest_offlinedatacollection
+            language: Macedonian
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Macedonian.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/mk-MK/Dictation_DTEST_FY22Q3_mk-MK_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Macedonian
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: mk_mk__dictation_dtest_fy22q3_mk_mk_dtest
+            language: Macedonian
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Macedonian.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/mn-MN/Dictation_DTEST_FY23Q2_mn-MN_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Mongolian
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: mn_mn__dictation_dtest_fy23q2_mn_mn_dtest
+            language: Mongolian
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Mongolian.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/mt-MT/Dictation_DTEST_FY23Q1_mt-MT_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Maltese
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: mt_mt__dictation_dtest_fy23q1_mt_mt_dtest
+            language: Maltese
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Maltese.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/my-MM/Dictation_DTEST_FY22Q3_my-MM_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Burmese
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: my_mm__dictation_dtest_fy22q3_my_mm_dtest
+            language: Burmese
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Burmese.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ne-NP/Dictation_DTEST_FY23Q2_ne-NP_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Nepali (macrolanguage)
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: ne_np__dictation_dtest_fy23q2_ne_np_dtest
+            language: Nepali (macrolanguage)
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Nepali (macrolanguage).'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ny-MW/Dictation_DTEST_FY27Q2_ny-MW_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Nyanja
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: ny_mw__dictation_dtest_fy27q2_ny_mw_dtest_offlinedatacollection
+            language: Nyanja
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Nyanja.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ps-AF/Dictation_DTEST_FY23Q1_ps-AF_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Pushto
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: ps_af__dictation_dtest_fy23q1_ps_af_dtest
+            language: Pushto
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Pushto.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/rn-BI/Dictation_DTEST_FY27Q2_rn-BI_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Rundi
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: rn_bi__dictation_dtest_fy27q2_rn_bi_dtest_offlinedatacollection
+            language: Rundi
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Rundi.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/rw-RW/Dictation_DTEST_FY27Q2_rw-RW_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Kinyarwanda
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: rw_rw__dictation_dtest_fy27q2_rw_rw_dtest_offlinedatacollection
+            language: Kinyarwanda
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Kinyarwanda.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/so-SO/Dictation_DTEST_FY22Q3_so-SO_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Somali
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: so_so__dictation_dtest_fy22q3_so_so_dtest
+            language: Somali
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Somali.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/sr-Cyrl-RS/Conversation_OnlineMeetings_DTEST_FY24Q4_sr-RS_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Serbian
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: sr_cyrl_rs__conversation_onlinemeetings_dtest_fy24q4_sr_rs_dtest_offlinedatacollection
+            language: Serbian
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Serbian.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/sr-Cyrl-RS/Dictation_DTEST_L_D_FY25Q2_sr-RS_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Serbian
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: sr_cyrl_rs__dictation_dtest_l_d_fy25q2_sr_rs_dtest_offlinedatacollection
+            language: Serbian
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Serbian.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/su-ID/Dictation_DTEST_FY27Q2_su-ID_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Sundanese
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: su_id__dictation_dtest_fy27q2_su_id_dtest_offlinedatacollection
+            language: Sundanese
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Sundanese.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/sw-KE/Dictation_DTEST_FY21Q3_sw-KE_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Swahili
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: sw_ke__dictation_dtest_fy21q3_sw_ke_dtest
+            language: Swahili
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Swahili.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/tg-TJ/Dictation_DTEST_FY27Q2_tg-TJ_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Tajik
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: tg_tj__dictation_dtest_fy27q2_tg_tj_dtest_offlinedatacollection
+            language: Tajik
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Tajik.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ti-ER/Dictation_DTEST_FY27Q2_ti-ER_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Tigrinya
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: ti_er__dictation_dtest_fy27q2_ti_er_dtest_offlinedatacollection
+            language: Tigrinya
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Tigrinya.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/tk-TM/Dictation_DTEST_FY27Q2_tk-TM_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Turkmen
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: tk_tm__dictation_dtest_fy27q2_tk_tm_dtest_offlinedatacollection
+            language: Turkmen
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Turkmen.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/tn-BW/Dictation_DTEST_FY27Q2_tn-BW_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Tswana
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: tn_bw__dictation_dtest_fy27q2_tn_bw_dtest_offlinedatacollection
+            language: Tswana
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Tswana.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/tpi-PG/Dictation_DTEST_FY27Q2_tpi-PG_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Tok Pisin
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: tpi_pg__dictation_dtest_fy27q2_tpi_pg_dtest_offlinedatacollection
+            language: Tok Pisin
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Tok Pisin.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/uz-UZ/Dictation_DTEST_FY22Q3_uz-UZ_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Uzbek
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: uz_uz__dictation_dtest_fy22q3_uz_uz_dtest
+            language: Uzbek
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Uzbek.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/yo-NG/Dictation_DTEST_FY27Q2_yo-NG_DTEST_OfflineDataCollection.jsonl
+      add_task_info:
+        style: display
+        language: Yoruba
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: yo_ng__dictation_dtest_fy27q2_yo_ng_dtest_offlinedatacollection
+            language: Yoruba
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Yoruba.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/zu-ZA/Dictation_DTEST_FY22Q3_zu-ZA_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Zulu
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: zu_za__dictation_dtest_fy22q3_zu_za_dtest
+            language: Zulu
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Zulu.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ha-NE/Dictation_DTEST_FY23Q1_ha-NE_DTEST.jsonl
+      add_task_info:
+        style: display
+        language: Hausa
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: ha_ne__dictation_dtest_fy23q1_ha_ne_dtest
+            language: Hausa
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Hausa.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+  val_data:
+  - - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/diagnosed_recovery/tier4_zero_token_20261203T203001Z/parents.jsonl
+      add_task_info:
+        style: display
+        language: Irish
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: ga_ie__dictation_dtest_fy23q1_ga_ie_dtest
+            language: Irish
+            prompt: 'Transcribe the audio clip into text.<audio>
+
+              The language is Irish.'
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_path
+          - parent_audio_path
+          - entity_transcription
+          - n_segments
+          - reference_scope
+          - source_manifest
+          - reference_manifest
+          - locale
+          - data_locale
+          - tier
+          - suites
+critic:
+  optim:
+    _target_: verl.workers.config.FSDPOptimizerConfig
+    optimizer: AdamW
+    optimizer_impl: torch.optim
+    lr: 1.0e-05
+    lr_warmup_steps_ratio: 0.0
+    total_training_steps: -1
+    weight_decay: 0.01
+    lr_warmup_steps: -1
+    betas:
+    - 0.9
+    - 0.999
+    clip_grad: 1.0
+    min_lr_ratio: 0.0
+    num_cycles: 0.5
+    lr_scheduler_type: constant
+    zero_indexed_step: true
+    warmup_style: null
+    override_optimizer_config: null
+  fsdp:
+    _target_: verl.workers.config.FSDPEngineConfig
+    wrap_policy:
+      min_num_params: 0
+    param_offload: false
+    optimizer_offload: false
+    offload_policy: false
+    reshard_after_forward: true
+    fsdp_size: -1
+    forward_prefetch: false
+    model_dtype: fp32
+    use_orig_params: false
+    seed: 42
+    full_determinism: false
+    ulysses_sequence_parallel_size: 1
+    entropy_from_logits_with_chunking: false
+    entropy_from_logits_chunk_size: 2048
+    use_torch_compile: true
+    entropy_checkpointing: false
+    pad_to_length: false
+    pad_to_length_bucket: 1024
+    forward_only: false
+    strategy: fsdp
+    dtype: bfloat16
+    qat:
+      _target_: verl.workers.config.QATEngineConfig
+      enable: false
+      mode: w4a16
+      group_size: 16
+      ignore_patterns:
+      - lm_head
+      - embed_tokens
+      - re:.*mlp.gate$
+      activation_observer: static_minmax
+      quantization_config_path: null
+    turbo_config:
+      distributed:
+        fully_shard_parallel_size: 16
+        tensor_parallel_size: 1
+        expert_parallel_size: 1
+        expert_fully_shard_parallel_size: 1
+        ulysses_parallel_size: 1
+        fsdp_plan:
+          param_dtype: bf16
+          reduce_dtype: fp32
+          output_dtype: bf16
+          fsdp_implementation: native
+          num_to_forward_prefetch: 1
+          num_to_backward_prefetch: 1
+  _target_: verl.workers.config.FSDPCriticConfig
+  rollout_n: 8
+  strategy: fsdp
+  enable: null
+  ppo_mini_batch_size: 64
+  ppo_micro_batch_size: null
+  ppo_micro_batch_size_per_gpu: null
+  use_dynamic_bsz: true
+  ppo_max_token_len_per_gpu: 32768
+  forward_max_token_len_per_gpu: 32768
+  ppo_epochs: 1
+  shuffle: false
+  data_loader_seed: 42
+  cliprange_value: 0.5
+  loss_agg_mode: seq-mean-token-sum
+  loss_scale_factor: null
+  checkpoint:
+    _target_: verl.trainer.config.CheckpointConfig
+    save_contents:
+    - model
+    - optimizer
+    - extra
+    load_contents:
+    - model
+    - optimizer
+    - extra
+    async_save: false
+  profiler:
+    _target_: verl.utils.profiler.ProfilerConfig
+    tool: null
+    enable: false
+    all_ranks: false
+    ranks: []
+    save_path: outputs/profile
+    relocate_results: false
+    finish_hook_cmd: null
+    finish_hook_all_ranks: false
+    finish_hook_ranks: []
+    tool_config:
+      nsys:
+        _target_: verl.utils.profiler.config.NsightToolConfig
+        discrete: false
+      npu:
+        _target_: verl.utils.profiler.config.NPUToolConfig
+        contents: []
+        level: level0
+        analysis: true
+        discrete: false
+      torch:
+        _target_: verl.utils.profiler.config.TorchProfilerToolConfig
+        contents: []
+        discrete: false
+        schedule:
+          _target_: verl.utils.profiler.config.TorchProfilerScheduleConfig
+          skip_first: 0
+          wait: 0
+          warmup: 0
+          active: 0
+          repeat: 0
+      torch_memory:
+        _target_: verl.utils.profiler.config.TorchMemoryToolConfig
+        trace_alloc_max_entries: 100000
+        stack_depth: 32
+      precision_debugger:
+        _target_: verl.utils.profiler.config.PrecisionDebuggerToolConfig
+        config_path: null
+        steps: null
+        stages: null
+        strict: false
+  forward_micro_batch_size: null
+  forward_micro_batch_size_per_gpu: null
+  ulysses_sequence_parallel_size: 1
+  grad_clip: 1.0
+  model:
+    _target_: verl.workers.config.HFModelConfig
+    path: ~/models/deepseek-llm-7b-chat
+    hf_config_path: null
+    tokenizer_path: null
+    use_shm: false
+    trust_remote_code: false
+    custom_chat_template: null
+    external_lib: null
+    override_config: {}
+    enable_gradient_checkpointing: true
+    enable_activation_offload: false
+    use_remove_padding: true
+    lora_rank: 0
+    lora_alpha: 16
+    target_modules: all-linear
+    exclude_modules: null
+    lora_adapter_path: null
+    use_liger: false
+    use_fused_kernels: false
+    fused_kernel_options:
+      impl_backend: torch
+    tiled_mlp:
+      enabled: false
+      num_shards: 4
+    mtp:
+      _target_: verl.workers.config.MtpConfig
+      enable: false
+      enable_train: false
+      enable_rollout: false
+      detach_encoder: false
+      mtp_loss_scaling_factor: 0.1
+      speculative_algorithm: EAGLE
+      speculative_num_steps: 3
+      speculative_eagle_topk: 1
+      speculative_num_draft_tokens: 4
+      method: mtp
+      num_speculative_tokens: 1
+    lora:
+      type: lora
+      merge: false
+      rank: 0
+      alpha: 32
+      dropout: 0.0
+      target_modules:
+      - linear_qkv
+      - linear_proj
+      - linear_fc1
+      - linear_fc2
+      exclude_modules: []
+      dropout_position: pre
+      lora_A_init_method: xavier
+      lora_B_init_method: zero
+      a2a_experimental: false
+      dtype: null
+      adapter_path: null
+      freeze_vision_model: true
+      freeze_vision_projection: true
+      freeze_language_model: true
+custom_reward_function:
+  path: null
+  name: null
+reward_model:
+  num_workers: null
+  reward_manager: null
+  enable: null
+  enable_resource_pool: null
+  n_gpus_per_node: null
+  nnodes: null
+  reward_loop_source: null
+  reward_loop_module_path: null
+  reward_loop_class_name: null
+  model:
+    path: null
+    external_lib: null
+    trust_remote_code: null
+  rollout:
+    name: null
+    dtype: null
+    gpu_memory_utilization: null
+    enforce_eager: null
+    cudagraph_capture_sizes: null
+    free_cache_engine: null
+    data_parallel_size: null
+    expert_parallel_size: null
+    tensor_model_parallel_size: null
+    max_num_batched_tokens: null
+    max_model_len: null
+    max_num_seqs: null
+    load_format: null
+    engine_kwargs: null
+    limit_images: null
+    enable_chunked_prefill: null
+    enable_prefix_caching: null
+    disable_log_stats: null
+    skip_tokenizer_init: null
+    prompt_length: null
+    response_length: null
+sandbox_fusion:
+  url: null
+  max_concurrent: null
+  memory_limit_mb: null
+reward:
+  _target_: verl.workers.config.RewardConfig
+  num_workers: 8
+  custom_reward_function:
+    path: null
+    name: compute_score
+  reward_manager:
+    _target_: verl.workers.config.reward.RewardManagerConfig
+    source: register
+    name: naive
+    module:
+      _target_: verl.trainer.config.config.ModuleConfig
+      path: null
+      name: custom_reward_manager
+  reward_model:
+    _target_: verl.workers.config.RewardModelConfig
+    enable: false
+    enable_resource_pool: false
+    n_gpus_per_node: 8
+    nnodes: 0
+    model_path: null
+    rollout:
+      _target_: verl.workers.config.RolloutConfig
+      name: ???
+      dtype: bfloat16
+      gpu_memory_utilization: 0.5
+      enforce_eager: true
+      cudagraph_capture_sizes: null
+      free_cache_engine: true
+      data_parallel_size: 1
+      expert_parallel_size: 1
+      tensor_model_parallel_size: 2
+      pipeline_model_parallel_size: 1
+      max_num_batched_tokens: 8192
+      max_model_len: null
+      max_num_seqs: 1024
+      load_format: auto
+      layered_summon: false
+      scheduling_policy: fcfs
+      full_determinism: false
+      seed: 42
+      multi_stage_wake_up: false
+      engine_kwargs: {}
+      limit_images: null
+      enable_chunked_prefill: true
+      enable_prefix_caching: true
+      disable_log_stats: true
+      skip_tokenizer_init: false
+      ignore_eos: false
+      temperature: 1.0
+      top_k: -1
+      top_p: 1
+      do_sample: true
+      'n': 1
+      prompt_length: 2048
+      response_length: 2048
+      quantization: null
+      quantization_config_file: null
+      mtp: null
+      disaggregation:
+        enabled: false
+        prefill_replicas: 1
+        decode_replicas: 1
+        decode_tensor_model_parallel_size: null
+        transfer_backend: nixl
+        bootstrap_port: null
+        ib_device: null
+  sandbox_fusion:
+    _target_: verl.workers.config.SandboxFusionConfig
+    url: null
+    max_concurrent: 64
+    memory_limit_mb: 1024
+algorithm:
+  rollout_correction:
+    rollout_is: token
+    rollout_is_threshold: 5
+    rollout_rs: null
+    rollout_rs_threshold: null
+    bypass_mode: false
+    loss_type: ppo_clip
+    rollout_is_batch_normalize: false
+  _target_: verl.trainer.config.AlgoConfig
+  gamma: 1.0
+  lam: 1.0
+  adv_estimator: remax
+  norm_adv_by_std_in_grpo: true
+  filter_groups:
+    _target_: verl.trainer.config.FilterGroupsConfig
+    enable: false
+    metric: null
+    max_num_gen_batches: 0
+    max_inflight_gen_batches: 1
+  use_kl_in_reward: false
+  kl_penalty: kl
+  kl_ctrl:
+    _target_: verl.trainer.config.KLControlConfig
+    type: fixed
+    kl_coef: 0.001
+    horizon: 10000
+    target_kl: 0.1
+  use_pf_ppo: false
+  pf_ppo:
+    reweight_method: pow
+    weight_pow: 2.0
+distillation:
+  _target_: verl.workers.config.DistillationConfig
+  enabled: false
+  distillation_loss:
+    _target_: verl.workers.config.DistillationLossConfig
+    loss_mode: k3
+    topk: 32
+    use_task_rewards: true
+    distillation_loss_coef: 1.0
+    loss_max_clamp: null
+    log_prob_min_clamp: null
+    use_policy_gradient: false
+    policy_loss_mode: vanilla
+    clip_ratio: 0.2
+    clip_ratio_low: 0.2
+    clip_ratio_high: 0.2
+  n_gpus_per_node: 8
+  nnodes: 0
+  teacher_models:
+    teacher_model:
+      _target_: verl.workers.config.DistillationTeacherModelConfig
+      key: null
+      model_path: null
+      num_replicas: 0
+      inference:
+        _target_: verl.workers.config.RolloutConfig
+        name: vllm
+        dtype: bfloat16
+        gpu_memory_utilization: 0.5
+        enforce_eager: true
+        cudagraph_capture_sizes: null
+        free_cache_engine: true
+        data_parallel_size: 1
+        expert_parallel_size: 1
+        tensor_model_parallel_size: 2
+        max_num_batched_tokens: 8192
+        max_model_len: null
+        max_num_seqs: 1024
+        load_format: auto
+        engine_kwargs: {}
+        limit_images: null
+        enable_chunked_prefill: true
+        enable_prefix_caching: true
+        disable_log_stats: true
+        skip_tokenizer_init: true
+        prompt_length: 2048
+        response_length: 768
+        temperature: 1.0
+  teacher_key: data_source
+transfer_queue:
+  enable: false
+  metrics:
+    enabled: false
+    port: 0
+  backend:
+    storage_backend: SimpleStorage
+    SimpleStorage:
+      total_storage_size: 100000
+      num_data_storage_units: 8
+    MooncakeStore:
+      auto_init: false
+      metadata_server: localhost:50123
+      master_server_address: localhost:50124
+      local_hostname: localhost
+      protocol: tcp
+      global_segment_size: 4294967296
+      local_buffer_size: 1073741824
+      device_name: ''
+trainer:
+  balance_batch: true
+  total_epochs: 4
+  total_training_steps: 500
+  project_name: v2611_eval
+  experiment_name: tiers-step40-display-tier4-zero-token-recovery-20261203
+  logger:
+  - console
+  - wandb
+  log_val_generations: 20
+  rollout_data_dir: null
+  validation_data_dir: /root/checkpoints/v2611_eval/tiers-step40-display-tier4-zero-token-recovery-20261203/val_data_gen
+  nnodes: 2
+  n_gpus_per_node: 8
+  save_freq: 10
+  esi_redundant_time: 0
+  resume_mode: disable
+  resume_from_path: null
+  checkpoint_callback_class: recipe.phimm.agentic.trainer.ASRCheckpointCallback
+  val_before_train: false
+  val_only: true
+  test_freq: 20
+  critic_warmup: 0
+  default_hdfs_dir: az://orngwus2cresco/data/boren/outputs/v2611_eval/tiers-step40-display-tier4-zero-token-recovery-20261203
+  del_local_ckpt_after_load: false
+  default_local_dir: /root/checkpoints/v2611_eval/tiers-step40-display-tier4-zero-token-recovery-20261203
+  max_actor_ckpt_to_keep: 2
+  max_critic_ckpt_to_keep: null
+  ray_wait_register_center_timeout: 300
+  device: cuda
+  use_v1: true
+  v1:
+    trainer_mode: sync
+    trainer_class: recipe.phimm.agentic.trainer.ASRTrainerSync
+    sync: {}
+    colocate_async:
+      num_warmup_batches: 1
+    separate_async:
+      num_warmup_batches: 1
+      parameter_sync_step: 4
+      hybrid_rollout:
+        _target_: verl.trainer.config.HybridRolloutSwitchConfig
+        enable_switch: false
+        switch_threshold_ratio: 0.4
+        adaptive_switch_threshold: true
+        switch_threshold_step_up: 0.05
+        switch_threshold_step_down: 0.03
+        switch_threshold_release_steps: 2
+        switch_cost_window_size: 3
+    sampler:
+      max_off_policy_threshold: 8
+      max_off_policy_strategy: drop
+      sync_refill_failed_groups: false
+      custom_sampler:
+        path: null
+        name: null
+      sampler_kwargs: {}
+global_profiler:
+  _target_: verl.utils.profiler.ProfilerConfig
+  tool: null
+  steps: null
+  profile_continuous_steps: false
+  save_path: outputs/profile
+  relocate_results: false
+  finish_hook_cmd: null
+  finish_hook_all_ranks: false
+  finish_hook_ranks: []
+  global_tool_config:
+    nsys:
+      _target_: verl.utils.profiler.config.NsightToolConfig
+      discrete: false
+      controller_nsight_options:
+        trace: cuda,nvtx,cublas,ucx
+        cuda-memory-usage: 'true'
+        cuda-graph-trace: graph
+      worker_nsight_options:
+        trace: cuda,nvtx,cublas,ucx
+        cuda-memory-usage: 'true'
+        cuda-graph-trace: graph
+        capture-range: cudaProfilerApi
+        capture-range-end: null
+        kill: none
+    torch_memory:
+      trace_alloc_max_entries: 100000
+      stack_depth: 32
+      context: all
+      stacks: all
+      kw_args: {}
+    precision_debugger:
+      _target_: verl.utils.profiler.config.PrecisionDebuggerToolConfig
+      config_path: null
+      steps: null
+      stages: null
+      strict: false
+skip:
+  _target_: verl.utils.skip.SkipManagerConfig
+  rollout:
+    enable: false
+    dump_dir: ~/.verl/rollout_dump
+    steps: []
+    action: cache
+  rollout_tq:
+    enable: false
+    dump_dir: ~/.verl/rollout_dump
+    steps: []
+    action: cache
+  async_rollout:
+    enable: false
+    dump_dir: ~/.verl/rollout_dump
+    steps: []
+    action: cache
+ray_kwargs:
+  ray_init:
+    num_cpus: null
+    runtime_env:
+      py_executable: null
+      env_vars:
+        VERL_USE_EXTERNAL_MODULES: hf_qwen35_audio
+        VLLM_PLUGINS: qwen35_audio
+        HF_HUB_OFFLINE: '1'
+        VLLM_SLEEP_LEVEL: '1'
+        PYTORCH_ALLOC_CONF: expandable_segments:True
+        VERL_REMOTE_CACHE_NAMESPACE: base3a-main-reproduction-20261112
+        DATA_STORAGE: orngwus2cresco
+        DATA_PATH: az://orngwus2cresco/data
+        USER_HOME_PATH: az://orngwus2cresco/data/boren
+        USER_DATA_PATH: az://orngwus2cresco/data/boren/data
+        USER_OUTPUT_PATH: az://orngwus2cresco/data/boren/outputs
+        VLLM_CUDART_SO_PATH: /root/.pyenv/versions/3.12.9/lib/python3.12/site-packages/nvidia/cu13/lib/libcudart.so.13
+  timeline_json_file: null
+rewards:
+  as_in_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: as-in
+      compute_eer: false
+  bn_in_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: bn-in
+      compute_eer: false
+  et_ee_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: et-ee
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  et_ee_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: et-ee
+      compute_eer: false
+  lt_lt_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: lt-lt
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  lt_lt_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: lt-lt
+      compute_eer: false
+  ml_in_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ml-in
+      compute_eer: false
+  or_in_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: or-in
+      compute_eer: false
+  pa_in_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: pa-in
+      compute_eer: false
+  ur_in_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ur-in
+      compute_eer: false
+  af_za_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: af-za
+      compute_eer: false
+  am_et_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: am-et
+      compute_eer: false
+  az_az_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: az-az
+      compute_eer: false
+  bs_ba_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: bs-ba
+      compute_eer: false
+  dv_mv_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: dv-mv
+      compute_eer: false
+  dz_bt_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: dz-bt
+      compute_eer: false
+  fil_ph_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: fil-ph
+      compute_eer: false
+  fj_fj_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: fj-fj
+      compute_eer: false
+  ga_ie_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ga-ie
+      compute_eer: false
+  gl_es_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: gl-es
+      compute_eer: false
+  ha_ng_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ha-ng
+      compute_eer: false
+  ht_ht_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ht-ht
+      compute_eer: false
+  hy_am_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: hy-am
+      compute_eer: false
+  ig_ng_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ig-ng
+      compute_eer: false
+  is_is_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: is-is
+      compute_eer: false
+  jv_id_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: jv-id
+      compute_eer: false
+  ka_ge_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ka-ge
+      compute_eer: false
+  kk_kz_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: kk-kz
+      compute_eer: false
+  km_kh_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: km-kh
+      compute_eer: false
+  ky_kg_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ky-kg
+      compute_eer: false
+  lo_la_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: lo-la
+      compute_eer: false
+  mg_mg_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: mg-mg
+      compute_eer: false
+  mk_mk_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: mk-mk
+      compute_eer: false
+  mn_mn_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: mn-mn
+      compute_eer: false
+  mt_mt_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: mt-mt
+      compute_eer: false
+  my_mm_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: my-mm
+      compute_eer: false
+  ne_np_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ne-np
+      compute_eer: false
+  ny_mw_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ny-mw
+      compute_eer: false
+  ps_af_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ps-af
+      compute_eer: false
+  rn_bi_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: rn-bi
+      compute_eer: false
+  rw_rw_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: rw-rw
+      compute_eer: false
+  so_so_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: so-so
+      compute_eer: false
+  sr_rs_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: sr-rs
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  sr_rs_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: sr-rs
+      compute_eer: false
+  su_id_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: su-id
+      compute_eer: false
+  sw_ke_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: sw-ke
+      compute_eer: false
+  tg_tj_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: tg-tj
+      compute_eer: false
+  ti_er_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ti-er
+      compute_eer: false
+  tk_tm_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: tk-tm
+      compute_eer: false
+  tn_bw_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: tn-bw
+      compute_eer: false
+  tpi_pg_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: tpi-pg
+      compute_eer: false
+  uz_uz_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: uz-uz
+      compute_eer: false
+  yo_ng_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: yo-ng
+      compute_eer: false
+  zu_za_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: zu-za
+      compute_eer: false
+reward_map:
+  as_in__dictation_displaygpt: as_in_ter
+  bn_in__dictation_displaygpt: bn_in_ter
+  bn_in__devicecommands_displaygpt: bn_in_ter
+  et_ee__conversation_onlinemeetings_dtest_fy24q4_2_et_ee_dtest_offlinedatacollection: et_ee_entity
+  et_ee__dictation_dtest_l_d_fy25q2_et_ee_dtest_offlinedatacollection: et_ee_ter
+  lt_lt__conversation_onlinemeetings_dtest_fy24q4_2_lt_lt_dtest_offlinedatacollection: lt_lt_entity
+  lt_lt__dictation_dtest_l_d_fy25q2_lt_lt_dtest_offlinedatacollection: lt_lt_ter
+  ml_in__dictation_displaygpt: ml_in_ter
+  ml_in__devicecommands_displaygpt: ml_in_ter
+  or_in__dictation_displaygpt: or_in_ter
+  pa_in__dictation_displaygpt: pa_in_ter
+  ur_in__dictation_displaygpt: ur_in_ter
+  af_za__dictation_dtest_fy22q3_af_za_dtest: af_za_ter
+  am_et__dictation_dtest_fy22q3_am_et_dtest: am_et_ter
+  az_az__dictation_dtest_fy23q2_az_az_dtest: az_az_ter
+  bs_ba__dictation_dtest_fy23q1_bs_ba_dtest: bs_ba_ter
+  dv_mv__dictation_dtest_fy27q2_dv_mv_dtest_offlinedatacollection: dv_mv_ter
+  dz_bt__dictation_dtest_fy27q2_dz_bt_dtest_offlinedatacollection: dz_bt_ter
+  fil_ph__dictation_dtest_fy26q2_fil_ph_dtest_offlinedatacollection: fil_ph_ter
+  fj_fj__dictation_dtest_fy27q2_fj_fj_dtest_offlinedatacollection: fj_fj_ter
+  ga_ie__dictation_dtest_fy23q1_ga_ie_dtest: ga_ie_ter
+  gl_es__dictation_dtest_fy23q1_gl_es_dtest: gl_es_ter
+  ha_ng__dictation_dtest_fy27q2_ha_ng_dtest_offlinedatacollection: ha_ng_ter
+  ht_ht__conversation_dtest_fy27q2_ht_ht_dtest_offlinedatacollection: ht_ht_ter
+  hy_am__dictation_dtest_fy23q2_hy_am_dtest: hy_am_ter
+  ig_ng__dictation_dtest_fy27q2_ig_ng_dtest_offlinedatacollection: ig_ng_ter
+  is_is__dictation_dtest_fy22q3_is_is_dtest: is_is_ter
+  jv_id__dictation_dtest_fy22q3_jv_id_dtest: jv_id_ter
+  ka_ge__dictation_dtest_fy23q2_ka_ge_dtest: ka_ge_ter
+  kk_kz__dictation_dtest_fy23q2_kk_kz_dtest: kk_kz_ter
+  km_kh__dictation_dtest_fy22q3_km_kh_dtest: km_kh_ter
+  ky_kg__conversation_dtest_fy27q2_ky_kg_dtest_offlinedatacollection: ky_kg_ter
+  lo_la__dictation_dtest_fy22q3_lo_la_dtest: lo_la_ter
+  mg_mg__dictation_dtest_fy27q2_mg_mg_dtest_offlinedatacollection: mg_mg_ter
+  mk_mk__conversation_dtest_fy27q2_mk_mk_dtest_offlinedatacollection: mk_mk_ter
+  mk_mk__dictation_dtest_fy22q3_mk_mk_dtest: mk_mk_ter
+  mn_mn__dictation_dtest_fy23q2_mn_mn_dtest: mn_mn_ter
+  mt_mt__dictation_dtest_fy23q1_mt_mt_dtest: mt_mt_ter
+  my_mm__dictation_dtest_fy22q3_my_mm_dtest: my_mm_ter
+  ne_np__dictation_dtest_fy23q2_ne_np_dtest: ne_np_ter
+  ny_mw__dictation_dtest_fy27q2_ny_mw_dtest_offlinedatacollection: ny_mw_ter
+  ps_af__dictation_dtest_fy23q1_ps_af_dtest: ps_af_ter
+  rn_bi__dictation_dtest_fy27q2_rn_bi_dtest_offlinedatacollection: rn_bi_ter
+  rw_rw__dictation_dtest_fy27q2_rw_rw_dtest_offlinedatacollection: rw_rw_ter
+  so_so__dictation_dtest_fy22q3_so_so_dtest: so_so_ter
+  sr_cyrl_rs__conversation_onlinemeetings_dtest_fy24q4_sr_rs_dtest_offlinedatacollection: sr_rs_entity
+  sr_cyrl_rs__dictation_dtest_l_d_fy25q2_sr_rs_dtest_offlinedatacollection: sr_rs_ter
+  su_id__dictation_dtest_fy27q2_su_id_dtest_offlinedatacollection: su_id_ter
+  sw_ke__dictation_dtest_fy21q3_sw_ke_dtest: sw_ke_ter
+  tg_tj__dictation_dtest_fy27q2_tg_tj_dtest_offlinedatacollection: tg_tj_ter
+  ti_er__dictation_dtest_fy27q2_ti_er_dtest_offlinedatacollection: ti_er_ter
+  tk_tm__dictation_dtest_fy27q2_tk_tm_dtest_offlinedatacollection: tk_tm_ter
+  tn_bw__dictation_dtest_fy27q2_tn_bw_dtest_offlinedatacollection: tn_bw_ter
+  tpi_pg__dictation_dtest_fy27q2_tpi_pg_dtest_offlinedatacollection: tpi_pg_ter
+  uz_uz__dictation_dtest_fy22q3_uz_uz_dtest: uz_uz_ter
+  yo_ng__dictation_dtest_fy27q2_yo_ng_dtest_offlinedatacollection: yo_ng_ter
+  zu_za__dictation_dtest_fy22q3_zu_za_dtest: zu_za_ter
+  ha_ne__dictation_dtest_fy23q1_ha_ne_dtest: ha_ng_ter
+asr:
+  context_aware:
+    enable: false
+    validation_source: null
+    mode: text
+    prefix: null
+    max_history: 1
+    chain_size: -1
+    max_terms: -1
+    filter_common: true
+    filter_numbers: true
+    filter_fillers: true
+    common_words: []
+  validation_remote_dir: az://orngwus2cresco/data/boren/outputs/v2611_eval/tiers-step40-display-tier4-zero-token-recovery-20261203/val_data_gen
+_entity:
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/as-IN/Dictation_DisplayGPT.jsonl
+  add_task_info:
+    style: display
+    language: Assamese
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: as_in__dictation_displaygpt
+        language: Assamese
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Assamese.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/bn-IN/Dictation_DisplayGPT.jsonl
+  add_task_info:
+    style: display
+    language: Bengali
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: bn_in__dictation_displaygpt
+        language: Bengali
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Bengali.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/bn-IN/DeviceCommands_DisplayGPT.jsonl
+  add_task_info:
+    style: display
+    language: Bengali
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: bn_in__devicecommands_displaygpt
+        language: Bengali
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Bengali.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/et-EE/Conversation_OnlineMeetings_DTEST_FY24Q4_2_et-EE_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Estonian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: et_ee__conversation_onlinemeetings_dtest_fy24q4_2_et_ee_dtest_offlinedatacollection
+        language: Estonian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Estonian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/et-EE/Dictation_DTEST_L_D_FY25Q2_et-EE_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Estonian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: et_ee__dictation_dtest_l_d_fy25q2_et_ee_dtest_offlinedatacollection
+        language: Estonian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Estonian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/lt-LT/Conversation_OnlineMeetings_DTEST_FY24Q4_2_lt-LT_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Lithuanian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: lt_lt__conversation_onlinemeetings_dtest_fy24q4_2_lt_lt_dtest_offlinedatacollection
+        language: Lithuanian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Lithuanian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/lt-LT/Dictation_DTEST_L_D_FY25Q2_lt-LT_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Lithuanian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: lt_lt__dictation_dtest_l_d_fy25q2_lt_lt_dtest_offlinedatacollection
+        language: Lithuanian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Lithuanian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ml-IN/Dictation_DisplayGPT.jsonl
+  add_task_info:
+    style: display
+    language: Malayalam
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ml_in__dictation_displaygpt
+        language: Malayalam
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Malayalam.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ml-IN/DeviceCommands_DisplayGPT.jsonl
+  add_task_info:
+    style: display
+    language: Malayalam
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ml_in__devicecommands_displaygpt
+        language: Malayalam
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Malayalam.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/or-IN/Dictation_DisplayGPT.jsonl
+  add_task_info:
+    style: display
+    language: Odia
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: or_in__dictation_displaygpt
+        language: Odia
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Odia.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/pa-IN/Dictation_DisplayGPT.jsonl
+  add_task_info:
+    style: display
+    language: Punjabi
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: pa_in__dictation_displaygpt
+        language: Punjabi
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Punjabi.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ur-IN/Dictation_DisplayGPT.jsonl
+  add_task_info:
+    style: display
+    language: Urdu
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ur_in__dictation_displaygpt
+        language: Urdu
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Urdu.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/af-ZA/Dictation_DTEST_FY22Q3_af-ZA_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Afrikaans
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: af_za__dictation_dtest_fy22q3_af_za_dtest
+        language: Afrikaans
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Afrikaans.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/am-ET/Dictation_DTEST_FY22Q3_am-ET_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Amharic
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: am_et__dictation_dtest_fy22q3_am_et_dtest
+        language: Amharic
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Amharic.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/az-AZ/Dictation_DTEST_FY23Q2_az-AZ_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Azerbaijani
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: az_az__dictation_dtest_fy23q2_az_az_dtest
+        language: Azerbaijani
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Azerbaijani.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/bs-BA/Dictation_DTEST_FY23Q1_bs-BA_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Bosnian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: bs_ba__dictation_dtest_fy23q1_bs_ba_dtest
+        language: Bosnian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Bosnian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/dv-MV/Dictation_DTEST_FY27Q2_dv-MV_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Dhivehi
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: dv_mv__dictation_dtest_fy27q2_dv_mv_dtest_offlinedatacollection
+        language: Dhivehi
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Dhivehi.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/dz-BT/Dictation_DTEST_FY27Q2_dz-BT_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Dzongkha
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: dz_bt__dictation_dtest_fy27q2_dz_bt_dtest_offlinedatacollection
+        language: Dzongkha
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Dzongkha.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/fil-PH/Dictation_DTEST_FY26Q2_fil-PH_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Filipino
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fil_ph__dictation_dtest_fy26q2_fil_ph_dtest_offlinedatacollection
+        language: Filipino
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Filipino.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/fj-FJ/Dictation_DTEST_FY27Q2_fj-FJ_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Fijian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fj_fj__dictation_dtest_fy27q2_fj_fj_dtest_offlinedatacollection
+        language: Fijian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Fijian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ga-IE/Dictation_DTEST_FY23Q1_ga-IE_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Irish
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ga_ie__dictation_dtest_fy23q1_ga_ie_dtest
+        language: Irish
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Irish.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/gl-ES/Dictation_DTEST_FY23Q1_gl-ES_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Galician
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: gl_es__dictation_dtest_fy23q1_gl_es_dtest
+        language: Galician
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Galician.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ha-NG/Dictation_DTEST_FY27Q2_ha-NG_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Hausa
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ha_ng__dictation_dtest_fy27q2_ha_ng_dtest_offlinedatacollection
+        language: Hausa
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Hausa.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ht-HT/Conversation_DTEST_FY27Q2_ht-HT_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Haitian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ht_ht__conversation_dtest_fy27q2_ht_ht_dtest_offlinedatacollection
+        language: Haitian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Haitian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/hy-AM/Dictation_DTEST_FY23Q2_hy-AM_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Armenian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: hy_am__dictation_dtest_fy23q2_hy_am_dtest
+        language: Armenian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Armenian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ig-NG/Dictation_DTEST_FY27Q2_ig-NG_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Igbo
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ig_ng__dictation_dtest_fy27q2_ig_ng_dtest_offlinedatacollection
+        language: Igbo
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Igbo.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/is-IS/Dictation_DTEST_FY22Q3_is-IS_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Icelandic
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: is_is__dictation_dtest_fy22q3_is_is_dtest
+        language: Icelandic
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Icelandic.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/jv-ID/Dictation_DTEST_FY22Q3_jv-ID_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Javanese
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: jv_id__dictation_dtest_fy22q3_jv_id_dtest
+        language: Javanese
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Javanese.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ka-GE/Dictation_DTEST_FY23Q2_ka-GE_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Georgian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ka_ge__dictation_dtest_fy23q2_ka_ge_dtest
+        language: Georgian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Georgian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/kk-KZ/Dictation_DTEST_FY23Q2_kk-KZ_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Kazakh
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: kk_kz__dictation_dtest_fy23q2_kk_kz_dtest
+        language: Kazakh
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Kazakh.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/km-KH/Dictation_DTEST_FY22Q3_km-KH_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Khmer
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: km_kh__dictation_dtest_fy22q3_km_kh_dtest
+        language: Khmer
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Khmer.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ky-KG/Conversation_DTEST_FY27Q2_ky-KG_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Kirghiz
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ky_kg__conversation_dtest_fy27q2_ky_kg_dtest_offlinedatacollection
+        language: Kirghiz
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Kirghiz.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/lo-LA/Dictation_DTEST_FY22Q3_lo-LA_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Lao
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: lo_la__dictation_dtest_fy22q3_lo_la_dtest
+        language: Lao
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Lao.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/mg-MG/Dictation_DTEST_FY27Q2_mg-MG_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Malagasy
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: mg_mg__dictation_dtest_fy27q2_mg_mg_dtest_offlinedatacollection
+        language: Malagasy
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Malagasy.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/mk-MK/Conversation_DTEST_FY27Q2_mk-MK_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Macedonian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: mk_mk__conversation_dtest_fy27q2_mk_mk_dtest_offlinedatacollection
+        language: Macedonian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Macedonian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/mk-MK/Dictation_DTEST_FY22Q3_mk-MK_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Macedonian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: mk_mk__dictation_dtest_fy22q3_mk_mk_dtest
+        language: Macedonian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Macedonian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/mn-MN/Dictation_DTEST_FY23Q2_mn-MN_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Mongolian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: mn_mn__dictation_dtest_fy23q2_mn_mn_dtest
+        language: Mongolian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Mongolian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/mt-MT/Dictation_DTEST_FY23Q1_mt-MT_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Maltese
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: mt_mt__dictation_dtest_fy23q1_mt_mt_dtest
+        language: Maltese
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Maltese.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/my-MM/Dictation_DTEST_FY22Q3_my-MM_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Burmese
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: my_mm__dictation_dtest_fy22q3_my_mm_dtest
+        language: Burmese
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Burmese.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ne-NP/Dictation_DTEST_FY23Q2_ne-NP_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Nepali (macrolanguage)
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ne_np__dictation_dtest_fy23q2_ne_np_dtest
+        language: Nepali (macrolanguage)
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Nepali (macrolanguage).'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ny-MW/Dictation_DTEST_FY27Q2_ny-MW_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Nyanja
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ny_mw__dictation_dtest_fy27q2_ny_mw_dtest_offlinedatacollection
+        language: Nyanja
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Nyanja.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ps-AF/Dictation_DTEST_FY23Q1_ps-AF_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Pushto
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ps_af__dictation_dtest_fy23q1_ps_af_dtest
+        language: Pushto
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Pushto.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/rn-BI/Dictation_DTEST_FY27Q2_rn-BI_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Rundi
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: rn_bi__dictation_dtest_fy27q2_rn_bi_dtest_offlinedatacollection
+        language: Rundi
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Rundi.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/rw-RW/Dictation_DTEST_FY27Q2_rw-RW_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Kinyarwanda
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: rw_rw__dictation_dtest_fy27q2_rw_rw_dtest_offlinedatacollection
+        language: Kinyarwanda
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Kinyarwanda.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/so-SO/Dictation_DTEST_FY22Q3_so-SO_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Somali
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: so_so__dictation_dtest_fy22q3_so_so_dtest
+        language: Somali
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Somali.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/sr-Cyrl-RS/Conversation_OnlineMeetings_DTEST_FY24Q4_sr-RS_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Serbian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: sr_cyrl_rs__conversation_onlinemeetings_dtest_fy24q4_sr_rs_dtest_offlinedatacollection
+        language: Serbian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Serbian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/sr-Cyrl-RS/Dictation_DTEST_L_D_FY25Q2_sr-RS_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Serbian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: sr_cyrl_rs__dictation_dtest_l_d_fy25q2_sr_rs_dtest_offlinedatacollection
+        language: Serbian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Serbian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/su-ID/Dictation_DTEST_FY27Q2_su-ID_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Sundanese
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: su_id__dictation_dtest_fy27q2_su_id_dtest_offlinedatacollection
+        language: Sundanese
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Sundanese.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/sw-KE/Dictation_DTEST_FY21Q3_sw-KE_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Swahili
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: sw_ke__dictation_dtest_fy21q3_sw_ke_dtest
+        language: Swahili
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Swahili.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/tg-TJ/Dictation_DTEST_FY27Q2_tg-TJ_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Tajik
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: tg_tj__dictation_dtest_fy27q2_tg_tj_dtest_offlinedatacollection
+        language: Tajik
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Tajik.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ti-ER/Dictation_DTEST_FY27Q2_ti-ER_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Tigrinya
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ti_er__dictation_dtest_fy27q2_ti_er_dtest_offlinedatacollection
+        language: Tigrinya
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Tigrinya.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/tk-TM/Dictation_DTEST_FY27Q2_tk-TM_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Turkmen
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: tk_tm__dictation_dtest_fy27q2_tk_tm_dtest_offlinedatacollection
+        language: Turkmen
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Turkmen.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/tn-BW/Dictation_DTEST_FY27Q2_tn-BW_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Tswana
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: tn_bw__dictation_dtest_fy27q2_tn_bw_dtest_offlinedatacollection
+        language: Tswana
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Tswana.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/tpi-PG/Dictation_DTEST_FY27Q2_tpi-PG_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Tok Pisin
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: tpi_pg__dictation_dtest_fy27q2_tpi_pg_dtest_offlinedatacollection
+        language: Tok Pisin
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Tok Pisin.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/uz-UZ/Dictation_DTEST_FY22Q3_uz-UZ_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Uzbek
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: uz_uz__dictation_dtest_fy22q3_uz_uz_dtest
+        language: Uzbek
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Uzbek.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/yo-NG/Dictation_DTEST_FY27Q2_yo-NG_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Yoruba
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: yo_ng__dictation_dtest_fy27q2_yo_ng_dtest_offlinedatacollection
+        language: Yoruba
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Yoruba.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/zu-ZA/Dictation_DTEST_FY22Q3_zu-ZA_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Zulu
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: zu_za__dictation_dtest_fy22q3_zu_za_dtest
+        language: Zulu
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Zulu.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ha-NE/Dictation_DTEST_FY23Q1_ha-NE_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Hausa
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ha_ne__dictation_dtest_fy23q1_ha_ne_dtest
+        language: Hausa
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Hausa.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+_inhouse_rewards:
+  as_in_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: as-in
+      compute_eer: false
+  bn_in_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: bn-in
+      compute_eer: false
+  et_ee_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: et-ee
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  et_ee_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: et-ee
+      compute_eer: false
+  lt_lt_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: lt-lt
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  lt_lt_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: lt-lt
+      compute_eer: false
+  ml_in_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ml-in
+      compute_eer: false
+  or_in_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: or-in
+      compute_eer: false
+  pa_in_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: pa-in
+      compute_eer: false
+  ur_in_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ur-in
+      compute_eer: false
+  af_za_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: af-za
+      compute_eer: false
+  am_et_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: am-et
+      compute_eer: false
+  az_az_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: az-az
+      compute_eer: false
+  bs_ba_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: bs-ba
+      compute_eer: false
+  dv_mv_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: dv-mv
+      compute_eer: false
+  dz_bt_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: dz-bt
+      compute_eer: false
+  fil_ph_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: fil-ph
+      compute_eer: false
+  fj_fj_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: fj-fj
+      compute_eer: false
+  ga_ie_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ga-ie
+      compute_eer: false
+  gl_es_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: gl-es
+      compute_eer: false
+  ha_ng_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ha-ng
+      compute_eer: false
+  ht_ht_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ht-ht
+      compute_eer: false
+  hy_am_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: hy-am
+      compute_eer: false
+  ig_ng_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ig-ng
+      compute_eer: false
+  is_is_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: is-is
+      compute_eer: false
+  jv_id_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: jv-id
+      compute_eer: false
+  ka_ge_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ka-ge
+      compute_eer: false
+  kk_kz_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: kk-kz
+      compute_eer: false
+  km_kh_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: km-kh
+      compute_eer: false
+  ky_kg_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ky-kg
+      compute_eer: false
+  lo_la_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: lo-la
+      compute_eer: false
+  mg_mg_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: mg-mg
+      compute_eer: false
+  mk_mk_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: mk-mk
+      compute_eer: false
+  mn_mn_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: mn-mn
+      compute_eer: false
+  mt_mt_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: mt-mt
+      compute_eer: false
+  my_mm_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: my-mm
+      compute_eer: false
+  ne_np_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ne-np
+      compute_eer: false
+  ny_mw_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ny-mw
+      compute_eer: false
+  ps_af_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ps-af
+      compute_eer: false
+  rn_bi_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: rn-bi
+      compute_eer: false
+  rw_rw_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: rw-rw
+      compute_eer: false
+  so_so_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: so-so
+      compute_eer: false
+  sr_rs_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: sr-rs
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  sr_rs_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: sr-rs
+      compute_eer: false
+  su_id_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: su-id
+      compute_eer: false
+  sw_ke_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: sw-ke
+      compute_eer: false
+  tg_tj_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: tg-tj
+      compute_eer: false
+  ti_er_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ti-er
+      compute_eer: false
+  tk_tm_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: tk-tm
+      compute_eer: false
+  tn_bw_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: tn-bw
+      compute_eer: false
+  tpi_pg_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: tpi-pg
+      compute_eer: false
+  uz_uz_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: uz-uz
+      compute_eer: false
+  yo_ng_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: yo-ng
+      compute_eer: false
+  zu_za_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: zu-za
+      compute_eer: false
+_inhouse_reward_map:
+  as_in__dictation_displaygpt: as_in_ter
+  bn_in__dictation_displaygpt: bn_in_ter
+  bn_in__devicecommands_displaygpt: bn_in_ter
+  et_ee__conversation_onlinemeetings_dtest_fy24q4_2_et_ee_dtest_offlinedatacollection: et_ee_entity
+  et_ee__dictation_dtest_l_d_fy25q2_et_ee_dtest_offlinedatacollection: et_ee_ter
+  lt_lt__conversation_onlinemeetings_dtest_fy24q4_2_lt_lt_dtest_offlinedatacollection: lt_lt_entity
+  lt_lt__dictation_dtest_l_d_fy25q2_lt_lt_dtest_offlinedatacollection: lt_lt_ter
+  ml_in__dictation_displaygpt: ml_in_ter
+  ml_in__devicecommands_displaygpt: ml_in_ter
+  or_in__dictation_displaygpt: or_in_ter
+  pa_in__dictation_displaygpt: pa_in_ter
+  ur_in__dictation_displaygpt: ur_in_ter
+  af_za__dictation_dtest_fy22q3_af_za_dtest: af_za_ter
+  am_et__dictation_dtest_fy22q3_am_et_dtest: am_et_ter
+  az_az__dictation_dtest_fy23q2_az_az_dtest: az_az_ter
+  bs_ba__dictation_dtest_fy23q1_bs_ba_dtest: bs_ba_ter
+  dv_mv__dictation_dtest_fy27q2_dv_mv_dtest_offlinedatacollection: dv_mv_ter
+  dz_bt__dictation_dtest_fy27q2_dz_bt_dtest_offlinedatacollection: dz_bt_ter
+  fil_ph__dictation_dtest_fy26q2_fil_ph_dtest_offlinedatacollection: fil_ph_ter
+  fj_fj__dictation_dtest_fy27q2_fj_fj_dtest_offlinedatacollection: fj_fj_ter
+  ga_ie__dictation_dtest_fy23q1_ga_ie_dtest: ga_ie_ter
+  gl_es__dictation_dtest_fy23q1_gl_es_dtest: gl_es_ter
+  ha_ng__dictation_dtest_fy27q2_ha_ng_dtest_offlinedatacollection: ha_ng_ter
+  ht_ht__conversation_dtest_fy27q2_ht_ht_dtest_offlinedatacollection: ht_ht_ter
+  hy_am__dictation_dtest_fy23q2_hy_am_dtest: hy_am_ter
+  ig_ng__dictation_dtest_fy27q2_ig_ng_dtest_offlinedatacollection: ig_ng_ter
+  is_is__dictation_dtest_fy22q3_is_is_dtest: is_is_ter
+  jv_id__dictation_dtest_fy22q3_jv_id_dtest: jv_id_ter
+  ka_ge__dictation_dtest_fy23q2_ka_ge_dtest: ka_ge_ter
+  kk_kz__dictation_dtest_fy23q2_kk_kz_dtest: kk_kz_ter
+  km_kh__dictation_dtest_fy22q3_km_kh_dtest: km_kh_ter
+  ky_kg__conversation_dtest_fy27q2_ky_kg_dtest_offlinedatacollection: ky_kg_ter
+  lo_la__dictation_dtest_fy22q3_lo_la_dtest: lo_la_ter
+  mg_mg__dictation_dtest_fy27q2_mg_mg_dtest_offlinedatacollection: mg_mg_ter
+  mk_mk__conversation_dtest_fy27q2_mk_mk_dtest_offlinedatacollection: mk_mk_ter
+  mk_mk__dictation_dtest_fy22q3_mk_mk_dtest: mk_mk_ter
+  mn_mn__dictation_dtest_fy23q2_mn_mn_dtest: mn_mn_ter
+  mt_mt__dictation_dtest_fy23q1_mt_mt_dtest: mt_mt_ter
+  my_mm__dictation_dtest_fy22q3_my_mm_dtest: my_mm_ter
+  ne_np__dictation_dtest_fy23q2_ne_np_dtest: ne_np_ter
+  ny_mw__dictation_dtest_fy27q2_ny_mw_dtest_offlinedatacollection: ny_mw_ter
+  ps_af__dictation_dtest_fy23q1_ps_af_dtest: ps_af_ter
+  rn_bi__dictation_dtest_fy27q2_rn_bi_dtest_offlinedatacollection: rn_bi_ter
+  rw_rw__dictation_dtest_fy27q2_rw_rw_dtest_offlinedatacollection: rw_rw_ter
+  so_so__dictation_dtest_fy22q3_so_so_dtest: so_so_ter
+  sr_cyrl_rs__conversation_onlinemeetings_dtest_fy24q4_sr_rs_dtest_offlinedatacollection: sr_rs_entity
+  sr_cyrl_rs__dictation_dtest_l_d_fy25q2_sr_rs_dtest_offlinedatacollection: sr_rs_ter
+  su_id__dictation_dtest_fy27q2_su_id_dtest_offlinedatacollection: su_id_ter
+  sw_ke__dictation_dtest_fy21q3_sw_ke_dtest: sw_ke_ter
+  tg_tj__dictation_dtest_fy27q2_tg_tj_dtest_offlinedatacollection: tg_tj_ter
+  ti_er__dictation_dtest_fy27q2_ti_er_dtest_offlinedatacollection: ti_er_ter
+  tk_tm__dictation_dtest_fy27q2_tk_tm_dtest_offlinedatacollection: tk_tm_ter
+  tn_bw__dictation_dtest_fy27q2_tn_bw_dtest_offlinedatacollection: tn_bw_ter
+  tpi_pg__dictation_dtest_fy27q2_tpi_pg_dtest_offlinedatacollection: tpi_pg_ter
+  uz_uz__dictation_dtest_fy22q3_uz_uz_dtest: uz_uz_ter
+  yo_ng__dictation_dtest_fy27q2_yo_ng_dtest_offlinedatacollection: yo_ng_ter
+  zu_za__dictation_dtest_fy22q3_zu_za_dtest: zu_za_ter
+  ha_ne__dictation_dtest_fy23q1_ha_ne_dtest: ha_ng_ter
+_inhouse_suites:
+  ter:
+    as-IN:
+    - as_in__dictation_displaygpt
+    bn-IN:
+    - bn_in__dictation_displaygpt
+    - bn_in__devicecommands_displaygpt
+    et-EE:
+    - et_ee__conversation_onlinemeetings_dtest_fy24q4_2_et_ee_dtest_offlinedatacollection
+    - et_ee__dictation_dtest_l_d_fy25q2_et_ee_dtest_offlinedatacollection
+    lt-LT:
+    - lt_lt__conversation_onlinemeetings_dtest_fy24q4_2_lt_lt_dtest_offlinedatacollection
+    - lt_lt__dictation_dtest_l_d_fy25q2_lt_lt_dtest_offlinedatacollection
+    ml-IN:
+    - ml_in__dictation_displaygpt
+    - ml_in__devicecommands_displaygpt
+    or-IN:
+    - or_in__dictation_displaygpt
+    pa-IN:
+    - pa_in__dictation_displaygpt
+    ur-IN:
+    - ur_in__dictation_displaygpt
+    af-ZA:
+    - af_za__dictation_dtest_fy22q3_af_za_dtest
+    am-ET:
+    - am_et__dictation_dtest_fy22q3_am_et_dtest
+    az-AZ:
+    - az_az__dictation_dtest_fy23q2_az_az_dtest
+    bs-BA:
+    - bs_ba__dictation_dtest_fy23q1_bs_ba_dtest
+    dv-MV:
+    - dv_mv__dictation_dtest_fy27q2_dv_mv_dtest_offlinedatacollection
+    dz-BT:
+    - dz_bt__dictation_dtest_fy27q2_dz_bt_dtest_offlinedatacollection
+    fil-PH:
+    - fil_ph__dictation_dtest_fy26q2_fil_ph_dtest_offlinedatacollection
+    fj-FJ:
+    - fj_fj__dictation_dtest_fy27q2_fj_fj_dtest_offlinedatacollection
+    ga-IE:
+    - ga_ie__dictation_dtest_fy23q1_ga_ie_dtest
+    gl-ES:
+    - gl_es__dictation_dtest_fy23q1_gl_es_dtest
+    ha-NG:
+    - ha_ng__dictation_dtest_fy27q2_ha_ng_dtest_offlinedatacollection
+    ht-HT:
+    - ht_ht__conversation_dtest_fy27q2_ht_ht_dtest_offlinedatacollection
+    hy-AM:
+    - hy_am__dictation_dtest_fy23q2_hy_am_dtest
+    ig-NG:
+    - ig_ng__dictation_dtest_fy27q2_ig_ng_dtest_offlinedatacollection
+    is-IS:
+    - is_is__dictation_dtest_fy22q3_is_is_dtest
+    jv-ID:
+    - jv_id__dictation_dtest_fy22q3_jv_id_dtest
+    ka-GE:
+    - ka_ge__dictation_dtest_fy23q2_ka_ge_dtest
+    kk-KZ:
+    - kk_kz__dictation_dtest_fy23q2_kk_kz_dtest
+    km-KH:
+    - km_kh__dictation_dtest_fy22q3_km_kh_dtest
+    ky-KG:
+    - ky_kg__conversation_dtest_fy27q2_ky_kg_dtest_offlinedatacollection
+    lo-LA:
+    - lo_la__dictation_dtest_fy22q3_lo_la_dtest
+    mg-MG:
+    - mg_mg__dictation_dtest_fy27q2_mg_mg_dtest_offlinedatacollection
+    mk-MK:
+    - mk_mk__conversation_dtest_fy27q2_mk_mk_dtest_offlinedatacollection
+    - mk_mk__dictation_dtest_fy22q3_mk_mk_dtest
+    mn-MN:
+    - mn_mn__dictation_dtest_fy23q2_mn_mn_dtest
+    mt-MT:
+    - mt_mt__dictation_dtest_fy23q1_mt_mt_dtest
+    my-MM:
+    - my_mm__dictation_dtest_fy22q3_my_mm_dtest
+    ne-NP:
+    - ne_np__dictation_dtest_fy23q2_ne_np_dtest
+    ny-MW:
+    - ny_mw__dictation_dtest_fy27q2_ny_mw_dtest_offlinedatacollection
+    ps-AF:
+    - ps_af__dictation_dtest_fy23q1_ps_af_dtest
+    rn-BI:
+    - rn_bi__dictation_dtest_fy27q2_rn_bi_dtest_offlinedatacollection
+    rw-RW:
+    - rw_rw__dictation_dtest_fy27q2_rw_rw_dtest_offlinedatacollection
+    so-SO:
+    - so_so__dictation_dtest_fy22q3_so_so_dtest
+    sr-Cyrl-RS:
+    - sr_cyrl_rs__conversation_onlinemeetings_dtest_fy24q4_sr_rs_dtest_offlinedatacollection
+    - sr_cyrl_rs__dictation_dtest_l_d_fy25q2_sr_rs_dtest_offlinedatacollection
+    su-ID:
+    - su_id__dictation_dtest_fy27q2_su_id_dtest_offlinedatacollection
+    sw-KE:
+    - sw_ke__dictation_dtest_fy21q3_sw_ke_dtest
+    tg-TJ:
+    - tg_tj__dictation_dtest_fy27q2_tg_tj_dtest_offlinedatacollection
+    ti-ER:
+    - ti_er__dictation_dtest_fy27q2_ti_er_dtest_offlinedatacollection
+    tk-TM:
+    - tk_tm__dictation_dtest_fy27q2_tk_tm_dtest_offlinedatacollection
+    tn-BW:
+    - tn_bw__dictation_dtest_fy27q2_tn_bw_dtest_offlinedatacollection
+    tpi-PG:
+    - tpi_pg__dictation_dtest_fy27q2_tpi_pg_dtest_offlinedatacollection
+    uz-UZ:
+    - uz_uz__dictation_dtest_fy22q3_uz_uz_dtest
+    yo-NG:
+    - yo_ng__dictation_dtest_fy27q2_yo_ng_dtest_offlinedatacollection
+    zu-ZA:
+    - zu_za__dictation_dtest_fy22q3_zu_za_dtest
+    ha-NE:
+    - ha_ne__dictation_dtest_fy23q1_ha_ne_dtest
+  eer:
+    et-EE:
+    - et_ee__conversation_onlinemeetings_dtest_fy24q4_2_et_ee_dtest_offlinedatacollection
+    lt-LT:
+    - lt_lt__conversation_onlinemeetings_dtest_fy24q4_2_lt_lt_dtest_offlinedatacollection
+    sr-Cyrl-RS:
+    - sr_cyrl_rs__conversation_onlinemeetings_dtest_fy24q4_sr_rs_dtest_offlinedatacollection

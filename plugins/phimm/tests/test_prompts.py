@@ -153,3 +153,68 @@ def test_components_keep_explicit_translation_targets():
     assert get_task_output("lex", components=[{"language": "fr", "target_language": "en", "text": "Hello"}]) == (
         "<src=French><tgt=English>\n<LEXICAL>\nHello"
     )
+
+
+@pytest.mark.parametrize(
+    "identifier,language,script",
+    [
+        ("ZH-TW", "Chinese", "Traditional Chinese"),
+        ("zh-HK", "Cantonese", "Traditional Chinese"),
+        ("yue-CN", "Cantonese", "Simplified Chinese"),
+        ("sr-Cyrl-RS", "Serbian", "Serbian Cyrillic script"),
+        ("en-US", "English", None),
+        ("bs-BA", "Bosnian", "Bosnian Latin script"),
+        ("nb-NO", "Norwegian", None),
+        ("tpi-PG", "Tok Pisin", None),
+    ],
+)
+def test_locale_language_identifier(identifier, language, script):
+    prompt = get_task_prompt("display", identifier)
+    expected = f"Transcribe the audio clip into text.<audio>\nThe language is {language}."
+    if script:
+        expected += f" Use {script} for the transcription."
+    assert prompt == expected
+
+
+@pytest.mark.parametrize("language", ["Tok Pisin", "Haitian Creole", "Central Kurdish", "Northern Sotho"])
+def test_multiword_language_is_not_codeswitch(language):
+    assert get_task_prompt(language=language, target_only=True).count(f"The language is {language}.") == 1
+    assert f"Transcribe only speech in {language}." in get_task_prompt(language=language, target_only=True)
+
+
+@pytest.mark.parametrize(
+    "locale,source,target",
+    [
+        ("zh-TW", "Chinese", "Taiwanese"),
+        ("ZH-CN", "Chinese", "Mandarin"),
+        ("zh-CN-sichuan", "Chinese", "Mandarin"),
+        ("wuu-CN", "Chinese", "Mandarin"),
+        ("zh-HK", "Cantonese", "Cantonese"),
+        ("yue-CN", "Cantonese", "Cantonese"),
+        ("en-US", "English", "English"),
+    ],
+)
+def test_explicit_moe_output_locale(locale, source, target):
+    assert get_task_output("display", source, "unchanged", locale=locale) == (
+        f"<src={source}><tgt={target}>\n<READABLE>\nunchanged"
+    )
+
+
+def test_output_locale_preserves_foreign_components_and_translation_targets():
+    output = get_task_output(
+        "display",
+        "Chinese",
+        components=[
+            {"language": "Chinese", "text": "臺灣"},
+            {"language": "French", "text": "Bonjour"},
+            {"language": "Chinese", "target_language": "English", "text": "Taiwan"},
+            {"language": "Chinese", "locale": "zh-CN", "text": "中国"},
+        ],
+        locale="zh-TW",
+    )
+    assert output == (
+        "<src=Chinese><tgt=Taiwanese>\n<READABLE>\n臺灣\n"
+        "<src=French><tgt=French>\n<READABLE>\nBonjour\n"
+        "<src=Chinese><tgt=English>\n<READABLE>\nTaiwan\n"
+        "<src=Chinese><tgt=Mandarin>\n<READABLE>\n中国"
+    )

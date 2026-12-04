@@ -1,0 +1,479 @@
+# @package _global_
+# Generated from inhouse_dtest_tiers/catalog.json; see tiers_dtest.md.
+defaults:
+- eval_base
+- /data/val_data/inhouse/tier2_dtest@_entity
+- _self_
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/
+    lora_rank: 0
+data:
+  max_audio_dur: 60
+  max_prompt_length: 2048
+  dataloader_num_workers: 0
+  val_data:
+  - ${_entity}
+asr:
+  context_aware:
+    enable: false
+rewards: ${_inhouse_rewards}
+_inhouse_rewards:
+  ar_eg_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ar-eg
+      compute_eer: false
+  ar_eg_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ar-eg
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  cs_cz_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: cs-cz
+      compute_eer: false
+  cs_cz_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: cs-cz
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  el_gr_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: el-gr
+      compute_eer: false
+  el_gr_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: el-gr
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  en_au_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: en-au
+      compute_eer: false
+  en_au_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: en-au
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  en_ca_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: en-ca
+      compute_eer: false
+  en_ca_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: en-ca
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  fi_fi_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: fi-fi
+      compute_eer: false
+  fi_fi_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: fi-fi
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  fr_ca_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: fr-ca
+      compute_eer: false
+  fr_ca_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: fr-ca
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  id_id_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: id-id
+      compute_eer: false
+  id_id_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: id-id
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  nl_nl_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: nl-nl
+      compute_eer: false
+  nl_nl_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: nl-nl
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  pl_pl_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: pl-pl
+      compute_eer: false
+  pl_pl_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: pl-pl
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  pt_pt_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: pt-pt
+      compute_eer: false
+  pt_pt_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: pt-pt
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  ru_ru_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ru-ru
+      compute_eer: false
+  ru_ru_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ru-ru
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  sv_se_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: sv-se
+      compute_eer: false
+  sv_se_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: sv-se
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  th_th_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: th-th
+      compute_eer: false
+  th_th_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: th-th
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  tr_tr_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: tr-tr
+      compute_eer: false
+  tr_tr_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: tr-tr
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  zh_tw_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: zh-tw
+      compute_eer: false
+  zh_tw_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: zh-tw
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+reward_map: ${_inhouse_reward_map}
+_inhouse_reward_map:
+  ar_eg__conversation_dtest_fy24q3_ar_eg_dtest_offlinedatacollection: ar_eg_ter
+  ar_eg__conversation_onlinemeetings_dtest_fy24q2_ar_eg: ar_eg_entity
+  ar_eg__dictation_dtest_l_d_fy24q2_ar_eg_dtest_offlinedatacollection: ar_eg_ter
+  cs_cz__conversation_dtest_fy23q2_cs_cz_dtest: cs_cz_ter
+  cs_cz__conversation_onlinemeetings_dtest_fy24q2_cs_cz: cs_cz_entity
+  cs_cz__dictation_dtest_l_d_fy24q2_cs_cz_dtest_offlinedatacollection: cs_cz_ter
+  el_gr__conversation_dtest_fy23q2_el_gr_dtest: el_gr_ter
+  el_gr__conversation_onlinemeetings_dtest_fy24q2_el_gr: el_gr_entity
+  el_gr__dictation_dtest_l_d_fy24q2_el_gr_dtest_offlinedatacollection: el_gr_ter
+  en_au__conversation_dtest_fy24q3_en_au_dtest_offlinedatacollection: en_au_ter
+  en_au__conversation_onlinemeetings_dtest_fy23q1_en_au_dtest: en_au_entity
+  en_au__dictation_commonset_officeoffline_fy21q3_en_au_dtest: en_au_ter
+  en_ca__conversation_dtest_fy24q3_en_ca_dtest_offlinedatacollection: en_ca_ter
+  en_ca__conversation_onlinemeetings_dtest_fy23q1_en_ca_dtest: en_ca_entity
+  en_ca__dictation_commonset_officeoffline_fy21q3_en_ca_dtest: en_ca_ter
+  fi_fi__conversation_dtest_fy23q2_fi_fi_dtest: fi_fi_ter
+  fi_fi__conversation_onlinemeetings_dtest_fy23q1_fi_fi_dtest: fi_fi_entity
+  fi_fi__dictation_dtest_l_d_fy23q4_fi_fi_dtest: fi_fi_ter
+  fr_ca__conversation_dtest_fy24q3_fr_ca_dtest_offlinedatacollection: fr_ca_ter
+  fr_ca__conversation_onlinemeetings_dtest_fy24q2_fr_ca: fr_ca_entity
+  fr_ca__dictation_dtest_l_d_fy23q4_fr_ca_dtest: fr_ca_ter
+  id_id__conversation_dtest_fy23q2_id_id_dtest: id_id_ter
+  id_id__conversation_onlinemeetings_dtest_fy24q2_id_id: id_id_entity
+  id_id__dictation_dtest_l_d_fy24q2_id_id_dtest_offlinedatacollection: id_id_ter
+  nl_nl__conversation_dtest_fy23q2_nl_nl_dtest: nl_nl_ter
+  nl_nl__conversation_onlinemeetings_dtest_fy23q1_nl_nl_dtest: nl_nl_entity
+  nl_nl__dictation_dtest_l_d_fy23q4_nl_nl_dtest: nl_nl_ter
+  pl_pl__conversation_dtest_fy23q2_pl_pl_dtest: pl_pl_ter
+  pl_pl__conversation_onlinemeetings_dtest_fy23q1_pl_pl_dtest: pl_pl_entity
+  pl_pl__dictation_dtest_l_d_fy23q4_pl_pl_dtest: pl_pl_ter
+  pt_pt__conversation_dtest_fy23q2_pt_pt_dtest: pt_pt_ter
+  pt_pt__conversation_onlinemeetings_dtest_fy23q1_pt_pt_dtest: pt_pt_entity
+  pt_pt__dictation_dtest_l_d_fy23q2_pt_pt_dtest: pt_pt_ter
+  ru_ru__conversation_dtest_fy23q2_ru_ru_dtest: ru_ru_ter
+  ru_ru__conversation_onlinemeetings_dtest_fy23q1_ru_ru_dtest: ru_ru_entity
+  ru_ru__dictation_dtest_l_d_fy23q4_ru_ru_dtest: ru_ru_ter
+  sv_se__conversation_dtest_fy23q2_sv_se_dtest: sv_se_ter
+  sv_se__conversation_onlinemeetings_dtest_fy23q1_sv_se_dtest: sv_se_entity
+  sv_se__dictation_dtest_l_d_fy23q4_sv_se_dtest: sv_se_ter
+  th_th__conversation_dtest_fy23q2_th_th_dtest: th_th_ter
+  th_th__conversation_onlinemeetings_dtest_fy23q1_th_th_dtest: th_th_entity
+  th_th__dictation_dtest_l_d_fy23q3_th_th_dtest: th_th_ter
+  tr_tr__conversation_dtest_fy23q2_tr_tr_dtest: tr_tr_ter
+  tr_tr__conversation_onlinemeetings_dtest_fy24q2_tr_tr: tr_tr_entity
+  tr_tr__dictation_dtest_l_d_fy24q2_tr_tr_dtest_offlinedatacollection: tr_tr_ter
+  zh_tw__conversation_dtest_fy23q2_zh_tw_dtest: zh_tw_ter
+  zh_tw__conversation_onlinemeetings_dtest_fy23q1_zh_tw_dtest: zh_tw_entity
+  zh_tw__dictation_dtest_l_d_fy23q4_zh_tw_dtest: zh_tw_ter
+  ar_eg__conversation_domainset_dtest_banking_entity_fy25q2_ar_eg_dtest_offlinedatacollection: ar_eg_entity
+  ar_eg__conversation_domainset_dtest_medical_entity_fy25q2_ar_eg_dtest_offlinedatacollection: ar_eg_entity
+  cs_cz__conversation_domainset_dtest_banking_entity_fy24q2_cs_cz_dtest_offlinedatacollection: cs_cz_entity
+  cs_cz__conversation_domainset_dtest_medical_entity_fy24q2_cs_cz_dtest_offlinedatacollection: cs_cz_entity
+  el_gr__conversation_domainset_dtest_banking_entity_fy25q2_el_gr_dtest_offlinedatacollection: el_gr_entity
+  el_gr__conversation_domainset_dtest_medical_entity_fy25q2_el_gr_dtest_offlinedatacollection: el_gr_entity
+  en_au__conversation_domainset_dtest_banking_entity_fy24q2_en_au_dtest_offlinedatacollection: en_au_entity
+  en_au__conversation_domainset_dtest_medical_entity_fy24q2_en_au_dtest_offlinedatacollection: en_au_entity
+  en_ca__conversation_domainset_dtest_banking_entity_fy24q2_en_ca_dtest_offlinedatacollection: en_ca_entity
+  en_ca__conversation_domainset_dtest_medical_entity_fy24q2_en_ca_dtest_offlinedatacollection: en_ca_entity
+  fi_fi__conversation_domainset_dtest_banking_entity_fy24q2_fi_fi_dtest_offlinedatacollection: fi_fi_entity
+  fi_fi__conversation_domainset_dtest_medical_entity_fy24q2_fi_fi_dtest_offlinedatacollection: fi_fi_entity
+  fr_ca__conversation_domainset_dtest_banking_entity_fy24q2_fr_ca_dtest_offlinedatacollection: fr_ca_entity
+  fr_ca__conversation_domainset_dtest_medical_entity_fy24q2_fr_ca_dtest_offlinedatacollection: fr_ca_entity
+  id_id__conversation_domainset_dtest_banking_entity_fy24q2_id_id_dtest_offlinedatacollection: id_id_entity
+  id_id__conversation_domainset_dtest_medical_entity_fy24q2_id_id_dtest_offlinedatacollection: id_id_entity
+  nl_nl__conversation_domainset_dtest_banking_entity_fy24q2_nl_nl_dtest_offlinedatacollection: nl_nl_entity
+  nl_nl__conversation_domainset_dtest_medical_entity_fy24q2_nl_nl_dtest_offlinedatacollection: nl_nl_entity
+  pl_pl__conversation_domainset_dtest_banking_entity_fy24q2_pl_pl_dtest_offlinedatacollection: pl_pl_entity
+  pl_pl__conversation_domainset_dtest_medical_entity_fy24q2_pl_pl_dtest_offlinedatacollection: pl_pl_entity
+  pt_pt__conversation_domainset_dtest_banking_entity_fy25q2_pt_pt_dtest_offlinedatacollection: pt_pt_entity
+  pt_pt__conversation_domainset_dtest_medical_entity_fy25q2_pt_pt_dtest_offlinedatacollection: pt_pt_entity
+  ru_ru__conversation_domainset_dtest_banking_entity_fy24q2_ru_ru_dtest_offlinedatacollection: ru_ru_entity
+  ru_ru__conversation_domainset_dtest_medical_entity_fy24q2_ru_ru_dtest_offlinedatacollection: ru_ru_entity
+  sv_se__conversation_domainset_dtest_banking_entity_fy24q2_sv_se_dtest_offlinedatacollection: sv_se_entity
+  sv_se__conversation_domainset_dtest_medical_entity_fy24q2_sv_se_dtest_offlinedatacollection: sv_se_entity
+  th_th__conversation_domainset_dtest_banking_entity_fy24q2_th_th_dtest_offlinedatacollection: th_th_entity
+  th_th__conversation_domainset_dtest_medical_entity_fy24q2_th_th_dtest_offlinedatacollection: th_th_entity
+  tr_tr__conversation_domainset_dtest_banking_entity_fy24q2_tr_tr_dtest_offlinedatacollection: tr_tr_entity
+  tr_tr__conversation_domainset_dtest_medical_entity_fy24q2_tr_tr_dtest_offlinedatacollection: tr_tr_entity
+  zh_tw__conversation_domainset_dtest_banking_entity_fy24q2_zh_tw_dtest_offlinedatacollection: zh_tw_entity
+  zh_tw__conversation_domainset_dtest_medical_entity_fy24q2_zh_tw_dtest_offlinedatacollection: zh_tw_entity
+_inhouse_suites:
+  ter:
+    ar-EG:
+    - ar_eg__conversation_dtest_fy24q3_ar_eg_dtest_offlinedatacollection
+    - ar_eg__conversation_onlinemeetings_dtest_fy24q2_ar_eg
+    - ar_eg__dictation_dtest_l_d_fy24q2_ar_eg_dtest_offlinedatacollection
+    cs-CZ:
+    - cs_cz__conversation_dtest_fy23q2_cs_cz_dtest
+    - cs_cz__conversation_onlinemeetings_dtest_fy24q2_cs_cz
+    - cs_cz__dictation_dtest_l_d_fy24q2_cs_cz_dtest_offlinedatacollection
+    el-GR:
+    - el_gr__conversation_dtest_fy23q2_el_gr_dtest
+    - el_gr__conversation_onlinemeetings_dtest_fy24q2_el_gr
+    - el_gr__dictation_dtest_l_d_fy24q2_el_gr_dtest_offlinedatacollection
+    en-AU:
+    - en_au__conversation_dtest_fy24q3_en_au_dtest_offlinedatacollection
+    - en_au__conversation_onlinemeetings_dtest_fy23q1_en_au_dtest
+    - en_au__dictation_commonset_officeoffline_fy21q3_en_au_dtest
+    en-CA:
+    - en_ca__conversation_dtest_fy24q3_en_ca_dtest_offlinedatacollection
+    - en_ca__conversation_onlinemeetings_dtest_fy23q1_en_ca_dtest
+    - en_ca__dictation_commonset_officeoffline_fy21q3_en_ca_dtest
+    fi-FI:
+    - fi_fi__conversation_dtest_fy23q2_fi_fi_dtest
+    - fi_fi__conversation_onlinemeetings_dtest_fy23q1_fi_fi_dtest
+    - fi_fi__dictation_dtest_l_d_fy23q4_fi_fi_dtest
+    fr-CA:
+    - fr_ca__conversation_dtest_fy24q3_fr_ca_dtest_offlinedatacollection
+    - fr_ca__conversation_onlinemeetings_dtest_fy24q2_fr_ca
+    - fr_ca__dictation_dtest_l_d_fy23q4_fr_ca_dtest
+    id-ID:
+    - id_id__conversation_dtest_fy23q2_id_id_dtest
+    - id_id__conversation_onlinemeetings_dtest_fy24q2_id_id
+    - id_id__dictation_dtest_l_d_fy24q2_id_id_dtest_offlinedatacollection
+    nl-NL:
+    - nl_nl__conversation_dtest_fy23q2_nl_nl_dtest
+    - nl_nl__conversation_onlinemeetings_dtest_fy23q1_nl_nl_dtest
+    - nl_nl__dictation_dtest_l_d_fy23q4_nl_nl_dtest
+    pl-PL:
+    - pl_pl__conversation_dtest_fy23q2_pl_pl_dtest
+    - pl_pl__conversation_onlinemeetings_dtest_fy23q1_pl_pl_dtest
+    - pl_pl__dictation_dtest_l_d_fy23q4_pl_pl_dtest
+    pt-PT:
+    - pt_pt__conversation_dtest_fy23q2_pt_pt_dtest
+    - pt_pt__conversation_onlinemeetings_dtest_fy23q1_pt_pt_dtest
+    - pt_pt__dictation_dtest_l_d_fy23q2_pt_pt_dtest
+    ru-RU:
+    - ru_ru__conversation_dtest_fy23q2_ru_ru_dtest
+    - ru_ru__conversation_onlinemeetings_dtest_fy23q1_ru_ru_dtest
+    - ru_ru__dictation_dtest_l_d_fy23q4_ru_ru_dtest
+    sv-SE:
+    - sv_se__conversation_dtest_fy23q2_sv_se_dtest
+    - sv_se__conversation_onlinemeetings_dtest_fy23q1_sv_se_dtest
+    - sv_se__dictation_dtest_l_d_fy23q4_sv_se_dtest
+    th-TH:
+    - th_th__conversation_dtest_fy23q2_th_th_dtest
+    - th_th__conversation_onlinemeetings_dtest_fy23q1_th_th_dtest
+    - th_th__dictation_dtest_l_d_fy23q3_th_th_dtest
+    tr-TR:
+    - tr_tr__conversation_dtest_fy23q2_tr_tr_dtest
+    - tr_tr__conversation_onlinemeetings_dtest_fy24q2_tr_tr
+    - tr_tr__dictation_dtest_l_d_fy24q2_tr_tr_dtest_offlinedatacollection
+    zh-TW:
+    - zh_tw__conversation_dtest_fy23q2_zh_tw_dtest
+    - zh_tw__conversation_onlinemeetings_dtest_fy23q1_zh_tw_dtest
+    - zh_tw__dictation_dtest_l_d_fy23q4_zh_tw_dtest
+  eer:
+    ar-EG:
+    - ar_eg__conversation_onlinemeetings_dtest_fy24q2_ar_eg
+    - ar_eg__conversation_domainset_dtest_banking_entity_fy25q2_ar_eg_dtest_offlinedatacollection
+    - ar_eg__conversation_domainset_dtest_medical_entity_fy25q2_ar_eg_dtest_offlinedatacollection
+    cs-CZ:
+    - cs_cz__conversation_onlinemeetings_dtest_fy24q2_cs_cz
+    - cs_cz__conversation_domainset_dtest_banking_entity_fy24q2_cs_cz_dtest_offlinedatacollection
+    - cs_cz__conversation_domainset_dtest_medical_entity_fy24q2_cs_cz_dtest_offlinedatacollection
+    el-GR:
+    - el_gr__conversation_onlinemeetings_dtest_fy24q2_el_gr
+    - el_gr__conversation_domainset_dtest_banking_entity_fy25q2_el_gr_dtest_offlinedatacollection
+    - el_gr__conversation_domainset_dtest_medical_entity_fy25q2_el_gr_dtest_offlinedatacollection
+    en-AU:
+    - en_au__conversation_onlinemeetings_dtest_fy23q1_en_au_dtest
+    - en_au__conversation_domainset_dtest_banking_entity_fy24q2_en_au_dtest_offlinedatacollection
+    - en_au__conversation_domainset_dtest_medical_entity_fy24q2_en_au_dtest_offlinedatacollection
+    en-CA:
+    - en_ca__conversation_onlinemeetings_dtest_fy23q1_en_ca_dtest
+    - en_ca__conversation_domainset_dtest_banking_entity_fy24q2_en_ca_dtest_offlinedatacollection
+    - en_ca__conversation_domainset_dtest_medical_entity_fy24q2_en_ca_dtest_offlinedatacollection
+    fi-FI:
+    - fi_fi__conversation_onlinemeetings_dtest_fy23q1_fi_fi_dtest
+    - fi_fi__conversation_domainset_dtest_banking_entity_fy24q2_fi_fi_dtest_offlinedatacollection
+    - fi_fi__conversation_domainset_dtest_medical_entity_fy24q2_fi_fi_dtest_offlinedatacollection
+    fr-CA:
+    - fr_ca__conversation_onlinemeetings_dtest_fy24q2_fr_ca
+    - fr_ca__conversation_domainset_dtest_banking_entity_fy24q2_fr_ca_dtest_offlinedatacollection
+    - fr_ca__conversation_domainset_dtest_medical_entity_fy24q2_fr_ca_dtest_offlinedatacollection
+    id-ID:
+    - id_id__conversation_onlinemeetings_dtest_fy24q2_id_id
+    - id_id__conversation_domainset_dtest_banking_entity_fy24q2_id_id_dtest_offlinedatacollection
+    - id_id__conversation_domainset_dtest_medical_entity_fy24q2_id_id_dtest_offlinedatacollection
+    nl-NL:
+    - nl_nl__conversation_onlinemeetings_dtest_fy23q1_nl_nl_dtest
+    - nl_nl__conversation_domainset_dtest_banking_entity_fy24q2_nl_nl_dtest_offlinedatacollection
+    - nl_nl__conversation_domainset_dtest_medical_entity_fy24q2_nl_nl_dtest_offlinedatacollection
+    pl-PL:
+    - pl_pl__conversation_onlinemeetings_dtest_fy23q1_pl_pl_dtest
+    - pl_pl__conversation_domainset_dtest_banking_entity_fy24q2_pl_pl_dtest_offlinedatacollection
+    - pl_pl__conversation_domainset_dtest_medical_entity_fy24q2_pl_pl_dtest_offlinedatacollection
+    pt-PT:
+    - pt_pt__conversation_onlinemeetings_dtest_fy23q1_pt_pt_dtest
+    - pt_pt__conversation_domainset_dtest_banking_entity_fy25q2_pt_pt_dtest_offlinedatacollection
+    - pt_pt__conversation_domainset_dtest_medical_entity_fy25q2_pt_pt_dtest_offlinedatacollection
+    ru-RU:
+    - ru_ru__conversation_onlinemeetings_dtest_fy23q1_ru_ru_dtest
+    - ru_ru__conversation_domainset_dtest_banking_entity_fy24q2_ru_ru_dtest_offlinedatacollection
+    - ru_ru__conversation_domainset_dtest_medical_entity_fy24q2_ru_ru_dtest_offlinedatacollection
+    sv-SE:
+    - sv_se__conversation_onlinemeetings_dtest_fy23q1_sv_se_dtest
+    - sv_se__conversation_domainset_dtest_banking_entity_fy24q2_sv_se_dtest_offlinedatacollection
+    - sv_se__conversation_domainset_dtest_medical_entity_fy24q2_sv_se_dtest_offlinedatacollection
+    th-TH:
+    - th_th__conversation_onlinemeetings_dtest_fy23q1_th_th_dtest
+    - th_th__conversation_domainset_dtest_banking_entity_fy24q2_th_th_dtest_offlinedatacollection
+    - th_th__conversation_domainset_dtest_medical_entity_fy24q2_th_th_dtest_offlinedatacollection
+    tr-TR:
+    - tr_tr__conversation_onlinemeetings_dtest_fy24q2_tr_tr
+    - tr_tr__conversation_domainset_dtest_banking_entity_fy24q2_tr_tr_dtest_offlinedatacollection
+    - tr_tr__conversation_domainset_dtest_medical_entity_fy24q2_tr_tr_dtest_offlinedatacollection
+    zh-TW:
+    - zh_tw__conversation_onlinemeetings_dtest_fy23q1_zh_tw_dtest
+    - zh_tw__conversation_domainset_dtest_banking_entity_fy24q2_zh_tw_dtest_offlinedatacollection
+    - zh_tw__conversation_domainset_dtest_medical_entity_fy24q2_zh_tw_dtest_offlinedatacollection
+trainer:
+  experiment_name: eval_tier2_dtest
+  nnodes: 2
+  n_gpus_per_node: 8
+  resume_mode: disable

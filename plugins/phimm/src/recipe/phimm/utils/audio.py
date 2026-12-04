@@ -7,9 +7,9 @@ import blobfile as bf
 import numpy as np
 import soundfile as sf
 from cachetools import FIFOCache, cached
+
 from recipe.phimm.data.chunk import load_chunk_example, load_chunk_sample
 from recipe.phimm.utils.audio_ffmpeg import postprocess_audio
-
 from verl.audio_cache import localize_audio_source, split_audio_sources
 from verl.audio_chunk import read_chunk_audio, split_chunk_audio_source
 from verl.audio_source import AUDIO_AUGMENT_FIELDS, audio_spec_source, parse_audio_spec
@@ -69,8 +69,15 @@ def sf_write(file_path, audio, sr):
 
 
 def resample_audio(x, fs, target_fs=TARGET_SAMPLE_RATE):
-    """Resample audio to target_fs if needed."""
-    return postprocess_audio(x, fs, target_rate=target_fs)
+    """Preserve the model loader's resampling; explicit effects use FFmpeg."""
+    if fs != target_fs:
+        import torch
+        import torchaudio.functional as F
+
+        waveform = torch.from_numpy(x.T if x.ndim > 1 else x)
+        x = F.resample(waveform, fs, target_fs).numpy()
+        fs = target_fs
+    return x, fs
 
 
 def limit_audio(x, fs, max_dur=None, min_dur=MIN_AUDIO_DURATION):
@@ -131,6 +138,16 @@ def _parse_range_endpoint(value: str, default=None):
     return number, is_percent
 
 
+def _resolve_rounded_audio_end(end, duration):
+    # Original millisecond clip timestamps can round just past the WAV's final
+    # sample. Read the available samples, as an array slice would, without
+    # accepting a materially out-of-bounds selector or padding synthetic audio.
+    if duration < end <= duration + 0.001:
+        logger.warning("Reading rounded clip endpoint %.9f at audio EOF %.9f", end, duration)
+        return duration
+    return end
+
+
 def get_audio_duration(source):
     """Read source duration, or preview the longest time-changing augmentation.
 
@@ -164,6 +181,8 @@ def get_audio_duration(source):
         end = limit if end is None else end
         if end < 0:
             end += limit
+        if not start_percent and not e_str.startswith("-"):
+            end = _resolve_rounded_audio_end(end, duration)
         if (
             not start_percent
             and e_str.startswith("-")
@@ -245,6 +264,8 @@ def _load_time_chunk(spec):
         end = duration if end is None else end
         if end < 0:
             end += duration
+        if not e_str.startswith("-"):
+            end = _resolve_rounded_audio_end(end, duration)
         if e_str.startswith("-") and (start >= duration or end <= 0 or end <= start):
             logger.warning(
                 "Skipping overlapping edge cuts %r for %.3fs audio %s",

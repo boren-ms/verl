@@ -5,7 +5,7 @@
 
 import random
 
-from recipe.phimm.utils.languages import LANGUAGES, get_language_name
+from recipe.phimm.utils.languages import LANG_NAME_TO_NAME, LANGUAGES, get_language_name, split_languages
 
 STYLES = {
     "verb": ("Transcribe verbatim, including all filler words and disfluencies.", "VERBATIM"),
@@ -33,6 +33,33 @@ LOCALE_SCRIPTS = {
     "yue-cn": "Simplified Chinese",
 }
 
+# MoE's LOCALE_SCRIPT_IN_TARGET. Source labels retain the spoken language;
+# only the target label identifies its locale-specific written form.
+LOCALE_OUTPUT_LABELS = {
+    **dict.fromkeys(
+        (
+            "zh",
+            "zh-cn",
+            "zh-cn-shaanxi",
+            "zh-cn-anhui",
+            "zh-cn-shandong",
+            "zh-cn-henan",
+            "hsn-cn",
+            "wuu-cn",
+            "zh-cn-tianjin",
+            "zh-cn-sichuan",
+            "nan-cn",
+            "cjy-cn",
+            "zh-cn-gansu",
+            "zh-cn-liaoning",
+        ),
+        "Mandarin",
+    ),
+    "zh-hk": "Cantonese",
+    "zh-tw": "Taiwanese",
+    "yue-cn": "Cantonese",
+}
+
 
 def resolve_language(language):
     """Normalize language names/codes and resolve a random language if requested."""
@@ -54,12 +81,12 @@ def add_language_hint(prompt, languages):
 
 def add_target_language_guidance(prompt, language, *, lang_hint=True):
     """Validate target languages and ask the model to omit other speech."""
-    languages = resolve_language(language).split() if language else []
+    languages = [resolve_language(part) for part in split_languages(language)]
     if (
         not lang_hint
         or not languages
         or language.lower() == "random"
-        or any(lang.casefold() not in LANGUAGES for lang in languages)
+        or any(lang.casefold() not in LANG_NAME_TO_NAME for lang in languages)
     ):
         raise ValueError("target_only requires lang_hint=True and explicit known target languages")
     return (
@@ -75,8 +102,9 @@ def get_task_prompt(style="verb", language=None, *, lang_hint=True, target_only=
     prompt = "Transcribe the audio clip into text."
     if instruction := STYLES[style][0]:
         prompt += f" {instruction}"
-    languages = resolve_language(language).split() if language else []
+    languages = [resolve_language(part) for part in split_languages(language)]
     prompt = add_language_hint(f"{prompt}<audio>", languages if lang_hint else [])
+    locale = locale or (language if language and "-" in language else None)
     if locale and (script := LOCALE_SCRIPTS.get(locale.casefold())):
         prompt += f" Use {script} for the transcription."
     if target_only:
@@ -84,7 +112,7 @@ def get_task_prompt(style="verb", language=None, *, lang_hint=True, target_only=
     return prompt
 
 
-def get_task_output(style="verb", language=None, text="", components=None):
+def get_task_output(style="verb", language=None, text="", components=None, *, locale=None):
     """Format prepared references; language selection belongs to preprocessing."""
     if style not in STYLES:
         raise ValueError(f"Unknown style: {style!r}; expected verb, lex, or display")
@@ -96,5 +124,9 @@ def get_task_output(style="verb", language=None, text="", components=None):
         target = segment.get("target_language", source)
         source = resolve_language(source)
         target = resolve_language(target)
+        output_locale = segment.get("locale") or locale
+        if output_locale and "target_language" not in segment and resolve_language(output_locale) == source:
+            key = output_locale.casefold()
+            target = LOCALE_OUTPUT_LABELS.get(key, LOCALE_OUTPUT_LABELS.get(key.split("-", 1)[0], target))
         outputs.append(f"<src={source}><tgt={target}>\n<{STYLES[style][1]}>\n{segment.get('text', '')}")
     return "\n".join(outputs)

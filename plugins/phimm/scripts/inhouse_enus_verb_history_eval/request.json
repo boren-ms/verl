@@ -1,0 +1,1615 @@
+{
+  "cluster": "prod-westus2-cw-6",
+  "namespace": "boren",
+  "priority": "team-critical",
+  "team": "team-moonfire-speech",
+  "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+  "topology_per_case": {
+    "nodes": 1,
+    "gpus_per_node": 8
+  },
+  "export_assets": [
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/audio_embedding.py",
+      "sha256": "f033d8147f7c47413a24013a9958d55c6d9d5140a26cd2c239d5c4f4c05b5f57",
+      "size_bytes": 12548
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/cascade_encoder.py",
+      "sha256": "cf96f040180793731a899510cf97a838cc694bcff0747a8512aa25beded190a0",
+      "size_bytes": 44843
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/config.json",
+      "sha256": "530f52d9faf74dd44e676ffca2cd992b5ea9fc1e56ec10bb59e40b53dc1750d6",
+      "size_bytes": 4019
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/configuration_qwen3_5_audio.py",
+      "sha256": "c06a05e40484fcdaf0d402b801f13dd9b2ac6af1073cda2c90015bda84dd4eab",
+      "size_bytes": 3735
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/export_proof.json",
+      "sha256": "52fe8b54ac045d935d3586f8ff4e3b9153481ddab3427ab6507949ffd4b72d9e",
+      "size_bytes": 73502
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/flash_encoder.py",
+      "sha256": "80976a3ef71b8bb939640b30639ce945309ae3c292cad718eba20eb281628605",
+      "size_bytes": 55893
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/merges.txt",
+      "sha256": "a9d356d7bdf1ef4949e3e748e95b8e10ad9d4e2e838eddc38a0a7b6b94d1db8d",
+      "size_bytes": 3353259
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/modeling_qwen3_5_audio.py",
+      "sha256": "c85b292fbabe989cdc966f0d0bdf9c50db85b93293cec7d2d9dd42a4f195d8aa",
+      "size_bytes": 41178
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/preprocessor_config.json",
+      "sha256": "0aa526c4f2cf5d1258d522c5b08be56c4a50bba17b2d6c3f1bb4be022e1de04a",
+      "size_bytes": 381
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/processing_qwen3_5_audio.py",
+      "sha256": "673a6f7874a705e47aea9eaf3415219ccbacb46158d56596f3237d8c8ee53d35",
+      "size_bytes": 10990
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/tokenizer.json",
+      "sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+      "size_bytes": 12807982
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/tokenizer_config.json",
+      "sha256": "49e2b6e395f959f077f1e992b338919c0d4a9732fc6e613995e06557f843500c",
+      "size_bytes": 16709
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/verify_hf_model.py",
+      "sha256": "b77497002f4a87f374ab567e069dd0972dbb422ba72f4bf757e465a32bedf30a",
+      "size_bytes": 5689
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/vocab.json",
+      "sha256": "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003",
+      "size_bytes": 6722759
+    }
+  ],
+  "config_name": "eval_enus_dtest",
+  "config_path": "config/v2611_dev/eval",
+  "expected_parents": 270,
+  "expected_segments": 5394,
+  "expected_counts": {
+    "conversation": [
+      32,
+      731
+    ],
+    "meetings": [
+      10,
+      740
+    ],
+    "product": [
+      5,
+      596
+    ],
+    "shiproom": [
+      5,
+      734
+    ],
+    "dictation": [
+      113,
+      774
+    ],
+    "banking": [
+      36,
+      626
+    ],
+    "medical": [
+      69,
+      1193
+    ]
+  },
+  "data_sources": [
+    "conversation",
+    "meetings",
+    "product",
+    "shiproom",
+    "dictation",
+    "banking",
+    "medical"
+  ],
+  "prompt_style": "verb",
+  "reference": "Unchanged DisplayTranscription; EER nondisfluency",
+  "fixed_summary": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_fixed_ter_eer_rescore_20261202/summary.json",
+  "thread_id": "01a2337c-ff97-79c3-93e5-c6d5eeea09bd",
+  "created_utc": "2026-12-02T23:28:46.242090+00:00",
+  "cases": {
+    "h10": {
+      "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+      "context_enable": true,
+      "chain_size": -1,
+      "manifest_evidence": [
+        {
+          "dataset": "conversation",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_DTEST_FY21Q1_en-US.jsonl",
+          "parents": 32,
+          "segments": 731
+        },
+        {
+          "dataset": "meetings",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+          "parents": 10,
+          "segments": 740
+        },
+        {
+          "dataset": "product",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Product_FY22_en-US_DTEST.jsonl",
+          "parents": 5,
+          "segments": 596
+        },
+        {
+          "dataset": "shiproom",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST.jsonl",
+          "parents": 5,
+          "segments": 734
+        },
+        {
+          "dataset": "dictation",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Dictation_Commonset_OfficeOffline_FY24Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+          "parents": 113,
+          "segments": 774
+        },
+        {
+          "dataset": "banking",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST.jsonl",
+          "parents": 36,
+          "segments": 626
+        },
+        {
+          "dataset": "medical",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST.jsonl",
+          "parents": 69,
+          "segments": 1193
+        }
+      ],
+      "pool": "eer-s3a-n1-critical",
+      "pool_uid": "dd23e745-389c-4fdc-b2d8-5047e9cae1f5",
+      "max_history": 10,
+      "experiment_name": "enus-verb-h10-portrecover-20261203T003322Z-129886",
+      "submission_id": "enus-verb-h10-portrecover-20261203T003322Z-129886",
+      "overrides": [
+        "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+        "actor_rollout_ref.model.lora_rank=0",
+        "trainer.experiment_name=enus-verb-h10-portrecover-20261203T003322Z-129886",
+        "trainer.project_name=v2611_eval",
+        "trainer.nnodes=1",
+        "trainer.n_gpus_per_node=8",
+        "trainer.resume_mode=disable",
+        "trainer.val_only=true",
+        "asr.context_aware.enable=true",
+        "asr.context_aware.validation_source=generated",
+        "asr.context_aware.mode=text",
+        "asr.context_aware.max_history=10",
+        "asr.context_aware.chain_size=-1",
+        "data.max_audio_dur=60",
+        "_entity.0.add_task_info.style=verb",
+        "_entity.1.add_task_info.style=verb",
+        "_entity.2.add_task_info.style=verb",
+        "_entity.3.add_task_info.style=verb",
+        "_entity.4.add_task_info.style=verb",
+        "_entity.5.add_task_info.style=verb",
+        "_entity.6.add_task_info.style=verb",
+        "data.max_prompt_length=65536",
+        "actor_rollout_ref.rollout.prompt_length=65536",
+        "data.max_model_length=66304",
+        "actor_rollout_ref.rollout.max_model_len=66304",
+        "actor_rollout_ref.rollout.max_num_batched_tokens=8192"
+      ],
+      "result_root": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h10-portrecover-20261203T003322Z-129886/val_data_gen",
+      "phase": "RECOVERY_PREPARED",
+      "prior_pool_state": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_dtest_verb_20261202/state.json",
+      "planned_work": "Final2082 Verb generated history10 full chains union7",
+      "resource_ownership_evidence": "Exact same UID as prior same-chat completed/audited evaluation; native suspended and zero pods; no remaining work on these pools in old disabled monitors. New planned work recorded in this state.",
+      "resource_request_utc": "2026-12-02T23:30:00.307258+00:00",
+      "resource_request_status": "SINGLE_RESUME_REQUEST_NO_DUPLICATES",
+      "resource_request_exit_code": 0,
+      "resource_observed_utc": "2026-12-03T00:32:01.832827+00:00",
+      "native_pool_suspended": false,
+      "native_pool_status": {
+        "conditions": [
+          {
+            "lastProbeTime": "2026-12-02T23:33:10Z",
+            "lastTransitionTime": "2026-12-02T23:31:36Z",
+            "message": "Pods are current",
+            "reason": "Current",
+            "status": "True",
+            "type": "Current"
+          },
+          {
+            "lastProbeTime": "2026-12-02T23:33:10Z",
+            "lastTransitionTime": "2026-12-02T23:31:36Z",
+            "message": "All Pods are scheduled",
+            "reason": "Scheduled",
+            "status": "True",
+            "type": "Scheduled"
+          },
+          {
+            "lastProbeTime": "2026-12-02T23:33:10Z",
+            "lastTransitionTime": "2026-12-02T23:33:10Z",
+            "message": "All Pods are ready",
+            "reason": "Ready",
+            "status": "True",
+            "type": "Ready"
+          },
+          {
+            "lastProbeTime": "2026-12-02T23:33:10Z",
+            "lastTransitionTime": "2026-12-02T23:30:03Z",
+            "message": "Pool is not suspended",
+            "reason": "NotSuspended",
+            "status": "False",
+            "type": "Suspended"
+          },
+          {
+            "lastProbeTime": "2026-12-02T23:33:10Z",
+            "lastTransitionTime": "2026-12-01T21:36:22Z",
+            "message": "Coordinator is not finished",
+            "reason": "CoordinatorUnfinished",
+            "status": "False",
+            "type": "Succeeded"
+          },
+          {
+            "lastProbeTime": "2026-12-02T23:33:10Z",
+            "lastTransitionTime": "2026-12-01T21:36:22Z",
+            "message": "Coordinator is not finished",
+            "reason": "CoordinatorUnfinished",
+            "status": "False",
+            "type": "Failed"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:31Z",
+            "lastTransitionTime": "2026-12-01T21:36:22Z",
+            "message": "Created all Pods",
+            "reason": "CreatePodsSucceeded",
+            "status": "False",
+            "type": "Forbidden"
+          },
+          {
+            "lastProbeTime": "2026-12-02T23:33:10Z",
+            "lastTransitionTime": "2026-12-02T23:31:36Z",
+            "message": "Allocated resources on nodes with gpu1 SKU for 1 Pods",
+            "reason": "WorkloadAllocated",
+            "status": "True",
+            "type": "Allocated"
+          }
+        ],
+        "observedGeneration": 16,
+        "revision": "6766b7bc4c",
+        "workers": {
+          "currentReplicas": 1,
+          "message": "1/1/1",
+          "phases": "R",
+          "readyReplicas": 1,
+          "replicas": 1,
+          "scheduledReplicas": 1
+        }
+      },
+      "control_plane_error": null,
+      "native_pods": [
+        {
+          "name": "eer-s3a-n1-critical-0",
+          "uid": "9ee7ea55-2935-40fe-9814-f6a721ff5229",
+          "phase": "Running",
+          "node": "dh115-r124-node-01",
+          "images": [
+            "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830"
+          ]
+        }
+      ],
+      "native_observed_utc": "2026-12-03T00:32:16.806012+00:00",
+      "pod_uid": "9ee7ea55-2935-40fe-9814-f6a721ff5229",
+      "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+      "submission_history": [
+        {
+          "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+          "context_enable": true,
+          "chain_size": -1,
+          "manifest_evidence": [
+            {
+              "dataset": "conversation",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_DTEST_FY21Q1_en-US.jsonl",
+              "parents": 32,
+              "segments": 731
+            },
+            {
+              "dataset": "meetings",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+              "parents": 10,
+              "segments": 740
+            },
+            {
+              "dataset": "product",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Product_FY22_en-US_DTEST.jsonl",
+              "parents": 5,
+              "segments": 596
+            },
+            {
+              "dataset": "shiproom",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST.jsonl",
+              "parents": 5,
+              "segments": 734
+            },
+            {
+              "dataset": "dictation",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Dictation_Commonset_OfficeOffline_FY24Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+              "parents": 113,
+              "segments": 774
+            },
+            {
+              "dataset": "banking",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST.jsonl",
+              "parents": 36,
+              "segments": 626
+            },
+            {
+              "dataset": "medical",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST.jsonl",
+              "parents": 69,
+              "segments": 1193
+            }
+          ],
+          "pool": "eer-s3a-n1-critical",
+          "pool_uid": "dd23e745-389c-4fdc-b2d8-5047e9cae1f5",
+          "max_history": 10,
+          "experiment_name": "enus-verb-h10-20261202T232846Z-26b1f4",
+          "submission_id": "enus-verb-h10-20261202T232846Z-26b1f4",
+          "overrides": [
+            "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+            "actor_rollout_ref.model.lora_rank=0",
+            "trainer.experiment_name=enus-verb-h10-20261202T232846Z-26b1f4",
+            "trainer.project_name=v2611_eval",
+            "trainer.nnodes=1",
+            "trainer.n_gpus_per_node=8",
+            "trainer.resume_mode=disable",
+            "trainer.val_only=true",
+            "asr.context_aware.enable=true",
+            "asr.context_aware.validation_source=generated",
+            "asr.context_aware.mode=text",
+            "asr.context_aware.max_history=10",
+            "asr.context_aware.chain_size=-1",
+            "data.max_audio_dur=60",
+            "_entity.0.add_task_info.style=verb",
+            "_entity.1.add_task_info.style=verb",
+            "_entity.2.add_task_info.style=verb",
+            "_entity.3.add_task_info.style=verb",
+            "_entity.4.add_task_info.style=verb",
+            "_entity.5.add_task_info.style=verb",
+            "_entity.6.add_task_info.style=verb",
+            "data.max_prompt_length=65536",
+            "actor_rollout_ref.rollout.prompt_length=65536",
+            "data.max_model_length=66304",
+            "actor_rollout_ref.rollout.max_model_len=66304"
+          ],
+          "result_root": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h10-20261202T232846Z-26b1f4/val_data_gen",
+          "phase": "FAILED",
+          "prior_pool_state": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_dtest_verb_20261202/state.json",
+          "planned_work": "Final2082 Verb generated history10 full chains union7",
+          "resource_ownership_evidence": "Exact same UID as prior same-chat completed/audited evaluation; native suspended and zero pods; no remaining work on these pools in old disabled monitors. New planned work recorded in this state.",
+          "resource_request_utc": "2026-12-02T23:30:00.307258+00:00",
+          "resource_request_status": "SINGLE_RESUME_REQUEST_NO_DUPLICATES",
+          "resource_request_exit_code": 0,
+          "resource_observed_utc": "2026-12-03T00:16:58.168110+00:00",
+          "native_pool_suspended": false,
+          "native_pool_status": {
+            "conditions": [
+              {
+                "lastProbeTime": "2026-12-02T23:33:10Z",
+                "lastTransitionTime": "2026-12-02T23:31:36Z",
+                "message": "Pods are current",
+                "reason": "Current",
+                "status": "True",
+                "type": "Current"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:33:10Z",
+                "lastTransitionTime": "2026-12-02T23:31:36Z",
+                "message": "All Pods are scheduled",
+                "reason": "Scheduled",
+                "status": "True",
+                "type": "Scheduled"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:33:10Z",
+                "lastTransitionTime": "2026-12-02T23:33:10Z",
+                "message": "All Pods are ready",
+                "reason": "Ready",
+                "status": "True",
+                "type": "Ready"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:33:10Z",
+                "lastTransitionTime": "2026-12-02T23:30:03Z",
+                "message": "Pool is not suspended",
+                "reason": "NotSuspended",
+                "status": "False",
+                "type": "Suspended"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:33:10Z",
+                "lastTransitionTime": "2026-12-01T21:36:22Z",
+                "message": "Coordinator is not finished",
+                "reason": "CoordinatorUnfinished",
+                "status": "False",
+                "type": "Succeeded"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:33:10Z",
+                "lastTransitionTime": "2026-12-01T21:36:22Z",
+                "message": "Coordinator is not finished",
+                "reason": "CoordinatorUnfinished",
+                "status": "False",
+                "type": "Failed"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:31Z",
+                "lastTransitionTime": "2026-12-01T21:36:22Z",
+                "message": "Created all Pods",
+                "reason": "CreatePodsSucceeded",
+                "status": "False",
+                "type": "Forbidden"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:33:10Z",
+                "lastTransitionTime": "2026-12-02T23:31:36Z",
+                "message": "Allocated resources on nodes with gpu1 SKU for 1 Pods",
+                "reason": "WorkloadAllocated",
+                "status": "True",
+                "type": "Allocated"
+              }
+            ],
+            "observedGeneration": 16,
+            "revision": "6766b7bc4c",
+            "workers": {
+              "currentReplicas": 1,
+              "message": "1/1/1",
+              "phases": "R",
+              "readyReplicas": 1,
+              "replicas": 1,
+              "scheduledReplicas": 1
+            }
+          },
+          "control_plane_error": null,
+          "native_pods": [
+            {
+              "name": "eer-s3a-n1-critical-0",
+              "uid": "9ee7ea55-2935-40fe-9814-f6a721ff5229",
+              "phase": "Running",
+              "node": "dh115-r124-node-01",
+              "images": [
+                "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830"
+              ]
+            }
+          ],
+          "native_observed_utc": "2026-12-03T00:17:11.924296+00:00",
+          "pod_uid": "9ee7ea55-2935-40fe-9814-f6a721ff5229",
+          "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+          "source_snapshot": "591934e20b57daa17ea8ccd4713eef6077e3263a",
+          "preflight_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_verb_history_20261202/observations/20261202T235159Z/h10_preflight.json",
+          "submitted_utc": "2026-12-02T23:53:16.486006+00:00",
+          "submission_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_verb_history_20261202/observations/20261202T235159Z/h10_submission.log",
+          "terminal_evidence_watcher": {
+            "pid": 49017,
+            "path": "/tmp/ter-terminal-enus-verb-h10-20261202T232846Z-26b1f4.py",
+            "existing": true,
+            "verified_install_utc": "2026-12-03T00:02:33.154508+00:00",
+            "blob_uri": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h10-20261202T232846Z-26b1f4/native_ray_terminal.json"
+          },
+          "native_ray_status": "FAILED",
+          "native_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_verb_history_20261202/observations/20261203T001653Z/h10_native.json",
+          "collector_error": null,
+          "failure_evidence_receipts": [
+            {
+              "blob_uri": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h10-20261202T232846Z-26b1f4/failure_native.json",
+              "sha256": "49ab8bb980810ebaf79de92c4a1e23c70c33c8f5172435c4d81d26e2c4a68a6a",
+              "bytes": 469570
+            },
+            {
+              "blob_uri": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h10-20261202T232846Z-26b1f4/failure_full.log",
+              "sha256": "01dbc4eb59c68e0a8c9b934f3224b48a15f96154e2b341e2ee513b1bb3d9fbf4",
+              "bytes": 362136
+            }
+          ]
+        },
+        {
+          "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+          "context_enable": true,
+          "chain_size": -1,
+          "manifest_evidence": [
+            {
+              "dataset": "conversation",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_DTEST_FY21Q1_en-US.jsonl",
+              "parents": 32,
+              "segments": 731
+            },
+            {
+              "dataset": "meetings",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+              "parents": 10,
+              "segments": 740
+            },
+            {
+              "dataset": "product",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Product_FY22_en-US_DTEST.jsonl",
+              "parents": 5,
+              "segments": 596
+            },
+            {
+              "dataset": "shiproom",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST.jsonl",
+              "parents": 5,
+              "segments": 734
+            },
+            {
+              "dataset": "dictation",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Dictation_Commonset_OfficeOffline_FY24Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+              "parents": 113,
+              "segments": 774
+            },
+            {
+              "dataset": "banking",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST.jsonl",
+              "parents": 36,
+              "segments": 626
+            },
+            {
+              "dataset": "medical",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST.jsonl",
+              "parents": 69,
+              "segments": 1193
+            }
+          ],
+          "pool": "eer-s3a-n1-critical",
+          "pool_uid": "dd23e745-389c-4fdc-b2d8-5047e9cae1f5",
+          "max_history": 10,
+          "experiment_name": "enus-verb-h10-batch8192-20261203T001814Z-3b800c",
+          "submission_id": "enus-verb-h10-batch8192-20261203T001814Z-3b800c",
+          "overrides": [
+            "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+            "actor_rollout_ref.model.lora_rank=0",
+            "trainer.experiment_name=enus-verb-h10-batch8192-20261203T001814Z-3b800c",
+            "trainer.project_name=v2611_eval",
+            "trainer.nnodes=1",
+            "trainer.n_gpus_per_node=8",
+            "trainer.resume_mode=disable",
+            "trainer.val_only=true",
+            "asr.context_aware.enable=true",
+            "asr.context_aware.validation_source=generated",
+            "asr.context_aware.mode=text",
+            "asr.context_aware.max_history=10",
+            "asr.context_aware.chain_size=-1",
+            "data.max_audio_dur=60",
+            "_entity.0.add_task_info.style=verb",
+            "_entity.1.add_task_info.style=verb",
+            "_entity.2.add_task_info.style=verb",
+            "_entity.3.add_task_info.style=verb",
+            "_entity.4.add_task_info.style=verb",
+            "_entity.5.add_task_info.style=verb",
+            "_entity.6.add_task_info.style=verb",
+            "data.max_prompt_length=65536",
+            "actor_rollout_ref.rollout.prompt_length=65536",
+            "data.max_model_length=66304",
+            "actor_rollout_ref.rollout.max_model_len=66304",
+            "actor_rollout_ref.rollout.max_num_batched_tokens=8192"
+          ],
+          "result_root": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h10-batch8192-20261203T001814Z-3b800c/val_data_gen",
+          "phase": "FAILED",
+          "prior_pool_state": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_dtest_verb_20261202/state.json",
+          "planned_work": "Final2082 Verb generated history10 full chains union7",
+          "resource_ownership_evidence": "Exact same UID as prior same-chat completed/audited evaluation; native suspended and zero pods; no remaining work on these pools in old disabled monitors. New planned work recorded in this state.",
+          "resource_request_utc": "2026-12-02T23:30:00.307258+00:00",
+          "resource_request_status": "SINGLE_RESUME_REQUEST_NO_DUPLICATES",
+          "resource_request_exit_code": 0,
+          "resource_observed_utc": "2026-12-03T00:32:01.832827+00:00",
+          "native_pool_suspended": false,
+          "native_pool_status": {
+            "conditions": [
+              {
+                "lastProbeTime": "2026-12-02T23:33:10Z",
+                "lastTransitionTime": "2026-12-02T23:31:36Z",
+                "message": "Pods are current",
+                "reason": "Current",
+                "status": "True",
+                "type": "Current"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:33:10Z",
+                "lastTransitionTime": "2026-12-02T23:31:36Z",
+                "message": "All Pods are scheduled",
+                "reason": "Scheduled",
+                "status": "True",
+                "type": "Scheduled"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:33:10Z",
+                "lastTransitionTime": "2026-12-02T23:33:10Z",
+                "message": "All Pods are ready",
+                "reason": "Ready",
+                "status": "True",
+                "type": "Ready"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:33:10Z",
+                "lastTransitionTime": "2026-12-02T23:30:03Z",
+                "message": "Pool is not suspended",
+                "reason": "NotSuspended",
+                "status": "False",
+                "type": "Suspended"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:33:10Z",
+                "lastTransitionTime": "2026-12-01T21:36:22Z",
+                "message": "Coordinator is not finished",
+                "reason": "CoordinatorUnfinished",
+                "status": "False",
+                "type": "Succeeded"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:33:10Z",
+                "lastTransitionTime": "2026-12-01T21:36:22Z",
+                "message": "Coordinator is not finished",
+                "reason": "CoordinatorUnfinished",
+                "status": "False",
+                "type": "Failed"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:31Z",
+                "lastTransitionTime": "2026-12-01T21:36:22Z",
+                "message": "Created all Pods",
+                "reason": "CreatePodsSucceeded",
+                "status": "False",
+                "type": "Forbidden"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:33:10Z",
+                "lastTransitionTime": "2026-12-02T23:31:36Z",
+                "message": "Allocated resources on nodes with gpu1 SKU for 1 Pods",
+                "reason": "WorkloadAllocated",
+                "status": "True",
+                "type": "Allocated"
+              }
+            ],
+            "observedGeneration": 16,
+            "revision": "6766b7bc4c",
+            "workers": {
+              "currentReplicas": 1,
+              "message": "1/1/1",
+              "phases": "R",
+              "readyReplicas": 1,
+              "replicas": 1,
+              "scheduledReplicas": 1
+            }
+          },
+          "control_plane_error": null,
+          "native_pods": [
+            {
+              "name": "eer-s3a-n1-critical-0",
+              "uid": "9ee7ea55-2935-40fe-9814-f6a721ff5229",
+              "phase": "Running",
+              "node": "dh115-r124-node-01",
+              "images": [
+                "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830"
+              ]
+            }
+          ],
+          "native_observed_utc": "2026-12-03T00:32:16.806012+00:00",
+          "pod_uid": "9ee7ea55-2935-40fe-9814-f6a721ff5229",
+          "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+          "recovery_reason": "Confirmed vLLM profile_run OOM from 2121728 batched tokens; cap microbatch at8192 with chunked prefill, keep prompt65536/model66304/history/model/topology unchanged",
+          "recovery_authorized_by": "User update and autofix",
+          "recovery_prepared_utc": "2026-12-03T00:18:25.367878+00:00",
+          "launch_audit_history": [
+            {
+              "error": "('/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_verb_history_20261202/observations/20261203T001903Z/h10_pre_sync_occupancy.log', 'roup_table();apps=subprocess.check_output([\\'nvidia-smi\\',\\'--query-compute-apps=pid,process_name,used_memory\\',\\'--format=csv,noheader\\'],text=True);nodes=[x for x in ray.nodes() if x[\\'Alive\\'] and x[\\'Resources\\'].get(\\'GPU\\',0)>0];print(\\'OCCUPANCY_JSON=\\'+json.dumps({\\'placements\\':pg,\\'apps\\':apps,\\'nodes\\':nodes,\\'processes\\':subprocess.check_output([\\'ps\\',\\'-eo\\',\\'pid,ppid,etime,args\\'],text=True),\\'gpus\\':subprocess.check_output([\\'nvidia-smi\\',\\'--query-gpu=index,name,memory.used,utilization.gpu\\',\\'--format=csv,noheader\\'],text=True)},default=str));assert not apps.strip();assert not any(v[\\'state\\'] not in (\\'REMOVED\\',\\'DEAD\\') for v in pg.values());assert len(nodes)==1 and nodes[0][\\'Resources\\'][\\'GPU\\']==8;ray.shutdown()\\\\n  97117   97057       00:00 ps -eo pid,ppid,etime,args\\\\n\", \"gpus\": \"0, NVIDIA H100 80GB HBM3, 530 MiB, 0 %\\\\n1, NVIDIA H100 80GB HBM3, 530 MiB, 0 %\\\\n2, NVIDIA H100 80GB HBM3, 530 MiB, 2 %\\\\n3, NVIDIA H100 80GB HBM3, 24 MiB, 0 %\\\\n4, NVIDIA H100 80GB HBM3, 4 MiB, 0 %\\\\n5, NVIDIA H100 80GB HBM3, 4 MiB, 0 %\\\\n6, NVIDIA H100 80GB HBM3, 4 MiB, 0 %\\\\n7, NVIDIA H100 80GB HBM3, 4 MiB, 0 %\\\\n\"}\\n2026-12-03 00:19:18,340\\tINFO worker.py:1810 -- Connecting to existing Ray cluster at address: 10.153.23.146:6380...\\n2026-12-03 00:19:18,352\\tINFO worker.py:2004 -- Connected to Ray cluster. View the dashboard at \\x1b[1m\\x1b[32mhttp://10.153.23.146:9209 \\x1b[39m\\x1b[22m\\n/root/.pyenv/versions/3.12.9/lib/python3.12/site-packages/ray/_private/worker.py:2052: FutureWarning: Tip: In future versions of Ray, Ray will no longer override accelerator visible devices env var if num_gpus=0 or num_gpus=None (default). To enable this behavior and turn off this error message, set RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO=0\\n  warnings.warn(\\nTraceback (most recent call last):\\n  File \"<string>\", line 1, in <module>\\nAssertionError\\nexit status 1\\n')",
+              "utc": "2026-12-03T00:19:19.910576+00:00",
+              "resolution": "Transient occupied-GPU guard blocked before submission; fresh native jobs/placements/apps idle recheck passed",
+              "resolution_evidence": "tmp/run_openasr_exp/inhouse_enus_verb_history_20261202/recovery/h10_idle_recheck.log",
+              "resolved_utc": "2026-12-03T00:22:18.492959+00:00"
+            }
+          ],
+          "source_snapshot": "ac9983be6d76d1235047c00232d197c0b25aa3e4",
+          "preflight_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_verb_history_20261202/observations/20261203T002218Z/h10_preflight.json",
+          "submitted_utc": "2026-12-03T00:23:29.474504+00:00",
+          "submission_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_verb_history_20261202/observations/20261203T002218Z/h10_submission.log",
+          "terminal_evidence_watcher": {
+            "pid": 105588,
+            "path": "/tmp/ter-terminal-enus-verb-h10-batch8192-20261203T001814Z-3b800c.py",
+            "log": "/tmp/ter-terminal-enus-verb-h10-batch8192-20261203T001814Z-3b800c.log",
+            "existing": false,
+            "verified_install_utc": "2026-12-03T00:23:36.875002+00:00",
+            "blob_uri": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h10-batch8192-20261203T001814Z-3b800c/native_ray_terminal.json"
+          },
+          "native_ray_status": "FAILED",
+          "native_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_verb_history_20261202/observations/20261203T003200Z/h10_native.json",
+          "collector_error": null,
+          "failure_evidence_receipts": [
+            {
+              "blob_uri": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h10-batch8192-20261203T001814Z-3b800c/failure_native.json",
+              "sha256": "c4e05df2026e42e69d1ec3b03318d19b7efe74c46acd3ab5ae024cf0f3e0e946",
+              "bytes": 358377
+            },
+            {
+              "blob_uri": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h10-batch8192-20261203T001814Z-3b800c/failure_full.log",
+              "sha256": "bc4a856a8a400452696a982b6b8bdeb3e11905a98dfe831ae8d67d881e8ef5e7",
+              "bytes": 256632
+            }
+          ]
+        }
+      ],
+      "recovery_reason": "Diagnosed vLLM TCPStore EADDRINUSE port37613 before decoding; exact failed port now bindable, zero GPU applications and removed placements verified; new engine startup allocates fresh ports, no experiment config changes",
+      "recovery_authorized_by": "User update and autofix",
+      "recovery_prepared_utc": "2026-12-03T00:34:18.952023+00:00",
+      "launch_audit_history": [
+        {
+          "error": "('/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_verb_history_20261202/observations/20261203T001903Z/h10_pre_sync_occupancy.log', 'roup_table();apps=subprocess.check_output([\\'nvidia-smi\\',\\'--query-compute-apps=pid,process_name,used_memory\\',\\'--format=csv,noheader\\'],text=True);nodes=[x for x in ray.nodes() if x[\\'Alive\\'] and x[\\'Resources\\'].get(\\'GPU\\',0)>0];print(\\'OCCUPANCY_JSON=\\'+json.dumps({\\'placements\\':pg,\\'apps\\':apps,\\'nodes\\':nodes,\\'processes\\':subprocess.check_output([\\'ps\\',\\'-eo\\',\\'pid,ppid,etime,args\\'],text=True),\\'gpus\\':subprocess.check_output([\\'nvidia-smi\\',\\'--query-gpu=index,name,memory.used,utilization.gpu\\',\\'--format=csv,noheader\\'],text=True)},default=str));assert not apps.strip();assert not any(v[\\'state\\'] not in (\\'REMOVED\\',\\'DEAD\\') for v in pg.values());assert len(nodes)==1 and nodes[0][\\'Resources\\'][\\'GPU\\']==8;ray.shutdown()\\\\n  97117   97057       00:00 ps -eo pid,ppid,etime,args\\\\n\", \"gpus\": \"0, NVIDIA H100 80GB HBM3, 530 MiB, 0 %\\\\n1, NVIDIA H100 80GB HBM3, 530 MiB, 0 %\\\\n2, NVIDIA H100 80GB HBM3, 530 MiB, 2 %\\\\n3, NVIDIA H100 80GB HBM3, 24 MiB, 0 %\\\\n4, NVIDIA H100 80GB HBM3, 4 MiB, 0 %\\\\n5, NVIDIA H100 80GB HBM3, 4 MiB, 0 %\\\\n6, NVIDIA H100 80GB HBM3, 4 MiB, 0 %\\\\n7, NVIDIA H100 80GB HBM3, 4 MiB, 0 %\\\\n\"}\\n2026-12-03 00:19:18,340\\tINFO worker.py:1810 -- Connecting to existing Ray cluster at address: 10.153.23.146:6380...\\n2026-12-03 00:19:18,352\\tINFO worker.py:2004 -- Connected to Ray cluster. View the dashboard at \\x1b[1m\\x1b[32mhttp://10.153.23.146:9209 \\x1b[39m\\x1b[22m\\n/root/.pyenv/versions/3.12.9/lib/python3.12/site-packages/ray/_private/worker.py:2052: FutureWarning: Tip: In future versions of Ray, Ray will no longer override accelerator visible devices env var if num_gpus=0 or num_gpus=None (default). To enable this behavior and turn off this error message, set RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO=0\\n  warnings.warn(\\nTraceback (most recent call last):\\n  File \"<string>\", line 1, in <module>\\nAssertionError\\nexit status 1\\n')",
+          "utc": "2026-12-03T00:19:19.910576+00:00",
+          "resolution": "Transient occupied-GPU guard blocked before submission; fresh native jobs/placements/apps idle recheck passed",
+          "resolution_evidence": "tmp/run_openasr_exp/inhouse_enus_verb_history_20261202/recovery/h10_idle_recheck.log",
+          "resolved_utc": "2026-12-03T00:22:18.492959+00:00"
+        }
+      ]
+    },
+    "h20": {
+      "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+      "context_enable": true,
+      "chain_size": -1,
+      "manifest_evidence": [
+        {
+          "dataset": "conversation",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_DTEST_FY21Q1_en-US.jsonl",
+          "parents": 32,
+          "segments": 731
+        },
+        {
+          "dataset": "meetings",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+          "parents": 10,
+          "segments": 740
+        },
+        {
+          "dataset": "product",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Product_FY22_en-US_DTEST.jsonl",
+          "parents": 5,
+          "segments": 596
+        },
+        {
+          "dataset": "shiproom",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST.jsonl",
+          "parents": 5,
+          "segments": 734
+        },
+        {
+          "dataset": "dictation",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Dictation_Commonset_OfficeOffline_FY24Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+          "parents": 113,
+          "segments": 774
+        },
+        {
+          "dataset": "banking",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST.jsonl",
+          "parents": 36,
+          "segments": 626
+        },
+        {
+          "dataset": "medical",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST.jsonl",
+          "parents": 69,
+          "segments": 1193
+        }
+      ],
+      "pool": "eer-f2082-chain1-n1-critical",
+      "pool_uid": "d85d95d8-ed12-4ea6-85c4-2848c37b646a",
+      "max_history": 20,
+      "experiment_name": "enus-verb-h20-batch8192-20261203T001814Z-8914a2",
+      "submission_id": "enus-verb-h20-batch8192-20261203T001814Z-8914a2",
+      "overrides": [
+        "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+        "actor_rollout_ref.model.lora_rank=0",
+        "trainer.experiment_name=enus-verb-h20-batch8192-20261203T001814Z-8914a2",
+        "trainer.project_name=v2611_eval",
+        "trainer.nnodes=1",
+        "trainer.n_gpus_per_node=8",
+        "trainer.resume_mode=disable",
+        "trainer.val_only=true",
+        "asr.context_aware.enable=true",
+        "asr.context_aware.validation_source=generated",
+        "asr.context_aware.mode=text",
+        "asr.context_aware.max_history=20",
+        "asr.context_aware.chain_size=-1",
+        "data.max_audio_dur=60",
+        "_entity.0.add_task_info.style=verb",
+        "_entity.1.add_task_info.style=verb",
+        "_entity.2.add_task_info.style=verb",
+        "_entity.3.add_task_info.style=verb",
+        "_entity.4.add_task_info.style=verb",
+        "_entity.5.add_task_info.style=verb",
+        "_entity.6.add_task_info.style=verb",
+        "data.max_prompt_length=65536",
+        "actor_rollout_ref.rollout.prompt_length=65536",
+        "data.max_model_length=66304",
+        "actor_rollout_ref.rollout.max_model_len=66304",
+        "actor_rollout_ref.rollout.max_num_batched_tokens=8192"
+      ],
+      "result_root": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h20-batch8192-20261203T001814Z-8914a2/val_data_gen",
+      "phase": "RECOVERY_PREPARED",
+      "prior_pool_state": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_dtest_verb_20261202/state.json",
+      "planned_work": "Final2082 Verb generated history20 full chains union7",
+      "resource_ownership_evidence": "Exact same UID as prior same-chat completed/audited evaluation; native suspended and zero pods; no remaining work on these pools in old disabled monitors. New planned work recorded in this state.",
+      "resource_request_utc": "2026-12-02T23:30:05.580088+00:00",
+      "resource_request_status": "SINGLE_RESUME_REQUEST_NO_DUPLICATES",
+      "resource_request_exit_code": 0,
+      "resource_observed_utc": "2026-12-03T00:17:00.305858+00:00",
+      "native_pool_suspended": false,
+      "native_pool_status": {
+        "conditions": [
+          {
+            "lastProbeTime": "2026-12-02T23:33:15Z",
+            "lastTransitionTime": "2026-12-02T23:31:47Z",
+            "message": "Pods are current",
+            "reason": "Current",
+            "status": "True",
+            "type": "Current"
+          },
+          {
+            "lastProbeTime": "2026-12-02T23:33:15Z",
+            "lastTransitionTime": "2026-12-02T23:31:47Z",
+            "message": "All Pods are scheduled",
+            "reason": "Scheduled",
+            "status": "True",
+            "type": "Scheduled"
+          },
+          {
+            "lastProbeTime": "2026-12-02T23:33:15Z",
+            "lastTransitionTime": "2026-12-02T23:33:15Z",
+            "message": "All Pods are ready",
+            "reason": "Ready",
+            "status": "True",
+            "type": "Ready"
+          },
+          {
+            "lastProbeTime": "2026-12-02T23:33:15Z",
+            "lastTransitionTime": "2026-12-02T23:30:08Z",
+            "message": "Pool is not suspended",
+            "reason": "NotSuspended",
+            "status": "False",
+            "type": "Suspended"
+          },
+          {
+            "lastProbeTime": "2026-12-02T23:33:15Z",
+            "lastTransitionTime": "2026-12-01T21:36:22Z",
+            "message": "Coordinator is not finished",
+            "reason": "CoordinatorUnfinished",
+            "status": "False",
+            "type": "Succeeded"
+          },
+          {
+            "lastProbeTime": "2026-12-02T23:33:15Z",
+            "lastTransitionTime": "2026-12-01T21:36:22Z",
+            "message": "Coordinator is not finished",
+            "reason": "CoordinatorUnfinished",
+            "status": "False",
+            "type": "Failed"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:22Z",
+            "lastTransitionTime": "2026-12-01T21:36:23Z",
+            "message": "Created all Pods",
+            "reason": "CreatePodsSucceeded",
+            "status": "False",
+            "type": "Forbidden"
+          },
+          {
+            "lastProbeTime": "2026-12-02T23:33:15Z",
+            "lastTransitionTime": "2026-12-02T23:31:36Z",
+            "message": "Allocated resources on nodes with gpu1 SKU for 1 Pods",
+            "reason": "WorkloadAllocated",
+            "status": "True",
+            "type": "Allocated"
+          }
+        ],
+        "observedGeneration": 16,
+        "revision": "5dc88fd9bd",
+        "workers": {
+          "currentReplicas": 1,
+          "message": "1/1/1",
+          "phases": "R",
+          "readyReplicas": 1,
+          "replicas": 1,
+          "scheduledReplicas": 1
+        }
+      },
+      "control_plane_error": null,
+      "native_pods": [
+        {
+          "name": "eer-f2082-chain1-n1-critical-0",
+          "uid": "2f064eba-dce2-46cc-b6e3-7f8ff1ad1db5",
+          "phase": "Running",
+          "node": "dh115-r378-node-02",
+          "images": [
+            "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830"
+          ]
+        }
+      ],
+      "native_observed_utc": "2026-12-03T00:17:11.277917+00:00",
+      "pod_uid": "2f064eba-dce2-46cc-b6e3-7f8ff1ad1db5",
+      "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+      "submission_history": [
+        {
+          "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+          "context_enable": true,
+          "chain_size": -1,
+          "manifest_evidence": [
+            {
+              "dataset": "conversation",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_DTEST_FY21Q1_en-US.jsonl",
+              "parents": 32,
+              "segments": 731
+            },
+            {
+              "dataset": "meetings",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+              "parents": 10,
+              "segments": 740
+            },
+            {
+              "dataset": "product",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Product_FY22_en-US_DTEST.jsonl",
+              "parents": 5,
+              "segments": 596
+            },
+            {
+              "dataset": "shiproom",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST.jsonl",
+              "parents": 5,
+              "segments": 734
+            },
+            {
+              "dataset": "dictation",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Dictation_Commonset_OfficeOffline_FY24Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+              "parents": 113,
+              "segments": 774
+            },
+            {
+              "dataset": "banking",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST.jsonl",
+              "parents": 36,
+              "segments": 626
+            },
+            {
+              "dataset": "medical",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST.jsonl",
+              "parents": 69,
+              "segments": 1193
+            }
+          ],
+          "pool": "eer-f2082-chain1-n1-critical",
+          "pool_uid": "d85d95d8-ed12-4ea6-85c4-2848c37b646a",
+          "max_history": 20,
+          "experiment_name": "enus-verb-h20-20261202T232858Z-0d014f",
+          "submission_id": "enus-verb-h20-20261202T232858Z-0d014f",
+          "overrides": [
+            "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+            "actor_rollout_ref.model.lora_rank=0",
+            "trainer.experiment_name=enus-verb-h20-20261202T232858Z-0d014f",
+            "trainer.project_name=v2611_eval",
+            "trainer.nnodes=1",
+            "trainer.n_gpus_per_node=8",
+            "trainer.resume_mode=disable",
+            "trainer.val_only=true",
+            "asr.context_aware.enable=true",
+            "asr.context_aware.validation_source=generated",
+            "asr.context_aware.mode=text",
+            "asr.context_aware.max_history=20",
+            "asr.context_aware.chain_size=-1",
+            "data.max_audio_dur=60",
+            "_entity.0.add_task_info.style=verb",
+            "_entity.1.add_task_info.style=verb",
+            "_entity.2.add_task_info.style=verb",
+            "_entity.3.add_task_info.style=verb",
+            "_entity.4.add_task_info.style=verb",
+            "_entity.5.add_task_info.style=verb",
+            "_entity.6.add_task_info.style=verb",
+            "data.max_prompt_length=65536",
+            "actor_rollout_ref.rollout.prompt_length=65536",
+            "data.max_model_length=66304",
+            "actor_rollout_ref.rollout.max_model_len=66304"
+          ],
+          "result_root": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h20-20261202T232858Z-0d014f/val_data_gen",
+          "phase": "FAILED",
+          "prior_pool_state": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_dtest_verb_20261202/state.json",
+          "planned_work": "Final2082 Verb generated history20 full chains union7",
+          "resource_ownership_evidence": "Exact same UID as prior same-chat completed/audited evaluation; native suspended and zero pods; no remaining work on these pools in old disabled monitors. New planned work recorded in this state.",
+          "resource_request_utc": "2026-12-02T23:30:05.580088+00:00",
+          "resource_request_status": "SINGLE_RESUME_REQUEST_NO_DUPLICATES",
+          "resource_request_exit_code": 0,
+          "resource_observed_utc": "2026-12-03T00:17:00.305858+00:00",
+          "native_pool_suspended": false,
+          "native_pool_status": {
+            "conditions": [
+              {
+                "lastProbeTime": "2026-12-02T23:33:15Z",
+                "lastTransitionTime": "2026-12-02T23:31:47Z",
+                "message": "Pods are current",
+                "reason": "Current",
+                "status": "True",
+                "type": "Current"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:33:15Z",
+                "lastTransitionTime": "2026-12-02T23:31:47Z",
+                "message": "All Pods are scheduled",
+                "reason": "Scheduled",
+                "status": "True",
+                "type": "Scheduled"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:33:15Z",
+                "lastTransitionTime": "2026-12-02T23:33:15Z",
+                "message": "All Pods are ready",
+                "reason": "Ready",
+                "status": "True",
+                "type": "Ready"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:33:15Z",
+                "lastTransitionTime": "2026-12-02T23:30:08Z",
+                "message": "Pool is not suspended",
+                "reason": "NotSuspended",
+                "status": "False",
+                "type": "Suspended"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:33:15Z",
+                "lastTransitionTime": "2026-12-01T21:36:22Z",
+                "message": "Coordinator is not finished",
+                "reason": "CoordinatorUnfinished",
+                "status": "False",
+                "type": "Succeeded"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:33:15Z",
+                "lastTransitionTime": "2026-12-01T21:36:22Z",
+                "message": "Coordinator is not finished",
+                "reason": "CoordinatorUnfinished",
+                "status": "False",
+                "type": "Failed"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:22Z",
+                "lastTransitionTime": "2026-12-01T21:36:23Z",
+                "message": "Created all Pods",
+                "reason": "CreatePodsSucceeded",
+                "status": "False",
+                "type": "Forbidden"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:33:15Z",
+                "lastTransitionTime": "2026-12-02T23:31:36Z",
+                "message": "Allocated resources on nodes with gpu1 SKU for 1 Pods",
+                "reason": "WorkloadAllocated",
+                "status": "True",
+                "type": "Allocated"
+              }
+            ],
+            "observedGeneration": 16,
+            "revision": "5dc88fd9bd",
+            "workers": {
+              "currentReplicas": 1,
+              "message": "1/1/1",
+              "phases": "R",
+              "readyReplicas": 1,
+              "replicas": 1,
+              "scheduledReplicas": 1
+            }
+          },
+          "control_plane_error": null,
+          "native_pods": [
+            {
+              "name": "eer-f2082-chain1-n1-critical-0",
+              "uid": "2f064eba-dce2-46cc-b6e3-7f8ff1ad1db5",
+              "phase": "Running",
+              "node": "dh115-r378-node-02",
+              "images": [
+                "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830"
+              ]
+            }
+          ],
+          "native_observed_utc": "2026-12-03T00:17:11.277917+00:00",
+          "pod_uid": "2f064eba-dce2-46cc-b6e3-7f8ff1ad1db5",
+          "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+          "source_snapshot": "591934e20b57daa17ea8ccd4713eef6077e3263a",
+          "preflight_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_verb_history_20261202/observations/20261202T235159Z/h20_preflight.json",
+          "submitted_utc": "2026-12-02T23:54:33.491611+00:00",
+          "submission_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_verb_history_20261202/observations/20261202T235159Z/h20_submission.log",
+          "terminal_evidence_watcher": {
+            "pid": 46732,
+            "path": "/tmp/ter-terminal-enus-verb-h20-20261202T232858Z-0d014f.py",
+            "existing": true,
+            "verified_install_utc": "2026-12-03T00:02:39.182598+00:00",
+            "blob_uri": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h20-20261202T232858Z-0d014f/native_ray_terminal.json"
+          },
+          "native_ray_status": "FAILED",
+          "native_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_verb_history_20261202/observations/20261203T001653Z/h20_native.json",
+          "collector_error": null,
+          "failure_evidence_receipts": [
+            {
+              "blob_uri": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h20-20261202T232858Z-0d014f/failure_native.json",
+              "sha256": "c54348f48228d0b71e12c9e12bda1e8a98894d0dd185477f59e071d7f609becb",
+              "bytes": 461163
+            },
+            {
+              "blob_uri": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h20-20261202T232858Z-0d014f/failure_full.log",
+              "sha256": "4ae074a22632e581ff2d37da1e0b08b483f6a58fc032a399e119ca37f3864867",
+              "bytes": 354607
+            }
+          ]
+        }
+      ],
+      "recovery_reason": "Confirmed vLLM profile_run OOM from 2121728 batched tokens; cap microbatch at8192 with chunked prefill, keep prompt65536/model66304/history/model/topology unchanged",
+      "recovery_authorized_by": "User update and autofix",
+      "recovery_prepared_utc": "2026-12-03T00:18:34.568885+00:00"
+    },
+    "h100": {
+      "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+      "context_enable": true,
+      "chain_size": -1,
+      "manifest_evidence": [
+        {
+          "dataset": "conversation",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_DTEST_FY21Q1_en-US.jsonl",
+          "parents": 32,
+          "segments": 731
+        },
+        {
+          "dataset": "meetings",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+          "parents": 10,
+          "segments": 740
+        },
+        {
+          "dataset": "product",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Product_FY22_en-US_DTEST.jsonl",
+          "parents": 5,
+          "segments": 596
+        },
+        {
+          "dataset": "shiproom",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST.jsonl",
+          "parents": 5,
+          "segments": 734
+        },
+        {
+          "dataset": "dictation",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Dictation_Commonset_OfficeOffline_FY24Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+          "parents": 113,
+          "segments": 774
+        },
+        {
+          "dataset": "banking",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST.jsonl",
+          "parents": 36,
+          "segments": 626
+        },
+        {
+          "dataset": "medical",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST.jsonl",
+          "parents": 69,
+          "segments": 1193
+        }
+      ],
+      "pool": "eer-f2082-chainfull-n1-critical",
+      "pool_uid": "f921a02e-1b6d-4780-a6a8-eded688da42f",
+      "max_history": 100,
+      "experiment_name": "enus-verb-h100-batch8192-20261203T001814Z-80debe",
+      "submission_id": "enus-verb-h100-batch8192-20261203T001814Z-80debe",
+      "overrides": [
+        "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+        "actor_rollout_ref.model.lora_rank=0",
+        "trainer.experiment_name=enus-verb-h100-batch8192-20261203T001814Z-80debe",
+        "trainer.project_name=v2611_eval",
+        "trainer.nnodes=1",
+        "trainer.n_gpus_per_node=8",
+        "trainer.resume_mode=disable",
+        "trainer.val_only=true",
+        "asr.context_aware.enable=true",
+        "asr.context_aware.validation_source=generated",
+        "asr.context_aware.mode=text",
+        "asr.context_aware.max_history=100",
+        "asr.context_aware.chain_size=-1",
+        "data.max_audio_dur=60",
+        "_entity.0.add_task_info.style=verb",
+        "_entity.1.add_task_info.style=verb",
+        "_entity.2.add_task_info.style=verb",
+        "_entity.3.add_task_info.style=verb",
+        "_entity.4.add_task_info.style=verb",
+        "_entity.5.add_task_info.style=verb",
+        "_entity.6.add_task_info.style=verb",
+        "data.max_prompt_length=65536",
+        "actor_rollout_ref.rollout.prompt_length=65536",
+        "data.max_model_length=66304",
+        "actor_rollout_ref.rollout.max_model_len=66304",
+        "actor_rollout_ref.rollout.max_num_batched_tokens=8192"
+      ],
+      "result_root": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h100-batch8192-20261203T001814Z-80debe/val_data_gen",
+      "phase": "RECOVERY_PREPARED",
+      "prior_pool_state": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_dtest_verb_20261202/state.json",
+      "planned_work": "Final2082 Verb generated history100 full chains union7",
+      "resource_ownership_evidence": "Exact same UID as prior same-chat completed/audited evaluation; native suspended and zero pods; no remaining work on these pools in old disabled monitors. New planned work recorded in this state.",
+      "resource_request_utc": "2026-12-02T23:30:40.115671+00:00",
+      "resource_request_status": "SINGLE_RESUME_REQUEST_NO_DUPLICATES",
+      "resource_request_exit_code": 0,
+      "resource_request_history": [
+        {
+          "utc": "2026-12-02T23:30:10.038636+00:00",
+          "exit_code": 1,
+          "log": "failed to patch pool boren/eer-f2082-chainfull-n1-critical from cluster prod-westus2-cw-6: Internal error occurred: failed calling webhook \"pools.brix-admission.genai.ms\": failed to call webhook: Post \"https://brix-admission.brix-admission.svc:443/mutate?timeout=10s\": context deadline exceeded\n",
+          "native_reconciled_still_suspended": true,
+          "reason": "Webhook timeout rejected patch; fresh UID/suspended/zero pods verified before retry"
+        }
+      ],
+      "resource_observed_utc": "2026-12-03T00:17:02.481871+00:00",
+      "native_pool_suspended": false,
+      "native_pool_status": {
+        "conditions": [
+          {
+            "lastProbeTime": "2026-12-02T23:35:15Z",
+            "lastTransitionTime": "2026-12-02T23:31:37Z",
+            "message": "Pods are current",
+            "reason": "Current",
+            "status": "True",
+            "type": "Current"
+          },
+          {
+            "lastProbeTime": "2026-12-02T23:35:15Z",
+            "lastTransitionTime": "2026-12-02T23:31:37Z",
+            "message": "All Pods are scheduled",
+            "reason": "Scheduled",
+            "status": "True",
+            "type": "Scheduled"
+          },
+          {
+            "lastProbeTime": "2026-12-02T23:35:15Z",
+            "lastTransitionTime": "2026-12-02T23:35:15Z",
+            "message": "All Pods are ready",
+            "reason": "Ready",
+            "status": "True",
+            "type": "Ready"
+          },
+          {
+            "lastProbeTime": "2026-12-02T23:35:15Z",
+            "lastTransitionTime": "2026-12-02T23:30:42Z",
+            "message": "Pool is not suspended",
+            "reason": "NotSuspended",
+            "status": "False",
+            "type": "Suspended"
+          },
+          {
+            "lastProbeTime": "2026-12-02T23:35:15Z",
+            "lastTransitionTime": "2026-12-01T21:36:23Z",
+            "message": "Coordinator is not finished",
+            "reason": "CoordinatorUnfinished",
+            "status": "False",
+            "type": "Succeeded"
+          },
+          {
+            "lastProbeTime": "2026-12-02T23:35:15Z",
+            "lastTransitionTime": "2026-12-01T21:36:23Z",
+            "message": "Coordinator is not finished",
+            "reason": "CoordinatorUnfinished",
+            "status": "False",
+            "type": "Failed"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:54:14Z",
+            "lastTransitionTime": "2026-12-01T21:36:23Z",
+            "message": "Created all Pods",
+            "reason": "CreatePodsSucceeded",
+            "status": "False",
+            "type": "Forbidden"
+          },
+          {
+            "lastProbeTime": "2026-12-02T23:35:15Z",
+            "lastTransitionTime": "2026-12-02T23:31:37Z",
+            "message": "Allocated resources on nodes with gpu1 SKU for 1 Pods",
+            "reason": "WorkloadAllocated",
+            "status": "True",
+            "type": "Allocated"
+          }
+        ],
+        "observedGeneration": 16,
+        "revision": "f988f645d",
+        "workers": {
+          "currentReplicas": 1,
+          "message": "1/1/1",
+          "phases": "R",
+          "readyReplicas": 1,
+          "replicas": 1,
+          "scheduledReplicas": 1
+        }
+      },
+      "control_plane_error": null,
+      "native_pods": [
+        {
+          "name": "eer-f2082-chainfull-n1-critical-0",
+          "uid": "3c710fde-fa4b-45e8-a613-3f8fe3c4e4c9",
+          "phase": "Running",
+          "node": "dh115-r136-node-02",
+          "images": [
+            "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830"
+          ]
+        }
+      ],
+      "native_observed_utc": "2026-12-03T00:17:11.800131+00:00",
+      "pod_uid": "3c710fde-fa4b-45e8-a613-3f8fe3c4e4c9",
+      "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+      "submission_history": [
+        {
+          "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+          "context_enable": true,
+          "chain_size": -1,
+          "manifest_evidence": [
+            {
+              "dataset": "conversation",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_DTEST_FY21Q1_en-US.jsonl",
+              "parents": 32,
+              "segments": 731
+            },
+            {
+              "dataset": "meetings",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+              "parents": 10,
+              "segments": 740
+            },
+            {
+              "dataset": "product",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Product_FY22_en-US_DTEST.jsonl",
+              "parents": 5,
+              "segments": 596
+            },
+            {
+              "dataset": "shiproom",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST.jsonl",
+              "parents": 5,
+              "segments": 734
+            },
+            {
+              "dataset": "dictation",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Dictation_Commonset_OfficeOffline_FY24Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+              "parents": 113,
+              "segments": 774
+            },
+            {
+              "dataset": "banking",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST.jsonl",
+              "parents": 36,
+              "segments": 626
+            },
+            {
+              "dataset": "medical",
+              "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST.jsonl",
+              "parents": 69,
+              "segments": 1193
+            }
+          ],
+          "pool": "eer-f2082-chainfull-n1-critical",
+          "pool_uid": "f921a02e-1b6d-4780-a6a8-eded688da42f",
+          "max_history": 100,
+          "experiment_name": "enus-verb-h100-20261202T232859Z-32e492",
+          "submission_id": "enus-verb-h100-20261202T232859Z-32e492",
+          "overrides": [
+            "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+            "actor_rollout_ref.model.lora_rank=0",
+            "trainer.experiment_name=enus-verb-h100-20261202T232859Z-32e492",
+            "trainer.project_name=v2611_eval",
+            "trainer.nnodes=1",
+            "trainer.n_gpus_per_node=8",
+            "trainer.resume_mode=disable",
+            "trainer.val_only=true",
+            "asr.context_aware.enable=true",
+            "asr.context_aware.validation_source=generated",
+            "asr.context_aware.mode=text",
+            "asr.context_aware.max_history=100",
+            "asr.context_aware.chain_size=-1",
+            "data.max_audio_dur=60",
+            "_entity.0.add_task_info.style=verb",
+            "_entity.1.add_task_info.style=verb",
+            "_entity.2.add_task_info.style=verb",
+            "_entity.3.add_task_info.style=verb",
+            "_entity.4.add_task_info.style=verb",
+            "_entity.5.add_task_info.style=verb",
+            "_entity.6.add_task_info.style=verb",
+            "data.max_prompt_length=65536",
+            "actor_rollout_ref.rollout.prompt_length=65536",
+            "data.max_model_length=66304",
+            "actor_rollout_ref.rollout.max_model_len=66304"
+          ],
+          "result_root": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h100-20261202T232859Z-32e492/val_data_gen",
+          "phase": "FAILED",
+          "prior_pool_state": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_dtest_verb_20261202/state.json",
+          "planned_work": "Final2082 Verb generated history100 full chains union7",
+          "resource_ownership_evidence": "Exact same UID as prior same-chat completed/audited evaluation; native suspended and zero pods; no remaining work on these pools in old disabled monitors. New planned work recorded in this state.",
+          "resource_request_utc": "2026-12-02T23:30:40.115671+00:00",
+          "resource_request_status": "SINGLE_RESUME_REQUEST_NO_DUPLICATES",
+          "resource_request_exit_code": 0,
+          "resource_request_history": [
+            {
+              "utc": "2026-12-02T23:30:10.038636+00:00",
+              "exit_code": 1,
+              "log": "failed to patch pool boren/eer-f2082-chainfull-n1-critical from cluster prod-westus2-cw-6: Internal error occurred: failed calling webhook \"pools.brix-admission.genai.ms\": failed to call webhook: Post \"https://brix-admission.brix-admission.svc:443/mutate?timeout=10s\": context deadline exceeded\n",
+              "native_reconciled_still_suspended": true,
+              "reason": "Webhook timeout rejected patch; fresh UID/suspended/zero pods verified before retry"
+            }
+          ],
+          "resource_observed_utc": "2026-12-03T00:17:02.481871+00:00",
+          "native_pool_suspended": false,
+          "native_pool_status": {
+            "conditions": [
+              {
+                "lastProbeTime": "2026-12-02T23:35:15Z",
+                "lastTransitionTime": "2026-12-02T23:31:37Z",
+                "message": "Pods are current",
+                "reason": "Current",
+                "status": "True",
+                "type": "Current"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:35:15Z",
+                "lastTransitionTime": "2026-12-02T23:31:37Z",
+                "message": "All Pods are scheduled",
+                "reason": "Scheduled",
+                "status": "True",
+                "type": "Scheduled"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:35:15Z",
+                "lastTransitionTime": "2026-12-02T23:35:15Z",
+                "message": "All Pods are ready",
+                "reason": "Ready",
+                "status": "True",
+                "type": "Ready"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:35:15Z",
+                "lastTransitionTime": "2026-12-02T23:30:42Z",
+                "message": "Pool is not suspended",
+                "reason": "NotSuspended",
+                "status": "False",
+                "type": "Suspended"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:35:15Z",
+                "lastTransitionTime": "2026-12-01T21:36:23Z",
+                "message": "Coordinator is not finished",
+                "reason": "CoordinatorUnfinished",
+                "status": "False",
+                "type": "Succeeded"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:35:15Z",
+                "lastTransitionTime": "2026-12-01T21:36:23Z",
+                "message": "Coordinator is not finished",
+                "reason": "CoordinatorUnfinished",
+                "status": "False",
+                "type": "Failed"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:54:14Z",
+                "lastTransitionTime": "2026-12-01T21:36:23Z",
+                "message": "Created all Pods",
+                "reason": "CreatePodsSucceeded",
+                "status": "False",
+                "type": "Forbidden"
+              },
+              {
+                "lastProbeTime": "2026-12-02T23:35:15Z",
+                "lastTransitionTime": "2026-12-02T23:31:37Z",
+                "message": "Allocated resources on nodes with gpu1 SKU for 1 Pods",
+                "reason": "WorkloadAllocated",
+                "status": "True",
+                "type": "Allocated"
+              }
+            ],
+            "observedGeneration": 16,
+            "revision": "f988f645d",
+            "workers": {
+              "currentReplicas": 1,
+              "message": "1/1/1",
+              "phases": "R",
+              "readyReplicas": 1,
+              "replicas": 1,
+              "scheduledReplicas": 1
+            }
+          },
+          "control_plane_error": null,
+          "native_pods": [
+            {
+              "name": "eer-f2082-chainfull-n1-critical-0",
+              "uid": "3c710fde-fa4b-45e8-a613-3f8fe3c4e4c9",
+              "phase": "Running",
+              "node": "dh115-r136-node-02",
+              "images": [
+                "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830"
+              ]
+            }
+          ],
+          "native_observed_utc": "2026-12-03T00:17:11.800131+00:00",
+          "pod_uid": "3c710fde-fa4b-45e8-a613-3f8fe3c4e4c9",
+          "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+          "source_snapshot": "591934e20b57daa17ea8ccd4713eef6077e3263a",
+          "preflight_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_verb_history_20261202/observations/20261202T235159Z/h100_preflight.json",
+          "submitted_utc": "2026-12-02T23:55:56.696043+00:00",
+          "submission_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_verb_history_20261202/observations/20261202T235159Z/h100_submission.log",
+          "terminal_evidence_watcher": {
+            "pid": 41732,
+            "path": "/tmp/ter-terminal-enus-verb-h100-20261202T232859Z-32e492.py",
+            "existing": true,
+            "verified_install_utc": "2026-12-03T00:02:44.791736+00:00",
+            "blob_uri": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h100-20261202T232859Z-32e492/native_ray_terminal.json"
+          },
+          "native_ray_status": "FAILED",
+          "native_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_verb_history_20261202/observations/20261203T001653Z/h100_native.json",
+          "collector_error": null,
+          "failure_evidence_receipts": [
+            {
+              "blob_uri": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h100-20261202T232859Z-32e492/failure_native.json",
+              "sha256": "70a03fd9d3916da84e4775bac57542ead07530e780f0745eda9d5cf5e2c02d22",
+              "bytes": 380901
+            },
+            {
+              "blob_uri": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-h100-20261202T232859Z-32e492/failure_full.log",
+              "sha256": "24644e7cd64b4584ce63edfa40044569edb598157a309d1f3e55abcdde3dccc7",
+              "bytes": 280714
+            }
+          ]
+        }
+      ],
+      "recovery_reason": "Confirmed vLLM profile_run OOM from 2121728 batched tokens; cap microbatch at8192 with chunked prefill, keep prompt65536/model66304/history/model/topology unchanged",
+      "recovery_authorized_by": "User update and autofix",
+      "recovery_prepared_utc": "2026-12-03T00:18:41.993269+00:00"
+    }
+  },
+  "observed_fingerprints": {},
+  "reported_fingerprints": {},
+  "delivered_fingerprints": {},
+  "primary_aggregation": "equal_dataset_mean",
+  "scope": "Final2082 VERB generated text full chain, max_history=10,20,100; union7 TER and annotated5 EER; no training or baseline decoding",
+  "comparison_root": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_dtest_verb_20261202",
+  "report_root": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_verb_history_20261202/report",
+  "cadence_minutes": 30,
+  "timezone": "America/Los_Angeles",
+  "end_condition": "All three exact history evaluations native SUCCEEDED, full reference/prompt/history/count audits, CPU fixed score replay matched, durable SHA256 readback, comparison table/figures/report delivered, eligible exact resources native suspended",
+  "planned_work": "Only current-chat Final2082 Verb history-count ablation",
+  "prompt_safety": {
+    "prompt_limit": 65536,
+    "model_limit": 66304,
+    "response_limit": 768,
+    "validation_response_limit": 512,
+    "checkpoint_max_positions": 262144,
+    "max_terms": -1,
+    "overflow_policy": "Existing fail-closed prompt-length check; never silently truncate history",
+    "rationale": "100 previous responses each capped at512 generated tokens, plus audio and chat overhead; over14k tokens headroom. Tokenizer/processor audit required before submit; same enlarged limits across all three settings."
+  },
+  "history2_result_root": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-ctx_rl-20261202T213312Z-0a66e6/val_data_gen",
+  "history2_source_hashes": {
+    "conversation": "addb2fd1039b0013d2138531438db3f59e09545a26c1c5c6ffb94981504f053a",
+    "meetings": "88a590f18e583887cd9ac4ab29b0ce25767480d4b23c7454bf3ee78e72bf686f",
+    "product": "1c1643473c42cf600e846ba7525ef3a17d809608a8a57386fa1420a4392c62ed",
+    "shiproom": "925502bbcadfb3df80021c49e8e6b19e99c348e79d0bc966fe02e49e9cc8df33",
+    "dictation": "7edc970ef63b5145ce012ec355aae5dc3246b3ca37ccedb68cf91fe218ba9cd7",
+    "banking": "f6d75a1062507d7b4c246c77116c0b33c5efa8583965d40aa0499ff7267f6267",
+    "medical": "75fb66cfafb20bfbc5e012806e24deb8bd1100e12aa73644f8c9d0464309d26c"
+  }
+}
