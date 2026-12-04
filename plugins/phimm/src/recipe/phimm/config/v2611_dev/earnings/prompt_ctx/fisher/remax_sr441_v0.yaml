@@ -1,24 +1,17 @@
 # @package _global_
-# Same optimization, shadow-38000 model and CORAAL validation as Fisher SC23 sr441.
+# Inherit Fisher SC23 optimization, shadow-38000 model and CORAAL validation.
 # Replace Fisher with the five native 44.1 kHz datasets from CORAAL Training.
-# Some source audio transfers were still pending at preparation; verify before launch.
+# These manifests contain original utterances, without SC23 segmentation or resampling.
 defaults:
-  - /v2611_dev/earnings/prompt_ctx/gspo_base@_global_
+  - /v2611_dev/earnings/prompt_ctx/fisher/remax_fisher_sc23_v0@_global_
   - /data/train_data/sr441/dai_nmn_en_us_scripted_technical_fy24q2@_sr441_nmn_train
   - /data/train_data/sr441/dai_adr_en_us_aaa_scripted_generic_fy24q2@_sr441_adr_train
   - /data/train_data/sr441/king_asr_215_ch0@_sr441_king_train
   - /data/train_data/sr441/apy161101039_en_us_children_dt@_sr441_us_children_train
   - /data/train_data/sr441/apy161101023_en_gb_children_dt@_sr441_gb_children_train
-  - /data/val_data/openasr/coraal_seg_verb_langhint_zip@_coraal_val
   - _self_
 
-actor_rollout_ref:
-  model:
-    path: az://orngwus2cresco/data/speech/projects/phi-fastllm-2611/amlt-results/fast-llm-2611-qwen9b-flashenc-mtp-s2-data-v3-8-2-1-shadow/38000/qwen_hf/
-
 data:
-  train_batch_size: 128
-  max_prompt_length: 4096
   train_data:
     - ${_sr441_nmn_train}
     - ${_sr441_adr_train}
@@ -34,8 +27,6 @@ data:
         - {name: king_asr_215_ch0, sample: null, shuffle: true}
         - {name: apy161101039_en_us_children_dt, sample: null, shuffle: true}
         - {name: apy161101023_en_gb_children_dt, sample: null, shuffle: true}
-  val_data:
-    - ${_coraal_val}
 
 reward_map:
   dai_nmn_en_us_scripted_technical_fy24q2: train_librispeech
