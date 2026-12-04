@@ -1,6 +1,6 @@
 ---
 name: run-asr-exp
-description: Run, monitor, and recover scoped verl ASR jobs on Brix, with current-chat local timers, status comparison figures and validation-triggered reports. Training includes final export, evaluation and Excel comparison unless disabled.
+description: Run, monitor, and recover scoped verl ASR jobs on Brix, with current-chat local timers, overview tables, WER comparison figures and validation-triggered reports. Training includes final export, evaluation and Excel comparison unless disabled.
 ---
 
 # Run ASR Exp
@@ -14,9 +14,10 @@ pipeline at launch. This default does not expand status-only, generation-only,
 export-only or standalone evaluation requests. During
 authorized execution, use [schedule-current-thread](../schedule-current-thread/SKILL.md)
 to create or update one local 30-minute timer in the current chat for tracking,
-scoped automatic recovery and status replies. Each status update includes
+scoped automatic recovery and status replies. Each status update includes an
+[evaluation overview table](references/evaluation-overview.md) followed by
 WER-versus-step comparison figures for the user's selected datasets, defaulting
-to OpenLong, using the current chat's figure style. This figure default does not
+to OpenLong, using the current chat's figure style. These figure defaults do not
 change the requested evaluation suites. Invoke
 [report-experiment](../report-experiment/SKILL.md) when new or corrected
 completed validation is ready, rather than on every monitor pass. Honor an

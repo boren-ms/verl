@@ -25,6 +25,8 @@ root, last verified report/evidence fingerprint, report delivery cursor,
 end and stop conditions. Include comparison datasets (OpenLong by default),
 identified baseline runs, metric/context/decoding and coverage definitions,
 figure style, generator and stable output paths in state and the execution prompt.
+Include the [evaluation overview table](evaluation-overview.md) policy: columns,
+suite aggregation, validation-to-final source selection and provenance paths.
 Update state when phase or submission changes. Confirm saved cadence, time
 zone, destination and enabled state against the installed local configuration.
 Every delivered status update includes the comparison figures below; give a
@@ -59,7 +61,8 @@ or changed pause blocker. Never resume completed resources merely to poll them.
 
 After the live health/recovery checks, check for the validation trigger below.
 Invoke reporting only for newly ready validation or a pending report retry.
-Then regenerate and deliver the status comparison figures below, including on
+Then regenerate and deliver the evaluation overview table first, followed by
+the status comparison figures below, including on
 passes without new validation; this does not trigger a full PDF/workbook refresh.
 Reporting uses collected evidence and must not delay an urgent
 recovery action or keep GPU resources running after durable collection is done.
@@ -85,6 +88,12 @@ pass even when unchanged. Record timer delivery time and actual processing time
 separately; a queued message is not proof that the check, fix or figure ran.
 
 ## Comparison figures on status updates
+
+Read [evaluation-overview.md](evaluation-overview.md) for the compact experiment
+overview. Regenerate and embed it before the trajectory figures on every delivered
+status update, including when scores are unchanged or pending, unless the user
+opts out. The table summarizes selected experiments; the curves retain the
+completed validation history. Neither replaces the other.
 
 Use the user's specified datasets; otherwise show OpenLong's Earnings21,
 Earnings22 and CORAAL. Keep this choice separate from final evaluation scope.
