@@ -103,6 +103,7 @@ values uniformly for each utterance/segment during dataset mapping. Its optional
 across map worker counts. Audio loading uses the stored values without drawing
 new parameter values. `aresample` and
 `asetrate` ranges sample integer Hz uniformly, including both endpoints.
+`opus.bitrate` ranges similarly sample integer bits/second.
 Other ranges sample continuous values in their stated units. `[x, x]` fixes a
 value. Direct structured audio references that bypass this block still resolve
 ranges at load time. FFmpeg noise realizations use NumPy's worker random state
@@ -130,6 +131,7 @@ These named FFmpeg filters and options are supported:
 | `areverse` | Boolean; reverses sample order |
 | `snr` | Target signal-to-noise ratio in dB; scalar or range; lower adds stronger noise |
 | `anoisesrc` | Optional `color`: white/pink/brown/blue/violet/velvet; requires `snr` |
+| `opus` | Required `bitrate`: integer bits/second (6000–510000), scalar or range; real libopus encode/decode |
 
 Nested option numbers also accept ranges. For example:
 
@@ -168,7 +170,7 @@ argument lists without a shell.
 Processing order: existing decoding/range selection/concatenation → `aresample`
 → `asetrate` → high/low-pass → equalizer → tempo → volume → echo/delay →
 compressor/limiter → loudness normalization → denoising → padding → fade →
-reverse → sampled-SNR noise → model input conversion to 16 kHz. Thus SNR is
+reverse → lossy Opus round trip → sampled-SNR noise → model input conversion to 16 kHz. Thus SNR is
 measured against the waveform after all configured effects. White noise uses
 FFmpeg's uniformly distributed samples. Noise power is measured on its finite
 waveform, then scaled to meet `SNR_dB = 10*log10(signal_power/noise_power)`.
@@ -179,6 +181,37 @@ Duration queries for time-changing effects return a deterministic preview at
 the longest configured settings, without consuming augmentation randomness.
 Actual training durations come from the processed waveforms. Other duration
 queries use the existing header/selector path.
+
+For combined training distortion, use the SC23 preset
+`v2611_dev/earnings/prompt_ctx/fisher/remax_fisher_sc23_v0_sr441_hard`.
+It retains the original SC23 data, model, target and CORAAL validation, while
+applying these independently sampled settings to every training segment:
+
+```yaml
+audio_augment:
+  seed: 0
+  snr: [-10, 0]           # dB, white noise added after Opus
+  aresample: 44100
+  highpass: [200, 400]       # Hz
+  lowpass: [2800, 3800]     # Hz
+  atempo: [0.85, 1.15]      # pitch-preserving speaking rate
+  aecho:
+    in_gain: 0.8
+    out_gain: 0.7
+    delays: [40, 150]      # ms, one echo tap
+    decays: [0.1, 0.3]
+  opus:
+    bitrate: [8000, 16000] # bits/second
+```
+
+Opus requires an FFmpeg build with the `libopus` encoder. It uses constant
+bitrate speech mode, encodes at 48 kHz, and decodes back to the waveform's
+pre-codec sample rate and sample count. Ogg codec-delay metadata preserves
+alignment; resampling rounding is trimmed/padded only at the end. It adds no
+time-stretching beyond configured `atempo` and no echo beyond configured
+`aecho`. Compression here means lossy coding, distinct from the existing
+`acompressor` dynamic-range filter. This preset adds white noise at uniformly
+sampled SNR [-10, 0] dB, with a fresh noise realization per load.
 
 The block converts scalar paths to a one-element list of dictionaries and
 converts segment lists entry by entry, preserving their order and boundaries:

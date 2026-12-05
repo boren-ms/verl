@@ -17,7 +17,7 @@ def sample_audio_settings(settings, rng=None):
             low, high = value
             if low == high:
                 sampled[key] = low
-            elif key in {"aresample", "asetrate"}:
+            elif key in {"aresample", "asetrate", "bitrate"}:
                 randint = rng.integers if hasattr(rng, "integers") else rng.randint
                 sampled[key] = int(randint(low, high + 1))
             else:
@@ -96,6 +96,8 @@ FFMPEG_OPTIONS = {
     "afade": {"d": (0.000001, None, False), "st": (0, None, False)},
     "apad": {"pad_dur": (0, None, False)},
     "anoisesrc": {},
+    # libopus accepts bitrates in bits/second; only expose a real codec round trip.
+    "opus": {"bitrate": (6000, 510000, True)},
 }
 FFMPEG_CHOICES = {
     "equalizer": {"t": {"q", "h", "o", "s", "k"}},
@@ -180,6 +182,8 @@ def parse_audio_spec(source: str | dict) -> dict | None:
                 raise ValueError(f"Unsupported {name}.{key}: {setting!r}")
         if name == "apad" and "pad_dur" not in value:
             raise ValueError("apad requires finite pad_dur")
+        if name == "opus" and "bitrate" not in value:
+            raise ValueError("opus requires bitrate in bits/second")
     if "anoisesrc" in spec and "snr" not in spec:
         raise ValueError("anoisesrc requires snr")
     if any(key in spec for key in ("start", "end")):
