@@ -375,7 +375,24 @@ preparation workflow. See [offline SVAD segmentation](src/recipe/phimm/utils/sva
 for dependencies, boundary behavior, and configuration. It uses the supported
 `file#start:end` selector syntax.
 
-Random Segment, Smart VAD, and Random Merge run only in offline tools, never in the
+For random splitting during dataset loading, use the `pre_process.random_split`
+block (for example, `/data/train_data/rand_split/fisher_rs23`):
+
+```yaml
+pre_process:
+  random_split:
+    count: [2, 3]    # Inclusive, uniformly sampled segment count.
+    seed: 42
+```
+
+The block only replaces `audio_path` with an ordered list of percentage ranges
+covering 0%–100%, using uniform random cut positions. It does not read audio
+or duration metadata, enforce a minimum length, or add metadata fields.
+Splits are fixed by seed and row index during loading,
+so rollouts and the baseline share the same audio. They do not change per epoch.
+Use this block before `verl_format` and on scalar, unsplit audio sources.
+
+The existing Random Segment, Smart VAD, and Random Merge transforms run only in offline tools, never in the
 training loader's `pre_process` or `post_process` blocks. For a **new** dataset
 or segmentation range, start from the raw base with a preparation plan:
 
@@ -528,6 +545,25 @@ for `zh-TW`/`zh-HK`, and Simplified Chinese for `yue-CN`.
 Omitting `locale` or using an unmapped locale leaves the prompt unchanged.
 The option applies to `verb`, `lex`, and `display`; it does not infer a locale
 from row metadata or convert references or output text.
+
+`language` also accepts hyphenated locale IDs: `zh-TW` resolves to Chinese,
+`zh-HK` to Cantonese, and `sr-Cyrl-RS` to Serbian. When `locale` is omitted,
+a locale supplied as `language` supplies the script hint too. Known multiword
+names such as `Tok Pisin` and `Norwegian Bokmål` remain one language; `en_fr`
+and `English French` still describe code-switching.
+
+Set `output_locale: zh-TW` separately to format the assistant reference as
+`<src=Chinese><tgt=Taiwanese>` using MoE's output-label convention. `zh-CN`
+uses `<src=Chinese><tgt=Mandarin>`; `zh-HK`/`yue-CN` use Cantonese. This changes
+the label only, preserving transcript text, foreign-language components, and
+explicit translation targets. Leaving `output_locale` unset retains existing
+assistant labels, allowing prompt-only comparisons.
+
+The Tier generator passes both locales and retains the prompt produced by
+`add_task_info`. Scorer routing remains independent: it uses the actual data
+locale, including `sr-RS` and the TER `ha-NE` → `ha-NG` alias. Existing generated
+evaluation configurations are preserved; generating a new configuration opts
+into this behavior.
 
 ### Target-language-only transcription prompts
 

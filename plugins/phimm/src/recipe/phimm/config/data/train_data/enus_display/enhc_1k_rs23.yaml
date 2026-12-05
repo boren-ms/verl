@@ -1,0 +1,20 @@
+# Original HumanCaption display references with deterministic runtime RS23.
+# 499,473 parent rows / 1,000 chunks / 3,529.040923 source-index hours.
+# Each recording becomes 2 or 3 ordered random percentage ranges covering
+# its entire audio. The full reference and parent-row count stay unchanged.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/speech/am_data/human_caption/hc_release_2026-09-29/en/training/subset_1000_v1/enhc_1k.jsonl.gz
+  pre_process:
+    random_split:
+      count: [2, 3]
+      seed: 42
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: enhc_1k_rs23
+    verl_format:
+      prompt_key: prompt

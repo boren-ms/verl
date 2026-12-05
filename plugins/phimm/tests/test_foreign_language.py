@@ -201,3 +201,19 @@ def test_invalid_hint_cannot_mask_valid_speech():
     ds = Dataset.from_list([{"text": "Hello", "language": "en"}])
     with pytest.raises(ValueError, match="known hint language"):
         mask_foreign_language(ds, task_info={**TASK, "language": "not-a-language"})
+
+
+@pytest.mark.parametrize(
+    "identifier,source,target",
+    [
+        ("zh-TW", "Chinese", "Taiwanese"),
+        ("zh-HK", "Cantonese", "Cantonese"),
+    ],
+)
+def test_task_info_locale_id_and_explicit_output_locale(identifier, source, target):
+    ds = Dataset.from_list([{"text": "臺灣", "locale": "en-US"}])
+    row = add_task_info(ds, style="display", language=identifier, lang_hint=True, output_locale=identifier)[0]
+    assert row["language"] == source
+    assert row["prompt"].endswith(f"The language is {source}. Use Traditional Chinese for the transcription.")
+    assert row["gt_output"] == f"<src={source}><tgt={target}>\n<READABLE>\n臺灣"
+    assert row["locale"] == "en-US" and row["text"] == "臺灣"

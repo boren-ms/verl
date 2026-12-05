@@ -1,0 +1,1031 @@
+{
+  "cases": {
+    "baseline": {
+      "pool": "split-s2000-chain3-n1-critical",
+      "pool_uid": "039f59b1-4519-4b79-ab3d-8b94c24025c1",
+      "submission_id": "e22clean-s3a-noctx-20261201-r2",
+      "experiment_name": "e22clean-s3a-noctx-20261201-r2",
+      "chain_size": 1,
+      "context_enable": false,
+      "model_uri": "az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/",
+      "phase": "RECOVERY_RESOURCE_REQUEST_PENDING",
+      "lineage": [
+        {
+          "pool": "split-s2000-chain3-n1-critical",
+          "pool_uid": "039f59b1-4519-4b79-ab3d-8b94c24025c1",
+          "submission_id": "e22clean-s3a-noctx-20261201",
+          "experiment_name": "e22clean-s3a-noctx-20261201",
+          "chain_size": 1,
+          "context_enable": false,
+          "model_uri": "az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/",
+          "phase": "NATIVE_CONFIRMATION_FAILED",
+          "resource_request_utc": "2026-12-01T21:14:46.856123+00:00",
+          "overrides": [
+            "actor_rollout_ref.model.path=az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/",
+            "trainer.experiment_name=e22clean-s3a-noctx-20261201",
+            "trainer.nnodes=1",
+            "trainer.n_gpus_per_node=8",
+            "trainer.resume_mode=disable",
+            "actor_rollout_ref.model.lora_rank=0",
+            "asr.context_aware.enable=false",
+            "asr.context_aware.validation_source=generated",
+            "asr.context_aware.mode=text",
+            "asr.context_aware.max_history=2",
+            "asr.context_aware.chain_size=1",
+            "data.max_audio_dur=null"
+          ],
+          "resource_observed_utc": "2026-12-02T00:00:24.443454+00:00",
+          "native_observed_utc": "2026-12-01T23:36:21.495631+00:00",
+          "native_pool_suspended": true,
+          "native_pool_status": {
+            "conditions": [
+              {
+                "lastProbeTime": "2026-12-01T23:48:35Z",
+                "lastTransitionTime": "2026-12-01T23:48:35Z",
+                "message": "Not enough Pods are current",
+                "reason": "PodsNotCurrent",
+                "status": "False",
+                "type": "Current"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:35Z",
+                "lastTransitionTime": "2026-12-01T23:48:35Z",
+                "message": "Not enough Pods are scheduled",
+                "reason": "PodsNotScheduled",
+                "status": "False",
+                "type": "Scheduled"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:35Z",
+                "lastTransitionTime": "2026-12-01T23:48:30Z",
+                "message": "Not enough Pods are ready",
+                "reason": "PodsNotReady",
+                "status": "False",
+                "type": "Ready"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:35Z",
+                "lastTransitionTime": "2026-12-01T23:48:35Z",
+                "message": "Pool is suspended",
+                "reason": "Suspended",
+                "status": "True",
+                "type": "Suspended"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:35Z",
+                "lastTransitionTime": "2026-12-01T04:40:11Z",
+                "message": "Coordinator is not finished",
+                "reason": "CoordinatorUnfinished",
+                "status": "False",
+                "type": "Succeeded"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:35Z",
+                "lastTransitionTime": "2026-12-01T04:40:11Z",
+                "message": "Coordinator is not finished",
+                "reason": "CoordinatorUnfinished",
+                "status": "False",
+                "type": "Failed"
+              },
+              {
+                "lastProbeTime": "2026-12-01T06:10:23Z",
+                "lastTransitionTime": "2026-12-01T04:40:12Z",
+                "message": "Created all Pods",
+                "reason": "CreatePodsSucceeded",
+                "status": "False",
+                "type": "Forbidden"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:35Z",
+                "lastTransitionTime": "2026-12-01T23:48:26Z",
+                "message": "No resources available for Pods",
+                "reason": "WorkloadUnallocated",
+                "status": "False",
+                "type": "Allocated"
+              }
+            ],
+            "observedGeneration": 10,
+            "revision": "6ddb65f98f",
+            "workers": {
+              "failedReplicas": 1,
+              "message": "0/0/0",
+              "phases": "F"
+            }
+          },
+          "control_plane_error": null,
+          "pod_uid": "cf1db36f-668a-44c6-a8e3-39df719d3c01",
+          "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+          "launch_attempt_history": [
+            {
+              "utc": "2026-12-01T23:31:08.605258+00:00",
+              "error": "('/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233017Z/baseline_preflight.log', '0%|          | 0/273 [00:00<?, ? examples/s]\\nRenaming fields: 100%|██████████| 273/273 [00:00<00:00, 8149.09 examples/s]\\n\\nMap:   0%|          | 0/273 [00:00<?, ? examples/s]\\nMap: 100%|██████████| 273/273 [00:00<00:00, 6090.24 examples/s]\\n\\nMap:   0%|          | 0/273 [00:00<?, ? examples/s]\\nMap: 100%|██████████| 273/273 [00:00<00:00, 10873.30 examples/s]\\n\\nRL formatting:   0%|          | 0/273 [00:00<?, ? examples/s]\\nRL formatting: 100%|██████████| 273/273 [00:00<00:00, 6228.89 examples/s]\\n2026-12-01 23:31:03,686\\tINFO worker.py:1810 -- Connecting to existing Ray cluster at address: 10.151.165.147:6380...\\n2026-12-01 23:31:03,696\\tINFO worker.py:2004 -- Connected to Ray cluster. View the dashboard at \\x1b[1m\\x1b[32mhttp://10.151.165.147:9209 \\x1b[39m\\x1b[22m\\n/root/.pyenv/versions/3.12.9/lib/python3.12/site-packages/ray/_private/worker.py:2052: FutureWarning: Tip: In future versions of Ray, Ray will no longer override accelerator visible devices env var if num_gpus=0 or num_gpus=None (default). To enable this behavior and turn off this error message, set RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO=0\\n  warnings.warn(\\nTraceback (most recent call last):\\n  File \"/root/code/verl/plugins/phimm/scripts/earnings22_clean_eval/preflight.py\", line 103, in <module>\\n    assert not active, active\\n           ^^^^^^^^^^\\nAssertionError: [JobDetails(type=<JobType.DRIVER: \\'DRIVER\\'>, job_id=\\'01000000\\', submission_id=None, driver_info=DriverInfo(id=\\'01000000\\', node_ip_address=\\'10.151.165.147\\', pid=\\'15477\\'), status=<JobStatus.RUNNING: \\'RUNNING\\'>, entrypoint=\\'python plugins/phimm/scripts/earnings22_clean_eval/preflight.py baseline\\', message=None, error_type=None, start_time=1796167866314, end_time=0, metadata={}, runtime_env={}, driver_agent_http_address=None, driver_node_id=None, driver_exit_code=None)]\\nexit status 1\\n')",
+              "evidence": "tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233017Z"
+            }
+          ],
+          "source_snapshot": "3b125c24c9af255042e3b73b3f951e4244221b36",
+          "preflight_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233331Z/baseline_preflight.json",
+          "submitted_utc": "2026-12-01T23:34:22.439546+00:00",
+          "submission_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233331Z/baseline_submission.log",
+          "native_ray_status": "RUNNING",
+          "native_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233609Z/baseline_native.json",
+          "collector_error": "pod boren/split-s2000-chain3-n1-critical-0 does not exist\n",
+          "launch_error_resolved_utc": "2026-12-01T23:36:38.210363+00:00",
+          "collector_error_utc": "2026-12-02T00:00:32.272001+00:00",
+          "recovered_artifact_audit": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/blob_recovered/baseline/artifact_audit.json",
+          "replacement_reason": "Pool suspended and pod lost before durable native SUCCEEDED collection; artifacts audited but completion unconfirmed",
+          "archived_utc": "2026-12-02T00:11:03.825152+00:00"
+        }
+      ],
+      "resource_request_utc": "2026-12-01T21:14:46.856123+00:00",
+      "overrides": [
+        "actor_rollout_ref.model.path=az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/",
+        "trainer.experiment_name=e22clean-s3a-noctx-20261201-r2",
+        "trainer.nnodes=1",
+        "trainer.n_gpus_per_node=8",
+        "trainer.resume_mode=disable",
+        "actor_rollout_ref.model.lora_rank=0",
+        "asr.context_aware.enable=false",
+        "asr.context_aware.validation_source=generated",
+        "asr.context_aware.mode=text",
+        "asr.context_aware.max_history=2",
+        "asr.context_aware.chain_size=1",
+        "data.max_audio_dur=null"
+      ],
+      "resource_observed_utc": "2026-12-02T00:00:24.443454+00:00",
+      "native_pool_suspended": true,
+      "native_pool_status": {
+        "conditions": [
+          {
+            "lastProbeTime": "2026-12-01T23:48:35Z",
+            "lastTransitionTime": "2026-12-01T23:48:35Z",
+            "message": "Not enough Pods are current",
+            "reason": "PodsNotCurrent",
+            "status": "False",
+            "type": "Current"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:35Z",
+            "lastTransitionTime": "2026-12-01T23:48:35Z",
+            "message": "Not enough Pods are scheduled",
+            "reason": "PodsNotScheduled",
+            "status": "False",
+            "type": "Scheduled"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:35Z",
+            "lastTransitionTime": "2026-12-01T23:48:30Z",
+            "message": "Not enough Pods are ready",
+            "reason": "PodsNotReady",
+            "status": "False",
+            "type": "Ready"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:35Z",
+            "lastTransitionTime": "2026-12-01T23:48:35Z",
+            "message": "Pool is suspended",
+            "reason": "Suspended",
+            "status": "True",
+            "type": "Suspended"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:35Z",
+            "lastTransitionTime": "2026-12-01T04:40:11Z",
+            "message": "Coordinator is not finished",
+            "reason": "CoordinatorUnfinished",
+            "status": "False",
+            "type": "Succeeded"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:35Z",
+            "lastTransitionTime": "2026-12-01T04:40:11Z",
+            "message": "Coordinator is not finished",
+            "reason": "CoordinatorUnfinished",
+            "status": "False",
+            "type": "Failed"
+          },
+          {
+            "lastProbeTime": "2026-12-01T06:10:23Z",
+            "lastTransitionTime": "2026-12-01T04:40:12Z",
+            "message": "Created all Pods",
+            "reason": "CreatePodsSucceeded",
+            "status": "False",
+            "type": "Forbidden"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:35Z",
+            "lastTransitionTime": "2026-12-01T23:48:26Z",
+            "message": "No resources available for Pods",
+            "reason": "WorkloadUnallocated",
+            "status": "False",
+            "type": "Allocated"
+          }
+        ],
+        "observedGeneration": 10,
+        "revision": "6ddb65f98f",
+        "workers": {
+          "failedReplicas": 1,
+          "message": "0/0/0",
+          "phases": "F"
+        }
+      },
+      "control_plane_error": null,
+      "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+      "launch_attempt_history": [
+        {
+          "utc": "2026-12-01T23:31:08.605258+00:00",
+          "error": "('/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233017Z/baseline_preflight.log', '0%|          | 0/273 [00:00<?, ? examples/s]\\nRenaming fields: 100%|██████████| 273/273 [00:00<00:00, 8149.09 examples/s]\\n\\nMap:   0%|          | 0/273 [00:00<?, ? examples/s]\\nMap: 100%|██████████| 273/273 [00:00<00:00, 6090.24 examples/s]\\n\\nMap:   0%|          | 0/273 [00:00<?, ? examples/s]\\nMap: 100%|██████████| 273/273 [00:00<00:00, 10873.30 examples/s]\\n\\nRL formatting:   0%|          | 0/273 [00:00<?, ? examples/s]\\nRL formatting: 100%|██████████| 273/273 [00:00<00:00, 6228.89 examples/s]\\n2026-12-01 23:31:03,686\\tINFO worker.py:1810 -- Connecting to existing Ray cluster at address: 10.151.165.147:6380...\\n2026-12-01 23:31:03,696\\tINFO worker.py:2004 -- Connected to Ray cluster. View the dashboard at \\x1b[1m\\x1b[32mhttp://10.151.165.147:9209 \\x1b[39m\\x1b[22m\\n/root/.pyenv/versions/3.12.9/lib/python3.12/site-packages/ray/_private/worker.py:2052: FutureWarning: Tip: In future versions of Ray, Ray will no longer override accelerator visible devices env var if num_gpus=0 or num_gpus=None (default). To enable this behavior and turn off this error message, set RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO=0\\n  warnings.warn(\\nTraceback (most recent call last):\\n  File \"/root/code/verl/plugins/phimm/scripts/earnings22_clean_eval/preflight.py\", line 103, in <module>\\n    assert not active, active\\n           ^^^^^^^^^^\\nAssertionError: [JobDetails(type=<JobType.DRIVER: \\'DRIVER\\'>, job_id=\\'01000000\\', submission_id=None, driver_info=DriverInfo(id=\\'01000000\\', node_ip_address=\\'10.151.165.147\\', pid=\\'15477\\'), status=<JobStatus.RUNNING: \\'RUNNING\\'>, entrypoint=\\'python plugins/phimm/scripts/earnings22_clean_eval/preflight.py baseline\\', message=None, error_type=None, start_time=1796167866314, end_time=0, metadata={}, runtime_env={}, driver_agent_http_address=None, driver_node_id=None, driver_exit_code=None)]\\nexit status 1\\n')",
+          "evidence": "tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233017Z"
+        }
+      ],
+      "launch_error_resolved_utc": "2026-12-01T23:36:38.210363+00:00",
+      "recovered_artifact_audit": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/blob_recovered/baseline/artifact_audit.json",
+      "recovery_precheck_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261202T001103Z",
+      "recovery_requested_utc": "2026-12-02T00:11:03.825152+00:00"
+    },
+    "chain1": {
+      "pool": "split-s2000-chain1-n1-critical",
+      "pool_uid": "66d5aecc-d852-4010-affe-3c860a29d532",
+      "submission_id": "e22clean-f2082-chain1-20261201-r2",
+      "experiment_name": "e22clean-f2082-chain1-20261201-r2",
+      "chain_size": 1,
+      "context_enable": true,
+      "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+      "phase": "RECOVERY_RESOURCE_REQUEST_PENDING",
+      "lineage": [
+        {
+          "pool": "split-s2000-chain1-n1-critical",
+          "pool_uid": "66d5aecc-d852-4010-affe-3c860a29d532",
+          "submission_id": "e22clean-f2082-chain1-20261201",
+          "experiment_name": "e22clean-f2082-chain1-20261201",
+          "chain_size": 1,
+          "context_enable": true,
+          "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+          "phase": "NATIVE_CONFIRMATION_FAILED",
+          "resource_request_utc": "2026-12-01T21:14:49.907038+00:00",
+          "overrides": [
+            "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+            "trainer.experiment_name=e22clean-f2082-chain1-20261201",
+            "trainer.nnodes=1",
+            "trainer.n_gpus_per_node=8",
+            "trainer.resume_mode=disable",
+            "actor_rollout_ref.model.lora_rank=0",
+            "asr.context_aware.enable=true",
+            "asr.context_aware.validation_source=generated",
+            "asr.context_aware.mode=text",
+            "asr.context_aware.max_history=2",
+            "asr.context_aware.chain_size=1",
+            "data.max_audio_dur=null"
+          ],
+          "resource_observed_utc": "2026-12-02T00:00:25.782273+00:00",
+          "native_observed_utc": "2026-12-01T23:36:21.810999+00:00",
+          "native_pool_suspended": true,
+          "native_pool_status": {
+            "conditions": [
+              {
+                "lastProbeTime": "2026-12-01T23:48:30Z",
+                "lastTransitionTime": "2026-12-01T23:48:30Z",
+                "message": "Not enough Pods are current",
+                "reason": "PodsNotCurrent",
+                "status": "False",
+                "type": "Current"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:30Z",
+                "lastTransitionTime": "2026-12-01T23:48:30Z",
+                "message": "Not enough Pods are scheduled",
+                "reason": "PodsNotScheduled",
+                "status": "False",
+                "type": "Scheduled"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:30Z",
+                "lastTransitionTime": "2026-12-01T23:48:25Z",
+                "message": "Not enough Pods are ready",
+                "reason": "PodsNotReady",
+                "status": "False",
+                "type": "Ready"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:30Z",
+                "lastTransitionTime": "2026-12-01T23:48:30Z",
+                "message": "Pool is suspended",
+                "reason": "Suspended",
+                "status": "True",
+                "type": "Suspended"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:30Z",
+                "lastTransitionTime": "2026-12-01T04:39:20Z",
+                "message": "Coordinator is not finished",
+                "reason": "CoordinatorUnfinished",
+                "status": "False",
+                "type": "Succeeded"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:30Z",
+                "lastTransitionTime": "2026-12-01T04:39:20Z",
+                "message": "Coordinator is not finished",
+                "reason": "CoordinatorUnfinished",
+                "status": "False",
+                "type": "Failed"
+              },
+              {
+                "lastProbeTime": "2026-12-01T04:40:46Z",
+                "lastTransitionTime": "2026-12-01T04:39:20Z",
+                "message": "Created all Pods",
+                "reason": "CreatePodsSucceeded",
+                "status": "False",
+                "type": "Forbidden"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:30Z",
+                "lastTransitionTime": "2026-12-01T23:48:19Z",
+                "message": "No resources available for Pods",
+                "reason": "WorkloadUnallocated",
+                "status": "False",
+                "type": "Allocated"
+              }
+            ],
+            "observedGeneration": 10,
+            "revision": "7744495748",
+            "workers": {
+              "failedReplicas": 1,
+              "message": "0/0/0",
+              "phases": "F"
+            }
+          },
+          "control_plane_error": null,
+          "pod_uid": "9d2cfa68-2534-4be2-9f30-984f31cf9c37",
+          "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+          "launch_attempt_history": [
+            {
+              "utc": "2026-12-01T23:31:48.262173+00:00",
+              "error": "('/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233017Z/chain1_preflight.log', 't at: /root/.pyenv/versions/3.12.9\\nResolved 3 packages in 1.76s\\n   Building verl @ file:///root/code/verl\\n   Building vllm-qwen35-audio @ file:///root/code/verl/plugins/qwen35_audio\\n   Building verl-phimm-asr @ file:///root/code/verl/plugins/phimm\\n      Built vllm-qwen35-audio @ file:///root/code/verl/plugins/qwen35_audio\\n      Built verl-phimm-asr @ file:///root/code/verl/plugins/phimm\\n      Built verl @ file:///root/code/verl\\nPrepared 3 packages in 3.01s\\nUninstalled 3 packages in 0.99ms\\nInstalled 3 packages in 0.69ms\\n - verl==0.10.0.dev0 (from file:///opt/verl-source)\\n + verl==0.10.0.dev0 (from file:///root/code/verl)\\n - verl-phimm-asr==0.1.0 (from file:///opt/verl-source/plugins/phimm)\\n + verl-phimm-asr==0.1.0 (from file:///root/code/verl/plugins/phimm)\\n - vllm-qwen35-audio==0.1.0 (from file:///opt/verl-source/plugins/qwen35_audio)\\n + vllm-qwen35-audio==0.1.0 (from file:///root/code/verl/plugins/qwen35_audio)\\n\\nRenaming fields:   0%|          | 0/273 [00:00<?, ? examples/s]\\nRenaming fields: 100%|██████████| 273/273 [00:00<00:00, 7116.50 examples/s]\\n\\nMap:   0%|          | 0/273 [00:00<?, ? examples/s]\\nMap: 100%|██████████| 273/273 [00:00<00:00, 7186.13 examples/s]\\n\\nMap:   0%|          | 0/273 [00:00<?, ? examples/s]\\nMap: 100%|██████████| 273/273 [00:00<00:00, 12201.58 examples/s]\\n\\nRL formatting:   0%|          | 0/273 [00:00<?, ? examples/s]\\nRL formatting: 100%|██████████| 273/273 [00:00<00:00, 6760.05 examples/s]\\nTraceback (most recent call last):\\n  File \"/root/code/verl/plugins/phimm/scripts/earnings22_clean_eval/preflight.py\", line 89, in <module>\\n    recorded = next(x for x in request[\\'export_assets\\'] if x[\\'path\\'].rsplit(\\'/\\', 1)[-1] == name)\\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\nStopIteration\\nexit status 1\\n')",
+              "evidence": "tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233017Z"
+            }
+          ],
+          "source_snapshot": "3b125c24c9af255042e3b73b3f951e4244221b36",
+          "preflight_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233331Z/chain1_preflight.json",
+          "submitted_utc": "2026-12-01T23:35:13.679709+00:00",
+          "submission_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233331Z/chain1_submission.log",
+          "native_ray_status": "RUNNING",
+          "native_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233609Z/chain1_native.json",
+          "collector_error": "pod boren/split-s2000-chain1-n1-critical-0 does not exist\n",
+          "launch_error_resolved_utc": "2026-12-01T23:36:38.210363+00:00",
+          "collector_error_utc": "2026-12-02T00:00:31.868861+00:00",
+          "recovered_artifact_audit": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/blob_recovered/chain1/artifact_audit.json",
+          "replacement_reason": "Pool suspended and pod lost before durable native SUCCEEDED collection; artifacts audited but completion unconfirmed",
+          "archived_utc": "2026-12-02T00:11:03.825152+00:00"
+        }
+      ],
+      "resource_request_utc": "2026-12-01T21:14:49.907038+00:00",
+      "overrides": [
+        "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+        "trainer.experiment_name=e22clean-f2082-chain1-20261201-r2",
+        "trainer.nnodes=1",
+        "trainer.n_gpus_per_node=8",
+        "trainer.resume_mode=disable",
+        "actor_rollout_ref.model.lora_rank=0",
+        "asr.context_aware.enable=true",
+        "asr.context_aware.validation_source=generated",
+        "asr.context_aware.mode=text",
+        "asr.context_aware.max_history=2",
+        "asr.context_aware.chain_size=1",
+        "data.max_audio_dur=null"
+      ],
+      "resource_observed_utc": "2026-12-02T00:00:25.782273+00:00",
+      "native_pool_suspended": true,
+      "native_pool_status": {
+        "conditions": [
+          {
+            "lastProbeTime": "2026-12-01T23:48:30Z",
+            "lastTransitionTime": "2026-12-01T23:48:30Z",
+            "message": "Not enough Pods are current",
+            "reason": "PodsNotCurrent",
+            "status": "False",
+            "type": "Current"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:30Z",
+            "lastTransitionTime": "2026-12-01T23:48:30Z",
+            "message": "Not enough Pods are scheduled",
+            "reason": "PodsNotScheduled",
+            "status": "False",
+            "type": "Scheduled"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:30Z",
+            "lastTransitionTime": "2026-12-01T23:48:25Z",
+            "message": "Not enough Pods are ready",
+            "reason": "PodsNotReady",
+            "status": "False",
+            "type": "Ready"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:30Z",
+            "lastTransitionTime": "2026-12-01T23:48:30Z",
+            "message": "Pool is suspended",
+            "reason": "Suspended",
+            "status": "True",
+            "type": "Suspended"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:30Z",
+            "lastTransitionTime": "2026-12-01T04:39:20Z",
+            "message": "Coordinator is not finished",
+            "reason": "CoordinatorUnfinished",
+            "status": "False",
+            "type": "Succeeded"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:30Z",
+            "lastTransitionTime": "2026-12-01T04:39:20Z",
+            "message": "Coordinator is not finished",
+            "reason": "CoordinatorUnfinished",
+            "status": "False",
+            "type": "Failed"
+          },
+          {
+            "lastProbeTime": "2026-12-01T04:40:46Z",
+            "lastTransitionTime": "2026-12-01T04:39:20Z",
+            "message": "Created all Pods",
+            "reason": "CreatePodsSucceeded",
+            "status": "False",
+            "type": "Forbidden"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:30Z",
+            "lastTransitionTime": "2026-12-01T23:48:19Z",
+            "message": "No resources available for Pods",
+            "reason": "WorkloadUnallocated",
+            "status": "False",
+            "type": "Allocated"
+          }
+        ],
+        "observedGeneration": 10,
+        "revision": "7744495748",
+        "workers": {
+          "failedReplicas": 1,
+          "message": "0/0/0",
+          "phases": "F"
+        }
+      },
+      "control_plane_error": null,
+      "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+      "launch_attempt_history": [
+        {
+          "utc": "2026-12-01T23:31:48.262173+00:00",
+          "error": "('/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233017Z/chain1_preflight.log', 't at: /root/.pyenv/versions/3.12.9\\nResolved 3 packages in 1.76s\\n   Building verl @ file:///root/code/verl\\n   Building vllm-qwen35-audio @ file:///root/code/verl/plugins/qwen35_audio\\n   Building verl-phimm-asr @ file:///root/code/verl/plugins/phimm\\n      Built vllm-qwen35-audio @ file:///root/code/verl/plugins/qwen35_audio\\n      Built verl-phimm-asr @ file:///root/code/verl/plugins/phimm\\n      Built verl @ file:///root/code/verl\\nPrepared 3 packages in 3.01s\\nUninstalled 3 packages in 0.99ms\\nInstalled 3 packages in 0.69ms\\n - verl==0.10.0.dev0 (from file:///opt/verl-source)\\n + verl==0.10.0.dev0 (from file:///root/code/verl)\\n - verl-phimm-asr==0.1.0 (from file:///opt/verl-source/plugins/phimm)\\n + verl-phimm-asr==0.1.0 (from file:///root/code/verl/plugins/phimm)\\n - vllm-qwen35-audio==0.1.0 (from file:///opt/verl-source/plugins/qwen35_audio)\\n + vllm-qwen35-audio==0.1.0 (from file:///root/code/verl/plugins/qwen35_audio)\\n\\nRenaming fields:   0%|          | 0/273 [00:00<?, ? examples/s]\\nRenaming fields: 100%|██████████| 273/273 [00:00<00:00, 7116.50 examples/s]\\n\\nMap:   0%|          | 0/273 [00:00<?, ? examples/s]\\nMap: 100%|██████████| 273/273 [00:00<00:00, 7186.13 examples/s]\\n\\nMap:   0%|          | 0/273 [00:00<?, ? examples/s]\\nMap: 100%|██████████| 273/273 [00:00<00:00, 12201.58 examples/s]\\n\\nRL formatting:   0%|          | 0/273 [00:00<?, ? examples/s]\\nRL formatting: 100%|██████████| 273/273 [00:00<00:00, 6760.05 examples/s]\\nTraceback (most recent call last):\\n  File \"/root/code/verl/plugins/phimm/scripts/earnings22_clean_eval/preflight.py\", line 89, in <module>\\n    recorded = next(x for x in request[\\'export_assets\\'] if x[\\'path\\'].rsplit(\\'/\\', 1)[-1] == name)\\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\nStopIteration\\nexit status 1\\n')",
+          "evidence": "tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233017Z"
+        }
+      ],
+      "launch_error_resolved_utc": "2026-12-01T23:36:38.210363+00:00",
+      "recovered_artifact_audit": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/blob_recovered/chain1/artifact_audit.json",
+      "recovery_precheck_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261202T001103Z",
+      "recovery_requested_utc": "2026-12-02T00:11:03.825152+00:00"
+    },
+    "chain2": {
+      "pool": "split-s2000-chain2-n1-critical",
+      "pool_uid": "b62ffdbf-da63-4c23-b0e4-a7ab8f581de7",
+      "submission_id": "e22clean-f2082-chain2-20261201-r2",
+      "experiment_name": "e22clean-f2082-chain2-20261201-r2",
+      "chain_size": 2,
+      "context_enable": true,
+      "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+      "phase": "RECOVERY_RESOURCE_REQUEST_PENDING",
+      "lineage": [
+        {
+          "pool": "split-s2000-chain2-n1-critical",
+          "pool_uid": "b62ffdbf-da63-4c23-b0e4-a7ab8f581de7",
+          "submission_id": "e22clean-f2082-chain2-20261201",
+          "experiment_name": "e22clean-f2082-chain2-20261201",
+          "chain_size": 2,
+          "context_enable": true,
+          "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+          "phase": "NATIVE_CONFIRMATION_FAILED",
+          "resource_request_utc": "2026-12-01T21:14:52.939112+00:00",
+          "overrides": [
+            "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+            "trainer.experiment_name=e22clean-f2082-chain2-20261201",
+            "trainer.nnodes=1",
+            "trainer.n_gpus_per_node=8",
+            "trainer.resume_mode=disable",
+            "actor_rollout_ref.model.lora_rank=0",
+            "asr.context_aware.enable=true",
+            "asr.context_aware.validation_source=generated",
+            "asr.context_aware.mode=text",
+            "asr.context_aware.max_history=2",
+            "asr.context_aware.chain_size=2",
+            "data.max_audio_dur=null"
+          ],
+          "resource_observed_utc": "2026-12-02T00:00:26.906682+00:00",
+          "native_observed_utc": "2026-12-01T23:36:21.162677+00:00",
+          "native_pool_suspended": true,
+          "native_pool_status": {
+            "conditions": [
+              {
+                "lastProbeTime": "2026-12-01T23:48:33Z",
+                "lastTransitionTime": "2026-12-01T23:48:33Z",
+                "message": "Not enough Pods are current",
+                "reason": "PodsNotCurrent",
+                "status": "False",
+                "type": "Current"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:33Z",
+                "lastTransitionTime": "2026-12-01T23:48:33Z",
+                "message": "Not enough Pods are scheduled",
+                "reason": "PodsNotScheduled",
+                "status": "False",
+                "type": "Scheduled"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:33Z",
+                "lastTransitionTime": "2026-12-01T23:48:28Z",
+                "message": "Not enough Pods are ready",
+                "reason": "PodsNotReady",
+                "status": "False",
+                "type": "Ready"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:33Z",
+                "lastTransitionTime": "2026-12-01T23:48:33Z",
+                "message": "Pool is suspended",
+                "reason": "Suspended",
+                "status": "True",
+                "type": "Suspended"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:33Z",
+                "lastTransitionTime": "2026-12-01T04:39:46Z",
+                "message": "Coordinator is not finished",
+                "reason": "CoordinatorUnfinished",
+                "status": "False",
+                "type": "Succeeded"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:33Z",
+                "lastTransitionTime": "2026-12-01T04:39:46Z",
+                "message": "Coordinator is not finished",
+                "reason": "CoordinatorUnfinished",
+                "status": "False",
+                "type": "Failed"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:20:39Z",
+                "lastTransitionTime": "2026-12-01T04:39:46Z",
+                "message": "Created all Pods",
+                "reason": "CreatePodsSucceeded",
+                "status": "False",
+                "type": "Forbidden"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:33Z",
+                "lastTransitionTime": "2026-12-01T23:48:22Z",
+                "message": "No resources available for Pods",
+                "reason": "WorkloadUnallocated",
+                "status": "False",
+                "type": "Allocated"
+              }
+            ],
+            "observedGeneration": 11,
+            "revision": "68fb444cbc",
+            "workers": {
+              "failedReplicas": 1,
+              "message": "0/0/0",
+              "phases": "F"
+            }
+          },
+          "control_plane_error": null,
+          "pod_uid": "c772168a-7946-4354-9876-10a8299d4cee",
+          "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+          "launch_attempt_history": [
+            {
+              "utc": "2026-12-01T23:32:28.316058+00:00",
+              "error": "('/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233017Z/chain2_preflight.log', 'ment at: /root/.pyenv/versions/3.12.9\\nResolved 3 packages in 1.75s\\n   Building verl @ file:///root/code/verl\\n   Building vllm-qwen35-audio @ file:///root/code/verl/plugins/qwen35_audio\\n   Building verl-phimm-asr @ file:///root/code/verl/plugins/phimm\\n      Built vllm-qwen35-audio @ file:///root/code/verl/plugins/qwen35_audio\\n      Built verl-phimm-asr @ file:///root/code/verl/plugins/phimm\\n      Built verl @ file:///root/code/verl\\nPrepared 3 packages in 3.01s\\nUninstalled 3 packages in 1ms\\nInstalled 3 packages in 0.72ms\\n - verl==0.10.0.dev0 (from file:///opt/verl-source)\\n + verl==0.10.0.dev0 (from file:///root/code/verl)\\n - verl-phimm-asr==0.1.0 (from file:///opt/verl-source/plugins/phimm)\\n + verl-phimm-asr==0.1.0 (from file:///root/code/verl/plugins/phimm)\\n - vllm-qwen35-audio==0.1.0 (from file:///opt/verl-source/plugins/qwen35_audio)\\n + vllm-qwen35-audio==0.1.0 (from file:///root/code/verl/plugins/qwen35_audio)\\n\\nRenaming fields:   0%|          | 0/273 [00:00<?, ? examples/s]\\nRenaming fields: 100%|██████████| 273/273 [00:00<00:00, 8052.70 examples/s]\\n\\nMap:   0%|          | 0/273 [00:00<?, ? examples/s]\\nMap: 100%|██████████| 273/273 [00:00<00:00, 6002.07 examples/s]\\n\\nMap:   0%|          | 0/273 [00:00<?, ? examples/s]\\nMap: 100%|██████████| 273/273 [00:00<00:00, 10820.48 examples/s]\\n\\nRL formatting:   0%|          | 0/273 [00:00<?, ? examples/s]\\nRL formatting: 100%|██████████| 273/273 [00:00<00:00, 5658.68 examples/s]\\nTraceback (most recent call last):\\n  File \"/root/code/verl/plugins/phimm/scripts/earnings22_clean_eval/preflight.py\", line 89, in <module>\\n    recorded = next(x for x in request[\\'export_assets\\'] if x[\\'path\\'].rsplit(\\'/\\', 1)[-1] == name)\\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\nStopIteration\\nexit status 1\\n')",
+              "evidence": "tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233017Z"
+            }
+          ],
+          "source_snapshot": "3b125c24c9af255042e3b73b3f951e4244221b36",
+          "preflight_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233331Z/chain2_preflight.json",
+          "submitted_utc": "2026-12-01T23:36:05.620386+00:00",
+          "submission_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233331Z/chain2_submission.log",
+          "native_ray_status": "RUNNING",
+          "native_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233609Z/chain2_native.json",
+          "collector_error": "pod boren/split-s2000-chain2-n1-critical-0 does not exist\n",
+          "launch_error_resolved_utc": "2026-12-01T23:36:38.210363+00:00",
+          "collector_error_utc": "2026-12-02T00:00:31.859266+00:00",
+          "recovered_artifact_audit": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/blob_recovered/chain2/artifact_audit.json",
+          "replacement_reason": "Pool suspended and pod lost before durable native SUCCEEDED collection; artifacts audited but completion unconfirmed",
+          "archived_utc": "2026-12-02T00:11:03.825152+00:00"
+        }
+      ],
+      "resource_request_utc": "2026-12-01T21:14:52.939112+00:00",
+      "overrides": [
+        "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+        "trainer.experiment_name=e22clean-f2082-chain2-20261201-r2",
+        "trainer.nnodes=1",
+        "trainer.n_gpus_per_node=8",
+        "trainer.resume_mode=disable",
+        "actor_rollout_ref.model.lora_rank=0",
+        "asr.context_aware.enable=true",
+        "asr.context_aware.validation_source=generated",
+        "asr.context_aware.mode=text",
+        "asr.context_aware.max_history=2",
+        "asr.context_aware.chain_size=2",
+        "data.max_audio_dur=null"
+      ],
+      "resource_observed_utc": "2026-12-02T00:00:26.906682+00:00",
+      "native_pool_suspended": true,
+      "native_pool_status": {
+        "conditions": [
+          {
+            "lastProbeTime": "2026-12-01T23:48:33Z",
+            "lastTransitionTime": "2026-12-01T23:48:33Z",
+            "message": "Not enough Pods are current",
+            "reason": "PodsNotCurrent",
+            "status": "False",
+            "type": "Current"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:33Z",
+            "lastTransitionTime": "2026-12-01T23:48:33Z",
+            "message": "Not enough Pods are scheduled",
+            "reason": "PodsNotScheduled",
+            "status": "False",
+            "type": "Scheduled"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:33Z",
+            "lastTransitionTime": "2026-12-01T23:48:28Z",
+            "message": "Not enough Pods are ready",
+            "reason": "PodsNotReady",
+            "status": "False",
+            "type": "Ready"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:33Z",
+            "lastTransitionTime": "2026-12-01T23:48:33Z",
+            "message": "Pool is suspended",
+            "reason": "Suspended",
+            "status": "True",
+            "type": "Suspended"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:33Z",
+            "lastTransitionTime": "2026-12-01T04:39:46Z",
+            "message": "Coordinator is not finished",
+            "reason": "CoordinatorUnfinished",
+            "status": "False",
+            "type": "Succeeded"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:33Z",
+            "lastTransitionTime": "2026-12-01T04:39:46Z",
+            "message": "Coordinator is not finished",
+            "reason": "CoordinatorUnfinished",
+            "status": "False",
+            "type": "Failed"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:20:39Z",
+            "lastTransitionTime": "2026-12-01T04:39:46Z",
+            "message": "Created all Pods",
+            "reason": "CreatePodsSucceeded",
+            "status": "False",
+            "type": "Forbidden"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:33Z",
+            "lastTransitionTime": "2026-12-01T23:48:22Z",
+            "message": "No resources available for Pods",
+            "reason": "WorkloadUnallocated",
+            "status": "False",
+            "type": "Allocated"
+          }
+        ],
+        "observedGeneration": 11,
+        "revision": "68fb444cbc",
+        "workers": {
+          "failedReplicas": 1,
+          "message": "0/0/0",
+          "phases": "F"
+        }
+      },
+      "control_plane_error": null,
+      "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+      "launch_attempt_history": [
+        {
+          "utc": "2026-12-01T23:32:28.316058+00:00",
+          "error": "('/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233017Z/chain2_preflight.log', 'ment at: /root/.pyenv/versions/3.12.9\\nResolved 3 packages in 1.75s\\n   Building verl @ file:///root/code/verl\\n   Building vllm-qwen35-audio @ file:///root/code/verl/plugins/qwen35_audio\\n   Building verl-phimm-asr @ file:///root/code/verl/plugins/phimm\\n      Built vllm-qwen35-audio @ file:///root/code/verl/plugins/qwen35_audio\\n      Built verl-phimm-asr @ file:///root/code/verl/plugins/phimm\\n      Built verl @ file:///root/code/verl\\nPrepared 3 packages in 3.01s\\nUninstalled 3 packages in 1ms\\nInstalled 3 packages in 0.72ms\\n - verl==0.10.0.dev0 (from file:///opt/verl-source)\\n + verl==0.10.0.dev0 (from file:///root/code/verl)\\n - verl-phimm-asr==0.1.0 (from file:///opt/verl-source/plugins/phimm)\\n + verl-phimm-asr==0.1.0 (from file:///root/code/verl/plugins/phimm)\\n - vllm-qwen35-audio==0.1.0 (from file:///opt/verl-source/plugins/qwen35_audio)\\n + vllm-qwen35-audio==0.1.0 (from file:///root/code/verl/plugins/qwen35_audio)\\n\\nRenaming fields:   0%|          | 0/273 [00:00<?, ? examples/s]\\nRenaming fields: 100%|██████████| 273/273 [00:00<00:00, 8052.70 examples/s]\\n\\nMap:   0%|          | 0/273 [00:00<?, ? examples/s]\\nMap: 100%|██████████| 273/273 [00:00<00:00, 6002.07 examples/s]\\n\\nMap:   0%|          | 0/273 [00:00<?, ? examples/s]\\nMap: 100%|██████████| 273/273 [00:00<00:00, 10820.48 examples/s]\\n\\nRL formatting:   0%|          | 0/273 [00:00<?, ? examples/s]\\nRL formatting: 100%|██████████| 273/273 [00:00<00:00, 5658.68 examples/s]\\nTraceback (most recent call last):\\n  File \"/root/code/verl/plugins/phimm/scripts/earnings22_clean_eval/preflight.py\", line 89, in <module>\\n    recorded = next(x for x in request[\\'export_assets\\'] if x[\\'path\\'].rsplit(\\'/\\', 1)[-1] == name)\\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\nStopIteration\\nexit status 1\\n')",
+          "evidence": "tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233017Z"
+        }
+      ],
+      "launch_error_resolved_utc": "2026-12-01T23:36:38.210363+00:00",
+      "recovered_artifact_audit": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/blob_recovered/chain2/artifact_audit.json",
+      "recovery_precheck_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261202T001103Z",
+      "recovery_requested_utc": "2026-12-02T00:11:03.825152+00:00"
+    },
+    "chainfull": {
+      "pool": "split-s2000-chainfull-n1-critical",
+      "pool_uid": "34e58c71-9f2f-4f74-9e1b-624f6b76eb09",
+      "submission_id": "e22clean-f2082-chainfull-20261201-r2",
+      "experiment_name": "e22clean-f2082-chainfull-20261201-r2",
+      "chain_size": -1,
+      "context_enable": true,
+      "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+      "phase": "RECOVERY_RESOURCE_REQUEST_PENDING",
+      "lineage": [
+        {
+          "pool": "split-s2000-chainfull-n1-critical",
+          "pool_uid": "34e58c71-9f2f-4f74-9e1b-624f6b76eb09",
+          "submission_id": "e22clean-f2082-chainfull-20261201",
+          "experiment_name": "e22clean-f2082-chainfull-20261201",
+          "chain_size": -1,
+          "context_enable": true,
+          "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+          "phase": "NATIVE_CONFIRMATION_FAILED",
+          "resource_request_utc": "2026-12-01T21:14:55.950093+00:00",
+          "overrides": [
+            "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+            "trainer.experiment_name=e22clean-f2082-chainfull-20261201",
+            "trainer.nnodes=1",
+            "trainer.n_gpus_per_node=8",
+            "trainer.resume_mode=disable",
+            "actor_rollout_ref.model.lora_rank=0",
+            "asr.context_aware.enable=true",
+            "asr.context_aware.validation_source=generated",
+            "asr.context_aware.mode=text",
+            "asr.context_aware.max_history=2",
+            "asr.context_aware.chain_size=-1",
+            "data.max_audio_dur=null"
+          ],
+          "resource_observed_utc": "2026-12-02T00:00:28.067199+00:00",
+          "native_observed_utc": "2026-12-01T23:36:23.228008+00:00",
+          "native_pool_suspended": true,
+          "native_pool_status": {
+            "conditions": [
+              {
+                "lastProbeTime": "2026-12-01T23:48:40Z",
+                "lastTransitionTime": "2026-12-01T23:48:40Z",
+                "message": "Not enough Pods are current",
+                "reason": "PodsNotCurrent",
+                "status": "False",
+                "type": "Current"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:40Z",
+                "lastTransitionTime": "2026-12-01T23:48:40Z",
+                "message": "Not enough Pods are scheduled",
+                "reason": "PodsNotScheduled",
+                "status": "False",
+                "type": "Scheduled"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:40Z",
+                "lastTransitionTime": "2026-12-01T23:48:35Z",
+                "message": "Not enough Pods are ready",
+                "reason": "PodsNotReady",
+                "status": "False",
+                "type": "Ready"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:40Z",
+                "lastTransitionTime": "2026-12-01T23:48:40Z",
+                "message": "Pool is suspended",
+                "reason": "Suspended",
+                "status": "True",
+                "type": "Suspended"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:40Z",
+                "lastTransitionTime": "2026-12-01T04:42:00Z",
+                "message": "Coordinator is not finished",
+                "reason": "CoordinatorUnfinished",
+                "status": "False",
+                "type": "Succeeded"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:40Z",
+                "lastTransitionTime": "2026-12-01T04:42:00Z",
+                "message": "Coordinator is not finished",
+                "reason": "CoordinatorUnfinished",
+                "status": "False",
+                "type": "Failed"
+              },
+              {
+                "lastProbeTime": "2026-12-01T06:10:50Z",
+                "lastTransitionTime": "2026-12-01T04:42:00Z",
+                "message": "Created all Pods",
+                "reason": "CreatePodsSucceeded",
+                "status": "False",
+                "type": "Forbidden"
+              },
+              {
+                "lastProbeTime": "2026-12-01T23:48:40Z",
+                "lastTransitionTime": "2026-12-01T23:48:28Z",
+                "message": "No resources available for Pods",
+                "reason": "WorkloadUnallocated",
+                "status": "False",
+                "type": "Allocated"
+              }
+            ],
+            "observedGeneration": 14,
+            "revision": "c4649c96c",
+            "workers": {
+              "failedReplicas": 1,
+              "message": "0/0/0",
+              "phases": "F"
+            }
+          },
+          "control_plane_error": null,
+          "pod_uid": "ac7eef5b-4b57-4480-b65f-d372898f31d3",
+          "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+          "source_snapshot": "3b125c24c9af255042e3b73b3f951e4244221b36",
+          "preflight_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233017Z/chainfull_preflight.json",
+          "submitted_utc": "2026-12-01T23:33:23.601835+00:00",
+          "submission_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233017Z/chainfull_submission.log",
+          "native_ray_status": "RUNNING",
+          "native_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261201T233609Z/chainfull_native.json",
+          "collector_error": "pod boren/split-s2000-chainfull-n1-critical-0 does not exist\n",
+          "collector_error_utc": "2026-12-02T00:00:32.253449+00:00",
+          "recovered_artifact_audit": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/blob_recovered/chainfull/artifact_audit.json",
+          "replacement_reason": "Pool suspended and pod lost before durable native SUCCEEDED collection; artifacts audited but completion unconfirmed",
+          "archived_utc": "2026-12-02T00:11:03.825152+00:00"
+        }
+      ],
+      "resource_request_utc": "2026-12-01T21:14:55.950093+00:00",
+      "overrides": [
+        "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+        "trainer.experiment_name=e22clean-f2082-chainfull-20261201-r2",
+        "trainer.nnodes=1",
+        "trainer.n_gpus_per_node=8",
+        "trainer.resume_mode=disable",
+        "actor_rollout_ref.model.lora_rank=0",
+        "asr.context_aware.enable=true",
+        "asr.context_aware.validation_source=generated",
+        "asr.context_aware.mode=text",
+        "asr.context_aware.max_history=2",
+        "asr.context_aware.chain_size=-1",
+        "data.max_audio_dur=null"
+      ],
+      "resource_observed_utc": "2026-12-02T00:00:28.067199+00:00",
+      "native_pool_suspended": true,
+      "native_pool_status": {
+        "conditions": [
+          {
+            "lastProbeTime": "2026-12-01T23:48:40Z",
+            "lastTransitionTime": "2026-12-01T23:48:40Z",
+            "message": "Not enough Pods are current",
+            "reason": "PodsNotCurrent",
+            "status": "False",
+            "type": "Current"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:40Z",
+            "lastTransitionTime": "2026-12-01T23:48:40Z",
+            "message": "Not enough Pods are scheduled",
+            "reason": "PodsNotScheduled",
+            "status": "False",
+            "type": "Scheduled"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:40Z",
+            "lastTransitionTime": "2026-12-01T23:48:35Z",
+            "message": "Not enough Pods are ready",
+            "reason": "PodsNotReady",
+            "status": "False",
+            "type": "Ready"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:40Z",
+            "lastTransitionTime": "2026-12-01T23:48:40Z",
+            "message": "Pool is suspended",
+            "reason": "Suspended",
+            "status": "True",
+            "type": "Suspended"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:40Z",
+            "lastTransitionTime": "2026-12-01T04:42:00Z",
+            "message": "Coordinator is not finished",
+            "reason": "CoordinatorUnfinished",
+            "status": "False",
+            "type": "Succeeded"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:40Z",
+            "lastTransitionTime": "2026-12-01T04:42:00Z",
+            "message": "Coordinator is not finished",
+            "reason": "CoordinatorUnfinished",
+            "status": "False",
+            "type": "Failed"
+          },
+          {
+            "lastProbeTime": "2026-12-01T06:10:50Z",
+            "lastTransitionTime": "2026-12-01T04:42:00Z",
+            "message": "Created all Pods",
+            "reason": "CreatePodsSucceeded",
+            "status": "False",
+            "type": "Forbidden"
+          },
+          {
+            "lastProbeTime": "2026-12-01T23:48:40Z",
+            "lastTransitionTime": "2026-12-01T23:48:28Z",
+            "message": "No resources available for Pods",
+            "reason": "WorkloadUnallocated",
+            "status": "False",
+            "type": "Allocated"
+          }
+        ],
+        "observedGeneration": 14,
+        "revision": "c4649c96c",
+        "workers": {
+          "failedReplicas": 1,
+          "message": "0/0/0",
+          "phases": "F"
+        }
+      },
+      "control_plane_error": null,
+      "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+      "recovered_artifact_audit": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/blob_recovered/chainfull/artifact_audit.json",
+      "recovery_precheck_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/earnings22_clean_final2082_context_20261201/observations/20261202T001103Z",
+      "recovery_requested_utc": "2026-12-02T00:11:03.825152+00:00"
+    }
+  },
+  "config_name": "eval_earnings22_clean_context_zip",
+  "dataset_uri": "az://orngwus2cresco/data/boren/data/Evaluation/ArtificialAnalysis_seg_presegment_30s/Earnings22-Cleaned-AA/earnings22_cleaned_aa_v1_zip.jsonl",
+  "manifest_sha256": "4cb99b8ba3175c18e427dcfccb86d1f8c4f01092bd56cc43c3cecc2ddb68a075",
+  "export_assets": [
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/audio_embedding.py",
+      "sha256": "f033d8147f7c47413a24013a9958d55c6d9d5140a26cd2c239d5c4f4c05b5f57",
+      "size_bytes": 12548
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/cascade_encoder.py",
+      "sha256": "cf96f040180793731a899510cf97a838cc694bcff0747a8512aa25beded190a0",
+      "size_bytes": 44843
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/config.json",
+      "sha256": "530f52d9faf74dd44e676ffca2cd992b5ea9fc1e56ec10bb59e40b53dc1750d6",
+      "size_bytes": 4019
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/configuration_qwen3_5_audio.py",
+      "sha256": "c06a05e40484fcdaf0d402b801f13dd9b2ac6af1073cda2c90015bda84dd4eab",
+      "size_bytes": 3735
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/export_proof.json",
+      "sha256": "52fe8b54ac045d935d3586f8ff4e3b9153481ddab3427ab6507949ffd4b72d9e",
+      "size_bytes": 73502
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/flash_encoder.py",
+      "sha256": "80976a3ef71b8bb939640b30639ce945309ae3c292cad718eba20eb281628605",
+      "size_bytes": 55893
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/merges.txt",
+      "sha256": "a9d356d7bdf1ef4949e3e748e95b8e10ad9d4e2e838eddc38a0a7b6b94d1db8d",
+      "size_bytes": 3353259
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/modeling_qwen3_5_audio.py",
+      "sha256": "c85b292fbabe989cdc966f0d0bdf9c50db85b93293cec7d2d9dd42a4f195d8aa",
+      "size_bytes": 41178
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/preprocessor_config.json",
+      "sha256": "0aa526c4f2cf5d1258d522c5b08be56c4a50bba17b2d6c3f1bb4be022e1de04a",
+      "size_bytes": 381
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/processing_qwen3_5_audio.py",
+      "sha256": "673a6f7874a705e47aea9eaf3415219ccbacb46158d56596f3237d8c8ee53d35",
+      "size_bytes": 10990
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/tokenizer.json",
+      "sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+      "size_bytes": 12807982
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/tokenizer_config.json",
+      "sha256": "49e2b6e395f959f077f1e992b338919c0d4a9732fc6e613995e06557f843500c",
+      "size_bytes": 16709
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/verify_hf_model.py",
+      "sha256": "b77497002f4a87f374ab567e069dd0972dbb422ba72f4bf757e465a32bedf30a",
+      "size_bytes": 5689
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/vocab.json",
+      "sha256": "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003",
+      "size_bytes": 6722759
+    }
+  ]
+}

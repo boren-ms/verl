@@ -1,0 +1,217 @@
+{
+  "created_utc": "2026-12-01T21:35:40.388683+00:00",
+  "thread_id": "01a2337c-ff97-79c3-93e5-c6d5eeea09bd",
+  "source_thread": "01a232d1-9f55-7301-8875-a9abcb1c9b57",
+  "cluster": "prod-westus2-cw-6",
+  "namespace": "boren",
+  "priority": "team-critical",
+  "team": "team-moonfire-speech",
+  "worktree": "/home/boren/code/verl",
+  "source_checkout": "/home/boren/code/verl",
+  "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+  "launch_hook": "/home/boren/code/verl-mirror/docker/remax/image.rcall.py",
+  "launch_hook_sha256": "a85d1cbabb21554c6c9ae31b6530d9cace2b5b48fa6790734289d593b40bdce6",
+  "config_name": "eval_enus_eer",
+  "config_path": "config/v2611_dev/eval",
+  "topology_per_case": {
+    "nodes": 1,
+    "gpus_per_node": 8
+  },
+  "expected_parents": 125,
+  "expected_segments": 3889,
+  "expected_entities": 8584,
+  "data_sources": [
+    "banking",
+    "medical",
+    "shiproom",
+    "product",
+    "meetings"
+  ],
+  "producer_step": 2082,
+  "hf_export_proof": "/home/boren/code/verl/tmp/run_openasr_exp/split_final2082_openlong_chain_sweep_20261201/final_export_status.json",
+  "history": {
+    "mode": "text",
+    "validation_source": "generated",
+    "max_history": 2
+  },
+  "cases": {
+    "baseline": {
+      "pool": "eer-s3a-n1-critical",
+      "submission_id": "eer-s3a-noctx-20261201",
+      "experiment_name": "eer-s3a-noctx-20261201",
+      "model_uri": "az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/",
+      "chain_size": 1,
+      "context_enable": false,
+      "overrides": [
+        "actor_rollout_ref.model.path=az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/",
+        "trainer.nnodes=1",
+        "trainer.n_gpus_per_node=8",
+        "trainer.resume_mode=disable",
+        "actor_rollout_ref.model.lora_rank=0",
+        "asr.context_aware.enable=false",
+        "asr.context_aware.validation_source=generated",
+        "asr.context_aware.mode=text",
+        "asr.context_aware.max_history=2",
+        "asr.context_aware.chain_size=1",
+        "trainer.experiment_name=eer-s3a-noctx-20261201",
+        "data.max_audio_dur=60"
+      ],
+      "phase": "PREPARING",
+      "lineage": [],
+      "result_root": "az://orngwus2cresco/data/boren/outputs/v2611_eval/eer-s3a-noctx-20261201/val_data_gen"
+    },
+    "chain1": {
+      "pool": "eer-f2082-chain1-n1-critical",
+      "submission_id": "eer-f2082-chain1-20261201",
+      "experiment_name": "eer-f2082-chain1-20261201",
+      "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+      "chain_size": 1,
+      "context_enable": true,
+      "overrides": [
+        "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+        "trainer.nnodes=1",
+        "trainer.n_gpus_per_node=8",
+        "trainer.resume_mode=disable",
+        "actor_rollout_ref.model.lora_rank=0",
+        "asr.context_aware.enable=true",
+        "asr.context_aware.validation_source=generated",
+        "asr.context_aware.mode=text",
+        "asr.context_aware.max_history=2",
+        "asr.context_aware.chain_size=1",
+        "trainer.experiment_name=eer-f2082-chain1-20261201",
+        "data.max_audio_dur=60"
+      ],
+      "phase": "PREPARING",
+      "lineage": [],
+      "result_root": "az://orngwus2cresco/data/boren/outputs/v2611_eval/eer-f2082-chain1-20261201/val_data_gen"
+    },
+    "chain2": {
+      "pool": "eer-f2082-chain2-n1-critical",
+      "submission_id": "eer-f2082-chain2-20261201",
+      "experiment_name": "eer-f2082-chain2-20261201",
+      "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+      "chain_size": 2,
+      "context_enable": true,
+      "overrides": [
+        "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+        "trainer.nnodes=1",
+        "trainer.n_gpus_per_node=8",
+        "trainer.resume_mode=disable",
+        "actor_rollout_ref.model.lora_rank=0",
+        "asr.context_aware.enable=true",
+        "asr.context_aware.validation_source=generated",
+        "asr.context_aware.mode=text",
+        "asr.context_aware.max_history=2",
+        "asr.context_aware.chain_size=2",
+        "trainer.experiment_name=eer-f2082-chain2-20261201",
+        "data.max_audio_dur=60"
+      ],
+      "phase": "PREPARING",
+      "lineage": [],
+      "result_root": "az://orngwus2cresco/data/boren/outputs/v2611_eval/eer-f2082-chain2-20261201/val_data_gen"
+    },
+    "chainfull": {
+      "pool": "eer-f2082-chainfull-n1-critical",
+      "submission_id": "eer-f2082-chainfull-20261201",
+      "experiment_name": "eer-f2082-chainfull-20261201",
+      "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+      "chain_size": -1,
+      "context_enable": true,
+      "overrides": [
+        "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+        "trainer.nnodes=1",
+        "trainer.n_gpus_per_node=8",
+        "trainer.resume_mode=disable",
+        "actor_rollout_ref.model.lora_rank=0",
+        "asr.context_aware.enable=true",
+        "asr.context_aware.validation_source=generated",
+        "asr.context_aware.mode=text",
+        "asr.context_aware.max_history=2",
+        "asr.context_aware.chain_size=-1",
+        "trainer.experiment_name=eer-f2082-chainfull-20261201",
+        "data.max_audio_dur=60"
+      ],
+      "phase": "PREPARING",
+      "lineage": [],
+      "result_root": "az://orngwus2cresco/data/boren/outputs/v2611_eval/eer-f2082-chainfull-20261201/val_data_gen"
+    }
+  },
+  "completed": false,
+  "report_root": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_eer_split_final2082_20261201/reports",
+  "observed_fingerprints": {},
+  "reported_fingerprints": {},
+  "delivered_fingerprints": {},
+  "scope": "Standalone five-dataset EER evaluation only; four source-thread decoding settings; no training.",
+  "export_assets": [
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/audio_embedding.py",
+      "sha256": "f033d8147f7c47413a24013a9958d55c6d9d5140a26cd2c239d5c4f4c05b5f57",
+      "size_bytes": 12548
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/cascade_encoder.py",
+      "sha256": "cf96f040180793731a899510cf97a838cc694bcff0747a8512aa25beded190a0",
+      "size_bytes": 44843
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/config.json",
+      "sha256": "530f52d9faf74dd44e676ffca2cd992b5ea9fc1e56ec10bb59e40b53dc1750d6",
+      "size_bytes": 4019
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/configuration_qwen3_5_audio.py",
+      "sha256": "c06a05e40484fcdaf0d402b801f13dd9b2ac6af1073cda2c90015bda84dd4eab",
+      "size_bytes": 3735
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/export_proof.json",
+      "sha256": "52fe8b54ac045d935d3586f8ff4e3b9153481ddab3427ab6507949ffd4b72d9e",
+      "size_bytes": 73502
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/flash_encoder.py",
+      "sha256": "80976a3ef71b8bb939640b30639ce945309ae3c292cad718eba20eb281628605",
+      "size_bytes": 55893
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/merges.txt",
+      "sha256": "a9d356d7bdf1ef4949e3e748e95b8e10ad9d4e2e838eddc38a0a7b6b94d1db8d",
+      "size_bytes": 3353259
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/modeling_qwen3_5_audio.py",
+      "sha256": "c85b292fbabe989cdc966f0d0bdf9c50db85b93293cec7d2d9dd42a4f195d8aa",
+      "size_bytes": 41178
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/preprocessor_config.json",
+      "sha256": "0aa526c4f2cf5d1258d522c5b08be56c4a50bba17b2d6c3f1bb4be022e1de04a",
+      "size_bytes": 381
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/processing_qwen3_5_audio.py",
+      "sha256": "673a6f7874a705e47aea9eaf3415219ccbacb46158d56596f3237d8c8ee53d35",
+      "size_bytes": 10990
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/tokenizer.json",
+      "sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+      "size_bytes": 12807982
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/tokenizer_config.json",
+      "sha256": "49e2b6e395f959f077f1e992b338919c0d4a9732fc6e613995e06557f843500c",
+      "size_bytes": 16709
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/verify_hf_model.py",
+      "sha256": "b77497002f4a87f374ab567e069dd0972dbb422ba72f4bf757e465a32bedf30a",
+      "size_bytes": 5689
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/vocab.json",
+      "sha256": "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003",
+      "size_bytes": 6722759
+    }
+  ]
+}

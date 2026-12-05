@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from datasets import Dataset
 from omegaconf import OmegaConf
+
 from recipe.phimm.agentic.dataset import ASRDataset
 from recipe.phimm.data.dataset import process_ds
 from recipe.phimm.utils.audio import load_raw_audio
@@ -144,9 +145,7 @@ def test_flat_block_updates_start_and_retains_existing_end():
     result = process_ds(data, audio_augment={"aresample": 44100, "start": 0})
     assert result[0]["audio_path"] == [{"audio_path": "clip.wav", "aresample": 44100, "start": 0, "end": 3}]
     restored = process_ds(result, audio_augment={"start": "10%", "end": "-10%"})
-    assert restored[0]["audio_path"] == [
-        {"audio_path": "clip.wav", "aresample": 44100, "start": "10%", "end": "-10%"}
-    ]
+    assert restored[0]["audio_path"] == [{"audio_path": "clip.wav", "aresample": 44100, "start": "10%", "end": "-10%"}]
 
 
 def test_plain_and_structured_sources_mix_and_load_at_their_own_rates(tmp_path):

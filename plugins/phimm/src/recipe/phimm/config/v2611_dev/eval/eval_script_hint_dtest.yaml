@@ -1,0 +1,140 @@
+# @package _global_
+defaults:
+- eval_base
+- /data/val_data/inhouse/script_hint_dtest@_entity
+- _self_
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/
+    lora_rank: 0
+data:
+  max_audio_dur: 60
+  max_prompt_length: 2048
+  dataloader_num_workers: 0
+  val_data:
+  - ${_entity}
+asr:
+  context_aware:
+    enable: false
+rewards: ${_inhouse_rewards}
+_inhouse_rewards:
+  zh_tw_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: zh-tw
+      compute_eer: false
+  zh_tw_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: zh-tw
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  hr_hr_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: hr-hr
+      compute_eer: false
+  hr_hr_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: hr-hr
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  bs_ba_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: bs-ba
+      compute_eer: false
+  kk_kz_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: kk-kz
+      compute_eer: false
+  ky_kg_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ky-kg
+      compute_eer: false
+  mt_mt_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: mt-mt
+      compute_eer: false
+  sr_rs_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: sr-rs
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  sr_rs_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: sr-rs
+      compute_eer: false
+reward_map: ${_inhouse_reward_map}
+_inhouse_reward_map:
+  zh_tw__conversation_dtest_fy23q2_zh_tw_dtest: zh_tw_ter
+  zh_tw__conversation_onlinemeetings_dtest_fy23q1_zh_tw_dtest: zh_tw_entity
+  zh_tw__dictation_dtest_l_d_fy23q4_zh_tw_dtest: zh_tw_ter
+  zh_tw__conversation_domainset_dtest_banking_entity_fy24q2_zh_tw_dtest_offlinedatacollection: zh_tw_entity
+  zh_tw__conversation_domainset_dtest_medical_entity_fy24q2_zh_tw_dtest_offlinedatacollection: zh_tw_entity
+  hr_hr__conversation_dtest_fy26q3_hr_hr_dtest_offlinedatacollection: hr_hr_ter
+  hr_hr__conversation_onlinemeetings_dtest_fy24q2_hr_hr: hr_hr_entity
+  hr_hr__dictation_dtest_l_d_fy25q2_hr_hr_dtest_offlinedatacollection: hr_hr_ter
+  bs_ba__dictation_dtest_fy23q1_bs_ba_dtest: bs_ba_ter
+  kk_kz__dictation_dtest_fy23q2_kk_kz_dtest: kk_kz_ter
+  ky_kg__conversation_dtest_fy27q2_ky_kg_dtest_offlinedatacollection: ky_kg_ter
+  mt_mt__dictation_dtest_fy23q1_mt_mt_dtest: mt_mt_ter
+  sr_cyrl_rs__conversation_onlinemeetings_dtest_fy24q4_sr_rs_dtest_offlinedatacollection: sr_rs_entity
+  sr_cyrl_rs__dictation_dtest_l_d_fy25q2_sr_rs_dtest_offlinedatacollection: sr_rs_ter
+_inhouse_suites:
+  ter:
+    zh-TW:
+    - zh_tw__conversation_dtest_fy23q2_zh_tw_dtest
+    - zh_tw__conversation_onlinemeetings_dtest_fy23q1_zh_tw_dtest
+    - zh_tw__dictation_dtest_l_d_fy23q4_zh_tw_dtest
+    hr-HR:
+    - hr_hr__conversation_dtest_fy26q3_hr_hr_dtest_offlinedatacollection
+    - hr_hr__conversation_onlinemeetings_dtest_fy24q2_hr_hr
+    - hr_hr__dictation_dtest_l_d_fy25q2_hr_hr_dtest_offlinedatacollection
+    bs-BA:
+    - bs_ba__dictation_dtest_fy23q1_bs_ba_dtest
+    kk-KZ:
+    - kk_kz__dictation_dtest_fy23q2_kk_kz_dtest
+    ky-KG:
+    - ky_kg__conversation_dtest_fy27q2_ky_kg_dtest_offlinedatacollection
+    mt-MT:
+    - mt_mt__dictation_dtest_fy23q1_mt_mt_dtest
+    sr-Cyrl-RS:
+    - sr_cyrl_rs__conversation_onlinemeetings_dtest_fy24q4_sr_rs_dtest_offlinedatacollection
+    - sr_cyrl_rs__dictation_dtest_l_d_fy25q2_sr_rs_dtest_offlinedatacollection
+  eer:
+    zh-TW:
+    - zh_tw__conversation_onlinemeetings_dtest_fy23q1_zh_tw_dtest
+    - zh_tw__conversation_domainset_dtest_banking_entity_fy24q2_zh_tw_dtest_offlinedatacollection
+    - zh_tw__conversation_domainset_dtest_medical_entity_fy24q2_zh_tw_dtest_offlinedatacollection
+    hr-HR:
+    - hr_hr__conversation_onlinemeetings_dtest_fy24q2_hr_hr
+    sr-Cyrl-RS:
+    - sr_cyrl_rs__conversation_onlinemeetings_dtest_fy24q4_sr_rs_dtest_offlinedatacollection
+trainer:
+  experiment_name: tiers-step40-display-script-hints-20261203
+  nnodes: 2
+  n_gpus_per_node: 8
+  resume_mode: disable

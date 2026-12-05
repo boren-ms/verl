@@ -1,0 +1,746 @@
+{
+  "cases": {
+    "script_hint": {
+      "pool": "dtest-tier2-step40-n2-critical",
+      "pool_uid": "c7a8f671-2615-44a8-8f64-9559398880dc",
+      "model_uri": "az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/",
+      "config_name": "eval_script_hint_dtest",
+      "submission_id": "tiers-step40-display-script-hints-20261203",
+      "experiment_name": "tiers-step40-display-script-hints-20261203",
+      "datasets": [
+        "zh_tw__conversation_dtest_fy23q2_zh_tw_dtest",
+        "zh_tw__conversation_onlinemeetings_dtest_fy23q1_zh_tw_dtest",
+        "zh_tw__dictation_dtest_l_d_fy23q4_zh_tw_dtest",
+        "zh_tw__conversation_domainset_dtest_banking_entity_fy24q2_zh_tw_dtest_offlinedatacollection",
+        "zh_tw__conversation_domainset_dtest_medical_entity_fy24q2_zh_tw_dtest_offlinedatacollection",
+        "hr_hr__conversation_dtest_fy26q3_hr_hr_dtest_offlinedatacollection",
+        "hr_hr__conversation_onlinemeetings_dtest_fy24q2_hr_hr",
+        "hr_hr__dictation_dtest_l_d_fy25q2_hr_hr_dtest_offlinedatacollection",
+        "bs_ba__dictation_dtest_fy23q1_bs_ba_dtest",
+        "kk_kz__dictation_dtest_fy23q2_kk_kz_dtest",
+        "ky_kg__conversation_dtest_fy27q2_ky_kg_dtest_offlinedatacollection",
+        "mt_mt__dictation_dtest_fy23q1_mt_mt_dtest",
+        "sr_cyrl_rs__conversation_onlinemeetings_dtest_fy24q4_sr_rs_dtest_offlinedatacollection",
+        "sr_cyrl_rs__dictation_dtest_l_d_fy25q2_sr_rs_dtest_offlinedatacollection"
+      ],
+      "dataset_count": 14,
+      "ter_count": 12,
+      "eer_count": 5,
+      "locales": 7,
+      "manifest_evidence": [
+        {
+          "tier": "Tier2",
+          "locale": "zh-TW",
+          "data_locale": "zh-TW",
+          "language": "Chinese",
+          "domain": "Conversation_DTEST_FY23Q2_zh-TW_DTEST",
+          "data_source": "zh_tw__conversation_dtest_fy23q2_zh_tw_dtest",
+          "reference_root": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/zh-TW",
+          "reference_manifest": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/zh-TW/Conversation_DTEST_FY23Q2_zh-TW_DTEST/test.jsonl",
+          "source_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_segments_v1/zh-TW/Conversation_DTEST_FY23Q2_zh-TW_DTEST/test.jsonl",
+          "manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier2/zh-TW/Conversation_DTEST_FY23Q2_zh-TW_DTEST.jsonl",
+          "metrics": [
+            "ter"
+          ],
+          "reference_percent": {
+            "ter": 15.35
+          },
+          "reference_labels": {
+            "ter": "Conversation_DTEST_FY23Q2"
+          },
+          "txflow_id": "dbf68eb4-8d2c-4120-9957-c89caf849d31",
+          "expected_corp_reference_bytes": 1288837,
+          "original_missing_segment_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/InhouseASR_2605_seg_presegment_30s/zh-TW/Conversation_DTEST_FY23Q2_zh-TW_DTEST/test.jsonl",
+          "derived_segment_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_tiers_step40_20261203/derived_segments/zh_tw__conversation_dtest_fy23q2_zh_tw_dtest/receipt.json",
+          "derived_segment_sha256": "daf763c1f36a32d42cac691c9a05c94c8392235e84391c9cbde2fb8893f04a27",
+          "segmentation_provenance": {
+            "model_path": "/home/boren/code/verl/plugins/phimm/src/recipe/phimm/utils/svad/resource/svad_seq_quant.onnx",
+            "model_sha256": "3c2d861af959682278e186dc5f7185fb17f27db9480c0bcb21baf182e75dde39",
+            "max_seconds_general": 30,
+            "max_seconds_entity": 40,
+            "source_revision": "fa0fe75ffbb28397058a3fa96a2842de6540b889",
+            "source_sha256": {
+              "svad.py": "303970b47e9ccd82a2c09dc0aa263add961155d579f05974e44b3d59c29e4e67",
+              "featurizer.py": "61d2bb4b8c6006e241b5fe1a1170146d7265d0899df338e5e3376b9da8685163"
+            },
+            "onnxruntime": "1.22.1",
+            "inference_threads": 1,
+            "note": "Unmodified MoE SVAD algorithm; CPU session thread count bounded. Newly generated boundaries are not proved identical to historical reference decoding."
+          },
+          "scoring_locale": "zh-tw",
+          "manifest_sha256": "9f328537000a519d066ae579eca8adbaf7d7b2ea14ab8922e8b1226fbc3588f1",
+          "parents": 23,
+          "segments": 789,
+          "source_sha256": {
+            "reference_manifest": "95264b0ed54a8f57fdac2e18acc164b3711928a9c89db6c01856e40eed22c88c",
+            "source_manifest": "daf763c1f36a32d42cac691c9a05c94c8392235e84391c9cbde2fb8893f04a27"
+          },
+          "script_hint_prompt": "Transcribe the audio clip into text.<audio>\nThe language is Chinese. Use Traditional Chinese for the transcription."
+        },
+        {
+          "tier": "Tier2",
+          "locale": "zh-TW",
+          "data_locale": "zh-TW",
+          "language": "Chinese",
+          "domain": "Conversation_OnlineMeetings_DTEST_FY23Q1_zh-TW_DTEST",
+          "data_source": "zh_tw__conversation_onlinemeetings_dtest_fy23q1_zh_tw_dtest",
+          "reference_root": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/zh-TW",
+          "reference_manifest": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/zh-TW/Conversation_OnlineMeetings_DTEST_FY23Q1_zh-TW_DTEST/test.jsonl",
+          "source_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_segments_v1/zh-TW/Conversation_OnlineMeetings_DTEST_FY23Q1_zh-TW_DTEST/test.jsonl",
+          "manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier2/zh-TW/Conversation_OnlineMeetings_DTEST_FY23Q1_zh-TW_DTEST.jsonl",
+          "metrics": [
+            "ter",
+            "eer"
+          ],
+          "reference_percent": {
+            "ter": 13.51,
+            "eer": 50.42
+          },
+          "reference_labels": {
+            "ter": "Conversation_OnlineMeetings_DTEST_FY23Q1",
+            "eer": "Conversation_OnlineMeetings_DTEST_FY23Q1"
+          },
+          "txflow_id": "42d5ef30-a647-44e8-b739-e110a1617096",
+          "expected_corp_reference_bytes": 1173911,
+          "original_missing_segment_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/InhouseASR_2605_seg_presegment_30s/zh-TW/Conversation_OnlineMeetings_DTEST_FY23Q1_zh-TW_DTEST/test.jsonl",
+          "derived_segment_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_tiers_step40_20261203/derived_segments/zh_tw__conversation_onlinemeetings_dtest_fy23q1_zh_tw_dtest/receipt.json",
+          "derived_segment_sha256": "1aa7695107114de1e15bf144c105c13c40c439e58c8246b24bd7caadb5cad29e",
+          "segmentation_provenance": {
+            "model_path": "/home/boren/code/verl/plugins/phimm/src/recipe/phimm/utils/svad/resource/svad_seq_quant.onnx",
+            "model_sha256": "3c2d861af959682278e186dc5f7185fb17f27db9480c0bcb21baf182e75dde39",
+            "max_seconds_general": 30,
+            "max_seconds_entity": 40,
+            "source_revision": "fa0fe75ffbb28397058a3fa96a2842de6540b889",
+            "source_sha256": {
+              "svad.py": "303970b47e9ccd82a2c09dc0aa263add961155d579f05974e44b3d59c29e4e67",
+              "featurizer.py": "61d2bb4b8c6006e241b5fe1a1170146d7265d0899df338e5e3376b9da8685163"
+            },
+            "onnxruntime": "1.22.1",
+            "inference_threads": 1,
+            "note": "Unmodified MoE SVAD algorithm; CPU session thread count bounded. Newly generated boundaries are not proved identical to historical reference decoding."
+          },
+          "scoring_locale": "zh-tw",
+          "manifest_sha256": "d38e6ae909de042060de54b455c5e1f80bd35f5743f282dc0500de0f76cdfebe",
+          "parents": 10,
+          "segments": 770,
+          "source_sha256": {
+            "reference_manifest": "abf3864bf369f8a7c1dc146f5202c5af4d0236b9106219bd3dacb215bc4fa9bf",
+            "source_manifest": "1aa7695107114de1e15bf144c105c13c40c439e58c8246b24bd7caadb5cad29e"
+          },
+          "script_hint_prompt": "Transcribe the audio clip into text.<audio>\nThe language is Chinese. Use Traditional Chinese for the transcription."
+        },
+        {
+          "tier": "Tier2",
+          "locale": "zh-TW",
+          "data_locale": "zh-TW",
+          "language": "Chinese",
+          "domain": "Dictation_DTEST_L_D_FY23Q4_zh-TW_DTEST",
+          "data_source": "zh_tw__dictation_dtest_l_d_fy23q4_zh_tw_dtest",
+          "reference_root": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/zh-TW",
+          "reference_manifest": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/zh-TW/Dictation_DTEST_L_D_FY23Q4_zh-TW_DTEST/test.jsonl",
+          "source_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_segments_v1/zh-TW/Dictation_DTEST_L_D_FY23Q4_zh-TW_DTEST/test.jsonl",
+          "manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier2/zh-TW/Dictation_DTEST_L_D_FY23Q4_zh-TW_DTEST.jsonl",
+          "metrics": [
+            "ter"
+          ],
+          "reference_percent": {
+            "ter": 10.02
+          },
+          "reference_labels": {
+            "ter": "Dictation_DTEST_L_D_FY23Q4"
+          },
+          "txflow_id": "4365e910-190a-417f-ba4a-e64956be3895",
+          "expected_corp_reference_bytes": 717381,
+          "original_missing_segment_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/InhouseASR_2605_seg_presegment_30s/zh-TW/Dictation_DTEST_L_D_FY23Q4_zh-TW_DTEST/test.jsonl",
+          "derived_segment_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_tiers_step40_20261203/derived_segments/zh_tw__dictation_dtest_l_d_fy23q4_zh_tw_dtest/receipt.json",
+          "derived_segment_sha256": "42039ce004de69b6b369c4051649cd9a602f9c7948d93785f5dd9359b7a191f6",
+          "segmentation_provenance": {
+            "model_path": "/home/boren/code/verl/plugins/phimm/src/recipe/phimm/utils/svad/resource/svad_seq_quant.onnx",
+            "model_sha256": "3c2d861af959682278e186dc5f7185fb17f27db9480c0bcb21baf182e75dde39",
+            "max_seconds_general": 30,
+            "max_seconds_entity": 40,
+            "source_revision": "fa0fe75ffbb28397058a3fa96a2842de6540b889",
+            "source_sha256": {
+              "svad.py": "303970b47e9ccd82a2c09dc0aa263add961155d579f05974e44b3d59c29e4e67",
+              "featurizer.py": "61d2bb4b8c6006e241b5fe1a1170146d7265d0899df338e5e3376b9da8685163"
+            },
+            "onnxruntime": "1.22.1",
+            "inference_threads": 1,
+            "note": "Unmodified MoE SVAD algorithm; CPU session thread count bounded. Newly generated boundaries are not proved identical to historical reference decoding."
+          },
+          "scoring_locale": "zh-tw",
+          "manifest_sha256": "6ae90591da193cfd53f602f5fdaa1e5c13c66073c48788ebda89f8e99e4c22e0",
+          "parents": 73,
+          "segments": 698,
+          "source_sha256": {
+            "reference_manifest": "c79855a88cee3e6d2ad21b2980301f80aa48c9483ff75709ba1aa0b03a4020ba",
+            "source_manifest": "42039ce004de69b6b369c4051649cd9a602f9c7948d93785f5dd9359b7a191f6"
+          },
+          "script_hint_prompt": "Transcribe the audio clip into text.<audio>\nThe language is Chinese. Use Traditional Chinese for the transcription."
+        },
+        {
+          "tier": "Tier2",
+          "locale": "zh-TW",
+          "data_locale": "zh-TW",
+          "language": "Chinese",
+          "domain": "Conversation_DomainSet_DTEST_Banking_Entity_FY24Q2_zh-TW_DTEST_OfflineDataCollection",
+          "data_source": "zh_tw__conversation_domainset_dtest_banking_entity_fy24q2_zh_tw_dtest_offlinedatacollection",
+          "reference_root": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/zh-TW",
+          "reference_manifest": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/zh-TW/Conversation_DomainSet_DTEST_Banking_Entity_FY24Q2_zh-TW_DTEST_OfflineDataCollection/test.jsonl",
+          "source_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_segments_v1/zh-TW/Conversation_DomainSet_DTEST_Banking_Entity_FY24Q2_zh-TW_DTEST_OfflineDataCollection/test.jsonl",
+          "manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier2/zh-TW/Conversation_DomainSet_DTEST_Banking_Entity_FY24Q2_zh-TW_DTEST_OfflineDataCollection.jsonl",
+          "metrics": [
+            "eer"
+          ],
+          "reference_percent": {
+            "eer": 15.13
+          },
+          "reference_labels": {
+            "eer": "Conversation_DomainSet_DTEST_Banking_Entity_FY24Q2"
+          },
+          "txflow_id": "2a08bbf3-9682-442e-8fd7-63030b30f8cc",
+          "expected_corp_reference_bytes": 1249411,
+          "original_missing_segment_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/InhouseASR_2605_seg_presegment/zh-TW/Conversation_DomainSet_DTEST_Banking_Entity_FY24Q2_zh-TW_DTEST_OfflineDataCollection/test.jsonl",
+          "derived_segment_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_tiers_step40_20261203/derived_segments/zh_tw__conversation_domainset_dtest_banking_entity_fy24q2_zh_tw_dtest_offlinedatacollection/receipt.json",
+          "derived_segment_sha256": "8ab06b8c2cc5e87343899a9e7fcc668270b824f3b8f5b069bc58cedd40a73544",
+          "segmentation_provenance": {
+            "model_path": "/home/boren/code/verl/plugins/phimm/src/recipe/phimm/utils/svad/resource/svad_seq_quant.onnx",
+            "model_sha256": "3c2d861af959682278e186dc5f7185fb17f27db9480c0bcb21baf182e75dde39",
+            "max_seconds_general": 30,
+            "max_seconds_entity": 40,
+            "source_revision": "fa0fe75ffbb28397058a3fa96a2842de6540b889",
+            "source_sha256": {
+              "svad.py": "303970b47e9ccd82a2c09dc0aa263add961155d579f05974e44b3d59c29e4e67",
+              "featurizer.py": "61d2bb4b8c6006e241b5fe1a1170146d7265d0899df338e5e3376b9da8685163"
+            },
+            "onnxruntime": "1.22.1",
+            "inference_threads": 1,
+            "note": "Unmodified MoE SVAD algorithm; CPU session thread count bounded. Newly generated boundaries are not proved identical to historical reference decoding."
+          },
+          "scoring_locale": "zh-tw",
+          "manifest_sha256": "398ac3225f9dd8caf0b126a86e304e7222f9bd0ec559633d2d32b75934c39548",
+          "parents": 12,
+          "segments": 601,
+          "source_sha256": {
+            "reference_manifest": "03107dc2c107bc00e983f582bcf77dac8e542b436b578243261b303f29a36950",
+            "source_manifest": "8ab06b8c2cc5e87343899a9e7fcc668270b824f3b8f5b069bc58cedd40a73544"
+          },
+          "script_hint_prompt": "Transcribe the audio clip into text.<audio>\nThe language is Chinese. Use Traditional Chinese for the transcription."
+        },
+        {
+          "tier": "Tier2",
+          "locale": "zh-TW",
+          "data_locale": "zh-TW",
+          "language": "Chinese",
+          "domain": "Conversation_DomainSet_DTEST_Medical_Entity_FY24Q2_zh-TW_DTEST_OfflineDataCollection",
+          "data_source": "zh_tw__conversation_domainset_dtest_medical_entity_fy24q2_zh_tw_dtest_offlinedatacollection",
+          "reference_root": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/zh-TW",
+          "reference_manifest": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/zh-TW/Conversation_DomainSet_DTEST_Medical_Entity_FY24Q2_zh-TW_DTEST_OfflineDataCollection/test.jsonl",
+          "source_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_segments_v1/zh-TW/Conversation_DomainSet_DTEST_Medical_Entity_FY24Q2_zh-TW_DTEST_OfflineDataCollection/test.jsonl",
+          "manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier2/zh-TW/Conversation_DomainSet_DTEST_Medical_Entity_FY24Q2_zh-TW_DTEST_OfflineDataCollection.jsonl",
+          "metrics": [
+            "eer"
+          ],
+          "reference_percent": {
+            "eer": 8.98
+          },
+          "reference_labels": {
+            "eer": "Conversation_DomainSet_DTEST_Medical_Entity_FY24Q2"
+          },
+          "txflow_id": "c1647118-a18a-4adc-90f8-3f8462459f4a",
+          "expected_corp_reference_bytes": 1354875,
+          "original_missing_segment_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/InhouseASR_2605_seg_presegment/zh-TW/Conversation_DomainSet_DTEST_Medical_Entity_FY24Q2_zh-TW_DTEST_OfflineDataCollection/test.jsonl",
+          "derived_segment_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_tiers_step40_20261203/derived_segments/zh_tw__conversation_domainset_dtest_medical_entity_fy24q2_zh_tw_dtest_offlinedatacollection/receipt.json",
+          "derived_segment_sha256": "d618d9633c938a029f39927dba4ef08d78e927a481bba1291bcd72df228c4aaf",
+          "segmentation_provenance": {
+            "model_path": "/home/boren/code/verl/plugins/phimm/src/recipe/phimm/utils/svad/resource/svad_seq_quant.onnx",
+            "model_sha256": "3c2d861af959682278e186dc5f7185fb17f27db9480c0bcb21baf182e75dde39",
+            "max_seconds_general": 30,
+            "max_seconds_entity": 40,
+            "source_revision": "fa0fe75ffbb28397058a3fa96a2842de6540b889",
+            "source_sha256": {
+              "svad.py": "303970b47e9ccd82a2c09dc0aa263add961155d579f05974e44b3d59c29e4e67",
+              "featurizer.py": "61d2bb4b8c6006e241b5fe1a1170146d7265d0899df338e5e3376b9da8685163"
+            },
+            "onnxruntime": "1.22.1",
+            "inference_threads": 1,
+            "note": "Unmodified MoE SVAD algorithm; CPU session thread count bounded. Newly generated boundaries are not proved identical to historical reference decoding."
+          },
+          "scoring_locale": "zh-tw",
+          "manifest_sha256": "a92f77f7da321ebb6914a53627d26e9044fab783d114424bdae14e0a3be0ef51",
+          "parents": 10,
+          "segments": 603,
+          "source_sha256": {
+            "reference_manifest": "5706d39f3b01e9ebd8128be2e876cf5fe4fe196a350bc0e0acf2a6bad47343a7",
+            "source_manifest": "d618d9633c938a029f39927dba4ef08d78e927a481bba1291bcd72df228c4aaf"
+          },
+          "script_hint_prompt": "Transcribe the audio clip into text.<audio>\nThe language is Chinese. Use Traditional Chinese for the transcription."
+        },
+        {
+          "tier": "Tier3",
+          "locale": "hr-HR",
+          "data_locale": "hr-HR",
+          "language": "Croatian",
+          "domain": "Conversation_DTEST_FY26Q3_hr-HR_DTEST_OfflineDataCollection",
+          "data_source": "hr_hr__conversation_dtest_fy26q3_hr_hr_dtest_offlinedatacollection",
+          "reference_root": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/hr-HR",
+          "reference_manifest": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/hr-HR/Conversation_DTEST_FY26Q3_hr-HR_DTEST_OfflineDataCollection/test.jsonl",
+          "source_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_segments_v1/hr-HR/Conversation_DTEST_FY26Q3_hr-HR_DTEST_OfflineDataCollection/test.jsonl",
+          "manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier3/hr-HR/Conversation_DTEST_FY26Q3_hr-HR_DTEST_OfflineDataCollection.jsonl",
+          "metrics": [
+            "ter"
+          ],
+          "reference_percent": {
+            "ter": 23.38
+          },
+          "reference_labels": {
+            "ter": "Conversation_DTEST_FY26Q3"
+          },
+          "txflow_id": "d92a5a45-b4b4-4558-9e5b-2e6e790cd821",
+          "expected_corp_reference_bytes": 591583,
+          "original_missing_segment_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/InhouseASR_2605_seg_presegment_30s/hr-HR/Conversation_DTEST_FY26Q3_hr-HR_DTEST_OfflineDataCollection/test.jsonl",
+          "derived_segment_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_tiers_step40_20261203/derived_segments/hr_hr__conversation_dtest_fy26q3_hr_hr_dtest_offlinedatacollection/receipt.json",
+          "derived_segment_sha256": "a1bf117c6d84dc7221c39d8402c3a5d27a699e20794d244101753e5e7ad6f03c",
+          "segmentation_provenance": {
+            "model_path": "/home/boren/code/verl/plugins/phimm/src/recipe/phimm/utils/svad/resource/svad_seq_quant.onnx",
+            "model_sha256": "3c2d861af959682278e186dc5f7185fb17f27db9480c0bcb21baf182e75dde39",
+            "max_seconds_general": 30,
+            "max_seconds_entity": 40,
+            "source_revision": "fa0fe75ffbb28397058a3fa96a2842de6540b889",
+            "source_sha256": {
+              "svad.py": "303970b47e9ccd82a2c09dc0aa263add961155d579f05974e44b3d59c29e4e67",
+              "featurizer.py": "61d2bb4b8c6006e241b5fe1a1170146d7265d0899df338e5e3376b9da8685163"
+            },
+            "onnxruntime": "1.22.1",
+            "inference_threads": 1,
+            "note": "Unmodified MoE SVAD algorithm; CPU session thread count bounded. Newly generated boundaries are not proved identical to historical reference decoding."
+          },
+          "scoring_locale": "hr-hr",
+          "manifest_sha256": "598bc60e556e52c2371e43800df66ccf230b9191043495f1e8ec7dd6938e945d",
+          "parents": 60,
+          "segments": 758,
+          "source_sha256": {
+            "reference_manifest": "a1166d27cd3482a4224121ad248e4f4ff4998c954710690f524d65e6849a0111",
+            "source_manifest": "a1bf117c6d84dc7221c39d8402c3a5d27a699e20794d244101753e5e7ad6f03c"
+          },
+          "script_hint_prompt": "Transcribe the audio clip into text.<audio>\nThe language is Croatian. Use Croatian Latin script for the transcription."
+        },
+        {
+          "tier": "Tier3",
+          "locale": "hr-HR",
+          "data_locale": "hr-HR",
+          "language": "Croatian",
+          "domain": "Conversation_OnlineMeetings_DTEST_FY24Q2_hr-HR",
+          "data_source": "hr_hr__conversation_onlinemeetings_dtest_fy24q2_hr_hr",
+          "reference_root": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/hr-HR",
+          "reference_manifest": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/hr-HR/Conversation_OnlineMeetings_DTEST_FY24Q2_hr-HR/test.jsonl",
+          "source_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_segments_v1/hr-HR/Conversation_OnlineMeetings_DTEST_FY24Q2_hr-HR/test.jsonl",
+          "manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier3/hr-HR/Conversation_OnlineMeetings_DTEST_FY24Q2_hr-HR.jsonl",
+          "metrics": [
+            "ter",
+            "eer"
+          ],
+          "reference_percent": {
+            "ter": 22.4,
+            "eer": 29.39
+          },
+          "reference_labels": {
+            "ter": "Conversation_OnlineMeetings_DTEST_FY24Q2",
+            "eer": "Conversation_OnlineMeetings_DTEST_FY24Q2"
+          },
+          "txflow_id": "d8e3357e-4a47-4c1d-9ef3-b0fcff5e3bda",
+          "expected_corp_reference_bytes": 578594,
+          "original_missing_segment_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/InhouseASR_2605_seg_presegment_30s/hr-HR/Conversation_OnlineMeetings_DTEST_FY24Q2_hr-HR/test.jsonl",
+          "derived_segment_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_tiers_step40_20261203/derived_segments/hr_hr__conversation_onlinemeetings_dtest_fy24q2_hr_hr/receipt.json",
+          "derived_segment_sha256": "b6d76bd1d1a12dd56230cdd2518e65bd8029523eaab0dc8ff63269b63785411a",
+          "segmentation_provenance": {
+            "model_path": "/home/boren/code/verl/plugins/phimm/src/recipe/phimm/utils/svad/resource/svad_seq_quant.onnx",
+            "model_sha256": "3c2d861af959682278e186dc5f7185fb17f27db9480c0bcb21baf182e75dde39",
+            "max_seconds_general": 30,
+            "max_seconds_entity": 40,
+            "source_revision": "fa0fe75ffbb28397058a3fa96a2842de6540b889",
+            "source_sha256": {
+              "svad.py": "303970b47e9ccd82a2c09dc0aa263add961155d579f05974e44b3d59c29e4e67",
+              "featurizer.py": "61d2bb4b8c6006e241b5fe1a1170146d7265d0899df338e5e3376b9da8685163"
+            },
+            "onnxruntime": "1.22.1",
+            "inference_threads": 1,
+            "note": "Unmodified MoE SVAD algorithm; CPU session thread count bounded. Newly generated boundaries are not proved identical to historical reference decoding."
+          },
+          "scoring_locale": "hr-hr",
+          "manifest_sha256": "c5994c4fc609160a9a9eaa0aec60b151daadb34b55c0e0e464a0dc7d87a10842",
+          "parents": 56,
+          "segments": 788,
+          "source_sha256": {
+            "reference_manifest": "e5f51af288efd23e1be90f7fe7255c01b3d70e430f386c8ace389fd14563bc43",
+            "source_manifest": "b6d76bd1d1a12dd56230cdd2518e65bd8029523eaab0dc8ff63269b63785411a"
+          },
+          "script_hint_prompt": "Transcribe the audio clip into text.<audio>\nThe language is Croatian. Use Croatian Latin script for the transcription."
+        },
+        {
+          "tier": "Tier3",
+          "locale": "hr-HR",
+          "data_locale": "hr-HR",
+          "language": "Croatian",
+          "domain": "Dictation_DTEST_L_D_FY25Q2_hr-HR_DTEST_OfflineDataCollection",
+          "data_source": "hr_hr__dictation_dtest_l_d_fy25q2_hr_hr_dtest_offlinedatacollection",
+          "reference_root": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/hr-HR",
+          "reference_manifest": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/hr-HR/Dictation_DTEST_L_D_FY25Q2_hr-HR_DTEST_OfflineDataCollection/test.jsonl",
+          "source_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_segments_v1/hr-HR/Dictation_DTEST_L_D_FY25Q2_hr-HR_DTEST_OfflineDataCollection/test.jsonl",
+          "manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier3/hr-HR/Dictation_DTEST_L_D_FY25Q2_hr-HR_DTEST_OfflineDataCollection.jsonl",
+          "metrics": [
+            "ter"
+          ],
+          "reference_percent": {
+            "ter": 14.28
+          },
+          "reference_labels": {
+            "ter": "Dictation_DTEST_L_D_FY25Q2"
+          },
+          "txflow_id": "82415021-ca84-48d6-8926-abca5143581f",
+          "expected_corp_reference_bytes": 570174,
+          "original_missing_segment_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/InhouseASR_2605_seg_presegment_30s/hr-HR/Dictation_DTEST_L_D_FY25Q2_hr-HR_DTEST_OfflineDataCollection/test.jsonl",
+          "derived_segment_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_tiers_step40_20261203/derived_segments/hr_hr__dictation_dtest_l_d_fy25q2_hr_hr_dtest_offlinedatacollection/receipt.json",
+          "derived_segment_sha256": "d630c84ee8ddc1d86a4b1c45bcfb857ed415fa7c217577355679126dde6a2305",
+          "segmentation_provenance": {
+            "model_path": "/home/boren/code/verl/plugins/phimm/src/recipe/phimm/utils/svad/resource/svad_seq_quant.onnx",
+            "model_sha256": "3c2d861af959682278e186dc5f7185fb17f27db9480c0bcb21baf182e75dde39",
+            "max_seconds_general": 30,
+            "max_seconds_entity": 40,
+            "source_revision": "fa0fe75ffbb28397058a3fa96a2842de6540b889",
+            "source_sha256": {
+              "svad.py": "303970b47e9ccd82a2c09dc0aa263add961155d579f05974e44b3d59c29e4e67",
+              "featurizer.py": "61d2bb4b8c6006e241b5fe1a1170146d7265d0899df338e5e3376b9da8685163"
+            },
+            "onnxruntime": "1.22.1",
+            "inference_threads": 1,
+            "note": "Unmodified MoE SVAD algorithm; CPU session thread count bounded. Newly generated boundaries are not proved identical to historical reference decoding."
+          },
+          "scoring_locale": "hr-hr",
+          "manifest_sha256": "0dc87e48143005caa4f48aa2f15f786c3d1ca5f5be3f02137a328f3e2eeb5f7b",
+          "parents": 199,
+          "segments": 749,
+          "source_sha256": {
+            "reference_manifest": "05adf9924a3325a08d75ff20fcd940f7a5fc2fc301f0958926c2c646f564c351",
+            "source_manifest": "d630c84ee8ddc1d86a4b1c45bcfb857ed415fa7c217577355679126dde6a2305"
+          },
+          "script_hint_prompt": "Transcribe the audio clip into text.<audio>\nThe language is Croatian. Use Croatian Latin script for the transcription."
+        },
+        {
+          "tier": "Tier4",
+          "locale": "bs-BA",
+          "data_locale": "bs-BA",
+          "language": "Bosnian",
+          "domain": "Dictation_DTEST_FY23Q1_bs-BA_DTEST",
+          "data_source": "bs_ba__dictation_dtest_fy23q1_bs_ba_dtest",
+          "reference_root": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/bs-BA",
+          "reference_manifest": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/bs-BA/Dictation_DTEST_FY23Q1_bs-BA_DTEST/test.jsonl",
+          "source_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_segments_v1/bs-BA/Dictation_DTEST_FY23Q1_bs-BA_DTEST/test.jsonl",
+          "manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/bs-BA/Dictation_DTEST_FY23Q1_bs-BA_DTEST.jsonl",
+          "metrics": [
+            "ter"
+          ],
+          "reference_percent": {
+            "ter": 24.46
+          },
+          "reference_labels": {
+            "ter": "Dictation_DTEST_FY23Q1"
+          },
+          "txflow_id": "ac365d17-16f5-4894-b608-8247c247dbbf",
+          "expected_corp_reference_bytes": 1417978,
+          "original_missing_segment_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/InhouseASR_2605_seg_presegment_30s/bs-BA/Dictation_DTEST_FY23Q1_bs-BA_DTEST/test.jsonl",
+          "derived_segment_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_tiers_step40_20261203/derived_segments/bs_ba__dictation_dtest_fy23q1_bs_ba_dtest/receipt.json",
+          "derived_segment_sha256": "e430f60e1799436784d805b76f43ad20b2685a78a7a0429e04ec9891e5295d57",
+          "segmentation_provenance": {
+            "model_path": "/home/boren/code/verl/plugins/phimm/src/recipe/phimm/utils/svad/resource/svad_seq_quant.onnx",
+            "model_sha256": "3c2d861af959682278e186dc5f7185fb17f27db9480c0bcb21baf182e75dde39",
+            "max_seconds_general": 30,
+            "max_seconds_entity": 40,
+            "source_revision": "fa0fe75ffbb28397058a3fa96a2842de6540b889",
+            "source_sha256": {
+              "svad.py": "303970b47e9ccd82a2c09dc0aa263add961155d579f05974e44b3d59c29e4e67",
+              "featurizer.py": "61d2bb4b8c6006e241b5fe1a1170146d7265d0899df338e5e3376b9da8685163"
+            },
+            "onnxruntime": "1.22.1",
+            "inference_threads": 1,
+            "note": "Unmodified MoE SVAD algorithm; CPU session thread count bounded. Newly generated boundaries are not proved identical to historical reference decoding."
+          },
+          "scoring_locale": "bs-ba",
+          "manifest_sha256": "4bc24e7b5b3394f77ff8850f056ab9a6b617e544075fd672580fee0591cdc755",
+          "parents": 3297,
+          "segments": 3297,
+          "source_sha256": {
+            "reference_manifest": "3064028de343fc529718abec7ec1851146d3aff1026abf6d45f6877530776575",
+            "source_manifest": "e430f60e1799436784d805b76f43ad20b2685a78a7a0429e04ec9891e5295d57"
+          },
+          "script_hint_prompt": "Transcribe the audio clip into text.<audio>\nThe language is Bosnian. Use Bosnian Latin script for the transcription."
+        },
+        {
+          "tier": "Tier4",
+          "locale": "kk-KZ",
+          "data_locale": "kk-KZ",
+          "language": "Kazakh",
+          "domain": "Dictation_DTEST_FY23Q2_kk-KZ_DTEST",
+          "data_source": "kk_kz__dictation_dtest_fy23q2_kk_kz_dtest",
+          "reference_root": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/kk-KZ",
+          "reference_manifest": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/kk-KZ/Dictation_DTEST_FY23Q2_kk-KZ_DTEST/test.jsonl",
+          "source_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_segments_v1/kk-KZ/Dictation_DTEST_FY23Q2_kk-KZ_DTEST/test.jsonl",
+          "manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/kk-KZ/Dictation_DTEST_FY23Q2_kk-KZ_DTEST.jsonl",
+          "metrics": [
+            "ter"
+          ],
+          "reference_percent": {
+            "ter": 59.8
+          },
+          "reference_labels": {
+            "ter": "Dictation_DTEST_FY23Q2"
+          },
+          "txflow_id": "a117c841-7ce1-4187-a1cf-58315dc11305",
+          "expected_corp_reference_bytes": 852054,
+          "original_missing_segment_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/InhouseASR_2605_seg_presegment_30s/kk-KZ/Dictation_DTEST_FY23Q2_kk-KZ_DTEST/test.jsonl",
+          "derived_segment_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_tiers_step40_20261203/derived_segments/kk_kz__dictation_dtest_fy23q2_kk_kz_dtest/receipt.json",
+          "derived_segment_sha256": "110d4738e44b6fb37a659f3d02ce7450444d56729ef3b5fc1308ea8742e0499a",
+          "segmentation_provenance": {
+            "model_path": "/home/boren/code/verl/plugins/phimm/src/recipe/phimm/utils/svad/resource/svad_seq_quant.onnx",
+            "model_sha256": "3c2d861af959682278e186dc5f7185fb17f27db9480c0bcb21baf182e75dde39",
+            "max_seconds_general": 30,
+            "max_seconds_entity": 40,
+            "source_revision": "fa0fe75ffbb28397058a3fa96a2842de6540b889",
+            "source_sha256": {
+              "svad.py": "303970b47e9ccd82a2c09dc0aa263add961155d579f05974e44b3d59c29e4e67",
+              "featurizer.py": "61d2bb4b8c6006e241b5fe1a1170146d7265d0899df338e5e3376b9da8685163"
+            },
+            "onnxruntime": "1.22.1",
+            "inference_threads": 1,
+            "note": "Unmodified MoE SVAD algorithm; CPU session thread count bounded. Newly generated boundaries are not proved identical to historical reference decoding."
+          },
+          "scoring_locale": "kk-kz",
+          "manifest_sha256": "b73e4f4dfc28a45ceac8dda52ca2b5a2507368b0a97aaf6687f729bc51ac3898",
+          "parents": 1348,
+          "segments": 1348,
+          "source_sha256": {
+            "reference_manifest": "7ee534f490cbb2e2463ea5ed7d5e02140d1c8c720ea1142654c3741307acfe62",
+            "source_manifest": "110d4738e44b6fb37a659f3d02ce7450444d56729ef3b5fc1308ea8742e0499a"
+          },
+          "script_hint_prompt": "Transcribe the audio clip into text.<audio>\nThe language is Kazakh. Use Kazakh Cyrillic script for the transcription."
+        },
+        {
+          "tier": "Tier4",
+          "locale": "ky-KG",
+          "data_locale": "ky-KG",
+          "language": "Kirghiz",
+          "domain": "Conversation_DTEST_FY27Q2_ky-KG_DTEST_OfflineDataCollection",
+          "data_source": "ky_kg__conversation_dtest_fy27q2_ky_kg_dtest_offlinedatacollection",
+          "reference_root": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/ky-KG",
+          "reference_manifest": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/ky-KG/Conversation_DTEST_FY27Q2_ky-KG_DTEST_OfflineDataCollection/test.jsonl",
+          "source_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_segments_v1/ky-KG/Conversation_DTEST_FY27Q2_ky-KG_DTEST_OfflineDataCollection/test.jsonl",
+          "manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ky-KG/Conversation_DTEST_FY27Q2_ky-KG_DTEST_OfflineDataCollection.jsonl",
+          "metrics": [
+            "ter"
+          ],
+          "reference_percent": {
+            "ter": 77.66
+          },
+          "reference_labels": {
+            "ter": "Conversation_DTEST_FY27Q2"
+          },
+          "txflow_id": "03cc0449-5ecc-4659-bffb-bf29013a9e61",
+          "expected_corp_reference_bytes": 550322,
+          "original_missing_segment_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/InhouseASR_2605_seg_presegment_30s/ky-KG/Conversation_DTEST_FY27Q2_ky-KG_DTEST_OfflineDataCollection/test.jsonl",
+          "derived_segment_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_tiers_step40_20261203/derived_segments/ky_kg__conversation_dtest_fy27q2_ky_kg_dtest_offlinedatacollection/receipt.json",
+          "derived_segment_sha256": "cc6cfc0a61321925a99870fb2e1a16a8f3491a0bf1055b480ee9b648d90d8f61",
+          "segmentation_provenance": {
+            "model_path": "/home/boren/code/verl/plugins/phimm/src/recipe/phimm/utils/svad/resource/svad_seq_quant.onnx",
+            "model_sha256": "3c2d861af959682278e186dc5f7185fb17f27db9480c0bcb21baf182e75dde39",
+            "max_seconds_general": 30,
+            "max_seconds_entity": 40,
+            "source_revision": "fa0fe75ffbb28397058a3fa96a2842de6540b889",
+            "source_sha256": {
+              "svad.py": "303970b47e9ccd82a2c09dc0aa263add961155d579f05974e44b3d59c29e4e67",
+              "featurizer.py": "61d2bb4b8c6006e241b5fe1a1170146d7265d0899df338e5e3376b9da8685163"
+            },
+            "onnxruntime": "1.22.1",
+            "inference_threads": 1,
+            "note": "Unmodified MoE SVAD algorithm; CPU session thread count bounded. Newly generated boundaries are not proved identical to historical reference decoding."
+          },
+          "scoring_locale": "ky-kg",
+          "manifest_sha256": "0509dff58b2a51192f2d08e5c3009eea7998e5ef723438723dcbc0c0753949c2",
+          "parents": 4,
+          "segments": 1579,
+          "source_sha256": {
+            "reference_manifest": "4003cd0f660a80dbca261844eab654b863192a0b34d9e4adefcb2aa37b967b3d",
+            "source_manifest": "cc6cfc0a61321925a99870fb2e1a16a8f3491a0bf1055b480ee9b648d90d8f61"
+          },
+          "script_hint_prompt": "Transcribe the audio clip into text.<audio>\nThe language is Kirghiz. Use Kyrgyz Cyrillic script for the transcription."
+        },
+        {
+          "tier": "Tier4",
+          "locale": "mt-MT",
+          "data_locale": "mt-MT",
+          "language": "Maltese",
+          "domain": "Dictation_DTEST_FY23Q1_mt-MT_DTEST",
+          "data_source": "mt_mt__dictation_dtest_fy23q1_mt_mt_dtest",
+          "reference_root": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/mt-MT",
+          "reference_manifest": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/mt-MT/Dictation_DTEST_FY23Q1_mt-MT_DTEST/test.jsonl",
+          "source_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_segments_v1/mt-MT/Dictation_DTEST_FY23Q1_mt-MT_DTEST/test.jsonl",
+          "manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/mt-MT/Dictation_DTEST_FY23Q1_mt-MT_DTEST.jsonl",
+          "metrics": [
+            "ter"
+          ],
+          "reference_percent": {
+            "ter": 67.43
+          },
+          "reference_labels": {
+            "ter": "Dictation_DTEST_FY23Q1"
+          },
+          "txflow_id": "2a74550d-8d8e-486d-9793-00f9251f2838",
+          "expected_corp_reference_bytes": 1751232,
+          "original_missing_segment_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/InhouseASR_2605_seg_presegment_30s/mt-MT/Dictation_DTEST_FY23Q1_mt-MT_DTEST/test.jsonl",
+          "derived_segment_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_tiers_step40_20261203/derived_segments/mt_mt__dictation_dtest_fy23q1_mt_mt_dtest/receipt.json",
+          "derived_segment_sha256": "2ccedb4426d755e9928fac8b4ed84080f72bfc2a4ae5cc5e6234556c76f65a22",
+          "segmentation_provenance": {
+            "model_path": "/home/boren/code/verl/plugins/phimm/src/recipe/phimm/utils/svad/resource/svad_seq_quant.onnx",
+            "model_sha256": "3c2d861af959682278e186dc5f7185fb17f27db9480c0bcb21baf182e75dde39",
+            "max_seconds_general": 30,
+            "max_seconds_entity": 40,
+            "source_revision": "fa0fe75ffbb28397058a3fa96a2842de6540b889",
+            "source_sha256": {
+              "svad.py": "303970b47e9ccd82a2c09dc0aa263add961155d579f05974e44b3d59c29e4e67",
+              "featurizer.py": "61d2bb4b8c6006e241b5fe1a1170146d7265d0899df338e5e3376b9da8685163"
+            },
+            "onnxruntime": "1.22.1",
+            "inference_threads": 1,
+            "note": "Unmodified MoE SVAD algorithm; CPU session thread count bounded. Newly generated boundaries are not proved identical to historical reference decoding."
+          },
+          "scoring_locale": "mt-mt",
+          "manifest_sha256": "00fc68a97e939f0c03a53ee27c572907c6a02e668c4a69b97447bc17a0c7632c",
+          "parents": 3280,
+          "segments": 3280,
+          "source_sha256": {
+            "reference_manifest": "a3bba820e90f563e354c7dcf01ca7fbb72c4f7c9d7e01c8cbcbb61266eb154fb",
+            "source_manifest": "2ccedb4426d755e9928fac8b4ed84080f72bfc2a4ae5cc5e6234556c76f65a22"
+          },
+          "script_hint_prompt": "Transcribe the audio clip into text.<audio>\nThe language is Maltese. Use Maltese Latin script for the transcription."
+        },
+        {
+          "tier": "Tier4",
+          "locale": "sr-Cyrl-RS",
+          "data_locale": "sr-RS",
+          "language": "Serbian",
+          "domain": "Conversation_OnlineMeetings_DTEST_FY24Q4_sr-RS_DTEST_OfflineDataCollection",
+          "data_source": "sr_cyrl_rs__conversation_onlinemeetings_dtest_fy24q4_sr_rs_dtest_offlinedatacollection",
+          "reference_root": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/sr-RS",
+          "reference_manifest": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/sr-RS/Conversation_OnlineMeetings_DTEST_FY24Q4_sr-RS_DTEST_OfflineDataCollection/test.jsonl",
+          "source_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_segments_v1/sr-RS/Conversation_OnlineMeetings_DTEST_FY24Q4_sr-RS_DTEST_OfflineDataCollection/test.jsonl",
+          "manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/sr-Cyrl-RS/Conversation_OnlineMeetings_DTEST_FY24Q4_sr-RS_DTEST_OfflineDataCollection.jsonl",
+          "metrics": [
+            "ter",
+            "eer"
+          ],
+          "reference_percent": {
+            "ter": 113.33,
+            "eer": 100.0
+          },
+          "reference_labels": {
+            "ter": "Conversation_OnlineMeetings_DTEST_FY24Q4",
+            "eer": "Conversation_OnlineMeetings_DTEST_FY24Q4"
+          },
+          "txflow_id": "0318ac51-fddd-43df-bae5-bba8f7d70c7d",
+          "expected_corp_reference_bytes": 859621,
+          "original_missing_segment_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/InhouseASR_2605_seg_presegment_30s/sr-RS/Conversation_OnlineMeetings_DTEST_FY24Q4_sr-RS_DTEST_OfflineDataCollection/test.jsonl",
+          "derived_segment_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_tiers_step40_20261203/derived_segments/sr_cyrl_rs__conversation_onlinemeetings_dtest_fy24q4_sr_rs_dtest_offlinedatacollection/receipt.json",
+          "derived_segment_sha256": "f1c4b6bbe8bd090bae95c97190d9245f5e85f209e38e1c50755f9acdf4a66ab7",
+          "segmentation_provenance": {
+            "model_path": "/home/boren/code/verl/plugins/phimm/src/recipe/phimm/utils/svad/resource/svad_seq_quant.onnx",
+            "model_sha256": "3c2d861af959682278e186dc5f7185fb17f27db9480c0bcb21baf182e75dde39",
+            "max_seconds_general": 30,
+            "max_seconds_entity": 40,
+            "source_revision": "fa0fe75ffbb28397058a3fa96a2842de6540b889",
+            "source_sha256": {
+              "svad.py": "303970b47e9ccd82a2c09dc0aa263add961155d579f05974e44b3d59c29e4e67",
+              "featurizer.py": "61d2bb4b8c6006e241b5fe1a1170146d7265d0899df338e5e3376b9da8685163"
+            },
+            "onnxruntime": "1.22.1",
+            "inference_threads": 1,
+            "note": "Unmodified MoE SVAD algorithm; CPU session thread count bounded. Newly generated boundaries are not proved identical to historical reference decoding."
+          },
+          "scoring_locale": "sr-rs",
+          "manifest_sha256": "e18df90df82b734c7d9a58b6138d9dcf04dbb24861d25eced031cc1d929ec7ee",
+          "parents": 49,
+          "segments": 730,
+          "source_sha256": {
+            "reference_manifest": "52cd3e355787f54336dd9c62088a7960e76c6613a71c3e433c9b7ae582928778",
+            "source_manifest": "f1c4b6bbe8bd090bae95c97190d9245f5e85f209e38e1c50755f9acdf4a66ab7"
+          },
+          "script_hint_prompt": "Transcribe the audio clip into text.<audio>\nThe language is Serbian. Use Serbian Cyrillic script for the transcription."
+        },
+        {
+          "tier": "Tier4",
+          "locale": "sr-Cyrl-RS",
+          "data_locale": "sr-RS",
+          "language": "Serbian",
+          "domain": "Dictation_DTEST_L_D_FY25Q2_sr-RS_DTEST_OfflineDataCollection",
+          "data_source": "sr_cyrl_rs__dictation_dtest_l_d_fy25q2_sr_rs_dtest_offlinedatacollection",
+          "reference_root": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/sr-RS",
+          "reference_manifest": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/sr-RS/Dictation_DTEST_L_D_FY25Q2_sr-RS_DTEST_OfflineDataCollection/test.jsonl",
+          "source_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_segments_v1/sr-RS/Dictation_DTEST_L_D_FY25Q2_sr-RS_DTEST_OfflineDataCollection/test.jsonl",
+          "manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/sr-Cyrl-RS/Dictation_DTEST_L_D_FY25Q2_sr-RS_DTEST_OfflineDataCollection.jsonl",
+          "metrics": [
+            "ter"
+          ],
+          "reference_percent": {
+            "ter": 98.89
+          },
+          "reference_labels": {
+            "ter": "Dictation_DTEST_L_D_FY25Q2"
+          },
+          "txflow_id": "e8b286b6-fd90-4262-acd3-21c23284a2b0",
+          "expected_corp_reference_bytes": 1027815,
+          "original_missing_segment_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/InhouseASR_2605_seg_presegment_30s/sr-RS/Dictation_DTEST_L_D_FY25Q2_sr-RS_DTEST_OfflineDataCollection/test.jsonl",
+          "derived_segment_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_tiers_step40_20261203/derived_segments/sr_cyrl_rs__dictation_dtest_l_d_fy25q2_sr_rs_dtest_offlinedatacollection/receipt.json",
+          "derived_segment_sha256": "587e7e0c8974e5b57d5eee9595ded15c9cb8839ff6acb453998e205338a67d12",
+          "segmentation_provenance": {
+            "model_path": "/home/boren/code/verl/plugins/phimm/src/recipe/phimm/utils/svad/resource/svad_seq_quant.onnx",
+            "model_sha256": "3c2d861af959682278e186dc5f7185fb17f27db9480c0bcb21baf182e75dde39",
+            "max_seconds_general": 30,
+            "max_seconds_entity": 40,
+            "source_revision": "fa0fe75ffbb28397058a3fa96a2842de6540b889",
+            "source_sha256": {
+              "svad.py": "303970b47e9ccd82a2c09dc0aa263add961155d579f05974e44b3d59c29e4e67",
+              "featurizer.py": "61d2bb4b8c6006e241b5fe1a1170146d7265d0899df338e5e3376b9da8685163"
+            },
+            "onnxruntime": "1.22.1",
+            "inference_threads": 1,
+            "note": "Unmodified MoE SVAD algorithm; CPU session thread count bounded. Newly generated boundaries are not proved identical to historical reference decoding."
+          },
+          "scoring_locale": "sr-rs",
+          "manifest_sha256": "f533d8e3da30bdafa4999a7e8d45f0c028621ea50685386ef7a48eabe8cb133b",
+          "parents": 200,
+          "segments": 944,
+          "source_sha256": {
+            "reference_manifest": "4366983eddc48531e97dee0d9067ec936b0a3a9ec06e027af57cb9c114b89d4f",
+            "source_manifest": "587e7e0c8974e5b57d5eee9595ded15c9cb8839ff6acb453998e205338a67d12"
+          },
+          "script_hint_prompt": "Transcribe the audio clip into text.<audio>\nThe language is Serbian. Use Serbian Cyrillic script for the transcription."
+        }
+      ],
+      "parents": 8621,
+      "segments": 16934,
+      "local_output": "/root/checkpoints/v2611_eval/tiers-step40-display-script-hints-20261203",
+      "blob_output": "az://orngwus2cresco/data/boren/outputs/v2611_eval/tiers-step40-display-script-hints-20261203",
+      "overrides": [
+        "trainer.experiment_name=tiers-step40-display-script-hints-20261203",
+        "trainer.nnodes=2",
+        "trainer.n_gpus_per_node=8",
+        "trainer.resume_mode=disable",
+        "actor_rollout_ref.model.lora_rank=0",
+        "asr.context_aware.enable=false"
+      ],
+      "phase": "PREPARED_AWAITING_RESUME",
+      "data_ready": true,
+      "source_audit_status": "VERIFIED",
+      "source_audit_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_tiers_step40_20261203/script_hint_rerun/source_audit.json",
+      "prompt_changes": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_tiers_step40_20261203/script_hint_rerun/prompt_changes.json"
+    }
+  }
+}

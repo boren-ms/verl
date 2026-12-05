@@ -1,0 +1,999 @@
+# @package data.val_data
+# Generated from inhouse_dtest_tiers/catalog.json; see tiers_dtest.md.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/as-IN/Dictation_DisplayGPT.jsonl
+  add_task_info:
+    style: display
+    language: Assamese
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: as_in__dictation_displaygpt
+        language: Assamese
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Assamese.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: &id001
+      - audio_path
+      - parent_audio_path
+      - entity_transcription
+      - n_segments
+      - reference_scope
+      - source_manifest
+      - reference_manifest
+      - locale
+      - data_locale
+      - tier
+      - suites
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/bn-IN/Dictation_DisplayGPT.jsonl
+  add_task_info:
+    style: display
+    language: Bengali
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: bn_in__dictation_displaygpt
+        language: Bengali
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Bengali.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/bn-IN/DeviceCommands_DisplayGPT.jsonl
+  add_task_info:
+    style: display
+    language: Bengali
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: bn_in__devicecommands_displaygpt
+        language: Bengali
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Bengali.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/et-EE/Conversation_OnlineMeetings_DTEST_FY24Q4_2_et-EE_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Estonian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: et_ee__conversation_onlinemeetings_dtest_fy24q4_2_et_ee_dtest_offlinedatacollection
+        language: Estonian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Estonian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/et-EE/Dictation_DTEST_L_D_FY25Q2_et-EE_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Estonian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: et_ee__dictation_dtest_l_d_fy25q2_et_ee_dtest_offlinedatacollection
+        language: Estonian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Estonian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/lt-LT/Conversation_OnlineMeetings_DTEST_FY24Q4_2_lt-LT_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Lithuanian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: lt_lt__conversation_onlinemeetings_dtest_fy24q4_2_lt_lt_dtest_offlinedatacollection
+        language: Lithuanian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Lithuanian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/lt-LT/Dictation_DTEST_L_D_FY25Q2_lt-LT_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Lithuanian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: lt_lt__dictation_dtest_l_d_fy25q2_lt_lt_dtest_offlinedatacollection
+        language: Lithuanian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Lithuanian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ml-IN/Dictation_DisplayGPT.jsonl
+  add_task_info:
+    style: display
+    language: Malayalam
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ml_in__dictation_displaygpt
+        language: Malayalam
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Malayalam.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ml-IN/DeviceCommands_DisplayGPT.jsonl
+  add_task_info:
+    style: display
+    language: Malayalam
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ml_in__devicecommands_displaygpt
+        language: Malayalam
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Malayalam.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/or-IN/Dictation_DisplayGPT.jsonl
+  add_task_info:
+    style: display
+    language: Odia
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: or_in__dictation_displaygpt
+        language: Odia
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Odia.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/pa-IN/Dictation_DisplayGPT.jsonl
+  add_task_info:
+    style: display
+    language: Punjabi
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: pa_in__dictation_displaygpt
+        language: Punjabi
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Punjabi.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ur-IN/Dictation_DisplayGPT.jsonl
+  add_task_info:
+    style: display
+    language: Urdu
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ur_in__dictation_displaygpt
+        language: Urdu
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Urdu.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/af-ZA/Dictation_DTEST_FY22Q3_af-ZA_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Afrikaans
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: af_za__dictation_dtest_fy22q3_af_za_dtest
+        language: Afrikaans
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Afrikaans.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/am-ET/Dictation_DTEST_FY22Q3_am-ET_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Amharic
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: am_et__dictation_dtest_fy22q3_am_et_dtest
+        language: Amharic
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Amharic.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/az-AZ/Dictation_DTEST_FY23Q2_az-AZ_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Azerbaijani
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: az_az__dictation_dtest_fy23q2_az_az_dtest
+        language: Azerbaijani
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Azerbaijani.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/bs-BA/Dictation_DTEST_FY23Q1_bs-BA_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Bosnian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: bs_ba__dictation_dtest_fy23q1_bs_ba_dtest
+        language: Bosnian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Bosnian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/dv-MV/Dictation_DTEST_FY27Q2_dv-MV_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Dhivehi
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: dv_mv__dictation_dtest_fy27q2_dv_mv_dtest_offlinedatacollection
+        language: Dhivehi
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Dhivehi.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/dz-BT/Dictation_DTEST_FY27Q2_dz-BT_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Dzongkha
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: dz_bt__dictation_dtest_fy27q2_dz_bt_dtest_offlinedatacollection
+        language: Dzongkha
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Dzongkha.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/fil-PH/Dictation_DTEST_FY26Q2_fil-PH_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Filipino
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fil_ph__dictation_dtest_fy26q2_fil_ph_dtest_offlinedatacollection
+        language: Filipino
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Filipino.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/fj-FJ/Dictation_DTEST_FY27Q2_fj-FJ_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Fijian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fj_fj__dictation_dtest_fy27q2_fj_fj_dtest_offlinedatacollection
+        language: Fijian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Fijian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ga-IE/Dictation_DTEST_FY23Q1_ga-IE_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Irish
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ga_ie__dictation_dtest_fy23q1_ga_ie_dtest
+        language: Irish
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Irish.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/gl-ES/Dictation_DTEST_FY23Q1_gl-ES_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Galician
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: gl_es__dictation_dtest_fy23q1_gl_es_dtest
+        language: Galician
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Galician.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ha-NG/Dictation_DTEST_FY27Q2_ha-NG_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Hausa
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ha_ng__dictation_dtest_fy27q2_ha_ng_dtest_offlinedatacollection
+        language: Hausa
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Hausa.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ht-HT/Conversation_DTEST_FY27Q2_ht-HT_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Haitian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ht_ht__conversation_dtest_fy27q2_ht_ht_dtest_offlinedatacollection
+        language: Haitian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Haitian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/hy-AM/Dictation_DTEST_FY23Q2_hy-AM_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Armenian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: hy_am__dictation_dtest_fy23q2_hy_am_dtest
+        language: Armenian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Armenian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ig-NG/Dictation_DTEST_FY27Q2_ig-NG_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Igbo
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ig_ng__dictation_dtest_fy27q2_ig_ng_dtest_offlinedatacollection
+        language: Igbo
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Igbo.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/is-IS/Dictation_DTEST_FY22Q3_is-IS_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Icelandic
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: is_is__dictation_dtest_fy22q3_is_is_dtest
+        language: Icelandic
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Icelandic.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/jv-ID/Dictation_DTEST_FY22Q3_jv-ID_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Javanese
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: jv_id__dictation_dtest_fy22q3_jv_id_dtest
+        language: Javanese
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Javanese.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ka-GE/Dictation_DTEST_FY23Q2_ka-GE_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Georgian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ka_ge__dictation_dtest_fy23q2_ka_ge_dtest
+        language: Georgian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Georgian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/kk-KZ/Dictation_DTEST_FY23Q2_kk-KZ_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Kazakh
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: kk_kz__dictation_dtest_fy23q2_kk_kz_dtest
+        language: Kazakh
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Kazakh.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/km-KH/Dictation_DTEST_FY22Q3_km-KH_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Khmer
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: km_kh__dictation_dtest_fy22q3_km_kh_dtest
+        language: Khmer
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Khmer.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ky-KG/Conversation_DTEST_FY27Q2_ky-KG_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Kirghiz
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ky_kg__conversation_dtest_fy27q2_ky_kg_dtest_offlinedatacollection
+        language: Kirghiz
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Kirghiz.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/lo-LA/Dictation_DTEST_FY22Q3_lo-LA_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Lao
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: lo_la__dictation_dtest_fy22q3_lo_la_dtest
+        language: Lao
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Lao.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/mg-MG/Dictation_DTEST_FY27Q2_mg-MG_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Malagasy
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: mg_mg__dictation_dtest_fy27q2_mg_mg_dtest_offlinedatacollection
+        language: Malagasy
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Malagasy.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/mk-MK/Conversation_DTEST_FY27Q2_mk-MK_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Macedonian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: mk_mk__conversation_dtest_fy27q2_mk_mk_dtest_offlinedatacollection
+        language: Macedonian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Macedonian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/mk-MK/Dictation_DTEST_FY22Q3_mk-MK_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Macedonian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: mk_mk__dictation_dtest_fy22q3_mk_mk_dtest
+        language: Macedonian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Macedonian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/mn-MN/Dictation_DTEST_FY23Q2_mn-MN_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Mongolian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: mn_mn__dictation_dtest_fy23q2_mn_mn_dtest
+        language: Mongolian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Mongolian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/mt-MT/Dictation_DTEST_FY23Q1_mt-MT_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Maltese
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: mt_mt__dictation_dtest_fy23q1_mt_mt_dtest
+        language: Maltese
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Maltese.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/my-MM/Dictation_DTEST_FY22Q3_my-MM_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Burmese
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: my_mm__dictation_dtest_fy22q3_my_mm_dtest
+        language: Burmese
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Burmese.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ne-NP/Dictation_DTEST_FY23Q2_ne-NP_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Nepali (macrolanguage)
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ne_np__dictation_dtest_fy23q2_ne_np_dtest
+        language: Nepali (macrolanguage)
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Nepali (macrolanguage).'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ny-MW/Dictation_DTEST_FY27Q2_ny-MW_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Nyanja
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ny_mw__dictation_dtest_fy27q2_ny_mw_dtest_offlinedatacollection
+        language: Nyanja
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Nyanja.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ps-AF/Dictation_DTEST_FY23Q1_ps-AF_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Pushto
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ps_af__dictation_dtest_fy23q1_ps_af_dtest
+        language: Pushto
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Pushto.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/rn-BI/Dictation_DTEST_FY27Q2_rn-BI_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Rundi
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: rn_bi__dictation_dtest_fy27q2_rn_bi_dtest_offlinedatacollection
+        language: Rundi
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Rundi.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/rw-RW/Dictation_DTEST_FY27Q2_rw-RW_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Kinyarwanda
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: rw_rw__dictation_dtest_fy27q2_rw_rw_dtest_offlinedatacollection
+        language: Kinyarwanda
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Kinyarwanda.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/so-SO/Dictation_DTEST_FY22Q3_so-SO_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Somali
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: so_so__dictation_dtest_fy22q3_so_so_dtest
+        language: Somali
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Somali.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/sr-Cyrl-RS/Conversation_OnlineMeetings_DTEST_FY24Q4_sr-RS_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Serbian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: sr_cyrl_rs__conversation_onlinemeetings_dtest_fy24q4_sr_rs_dtest_offlinedatacollection
+        language: Serbian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Serbian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/sr-Cyrl-RS/Dictation_DTEST_L_D_FY25Q2_sr-RS_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Serbian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: sr_cyrl_rs__dictation_dtest_l_d_fy25q2_sr_rs_dtest_offlinedatacollection
+        language: Serbian
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Serbian.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/su-ID/Dictation_DTEST_FY27Q2_su-ID_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Sundanese
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: su_id__dictation_dtest_fy27q2_su_id_dtest_offlinedatacollection
+        language: Sundanese
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Sundanese.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/sw-KE/Dictation_DTEST_FY21Q3_sw-KE_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Swahili
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: sw_ke__dictation_dtest_fy21q3_sw_ke_dtest
+        language: Swahili
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Swahili.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/tg-TJ/Dictation_DTEST_FY27Q2_tg-TJ_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Tajik
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: tg_tj__dictation_dtest_fy27q2_tg_tj_dtest_offlinedatacollection
+        language: Tajik
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Tajik.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ti-ER/Dictation_DTEST_FY27Q2_ti-ER_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Tigrinya
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ti_er__dictation_dtest_fy27q2_ti_er_dtest_offlinedatacollection
+        language: Tigrinya
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Tigrinya.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/tk-TM/Dictation_DTEST_FY27Q2_tk-TM_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Turkmen
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: tk_tm__dictation_dtest_fy27q2_tk_tm_dtest_offlinedatacollection
+        language: Turkmen
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Turkmen.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/tn-BW/Dictation_DTEST_FY27Q2_tn-BW_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Tswana
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: tn_bw__dictation_dtest_fy27q2_tn_bw_dtest_offlinedatacollection
+        language: Tswana
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Tswana.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/tpi-PG/Dictation_DTEST_FY27Q2_tpi-PG_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Tok Pisin
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: tpi_pg__dictation_dtest_fy27q2_tpi_pg_dtest_offlinedatacollection
+        language: Tok Pisin
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Tok Pisin.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/uz-UZ/Dictation_DTEST_FY22Q3_uz-UZ_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Uzbek
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: uz_uz__dictation_dtest_fy22q3_uz_uz_dtest
+        language: Uzbek
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Uzbek.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/yo-NG/Dictation_DTEST_FY27Q2_yo-NG_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Yoruba
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: yo_ng__dictation_dtest_fy27q2_yo_ng_dtest_offlinedatacollection
+        language: Yoruba
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Yoruba.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/zu-ZA/Dictation_DTEST_FY22Q3_zu-ZA_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Zulu
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: zu_za__dictation_dtest_fy22q3_zu_za_dtest
+        language: Zulu
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Zulu.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier4/ha-NE/Dictation_DTEST_FY23Q1_ha-NE_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Hausa
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ha_ne__dictation_dtest_fy23q1_ha_ne_dtest
+        language: Hausa
+        prompt: 'Transcribe the audio clip into text.<audio>
+
+          The language is Hausa.'
+    verl_format:
+      prompt_key: prompt
+      extra_keys: *id001

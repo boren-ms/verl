@@ -63,32 +63,119 @@ LANGUAGES = {
 LANG_CODE_TO_NAME = {code: name.capitalize() for name, code in LANGUAGES.items()}
 LANG_NAME_MAPPING = {"mandarin": "chinese"}
 
+# Additional MoE language IDs used by multilingual locale metadata. Existing
+# language names/codes remain stable for older configurations.
+LANG_CODE_TO_NAME.update(
+    {
+        "am": "Amharic",
+        "ast": "Asturian",
+        "az": "Azerbaijani",
+        "be": "Belarusian",
+        "bs": "Bosnian",
+        "ceb": "Cebuano",
+        "ckb": "Central Kurdish",
+        "dv": "Dhivehi",
+        "dz": "Dzongkha",
+        "ff": "Fulah",
+        "fil": "Filipino",
+        "fj": "Fijian",
+        "ga": "Irish",
+        "ha": "Hausa",
+        "ht": "Haitian Creole",
+        "hy": "Armenian",
+        "ig": "Igbo",
+        "jv": "Javanese",
+        "ka": "Georgian",
+        "kam": "Kamba",
+        "kea": "Kabuverdianu",
+        "kk": "Kazakh",
+        "km": "Khmer",
+        "ky": "Kyrgyz",
+        "lb": "Luxembourgish",
+        "lg": "Ganda",
+        "ln": "Lingala",
+        "lo": "Lao",
+        "luo": "Luo",
+        "mg": "Malagasy",
+        "mi": "Maori",
+        "mk": "Macedonian",
+        "mn": "Mongolian",
+        "mt": "Maltese",
+        "my": "Burmese",
+        "nb": "Norwegian",
+        "ne": "Nepali",
+        "nso": "Northern Sotho",
+        "ny": "Chichewa",
+        "oc": "Occitan",
+        "om": "Oromo",
+        "ps": "Pashto",
+        "rn": "Kirundi",
+        "rw": "Kinyarwanda",
+        "sd": "Sindhi",
+        "sn": "Shona",
+        "so": "Somali",
+        "su": "Sundanese",
+        "tg": "Tajik",
+        "ti": "Tigrinya",
+        "tk": "Turkmen",
+        "tn": "Tswana",
+        "tpi": "Tok Pisin",
+        "umb": "Umbundu",
+        "uz": "Uzbek",
+        "wo": "Wolof",
+        "xh": "Xhosa",
+        "yo": "Yoruba",
+        "zu": "Zulu",
+    }
+)
+LANGUAGE_ID_ALIASES = {
+    "cjy": "zh",
+    "cmn": "zh",
+    "hsn": "zh",
+    "in": "id",
+    "iw": "he",
+    "nan": "zh",
+    "wuu": "zh",
+    "zho": "zh",
+}
+LOCALE_LANGUAGE_NAMES = {"zh-hk": "Cantonese"}
+LANG_NAME_TO_NAME = {name.casefold(): name for name in LANG_CODE_TO_NAME.values()}
+LANG_NAME_TO_NAME.update({"norwegian bokmål": "Norwegian Bokmål", "nepali (macrolanguage)": "Nepali (macrolanguage)"})
+
 
 def _single_language_name(lang):
     lang = LANG_NAME_MAPPING.get(lang, lang)
+    if lang in LOCALE_LANGUAGE_NAMES:
+        return LOCALE_LANGUAGE_NAMES[lang]
     if lang in LANGUAGES:
         return lang.capitalize()
-    return LANG_CODE_TO_NAME.get(lang, lang).capitalize()
+    if lang in LANG_NAME_TO_NAME:
+        return LANG_NAME_TO_NAME[lang]
+    base = lang.split("-", 1)[0]
+    base = LANGUAGE_ID_ALIASES.get(base, base)
+    return LANG_CODE_TO_NAME.get(base, lang.capitalize())
+
+
+def split_languages(lang):
+    """Keep known multiword names atomic while retaining code-switch syntax."""
+    if not lang:
+        return []
+    lang = lang.strip().casefold()
+    if lang in LANG_NAME_TO_NAME:
+        return [lang]
+    return [part for part in re.split(r"[_\s]+", lang) if part]
 
 
 def get_language_name(lang):
-    """Convert any language identifier to its full name. e.g. "de" -> "German", "German" -> "German".
+    """Resolve names, base IDs, hyphenated locales, or code-switch identifiers.
 
-    A null/empty or "unknown" identifier resolves to "Unknown" (e.g. for
-    language-detection tasks where the spoken language is not specified).
-
-    Mixed / code-switch identifiers separated by ``_`` or whitespace are resolved
-    per component, e.g. "en_zh" -> "English Chinese", "english chinese" -> "English Chinese".
+    Exact locale exceptions (zh-HK -> Cantonese) precede base-language lookup.
+    Multiword names such as Tok Pisin remain a single language. Underscores and
+    whitespace still separate code-switch IDs, e.g. en_fr or English French.
     """
-    if not lang:
+    if not lang or not lang.strip():
         return "Unknown"
-    lang = lang.lower()
-    if lang == "unknown":
-        return "Unknown"
-    parts = re.split(r"[_\s]+", lang.strip())
-    if len(parts) > 1:
-        return " ".join(_single_language_name(part) for part in parts if part)
-    return _single_language_name(lang)
+    return " ".join(_single_language_name(part) for part in split_languages(lang))
 
 
 def get_language_code(lang):

@@ -109,6 +109,48 @@ def test_low_nonzero_ter_is_normalized_from_counts(monkeypatch):
     assert measure._compute_dter("reference", "recognition")[:3] == (1, 200, 0.005)
 
 
+@pytest.mark.parametrize("reference", ["<FILL/>", "<SN/>", "<disfluency> Yeah. </disfluency>"])
+@pytest.mark.parametrize("recognition", ["", "hello"])
+@pytest.mark.parametrize("edits", [0, 1])
+def test_native_ignored_reference_keeps_native_counts(monkeypatch, reference, recognition, edits):
+    class Backend:
+        def compute_ter_from_strings(self, **kwargs):
+            assert kwargs == {"transcription": reference, "recognition": recognition}
+            return {
+                "summary": {
+                    "number_of_data_points": 1,
+                    "metric_name": "disfluencytolerant",
+                    "ter_info": {"number_of_edits": edits, "number_of_tokens": 0},
+                },
+                "sent_details": [],
+            }
+
+    monkeypatch.setattr(measure, "_get_ter_backend", lambda *a, **k: Backend())
+    assert measure._compute_dter(reference, recognition)[:3] == (edits, 0, 0.0)
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [
+        {},
+        {"ter_info": {"number_of_edits": 0, "number_of_tokens": 0}},
+        {
+            "number_of_data_points": 1,
+            "metric_name": "disfluencytolerant",
+            "ter_info": {"number_of_edits": -1, "number_of_tokens": 0},
+        },
+    ],
+)
+def test_incomplete_or_inconsistent_zero_token_result_still_fails(monkeypatch, summary):
+    class Backend:
+        def compute_ter_from_strings(self, **kwargs):
+            return {"summary": summary}
+
+    monkeypatch.setattr(measure, "_get_ter_backend", lambda *a, **k: Backend())
+    with pytest.raises(RuntimeError, match="zero reference tokens"):
+        measure._compute_dter("reference", "recognition")
+
+
 @pytest.mark.parametrize("version", ["2.18.0", "2.28.4"])
 def test_setup_checks_actual_speechinsight_version_before_installing_ter(tmp_path, monkeypatch, version):
     import json

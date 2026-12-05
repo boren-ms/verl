@@ -7,10 +7,10 @@ import pytest
 import soundfile as sf
 from datasets import Dataset
 from omegaconf import OmegaConf
+
 from recipe.phimm.data.dataset import process_ds
 from recipe.phimm.tools.random_segment import random_segment
 from recipe.phimm.utils.audio import get_audio_duration, load_audio, load_raw_audio
-
 from verl import audio_cache
 
 
@@ -29,13 +29,13 @@ def measured_snr(clean, noisy):
 
 
 @pytest.mark.parametrize("snr", [-10, 0, 10, 30])
+@pytest.mark.parametrize("scalar", [False, True])
 @pytest.mark.parametrize("rate", [8000, 44100])
 @pytest.mark.parametrize("json_encoded", [False, True])
-@pytest.mark.parametrize("as_range", [False, True])
-def test_noise_snr_after_selection_and_resampling(source, snr, rate, json_encoded, as_range):
+def test_noise_snr_after_selection_and_resampling(source, snr, rate, json_encoded, scalar):
     settings = {"audio_path": source + "#0.25:1.75", "start": "10%", "end": "90%", "aresample": rate}
     clean, clean_rate = load_raw_audio({"audio_path": settings})
-    spec = {**settings, "snr": [snr, snr] if as_range else snr}
+    spec = {**settings, "snr": snr if scalar else [snr, snr]}
     reference = json.dumps(spec) if json_encoded else spec
 
     noisy, noisy_rate = load_raw_audio({"audio_path": reference})
@@ -99,7 +99,7 @@ def test_block_assigns_noise_and_allows_overrides(source):
     processed = process_ds(data, audio_augment=settings)
     clean, _ = load_raw_audio({"audio_path": {"audio_path": source, "aresample": 44100}})
     for spec in processed[0]["audio_path"]:
-        assert spec["snr"] == 10.0
+        assert spec["snr"] == 10
         noisy, _ = load_raw_audio({"audio_path": spec})
         assert measured_snr(clean, noisy) == pytest.approx(10, abs=1e-4)
     assert data[0]["audio_path"][0] == source
@@ -162,14 +162,20 @@ def test_snr_is_sampled_uniformly_per_utterance_load(source, json_encoded):
     assert not np.allclose(observed, np.round(observed))
 
 
-def test_data_block_samples_snr_before_loading(source):
+def test_data_block_samples_snr_before_loading(source, monkeypatch):
     data = Dataset.from_list([{"audio_path": [source, source]}])
     processed = process_ds(data, audio_augment=OmegaConf.create({"snr": [0, 12]}))
     specs = processed[0]["audio_path"]
     assert all(isinstance(spec["snr"], float) and 0 <= spec["snr"] <= 12 for spec in specs)
-    assert specs[0]["snr"] != specs[1]["snr"]
+    assert processed.to_list() == process_ds(processed, audio_augment={}).to_list()
+
+    def forbid_sampling(*args, **kwargs):
+        raise AssertionError("Loading sampled SNR must not draw a new target")
+
+    monkeypatch.setattr(np.random, "uniform", forbid_sampling)
     clean, _ = load_raw_audio({"audio_path": source})
     measured = [measured_snr(clean, load_raw_audio({"audio_path": spec})[0]) for spec in specs]
+    assert all(0 <= value <= 12 for value in measured)
     assert measured == pytest.approx([spec["snr"] for spec in specs], abs=1e-4)
     assert abs(measured[0] - measured[1]) > 1e-5
     first, _ = load_raw_audio({"audio_path": specs[0]})

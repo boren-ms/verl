@@ -1,0 +1,39 @@
+# @package asr.validation_baseline
+# Fractions from the corrected Display comparison, preserving full precision.
+label: Step40 v2 / H0 / Display
+model_uri: az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/
+prompt_style: display
+language_hint: English
+context: disabled
+aggregation: equal_dataset_mean
+source:
+  chat: codex://threads/01a2337c-ff97-79c3-93e5-c6d5eeea09bd?hostId=remote-control%3Aenv_e_6b03833ba2d083288fcc61ce1b161462
+  # Historical report path recorded in the source chat, not a runtime input.
+  comparison: tmp/run_openasr_exp/sc23_display_inhouse_en_20261204/reports/20261204T173518Z/enus_compare_helper/comparison.json
+  ter_outputs: az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-ter-20261202T052135Z-45d99f-baseline/val_data_gen
+  eer_outputs: az://orngwus2cresco/data/boren/outputs/v2611_eval/eer-s3a-noctx-20261201/val_data_gen
+scoring:
+  ter: disfluencytolerant TER 2.22.1
+  eer: SpeechInsight 2.28.4
+  strict_eer: true
+  eer_reference: display
+  eer_mode: nondisfluency
+caveats:
+  - Conversation/Dictation native terminal proof is missing; user-accepted corrected saved CPU scores are reused.
+suites:
+  enus_ter5:
+    metric: dter_p_err
+    rates:
+      conversation: 0.17589537608186295
+      meetings: 0.13005578061040532
+      product: 0.21564820102798402
+      shiproom: 0.24417294195994058
+      dictation: 0.09676158716098272
+  enus_eer5:
+    metric: eer_p_err
+    rates:
+      banking: 0.07456140350877193
+      medical: 0.06745700450826515
+      meetings: 0.22794117647058823
+      product: 0.3220338983050847
+      shiproom: 0.46774193548387094

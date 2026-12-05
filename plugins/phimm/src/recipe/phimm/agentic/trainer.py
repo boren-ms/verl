@@ -8,8 +8,8 @@ import blobfile as bf
 import numpy as np
 import torch
 import transfer_queue as tq
-from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates
 
+from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
 from verl.trainer.ppo.v1.trainer_base import _tq_supports_checkpoint
 from verl.trainer.ppo.v1.trainer_colocate_async import PPOTrainerColocateAsync
@@ -129,10 +129,11 @@ class ASRTrainerMixin:
         numeric = {
             key: values
             for key, values in reward_extra_infos_dict.items()
-            if values and all(isinstance(value, (int, float)) for value in values)
+            if values and all(isinstance(value, int | float) for value in values)
         }
         metrics = super()._val_metrics_update(data_sources, sample_uids, numeric, sample_turns)
         metrics.update(aggregate_error_rates(data_sources, reward_extra_infos_dict))
+        metrics.update(baseline_error_rates(metrics, self.config.asr.get("validation_baseline")))
         metrics = {key: value.item() if isinstance(value, np.generic) else value for key, value in metrics.items()}
         destination = Path(self.config.trainer.validation_data_dir) / f"{self.global_steps}.metrics.json"
         destination.parent.mkdir(parents=True, exist_ok=True)

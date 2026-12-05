@@ -1,0 +1,77 @@
+{
+  "cases": {
+    "tier4_recovery": {
+      "pool": "dtest-tier4-step40-n2-critical",
+      "pool_uid": "da413507-85cf-4aef-a27e-b85e0d70dc00",
+      "model_uri": "az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/",
+      "source_audit_evidence": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_tiers_step40_20261203/source_audit_tier4.json",
+      "source_audit_status": "VERIFIED",
+      "source_audit_verified": 58,
+      "config_name": "eval_tier4_zero_token_recovery",
+      "submission_id": "tiers-step40-display-tier4-zero-token-recovery-20261203",
+      "experiment_name": "tiers-step40-display-tier4-zero-token-recovery-20261203",
+      "datasets": [
+        "ga_ie__dictation_dtest_fy23q1_ga_ie_dtest"
+      ],
+      "dataset_count": 1,
+      "parents": 41,
+      "segments": 41,
+      "manifest_evidence": [
+        {
+          "tier": "Tier4",
+          "locale": "ga-IE",
+          "data_locale": "ga-IE",
+          "language": "Irish",
+          "domain": "Dictation_DTEST_FY23Q1_ga-IE_DTEST",
+          "data_source": "ga_ie__dictation_dtest_fy23q1_ga_ie_dtest",
+          "reference_root": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/ga-IE",
+          "reference_manifest": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/ga-IE/Dictation_DTEST_FY23Q1_ga-IE_DTEST/test.jsonl",
+          "source_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_segments_v1/ga-IE/Dictation_DTEST_FY23Q1_ga-IE_DTEST/test.jsonl",
+          "manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/diagnosed_recovery/tier4_zero_token_20261203T203001Z/parents.jsonl",
+          "metrics": [
+            "ter"
+          ],
+          "reference_percent": {
+            "ter": 34.0
+          },
+          "reference_labels": {
+            "ter": "Dictation_DTEST_FY23Q1"
+          },
+          "txflow_id": "f723526f-590e-446a-9b7c-88fe730a9a9f",
+          "expected_corp_reference_bytes": 1664050,
+          "original_missing_segment_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/InhouseASR_2605_seg_presegment_30s/ga-IE/Dictation_DTEST_FY23Q1_ga-IE_DTEST/test.jsonl",
+          "derived_segment_receipt": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_tiers_step40_20261203/derived_segments/ga_ie__dictation_dtest_fy23q1_ga_ie_dtest/receipt.json",
+          "derived_segment_sha256": "a5ac86363a4a8012f0be44fbe77edb047d11253f445cba0d8043a82114e9e14b",
+          "segmentation_provenance": {
+            "model_path": "/home/boren/code/verl/plugins/phimm/src/recipe/phimm/utils/svad/resource/svad_seq_quant.onnx",
+            "model_sha256": "3c2d861af959682278e186dc5f7185fb17f27db9480c0bcb21baf182e75dde39",
+            "max_seconds_general": 30,
+            "max_seconds_entity": 40,
+            "source_revision": "fa0fe75ffbb28397058a3fa96a2842de6540b889",
+            "source_sha256": {
+              "svad.py": "303970b47e9ccd82a2c09dc0aa263add961155d579f05974e44b3d59c29e4e67",
+              "featurizer.py": "61d2bb4b8c6006e241b5fe1a1170146d7265d0899df338e5e3376b9da8685163"
+            },
+            "onnxruntime": "1.22.1",
+            "inference_threads": 1,
+            "note": "Unmodified MoE SVAD algorithm; CPU session thread count bounded. Newly generated boundaries are not proved identical to historical reference decoding."
+          },
+          "scoring_locale": "ga-ie",
+          "manifest_sha256": "76477d2b85ee60057394f3e4a4e35a199b9b030a8aa5e9a1e6ce4d43aa568e94",
+          "parents": 41,
+          "segments": 41,
+          "source_sha256": {
+            "reference_manifest": "ae57e40e4e8f69dbd91f61313f9b5e944d616a4408b13eed7c14bddbc670b691",
+            "source_manifest": "a5ac86363a4a8012f0be44fbe77edb047d11253f445cba0d8043a82114e9e14b"
+          }
+        }
+      ],
+      "overrides": [],
+      "local_output": "/root/checkpoints/v2611_eval/tiers-step40-display-tier4-zero-token-recovery-20261203",
+      "blob_output": "az://orngwus2cresco/data/boren/outputs/v2611_eval/tiers-step40-display-tier4-zero-token-recovery-20261203",
+      "data_ready": true,
+      "phase": "AUTHORIZED_NOT_RESUMED",
+      "original_submission": "tiers-step40-display-tier4-20261203"
+    }
+  }
+}

@@ -7,10 +7,10 @@ from collections.abc import Mapping, Sequence
 
 import datasets
 import pyarrow as pa
-from recipe.phimm.data.dataset import audio_augment, create_audio_dataset
-from recipe.phimm.utils.audio import set_chunk_load_mode
 from torch.utils.data import Dataset
 
+from recipe.phimm.data.dataset import audio_augment, create_audio_dataset
+from recipe.phimm.utils.audio import set_chunk_load_mode
 from verl.audio_source import parse_audio_spec
 
 logger = logging.getLogger(__name__)
@@ -342,7 +342,9 @@ class ASRDataset(Dataset):
             paths = item.get("audio_path")
             info = item.get("extra_info") or {}
             references = info.get("segment_reference_texts")
-            if "segment_reference_texts" in info and (
+            # Schema alignment adds null fields to sources without references.
+            # Validate populated metadata; null carries no reference context.
+            if references is not None and (
                 not isinstance(paths, list)
                 or not isinstance(references, list)
                 or len(references) != len(paths)

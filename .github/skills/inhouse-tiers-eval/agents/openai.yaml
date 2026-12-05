@@ -1,0 +1,4 @@
+interface:
+  display_name: "Inhouse Tier TER/EER Evaluation"
+  short_description: "Evaluate selected inhouse Tiers and report locale RER"
+  default_prompt: "Use $inhouse-tiers-eval to evaluate Tier2 or all four Tiers and deliver a verified TER/EER report."
