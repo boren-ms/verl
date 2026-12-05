@@ -181,14 +181,24 @@ def postprocess_audio(data, rate, *, target_rate=None, settings=None):
         settings["aresample"] = target_rate
     if not settings:
         return data, rate
+    if "reverb" in settings:
+        from recipe.phimm.utils.audio_reverb import resolve_reverb_settings
+
+        settings = resolve_reverb_settings(settings)
     sampled = sample_audio_settings(settings)
     chain, output_rate = _filter_chain(sampled, rate)
-    if not chain and "snr" not in sampled and "opus" not in sampled:
+    if not chain and not {"snr", "opus", "reverb"}.intersection(sampled):
         return data, rate
     if not data.size:
         return data, output_rate
     dtype = data.dtype
     processed, rate, signal_db = _process(data, rate, chain, measure="snr" in sampled, output_rate=output_rate)
+    if "reverb" in sampled and processed.size:
+        from recipe.phimm.utils.audio_reverb import reverberate
+
+        processed = reverberate(processed, rate, sampled["reverb"])
+        if "snr" in sampled:
+            processed, rate, signal_db = _process(processed, rate, [], measure=True)
     if "opus" in sampled and processed.size:
         processed, rate, signal_db = _opus_roundtrip(
             processed, rate, sampled["opus"]["bitrate"], measure="snr" in sampled

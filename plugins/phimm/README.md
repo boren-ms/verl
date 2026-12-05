@@ -132,6 +132,7 @@ These named FFmpeg filters and options are supported:
 | `snr` | Target signal-to-noise ratio in dB; scalar or range; lower adds stronger noise |
 | `anoisesrc` | Optional `color`: white/pink/brown/blue/violet/velvet; requires `snr` |
 | `opus` | Required `bitrate`: integer bits/second (6000–510000), scalar or range; real libopus encode/decode |
+| `reverb` | Exactly one of `manifest` (JSONL catalog) or `rir_path` (path or uniformly sampled path list); optional `wet` in [0,1], scalar or range |
 
 Nested option numbers also accept ranges. For example:
 
@@ -170,7 +171,7 @@ argument lists without a shell.
 Processing order: existing decoding/range selection/concatenation → `aresample`
 → `asetrate` → high/low-pass → equalizer → tempo → volume → echo/delay →
 compressor/limiter → loudness normalization → denoising → padding → fade →
-reverse → lossy Opus round trip → sampled-SNR noise → model input conversion to 16 kHz. Thus SNR is
+reverse → measured-RIR reverberation → lossy Opus round trip → sampled-SNR noise → model input conversion to 16 kHz. Thus SNR is
 measured against the waveform after all configured effects. White noise uses
 FFmpeg's uniformly distributed samples. Noise power is measured on its finite
 waveform, then scaled to meet `SNR_dB = 10*log10(signal_power/noise_power)`.
@@ -212,6 +213,46 @@ time-stretching beyond configured `atempo` and no echo beyond configured
 `aecho`. Compression here means lossy coding, distinct from the existing
 `acompressor` dynamic-range filter. This preset adds white noise at uniformly
 sampled SNR [-10, 0] dB, with a fresh noise realization per load.
+
+The `remax_fisher_sc23_v0_sr441_hard_v2` preset retains these effects and adds
+measured BUT ReverbDB reverberation to every training segment:
+
+```yaml
+reverb:
+  manifest: az://orngwus2cresco/data/boren/data/augmentation/but_reverbdb_19_06_v1/manifest.jsonl
+  wet: [0.5, 1.0]
+```
+
+The JSONL manifest has one `audio_path` per RIR; paths can use the existing
+`archive.zip!byte_offset:byte_length` reference format. Dataset preparation
+reads the catalog once, uniformly selects one RIR per source segment and stores
+its scalar `reverb.rir_path` and sampled wet mix with the other settings. The
+seed and map-worker determinism follow `audio_augment`. Loading a prepared
+segment reuses the selected room; direct references can also specify a single
+`rir_path` or a list of candidate paths. These lists select categorical paths,
+whereas numeric two-element lists remain uniform numeric ranges.
+
+RIRs must be nonempty finite mono waveforms with positive energy, at most
+30 seconds long. They are cached per worker and resampled to the current audio
+rate through FFmpeg when necessary. NumPy FFT convolution processes channels
+independently. The absolute RIR peak is aligned to the original speech position;
+the result retains exactly the pre-reverb sample count, discarding the tail
+beyond the segment boundary. The wet signal is RMS-matched to the dry signal
+per channel before mixing: `(1-wet)*dry + wet*reverberant`. `wet=1` is fully
+reverberant; `wet=0` bypasses RIR loading. Noise SNR is measured after reverb and
+Opus. Reverberation changes neither the transcript nor duration-preview bounds.
+
+Prepare the official BUT ReverbDB RIR archive with
+`plugins/phimm/scripts/prepare_but_reverbdb.py --archive <download.tgz>
+--output-dir <new-directory> --reference-root <blob-directory>`. The script
+keeps only RIR WAVs, preserves their original bytes, verifies every ZIP byte
+range and emits `rirs.zip`, `manifest.jsonl`, `provenance.json` and attribution.
+The provenance records archive/bundle/manifest SHA256 values and per-RIR hashes,
+rooms, rates and peak positions. The official dataset page lists CC BY 4.0;
+retain attribution and cite Szőke et al., DOI:10.1109/JSTSP.2019.2917582.
+The prepared `but_reverbdb_19_06_v1` catalog contains 2,325 original mono RIRs
+at 16 kHz from nine rooms. Its adjacent `provenance.json` records the source
+archive SHA256 `d0d14cdd626b4b05401027c5a774b4f24369f4ea38f57480c6fc6e04e9f3f5b5`.
 
 The block converts scalar paths to a one-element list of dictionaries and
 converts segment lists entry by entry, preserving their order and boundaries:

@@ -15,7 +15,6 @@ import pyarrow as pa
 import pyarrow.json as pjson
 from datasets import Dataset, Sequence, Value, concatenate_datasets
 from omegaconf import OmegaConf
-
 from recipe.phimm.data.prompts import get_task_output, get_task_prompt, resolve_language
 from recipe.phimm.utils.languages import LANGUAGES
 from recipe.phimm.utils.shared import (
@@ -24,6 +23,7 @@ from recipe.phimm.utils.shared import (
     get_value,
     rank_print,
 )
+
 from verl.audio_cache import submit_audio_cache_dataset
 from verl.audio_source import (
     AUDIO_AUGMENT_FIELDS,
@@ -225,6 +225,10 @@ def audio_augment(ds, **kwargs):
         raise ValueError(f"Unsupported audio_augment requirements: {sorted(unsupported)}")
     # Validate settings even for an empty dataset, before any audio I/O.
     parse_audio_spec(json.dumps({"audio_path": "validation", **kwargs}))
+    if "reverb" in kwargs:
+        from recipe.phimm.utils.audio_reverb import resolve_reverb_settings
+
+        kwargs = resolve_reverb_settings(kwargs)
     if "audio_path" not in ds.column_names:
         raise ValueError("audio_augment requires an audio_path column")
 

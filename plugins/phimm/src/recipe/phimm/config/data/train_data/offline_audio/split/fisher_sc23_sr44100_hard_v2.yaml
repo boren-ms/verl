@@ -1,0 +1,37 @@
+# Hard v2: hard-v1 transforms plus measured BUT ReverbDB room responses.
+# RIR identity and wet mix are sampled once per source segment with seed 0.
+# Convolution is peak-aligned and length-preserving, after echo and before Opus/noise.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_sc23.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    audio_augment:
+      seed: 0
+      aresample: 44100
+      highpass: [200, 400]
+      lowpass: [2800, 3800]
+      atempo: [0.85, 1.15]
+      aecho:
+        in_gain: 0.8
+        out_gain: 0.7
+        delays: [40, 150]
+        decays: [0.1, 0.3]
+      reverb:
+        manifest: az://orngwus2cresco/data/boren/data/augmentation/but_reverbdb_19_06_v1/manifest.jsonl
+        # Example catalog row (room VUT_FIT_L207, 1 second at 16 kHz):
+        # {"audio_path": "az://orngwus2cresco/data/boren/data/augmentation/but_reverbdb_19_06_v1/rirs.zip!117:32044"}
+        wet: [0.5, 1.0]  # 0=dry, 1=fully reverberant; applies to every segment
+      opus:
+        bitrate: [8000, 16000]
+      snr: [-10, 0]
+    add_field:
+      fields:
+        data_source: fisher_sc23
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
