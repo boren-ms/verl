@@ -1,0 +1,34 @@
+# @package _global_
+# V2a's complete data mix and validation prompts, trained for four epochs.
+# Batch/gen/PPO 256, rollout n16, 4x8 GPUs; cosine LR 2.4e-6 -> 2.4e-7.
+defaults:
+  - remax_2611s3a_org_sc23_v2a@_global_
+  - _self_
+
+data:
+  train_batch_size: 256
+
+actor_rollout_ref:
+  actor:
+    optim:
+      lr: 2.4e-6
+      lr_scheduler_type: cosine
+      min_lr_ratio: 0.1
+      num_cycles: 0.5
+      lr_warmup_steps: 0
+      lr_warmup_steps_ratio: 0.0
+      total_training_steps: ${trainer.total_training_steps}
+      zero_indexed_step: true
+  rollout:
+    n: 16
+
+asr:
+  expected_training_steps: ${trainer.total_training_steps}
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v2c
+  nnodes: 4
+  n_gpus_per_node: 8
+  total_epochs: 4
+  # 4 * floor(175,056 / 256) = 2,732 updates; 208 leftover rows per epoch.
+  total_training_steps: 2732
