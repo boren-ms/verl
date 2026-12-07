@@ -14,10 +14,14 @@ def sample_audio_settings(settings, rng=None):
         if isinstance(value, dict):
             sampled[key] = sample_audio_settings(value, rng)
         elif isinstance(value, list):
+            if key == "rir_path":
+                randint = rng.integers if hasattr(rng, "integers") else rng.randint
+                sampled[key] = value[int(randint(0, len(value)))]
+                continue
             low, high = value
             if low == high:
                 sampled[key] = low
-            elif key in {"aresample", "asetrate"}:
+            elif key in {"aresample", "asetrate", "bitrate"}:
                 randint = rng.integers if hasattr(rng, "integers") else rng.randint
                 sampled[key] = int(randint(low, high + 1))
             else:
@@ -96,6 +100,8 @@ FFMPEG_OPTIONS = {
     "afade": {"d": (0.000001, None, False), "st": (0, None, False)},
     "apad": {"pad_dur": (0, None, False)},
     "anoisesrc": {},
+    # libopus accepts bitrates in bits/second; only expose a real codec round trip.
+    "opus": {"bitrate": (6000, 510000, True)},
 }
 FFMPEG_CHOICES = {
     "equalizer": {"t": {"q", "h", "o", "s", "k"}},
@@ -103,7 +109,7 @@ FFMPEG_CHOICES = {
     "anoisesrc": {"color": {"white", "pink", "brown", "blue", "violet", "velvet"}},
 }
 FFMPEG_FLAGS = {"alimiter": {"level", "latency"}, "adelay": {"all"}}
-AUDIO_AUGMENT_FIELDS = set(FFMPEG_NUMERIC) | set(FFMPEG_OPTIONS) | {"snr", "areverse"}
+AUDIO_AUGMENT_FIELDS = set(FFMPEG_NUMERIC) | set(FFMPEG_OPTIONS) | {"snr", "areverse", "reverb"}
 
 
 def _validate_number(value, name, bounds):
@@ -155,6 +161,20 @@ def parse_audio_spec(source: str | dict) -> dict | None:
         raise ValueError(f"Unsupported audio augmentation fields: {sorted(unknown)}")
     if not isinstance(spec.get("audio_path"), str) or not spec["audio_path"].strip():
         raise ValueError("JSON audio reference requires a non-empty audio_path string")
+    if "reverb" in spec:
+        value = spec["reverb"]
+        if not isinstance(value, dict):
+            raise ValueError("reverb requires rir_path or manifest, and optional wet")
+        value = {k: v for k, v in value.items() if v is not None or k not in {"rir_path", "manifest", "wet"}}
+        if value.keys() - {"rir_path", "manifest", "wet"} or ("rir_path" in value) == ("manifest" in value):
+            raise ValueError("reverb requires exactly one of rir_path or manifest, and optional wet")
+        paths = value.get("rir_path", value.get("manifest"))
+        paths = paths if isinstance(paths, list) and "rir_path" in value else [paths]
+        if not paths or any(not isinstance(path, str) or not path.strip() for path in paths):
+            raise ValueError("reverb paths must be non-empty strings (rir_path also accepts a non-empty list)")
+        if "wet" in value:
+            _validate_number(value["wet"], "reverb.wet", (0, 1, False))
+        spec["reverb"] = value
     for name, bounds in FFMPEG_NUMERIC.items():
         if name in spec:
             _validate_number(spec[name], name, bounds)
@@ -180,6 +200,8 @@ def parse_audio_spec(source: str | dict) -> dict | None:
                 raise ValueError(f"Unsupported {name}.{key}: {setting!r}")
         if name == "apad" and "pad_dur" not in value:
             raise ValueError("apad requires finite pad_dur")
+        if name == "opus" and "bitrate" not in value:
+            raise ValueError("opus requires bitrate in bits/second")
     if "anoisesrc" in spec and "snr" not in spec:
         raise ValueError("anoisesrc requires snr")
     if any(key in spec for key in ("start", "end")):
@@ -199,6 +221,10 @@ def canonical_audio_spec(spec):
         result[key] = as_number(result[key], FFMPEG_NUMERIC[key])
     if "snr" in result:
         result["snr"] = as_number(result["snr"], (None, None, False))
+    if "reverb" in result:
+        result["reverb"] = dict(result["reverb"])
+        if "wet" in result["reverb"]:
+            result["reverb"]["wet"] = as_number(result["reverb"]["wet"], (0, 1, False))
     for key in FFMPEG_OPTIONS.keys() & result.keys():
         result[key] = {
             name: as_number(value, FFMPEG_OPTIONS[key][name]) if name in FFMPEG_OPTIONS[key] else value

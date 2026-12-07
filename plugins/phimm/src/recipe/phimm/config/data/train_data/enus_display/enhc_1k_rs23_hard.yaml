@@ -1,0 +1,34 @@
+# HumanCaption Display RS23 with per-segment hard audio augmentation.
+# 499,473 parent rows / 1,000 chunks / 3,529.040923 source-index hours.
+# Keep the full reference; split first, then sample independent effects per segment.
+# Settings are fixed at dataset preparation; white noise is fresh on each load.
+# Match Fisher hard augmentation without its 44.1 kHz resampling override.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/speech/am_data/human_caption/hc_release_2026-09-29/en/training/subset_1000_v1/enhc_1k.jsonl.gz
+  pre_process:
+    random_split:
+      count: [2, 3]
+      seed: 42
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    audio_augment:
+      seed: 0
+      snr: [-10, 0]  # dB; sampled-SNR white noise after Opus
+      highpass: [200, 400]  # Hz
+      lowpass: [2800, 3800]  # Hz
+      atempo: [0.85, 1.15]  # pitch-preserving speaking rate
+      aecho:
+        in_gain: 0.8
+        out_gain: 0.7
+        delays: [40, 150]  # milliseconds
+        decays: [0.1, 0.3]
+      opus:
+        bitrate: [8000, 16000]  # integer bits/second; requires FFmpeg libopus
+    add_field:
+      fields:
+        data_source: enhc_1k_rs23
+    verl_format:
+      prompt_key: prompt

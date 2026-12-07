@@ -12,7 +12,7 @@ import soundfile as sf
 from verl.audio_source import sample_audio_settings
 
 
-def _run_ffmpeg(arguments, payload=None, *, measure=False):
+def _ffmpeg_output(arguments, payload=None, *, measure=False):
     command = [
         os.environ.get("FFMPEG_BINARY", "ffmpeg"),
         "-nostdin",
@@ -24,11 +24,6 @@ def _run_ffmpeg(arguments, payload=None, *, measure=False):
         "-filter_threads",
         "1",
         *arguments,
-        "-c:a",
-        "pcm_f64le",
-        "-f",
-        "wav",
-        "pipe:1",
     ]
     try:
         result = subprocess.run(command, input=payload, capture_output=True, check=True, timeout=60)
@@ -42,6 +37,11 @@ def _run_ffmpeg(arguments, payload=None, *, measure=False):
         ) from exc
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError("FFmpeg audio postprocessing timed out after 60 seconds") from exc
+    return result
+
+
+def _run_ffmpeg(arguments, payload=None, *, measure=False):
+    result = _ffmpeg_output([*arguments, "-c:a", "pcm_f64le", "-f", "wav", "pipe:1"], payload, measure=measure)
     data, rate = sf.read(io.BytesIO(result.stdout), dtype="float64")
     rms_db = None
     if measure:
@@ -50,6 +50,46 @@ def _run_ffmpeg(arguments, payload=None, *, measure=False):
             raise RuntimeError("FFmpeg astats did not report RMS level")
         rms_db = float(levels[-1])  # Last entry is the overall measurement.
     return data, rate, rms_db
+
+
+def _opus_roundtrip(data, rate, bitrate, *, measure=False):
+    """Apply actual lossy coding, restoring the input rate and exact sample count."""
+    channels = 1 if data.ndim == 1 else data.shape[1]
+    encoded = _ffmpeg_output(
+        [
+            "-f",
+            "f64le",
+            "-ar",
+            str(rate),
+            "-ac",
+            str(channels),
+            "-i",
+            "pipe:0",
+            "-ar",
+            "48000",
+            "-c:a",
+            "libopus",
+            "-application",
+            "voip",
+            "-b:a",
+            str(bitrate),
+            "-vbr",
+            "off",
+            "-f",
+            "ogg",
+            "pipe:1",
+        ],
+        np.asarray(data, dtype="<f8").tobytes(),
+    ).stdout
+    # Ogg carries Opus pre-skip/end trimming. Resolve any resampling rounding at
+    # the end only; do not shift speech or expose codec padding to the trainer.
+    filters = [
+        f"aresample={rate}",
+        f"apad=whole_len={len(data)}",
+        f"atrim=end_sample={len(data)}",
+        *(["astats=metadata=0:reset=0"] if measure else []),
+    ]
+    return _run_ffmpeg(["-f", "ogg", "-i", "pipe:0", "-af", ",".join(filters)], encoded, measure=measure)
 
 
 def _process(data, rate, filters, *, measure=False, output_rate=None):
@@ -141,14 +181,28 @@ def postprocess_audio(data, rate, *, target_rate=None, settings=None):
         settings["aresample"] = target_rate
     if not settings:
         return data, rate
+    if "reverb" in settings:
+        from recipe.phimm.utils.audio_reverb import resolve_reverb_settings
+
+        settings = resolve_reverb_settings(settings)
     sampled = sample_audio_settings(settings)
     chain, output_rate = _filter_chain(sampled, rate)
-    if not chain and "snr" not in sampled:
+    if not chain and not {"snr", "opus", "reverb"}.intersection(sampled):
         return data, rate
     if not data.size:
         return data, output_rate
     dtype = data.dtype
     processed, rate, signal_db = _process(data, rate, chain, measure="snr" in sampled, output_rate=output_rate)
+    if "reverb" in sampled and processed.size:
+        from recipe.phimm.utils.audio_reverb import reverberate
+
+        processed = reverberate(processed, rate, sampled["reverb"])
+        if "snr" in sampled:
+            processed, rate, signal_db = _process(processed, rate, [], measure=True)
+    if "opus" in sampled and processed.size:
+        processed, rate, signal_db = _opus_roundtrip(
+            processed, rate, sampled["opus"]["bitrate"], measure="snr" in sampled
+        )
     if "snr" in sampled and processed.size and signal_db != -math.inf:
         if not math.isfinite(signal_db):
             raise ValueError("Cannot add SNR noise to audio with non-finite signal power")
