@@ -1,0 +1,25 @@
+# @package _global_
+# V2A continuation budget, trained afresh with identity training-reward normalization.
+defaults:
+  - remax_2611s3a_org_sc23_v2a@_global_
+  - _self_
+
+rewards:
+  train_librispeech:
+    reward_kwargs:
+      text_norm: identity
+  train_aishell1_char:
+    reward_kwargs:
+      text_norm: identity
+
+asr:
+  expected_training_steps: 2734
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v2d
+  total_epochs: 2
+  total_training_steps: 2734
+  save_freq: 100
+  test_freq: 100
+  resume_mode: disable
+  resume_from_path: null
