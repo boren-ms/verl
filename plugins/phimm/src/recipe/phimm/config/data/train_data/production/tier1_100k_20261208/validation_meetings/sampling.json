@@ -1,6 +1,6 @@
 {
   "name": "tier1_dtest_meetings",
-  "selection": "All existing Tier 1 OnlineMeetings datasets; no row subsampling. EN-US includes OnlineMeetings, Product and Shiproom.",
+  "selection": "Conversation_OnlineMeetings DTEST only: one dataset per Tier 1 locale, all rows; excludes CS Product and CS Shiproom.",
   "materialized_jsonl": false,
   "source_config": "../versions/rs23_snrn5p5_v1/tier1_dtest_compact.yaml",
   "source_config_sha256": "192004d9c9d59724be1d1c9787086761d51110c9f105efe976fae55c81470f40",
@@ -14,25 +14,11 @@
           "reward": "en_us_entity",
           "parent_rows": 10,
           "audio_segments": 740
-        },
-        {
-          "data_source": "val_en_us_product",
-          "jsonl": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/en-US/OnlineMeetings_CS_Product_FY22_en-US_DTEST.jsonl",
-          "reward": "en_us_entity",
-          "parent_rows": 5,
-          "audio_segments": 596
-        },
-        {
-          "data_source": "val_en_us_shiproom",
-          "jsonl": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/en-US/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST.jsonl",
-          "reward": "en_us_entity",
-          "parent_rows": 5,
-          "audio_segments": 734
         }
       ],
-      "parent_rows": 20,
-      "audio_segments": 2070,
-      "yaml_sha256": "197682e46d24144ede4a4cfad2b819bb271036dbd59177d35db62a33a40b7dfd"
+      "parent_rows": 10,
+      "audio_segments": 740,
+      "yaml_sha256": "f6f4d6b45c3692c9ea33050d9f406a9cd84a827e003cbf6a2a3d2fa1959ae667"
     },
     "ar-SA": {
       "yaml": "ar-SA.yaml",
@@ -230,10 +216,10 @@
       "yaml_sha256": "e229b797098e753941664355dc9dd477432a05ce9596d6ea3e89b39f582542f5"
     }
   },
-  "distinct_datasets": 16,
+  "distinct_datasets": 14,
   "locale_count": 14,
-  "ter_memberships": 16,
-  "eer_memberships": 16,
+  "ter_memberships": 14,
+  "eer_memberships": 14,
   "runtime_extra_info": [
     "id",
     "language",
@@ -241,6 +227,6 @@
     "parent_audio_path"
   ],
   "status": "verified",
-  "total_parent_rows": 671,
-  "total_audio_segments": 11763
+  "total_parent_rows": 661,
+  "total_audio_segments": 10433
 }

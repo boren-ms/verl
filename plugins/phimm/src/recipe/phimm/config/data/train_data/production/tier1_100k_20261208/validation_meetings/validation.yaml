@@ -135,8 +135,6 @@ rewards:
       eer_mode: nondisfluency
 reward_map:
   val_en_us_meet: en_us_entity
-  val_en_us_product: en_us_entity
-  val_en_us_shiproom: en_us_entity
   val_ar_sa_meet: ar_sa_entity
   val_de_de_meet: de_de_entity
   val_en_gb_meet: en_gb_entity
@@ -154,8 +152,6 @@ _inhouse_suites:
   ter:
     en-US:
     - val_en_us_meet
-    - val_en_us_product
-    - val_en_us_shiproom
     ar-SA:
     - val_ar_sa_meet
     de-DE:
@@ -185,8 +181,6 @@ _inhouse_suites:
   eer:
     en-US:
     - val_en_us_meet
-    - val_en_us_product
-    - val_en_us_shiproom
     ar-SA:
     - val_ar_sa_meet
     de-DE:

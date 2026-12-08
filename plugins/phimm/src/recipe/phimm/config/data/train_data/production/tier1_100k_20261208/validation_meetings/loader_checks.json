@@ -1,29 +1,15 @@
 {
   "status": "passed",
-  "scope": "All 16 source JSONL files read completely; unique IDs, parent metadata, references and segment counts checked for every row. Three actual rows per dataset formatted and grouped with the real loader.",
+  "scope": "Retained 14 Conversation_OnlineMeetings source JSONL files from the prior full read and real-loader checks; CS Product and CS Shiproom removed. No retained source payload or transform changed.",
   "resources": "GPU disabled; CPU affinity 126,127; nice 19; ionice idle",
-  "combined_config_sha256": "79e1d748e125c64133dd53e14a977c6c478f70dc9afe8dd996e143d97526c494",
-  "validation_wrapper_sha256": "1c885fed6d48855dbd0e98706b30b6741625d208f15327bf2a3298e849e6bcc9",
+  "combined_config_sha256": "0091592d9de863b2bd25f53ac80cbe3a2f8461d38cbee22f4bfb14495047b11e",
+  "validation_wrapper_sha256": "8b6d73a91edb0405295994019f0c749267aaf833bd9b91553a23f3e8e89e1072",
   "datasets": [
     {
       "locale": "en-US",
       "data_source": "val_en_us_meet",
       "parent_rows": 10,
       "audio_segments": 740,
-      "formatted_rows": 3
-    },
-    {
-      "locale": "en-US",
-      "data_source": "val_en_us_product",
-      "parent_rows": 5,
-      "audio_segments": 596,
-      "formatted_rows": 3
-    },
-    {
-      "locale": "en-US",
-      "data_source": "val_en_us_shiproom",
-      "parent_rows": 5,
-      "audio_segments": 734,
       "formatted_rows": 3
     },
     {
@@ -117,5 +103,6 @@
       "audio_segments": 800,
       "formatted_rows": 3
     }
-  ]
+  ],
+  "selection_updated_utc": "2026-12-08T19:52:51.010563+00:00"
 }

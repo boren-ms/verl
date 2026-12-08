@@ -1,7 +1,7 @@
 # @package _global_
 # EN1k context Display settings; RS23, SNR [-5,+5], generated text H2.
 # 5000 parent samples per locale, across 8 published locales: 40000 total.
-# Meetings-only Tier 1 Dtest TER/EER validation across all 14 locales.
+# OnlineMeetings-only Tier 1 Dtest TER/EER validation across all 14 locales.
 # One epoch: floor(40000 / 128) = 312 updates, with 64 leftover rows.
 defaults:
 - /v2611_dev/earnings/prompt_ctx/gspo_base@_global_
