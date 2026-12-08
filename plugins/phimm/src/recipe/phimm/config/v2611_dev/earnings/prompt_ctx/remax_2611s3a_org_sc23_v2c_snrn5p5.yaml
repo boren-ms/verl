@@ -1,0 +1,14 @@
+# @package _global_
+# V2C with SNR [-5, +5] dB augmentation on all training data.
+# Separate datamix and experiment outputs; preserve the original validation suite.
+defaults:
+  - remax_2611s3a_org_sc23_v2c@_global_
+  - /data/train_data/datamix/v2c_snrn5p5@_v2c_snrn5p5_train
+  - _self_
+
+data:
+  train_data:
+    - ${_v2c_snrn5p5_train}
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v2c_snrn5p5

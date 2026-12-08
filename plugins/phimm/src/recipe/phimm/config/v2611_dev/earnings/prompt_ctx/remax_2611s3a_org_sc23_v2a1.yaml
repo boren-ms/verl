@@ -1,0 +1,57 @@
+# @package _global_
+# V2A with Fisher-only SNR [-5, +5] dB augmentation, trained for two epochs.
+# Use identity text normalization for all training rewards.
+# Exclude AISHELL from both training and validation.
+# Preserve V2A batch/gen/PPO 128, rollout n8, 2x8 GPUs and constant LR.
+defaults:
+  - remax_2611s3a_org_sc23_v2a@_global_
+  - /data/train_data/offline_audio/split/fisher_org_snrn5p5@_fisher_org_train
+  - /data/train_data/offline_audio/split/fisher_sc23_snrn5p5@_fisher_sc23_train
+  - /data/val_data/openasr/urgent2024_verb_langhint_zip@_v2a1_urgent_val
+  - _self_
+
+data:
+  train_data:
+    - ${_split_org_train.0}
+    - ${_fisher_org_train}
+    - ${_split_sc23_train.0}
+    - ${_fisher_sc23_train}
+    - ${_split_fl_train}
+    - ${_noisy_ls_train}
+    - ${_ml1k_org_train}
+    - ${_ml1k_sc23_train}
+    - ${_quartr_b2_org_train}
+    - ${_quartr_b2_sc23_train}
+  val_data:
+    - ${_openlong_gspo}
+    - ${_v2a1_urgent_val}
+    - ${_es_mls_val}
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: earnings_org, sample: 24868, shuffle: true}
+        - {name: earnings_sc23, sample: 22481, shuffle: true}
+        - {name: fl_org, sample: 2712, shuffle: true}
+        - {name: fl_sc23, sample: 1928, shuffle: true}
+        - {name: fisher_org, sample: 25995, shuffle: true}
+        - {name: fisher_sc23, sample: 25994, shuffle: true}
+        - {name: noisy_ls, sample: 20424, shuffle: true}
+        - {name: ml1k_org, sample: 11000, shuffle: true}
+        - {name: ml1k_sc23, sample: 11000, shuffle: true}
+        - {name: quartr_b2_1st74_org, sample: 9435, shuffle: true}
+        - {name: quartr_b2_1st74_sc23, sample: 9219, shuffle: true}
+
+rewards:
+  train_librispeech:
+    reward_kwargs:
+      text_norm: identity
+
+asr:
+  expected_training_rows: 165056
+  expected_training_steps: ${trainer.total_training_steps}
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v2a1
+  total_epochs: 2
+  # 2 * floor(165,056 / 128) = 2,578 updates; 64 leftover rows per epoch.
+  total_training_steps: 2578

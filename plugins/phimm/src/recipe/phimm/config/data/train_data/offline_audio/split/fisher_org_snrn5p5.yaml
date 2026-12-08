@@ -1,0 +1,20 @@
+# Fisher with SNR [-5, +5] dB augmentation.
+# 266,555 records. Upload/readback provenance: publication.json.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_org.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    audio_augment:
+      seed: 43
+      snr: [-5, 5]
+    add_field:
+      fields:
+        data_source: fisher_org
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count

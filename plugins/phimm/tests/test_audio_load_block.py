@@ -91,6 +91,29 @@ def test_audio_augment_block_wraps_paths_and_preserves_metadata(paths, json_enco
     assert data[0]["audio_path"] == paths
 
 
+@pytest.mark.parametrize("field", ["audio_file", "audio_chunk"])
+@pytest.mark.parametrize("mixed_paths", [False, True])
+def test_audio_augment_uses_loader_field_priority_and_retains_legacy_references(field, mixed_paths):
+    legacy = "source.audios:400:76"
+    rows = [{field: legacy, "text": "reference"}]
+    if mixed_paths:
+        rows = [
+            {"audio_path": "preferred.wav#1:2", field: "unused.wav", "text": "first"},
+            {"audio_path": None, **rows[0]},
+        ]
+    data = Dataset.from_list(rows)
+
+    actual = process_ds(data, audio_augment={"seed": 17, "snr": [-5, 5]})
+
+    expected = ["preferred.wav#1:2", legacy] if mixed_paths else [legacy]
+    for row, path in zip(actual, expected, strict=True):
+        assert row["audio_path"][0]["audio_path"] == path
+        assert -5 <= row["audio_path"][0]["snr"] <= 5
+    assert actual[field] == data[field]
+    assert actual["text"] == data["text"]
+    assert data.to_list() == rows
+
+
 def test_audio_augment_updates_existing_json_and_preserves_path_selectors():
     original = json.dumps({"audio_path": "original.wav#1:3#0%:50%", "aresample": 44100})
     data = Dataset.from_list([{"audio_path": original}])

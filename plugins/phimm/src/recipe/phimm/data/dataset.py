@@ -15,6 +15,7 @@ import pyarrow as pa
 import pyarrow.json as pjson
 from datasets import Dataset, Sequence, Value, concatenate_datasets
 from omegaconf import OmegaConf
+
 from recipe.phimm.data.prompts import get_task_output, get_task_prompt, resolve_language
 from recipe.phimm.utils.languages import LANGUAGES
 from recipe.phimm.utils.shared import (
@@ -23,7 +24,6 @@ from recipe.phimm.utils.shared import (
     get_value,
     rank_print,
 )
-
 from verl.audio_cache import submit_audio_cache_dataset
 from verl.audio_source import (
     AUDIO_AUGMENT_FIELDS,
@@ -229,8 +229,9 @@ def audio_augment(ds, **kwargs):
         from recipe.phimm.utils.audio_reverb import resolve_reverb_settings
 
         kwargs = resolve_reverb_settings(kwargs)
-    if "audio_path" not in ds.column_names:
-        raise ValueError("audio_augment requires an audio_path column")
+    audio_fields = ("audio_path", "audio_file", "audio_chunk")
+    if not any(field in ds.column_names for field in audio_fields):
+        raise ValueError("audio_augment requires an audio_path, audio_file or audio_chunk column")
 
     def prepare_source(source, rng):
         if not isinstance(source, str | dict) or not source:
@@ -248,7 +249,8 @@ def audio_augment(ds, **kwargs):
     def map_fn(row, index):
         # Stable across map worker counts and independent of rollout worker RNG.
         rng = np.random.default_rng(np.random.SeedSequence([seed, index]))
-        paths = row["audio_path"]
+        # Match load_raw_audio's per-row fallback for heterogeneous manifests.
+        paths = row.get("audio_path") or row.get("audio_file") or row.get("audio_chunk")
         if isinstance(paths, list):
             if not paths:
                 raise ValueError("audio_augment requires a non-empty audio_path list")
