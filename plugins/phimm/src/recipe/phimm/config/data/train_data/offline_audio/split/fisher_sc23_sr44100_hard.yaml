@@ -1,0 +1,33 @@
+# 266,555 Fisher SC23 records. Training augmentation only; validation is unchanged.
+# Draw independent uniform settings per source segment at dataset preparation.
+# Stored settings are reused on load. Order: resample, band-pass, tempo, echo,
+# then real libopus encode/decode (CBR, speech mode), then sampled-SNR white noise.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_sc23.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    audio_augment:
+      seed: 0
+      snr: [-10, 0]  # dB, uniform per segment; fresh white-noise realization per load
+      aresample: 44100
+      highpass: [200, 400]  # Hz
+      lowpass: [2800, 3800]  # Hz; always above the high-pass cutoff
+      atempo: [0.85, 1.15]  # speaking rate; preserves pitch
+      aecho:
+        in_gain: 0.8
+        out_gain: 0.7
+        delays: [40, 150]  # milliseconds; one sampled echo tap
+        decays: [0.1, 0.3]
+      opus:
+        bitrate: [8000, 16000]  # uniformly sampled integer bits/second
+    add_field:
+      fields:
+        data_source: fisher_sc23
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count

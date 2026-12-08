@@ -225,6 +225,10 @@ def audio_augment(ds, **kwargs):
         raise ValueError(f"Unsupported audio_augment requirements: {sorted(unsupported)}")
     # Validate settings even for an empty dataset, before any audio I/O.
     parse_audio_spec(json.dumps({"audio_path": "validation", **kwargs}))
+    if "reverb" in kwargs:
+        from recipe.phimm.utils.audio_reverb import resolve_reverb_settings
+
+        kwargs = resolve_reverb_settings(kwargs)
     audio_fields = ("audio_path", "audio_file", "audio_chunk")
     if not any(field in ds.column_names for field in audio_fields):
         raise ValueError("audio_augment requires an audio_path, audio_file or audio_chunk column")

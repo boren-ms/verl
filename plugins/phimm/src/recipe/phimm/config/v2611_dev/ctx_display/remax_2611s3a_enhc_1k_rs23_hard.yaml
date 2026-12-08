@@ -1,0 +1,15 @@
+# @package _global_
+# HumanCaption Display RS23 with Fisher-style hard audio augmentation.
+# No 44.1 kHz resampling override. Requires FFmpeg with libopus.
+# Inherit model, rewards, generated H2 context, 3902-step budget and EN-US TER/EER.
+defaults:
+  - remax_2611s3a_enhc_1k_rs23@_global_
+  - /data/train_data/enus_display/enhc_1k_rs23_hard@_hc_display_rs23_hard_train
+  - _self_
+
+data:
+  train_data:
+    - ${_hc_display_rs23_hard_train}
+
+trainer:
+  experiment_name: remax_2611s3a_enhc_1k_rs23_hard
