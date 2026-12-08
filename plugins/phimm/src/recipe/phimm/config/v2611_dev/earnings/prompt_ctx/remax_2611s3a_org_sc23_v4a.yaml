@@ -1,0 +1,62 @@
+# @package _global_
+# V4 Verb + Display mix with every SC23 quota restored to x1.
+# Remove AISHELL from training and validation; retain URGENT2024 validation.
+# Batch 128; inherit rollout n16, 4x8 GPUs and cosine LR from V4.
+# Use identity text normalization for all active training reward measures.
+defaults:
+  - remax_2611s3a_org_sc23_v4@_global_
+  - _self_
+
+data:
+  train_batch_size: 128
+  val_data:
+    - ${_openlong_gspo}
+    # The inherited auxiliary list contains AISHELL at 0 and URGENT2024 at 1.
+    - ${_zh_urgent_val.1}
+    - ${_es_mls_val}
+  train_data:
+    - ${_split_org_train}
+    - ${_split_sc23_train}
+    - ${_split_fl_train}
+    - ${_noisy_ls_train}
+    - ${_ml1k_org_train}
+    - ${_ml1k_sc23_train}
+    - ${_quartr_b2_org_train}
+    - ${_quartr_b2_sc23_train}
+    - ${_split_display_train}
+    - ${_quartr_b2_sc23_display_train}
+    - ${_quartr_b2_org_display_train}
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: earnings_org, sample: 24868, shuffle: true}
+        - {name: earnings_sc23, sample: 22481, shuffle: true}
+        - {name: fl_org, sample: 2712, shuffle: true}
+        - {name: fl_sc23, sample: 1928, shuffle: true}
+        - {name: fisher_org, sample: 25995, shuffle: true}
+        - {name: fisher_sc23, sample: 25994, shuffle: true}
+        - {name: noisy_ls, sample: 20424, shuffle: true}
+        - {name: ml1k_org, sample: 11000, shuffle: true}
+        - {name: ml1k_sc23, sample: 11000, shuffle: true}
+        - {name: quartr_b2_1st74_org, sample: 9435, shuffle: true}
+        - {name: quartr_b2_1st74_sc23, sample: 9219, shuffle: true}
+        - {name: quartr_b2_1st74_sc23_display, sample: 9219, shuffle: true}
+        - {name: quartr_b2_1st74_org_display, sample: 9435, shuffle: true}
+        - {name: earnings_org_display, sample: 24868, shuffle: true}
+        - {name: earnings_sc23_display, sample: 22481, shuffle: true}
+        - {name: fisher_org_display, sample: 25995, shuffle: true}
+        - {name: fisher_sc23_display, sample: 25994, shuffle: true}
+
+rewards:
+  train_librispeech:
+    reward_kwargs:
+      text_norm: identity
+
+asr:
+  expected_training_rows: 283048
+  expected_training_steps: 2211
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v4a
+  # floor(283,048 / 128) = 2211 full batches; 40 leftover rows.
+  total_training_steps: 2211
