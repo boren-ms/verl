@@ -225,8 +225,9 @@ def audio_augment(ds, **kwargs):
         raise ValueError(f"Unsupported audio_augment requirements: {sorted(unsupported)}")
     # Validate settings even for an empty dataset, before any audio I/O.
     parse_audio_spec(json.dumps({"audio_path": "validation", **kwargs}))
-    if "audio_path" not in ds.column_names:
-        raise ValueError("audio_augment requires an audio_path column")
+    audio_fields = ("audio_path", "audio_file", "audio_chunk")
+    if not any(field in ds.column_names for field in audio_fields):
+        raise ValueError("audio_augment requires an audio_path, audio_file or audio_chunk column")
 
     def prepare_source(source, rng):
         if not isinstance(source, str | dict) or not source:
@@ -244,7 +245,8 @@ def audio_augment(ds, **kwargs):
     def map_fn(row, index):
         # Stable across map worker counts and independent of rollout worker RNG.
         rng = np.random.default_rng(np.random.SeedSequence([seed, index]))
-        paths = row["audio_path"]
+        # Match load_raw_audio's per-row fallback for heterogeneous manifests.
+        paths = row.get("audio_path") or row.get("audio_file") or row.get("audio_chunk")
         if isinstance(paths, list):
             if not paths:
                 raise ValueError("audio_augment requires a non-empty audio_path list")
