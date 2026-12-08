@@ -1,0 +1,47 @@
+# @package _global_
+# 25000 parent samples per locale; 8 locales = 200000 samples total.
+defaults:
+- /data/train_data/production/tier1_100k_20261208/versions/zh_cn_audio_verified_v2/tier1_available_100k@_production_tier1_zh_cn_audio_verified_v2_train
+- _self_
+data:
+  train_data:
+  - ${_production_tier1_zh_cn_audio_verified_v2_train}
+  max_audio_dur: null
+  mix:
+  - shuffle: true
+    datasource:
+    - name: tr_ar_sa
+      sample: 25000
+      shuffle: true
+    - name: tr_de_de
+      sample: 25000
+      shuffle: true
+    - name: tr_en_in
+      sample: 25000
+      shuffle: true
+    - name: tr_fr_fr
+      sample: 25000
+      shuffle: true
+    - name: tr_it_it
+      sample: 25000
+      shuffle: true
+    - name: tr_ja_jp
+      sample: 25000
+      shuffle: true
+    - name: tr_ko_kr
+      sample: 25000
+      shuffle: true
+    - name: tr_zh_cn
+      sample: 25000
+      shuffle: true
+asr:
+  expected_training_rows: 200000
+reward_map:
+  tr_ar_sa: train_librispeech
+  tr_de_de: train_librispeech
+  tr_en_in: train_librispeech
+  tr_fr_fr: train_librispeech
+  tr_it_it: train_librispeech
+  tr_ja_jp: train_aishell1_char
+  tr_ko_kr: train_aishell1_char
+  tr_zh_cn: train_aishell1_char

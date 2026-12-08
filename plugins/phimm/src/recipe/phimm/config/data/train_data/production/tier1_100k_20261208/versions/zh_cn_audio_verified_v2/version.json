@@ -1,0 +1,12 @@
+{
+  "version": "zh_cn_audio_verified_v2",
+  "locales": {
+    "zh-CN": {
+      "yaml": "zh-CN.yaml",
+      "parent_rows": 100000,
+      "data_source": "tr_zh_cn"
+    }
+  },
+  "training_config": "training_25k.yaml",
+  "active_training_modified": false
+}

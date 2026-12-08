@@ -1,0 +1,17 @@
+[
+  {
+    "uri": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_621b0a5a-99c4-11f0-803e-6045bd7a42b7.audio",
+    "sha256": "530f92d83fb25c920e4fed7bad20776ee036e3a1ad29fe830675b7c45c1c9283",
+    "original_matches_live_orange": true
+  },
+  {
+    "uri": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_7cc54726-99c4-11f0-92e4-6045bd82b5f0.audio",
+    "sha256": "b342115208b17ed6e0d9bcfe98798655cf7b3fd114c2f5f2b209158de0889301",
+    "original_matches_live_orange": true
+  },
+  {
+    "uri": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_97217022-99c4-11f0-aeab-6045bdb9ec7f.audio",
+    "sha256": "7892841a223f887959035eb9a9bb96122eefc2f4bdf19481849e3409d0433222",
+    "original_matches_live_orange": true
+  }
+]

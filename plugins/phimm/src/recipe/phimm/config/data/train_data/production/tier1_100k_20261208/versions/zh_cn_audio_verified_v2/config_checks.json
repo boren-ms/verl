@@ -1,0 +1,10 @@
+{
+  "hydra_compose": "passed",
+  "training_rows": 200000,
+  "samples_each_locale": 25000,
+  "only_change_from_previous_combined_yaml": [
+    "zh-CN JSONL URI"
+  ],
+  "korean_reward": "train_aishell1_char",
+  "all_json_yaml_parsed": true
+}
