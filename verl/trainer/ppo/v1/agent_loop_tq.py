@@ -33,6 +33,7 @@ from verl.experimental.agent_loop import (
 )
 from verl.utils.ray_utils import auto_await
 from verl.utils.tensordict_utils import list_of_dict_to_tensordict
+from verl.utils.transferqueue_utils import async_kv_batch_put_verified
 
 logger = logging.getLogger(__name__)
 logger.setLevel(os.getenv("VERL_LOGGING_LEVEL", "INFO"))
@@ -51,8 +52,7 @@ async def _settle_session_tasks(tasks: list[asyncio.Task[Any]]) -> list[BaseExce
     return [result for result in results if isinstance(result, BaseException)]
 
 
-@ray.remote
-class AgentLoopWorkerTQ(AgentLoopWorker):
+class AgentLoopWorkerTQBase(AgentLoopWorker):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         tq.init()
@@ -224,12 +224,15 @@ class AgentLoopWorkerTQ(AgentLoopWorker):
                 }
             )
 
-        await tq.async_kv_batch_put(
+        await async_kv_batch_put_verified(
             keys=keys,
             fields=list_of_dict_to_tensordict(fields),
             tags=tags,
             partition_id="train" if not validate else "val",
         )
+
+
+AgentLoopWorkerTQ = ray.remote(AgentLoopWorkerTQBase)
 
 
 class AgentLoopManagerTQ(AgentLoopManager):

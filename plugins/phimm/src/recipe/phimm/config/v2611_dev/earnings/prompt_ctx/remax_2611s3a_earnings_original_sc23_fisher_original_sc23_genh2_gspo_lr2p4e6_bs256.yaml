@@ -1,0 +1,335 @@
+# @package _global_
+# v0: Earnings original + SC23 and Fisher original + SC23, generated history 2.
+defaults:
+- /ppo_trainer
+- _self_
+actor_rollout_ref:
+  actor:
+    optim:
+      lr: 2.4e-06
+      lr_warmup_steps: 0
+      min_lr_ratio: 0.01
+    fsdp_config:
+      param_offload: true
+      optimizer_offload: true
+      use_orig_params: true
+      use_torch_compile: false
+    strategy: fsdp2
+    ppo_mini_batch_size: ${data.train_batch_size}
+    ppo_micro_batch_size_per_gpu: 4
+    use_dynamic_bsz: true
+    ppo_max_token_len_per_gpu: ${data.max_model_length}
+    clip_ratio_low: 0.0003
+    clip_ratio_high: 0.0004
+    policy_loss:
+      loss_mode: gspo
+    loss_agg_mode: seq-mean-token-mean
+    use_kl_loss: true
+    use_torch_compile: false
+  ref:
+    strategy: fsdp2
+    use_torch_compile: false
+    log_prob_micro_batch_size_per_gpu: ${actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu}
+    log_prob_use_dynamic_bsz: true
+    log_prob_max_token_len_per_gpu: ${data.max_model_length}
+    fsdp_config:
+      param_offload: true
+      use_torch_compile: false
+  rollout:
+    name: vllm
+    seed: 0
+    response_length: ${data.max_response_length}
+    gpu_memory_utilization: 0.9
+    tensor_model_parallel_size: 1
+    max_num_batched_tokens: ${eval:${actor_rollout_ref.rollout.max_num_seqs}*${data.max_model_length}}
+    max_num_seqs: 32
+    logprobs_mode: raw_logprobs
+    load_format: safetensors
+    layered_summon: true
+    log_prob_micro_batch_size_per_gpu: ${eval:${actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu}*2}
+    'n': 8
+    engine_kwargs:
+      vllm:
+        compilation_config:
+          mode: 0
+        gdn_prefill_backend: triton
+        lora_target_modules:
+        - gate_proj
+        - up_proj
+        - down_proj
+        - q_proj
+        - k_proj
+        - v_proj
+        - o_proj
+        - in_proj_qkv
+        - out_proj
+        logits_processors:
+        - vllm.model_executor.models.deepseek_ocr:NGramPerReqLogitsProcessor
+        seed: ${actor_rollout_ref.rollout.seed}
+        mm_processor_cache_gb: 0
+    agent:
+      default_agent_loop: asr
+      agent_loop_manager_class: recipe.phimm.agentic.agent_loop.ASRManager
+    custom:
+      stop:
+      - <|im_end|>
+      stop_token_ids:
+      - 248044
+      - 248046
+      no_repeat_ngram_size: 15
+      no_repeat_ngram_window_size: 512
+      validation_no_repeat_ngram_size: ${actor_rollout_ref.rollout.custom.no_repeat_ngram_size}
+      validation_no_repeat_ngram_window_size: ${actor_rollout_ref.rollout.custom.no_repeat_ngram_window_size}
+      validation_response_length: 512
+  model:
+    path: az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/
+    external_lib: hf_qwen35_audio
+    enable_gradient_checkpointing: false
+    lora_rank: 320
+    lora_alpha: ${eval:${actor_rollout_ref.model.lora_rank}*2}
+    target_modules: model.layers.*(gate_proj|up_proj|down_proj|q_proj|k_proj|v_proj|o_proj|in_proj_qkv|out_proj).*
+    exclude_modules: model.embed_tokens_extend.*
+  nccl_timeout: 3600
+data:
+  train_files: __asr_train__
+  val_files: __asr_val__
+  max_prompt_length: 4096
+  max_response_length: 768
+  train_batch_size: 256
+  gen_batch_size: ${data.train_batch_size}
+  val_batch_size: 256
+  shuffle: false
+  dataloader_num_workers: 1
+  custom_cls:
+    path: pkg://recipe.phimm.agentic.dataset
+    name: ASRDataset
+  version: 2609
+  max_model_length: ${eval:${data.max_prompt_length}+${data.max_response_length}}
+  max_audio_dur: null
+  chunk_load_mode: indexed
+  val_data:
+  - - dataset_name: jsonl
+      val_batch_size: -1
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenASR_long_seg_presegment_30s/earnings21/test-*/data_zip.jsonl
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: earnings21
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - id
+          - language
+          - audio_path
+          - parent_audio_path
+          - seg_index
+          - n_segments
+          - seg_start
+          - seg_end
+    - dataset_name: jsonl
+      val_batch_size: -1
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenASR_long_seg_presegment_30s/earnings22/test-*/data_zip.jsonl
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: earnings22
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - id
+          - language
+          - audio_path
+          - parent_audio_path
+          - seg_index
+          - n_segments
+          - seg_start
+          - seg_end
+    - dataset_name: jsonl
+      val_batch_size: -1
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenASR_long_seg_presegment_30s/coraal/*/test-*/data_zip.jsonl
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: coraal
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - id
+          - language
+          - audio_path
+          - parent_audio_path
+          - seg_index
+          - n_segments
+          - seg_start
+          - seg_end
+  mix:
+  - shuffle: true
+    datasource:
+    - name: earnings_original_and_segmented
+      sample: 266555
+      shuffle: true
+    - name: moe_fisher
+      sample: 266555
+      shuffle: true
+  train_data:
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_whole_sc23_fisher_sc23_min1s_20261127_v1/earnings_original_and_segmented.jsonl.gz
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: earnings_original_and_segmented
+      verl_format:
+        prompt_key: prompt
+        extra_keys:
+        - audio_length
+        - random_segment_count
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_whole_sc23_fisher_sc23_min1s_20261127_v1/fisher_original_sc23.jsonl.gz
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: moe_fisher
+      verl_format:
+        prompt_key: prompt
+        extra_keys:
+        - audio_length
+        - random_segment_count
+algorithm:
+  rollout_correction:
+    rollout_is: token
+    rollout_is_threshold: 5
+  adv_estimator: remax
+trainer:
+  total_epochs: 1
+  total_training_steps: 2082
+  project_name: v2611
+  experiment_name: remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256
+  log_val_generations: 20
+  validation_data_dir: ${trainer.default_local_dir}/val_data_gen
+  nnodes: 4
+  save_freq: 100
+  checkpoint_callback_class: recipe.phimm.agentic.trainer.ASRCheckpointCallback
+  val_before_train: false
+  test_freq: 200
+  default_hdfs_dir: az://orngwus2cresco/data/boren/outputs/${trainer.project_name}/${trainer.experiment_name}
+  default_local_dir: ${oc.env:HOME}/checkpoints/${trainer.project_name}/${trainer.experiment_name}
+  max_actor_ckpt_to_keep: 2
+  v1:
+    trainer_class: recipe.phimm.agentic.trainer.ASRTrainerSync
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VERL_USE_EXTERNAL_MODULES: hf_qwen35_audio
+        VLLM_PLUGINS: qwen35_audio
+        HF_HUB_OFFLINE: '1'
+        VLLM_SLEEP_LEVEL: '1'
+        PYTORCH_ALLOC_CONF: expandable_segments:True
+        VERL_REMOTE_CACHE_NAMESPACE: base3a-main-reproduction-20261112
+rewards:
+  train_librispeech:
+    path: recipe/phimm/reward/asr_vote.py
+    name: compute_score
+    reward_kwargs:
+      version: 2609
+      reduce:
+        mode: average
+        total: 2
+      measures:
+        char:
+          delta: abs
+          beta: 1.0
+          vote: delta
+          clip:
+          - -2
+          - 2
+        word:
+          delta: abs
+          beta: 1.0
+          vote: delta
+          clip:
+          - -2
+          - 2
+        word_del:
+          delta: abs
+          beta: 0.2
+          vote: delta
+          clip:
+          - -2
+          - 2
+        word_ins:
+          delta: abs
+          beta: 0.1
+          vote: delta
+          clip:
+          - -2
+          - 2
+        word_kw:
+          delta: abs
+          beta: 0.2
+          vote: delta
+          clip:
+          - -2
+          - 2
+        lang:
+          score: acc
+          beta: 0.05
+          vote: abs
+          clip:
+          - -2
+          - 2
+        fmt:
+          score: acc
+          beta: 0.05
+          vote: abs
+          clip:
+          - -2
+          - 2
+  val_openasr_en:
+    path: recipe/phimm/reward/asr_eval.py
+    name: openasr_en_eval
+    reward_kwargs:
+      version: 2609
+reward_map:
+  earnings21: val_openasr_en
+  earnings22: val_openasr_en
+  coraal: val_openasr_en
+  moe_fisher: train_librispeech
+  earnings_original_and_segmented: train_librispeech
+asr:
+  context_aware:
+    enable: true
+    validation_source: generated
+    mode: text
+    prefix: null
+    max_history: 2
+    chain_size: -1
+    max_terms: -1
+    filter_common: true
+    filter_numbers: true
+    filter_fillers: true
+    common_words: []
+    training_source: generated
+  validation_remote_dir: ${trainer.default_hdfs_dir}/val_data_gen
+  expected_training_rows: 533110
+  expected_training_steps: 2082

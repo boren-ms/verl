@@ -456,8 +456,8 @@ class PPOTrainer(ABC):
             experiment_name=self.config.trainer.experiment_name,
         )
 
-        # perform validation before training
-        if self.config.trainer.get("val_before_train", True):
+        # Evaluation-only runs must validate even when pre-training validation is disabled.
+        if self.config.trainer.get("val_only", False) or self.config.trainer.get("val_before_train", True):
             self.on_validate_begin()
             val_metrics = self._validate()
             self.on_validate_end()
@@ -1885,6 +1885,8 @@ class PPOTrainer(ABC):
         fields = ["uid", "response_mask", "rm_scores", "rollout_log_probs", "old_log_probs", "ref_log_prob"]
         if self.use_critic:
             fields.append("values")
+        if self.config.algorithm.adv_estimator == core_algos.AdvantageEstimator.REMAX:
+            fields.append("reward_baselines")
         data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=fields)
 
         response_mask = data["response_mask"]
