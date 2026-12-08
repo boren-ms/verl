@@ -1,0 +1,31 @@
+{
+  "status": "passed",
+  "all_production_dataset_entries_checked": 153,
+  "earlier_yaml_changes_limited_to_metadata": 18,
+  "existing_training_recipes_preserved": true,
+  "meetings_scoring_and_source_payloads_preserved": true,
+  "checks": [
+    {
+      "config": "v2611_dev/ctx_display/remax_2611s3a_tier1_5k_rs23_snrn5p5",
+      "training_rows": 40000,
+      "steps": 312,
+      "validation_datasets": 73,
+      "hydra_compose": "passed"
+    },
+    {
+      "config": "v2611_dev/ctx_display/remax_2611s3a_tier1_100k_rs23_snrn5p5",
+      "training_rows": 800000,
+      "steps": 6250,
+      "validation_datasets": 73,
+      "hydra_compose": "passed"
+    },
+    {
+      "config": "v2611_dev/ctx_display/remax_2611s3a_tier1_5k_rs23_snrn5p5_meetings",
+      "training_rows": 40000,
+      "steps": 312,
+      "validation_datasets": 16,
+      "hydra_compose": "passed"
+    }
+  ],
+  "training_launched": false
+}

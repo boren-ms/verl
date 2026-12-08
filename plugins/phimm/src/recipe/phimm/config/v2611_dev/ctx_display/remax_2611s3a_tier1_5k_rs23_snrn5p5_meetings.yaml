@@ -1,0 +1,27 @@
+# @package _global_
+# EN1k context Display settings; RS23, SNR [-5,+5], generated text H2.
+# 5000 parent samples per locale, across 8 published locales: 40000 total.
+# Meetings-only Tier 1 Dtest TER/EER validation across all 14 locales.
+# One epoch: floor(40000 / 128) = 312 updates, with 64 leftover rows.
+defaults:
+- /v2611_dev/earnings/prompt_ctx/gspo_base@_global_
+- /data/train_data/production/tier1_100k_20261208/versions/rs23_snrn5p5_v1/training_5k@_global_
+- /data/train_data/production/tier1_100k_20261208/validation_meetings/validation@_global_
+- _self_
+data:
+  train_batch_size: 128
+  max_prompt_length: 4096
+  max_audio_dur: null
+asr:
+  context_aware:
+    enable: true
+    mode: text
+    max_history: 2
+    training_source: generated
+    validation_source: generated
+  expected_training_rows: 40000
+  expected_training_steps: 312
+trainer:
+  experiment_name: remax_2611s3a_tier1_5k_rs23_snrn5p5_meetings
+  total_epochs: 1
+  total_training_steps: 312

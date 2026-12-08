@@ -1,0 +1,121 @@
+{
+  "status": "passed",
+  "scope": "All 16 source JSONL files read completely; unique IDs, parent metadata, references and segment counts checked for every row. Three actual rows per dataset formatted and grouped with the real loader.",
+  "resources": "GPU disabled; CPU affinity 126,127; nice 19; ionice idle",
+  "combined_config_sha256": "79e1d748e125c64133dd53e14a977c6c478f70dc9afe8dd996e143d97526c494",
+  "validation_wrapper_sha256": "1c885fed6d48855dbd0e98706b30b6741625d208f15327bf2a3298e849e6bcc9",
+  "datasets": [
+    {
+      "locale": "en-US",
+      "data_source": "val_en_us_meet",
+      "parent_rows": 10,
+      "audio_segments": 740,
+      "formatted_rows": 3
+    },
+    {
+      "locale": "en-US",
+      "data_source": "val_en_us_product",
+      "parent_rows": 5,
+      "audio_segments": 596,
+      "formatted_rows": 3
+    },
+    {
+      "locale": "en-US",
+      "data_source": "val_en_us_shiproom",
+      "parent_rows": 5,
+      "audio_segments": 734,
+      "formatted_rows": 3
+    },
+    {
+      "locale": "ar-SA",
+      "data_source": "val_ar_sa_meet",
+      "parent_rows": 59,
+      "audio_segments": 735,
+      "formatted_rows": 3
+    },
+    {
+      "locale": "de-DE",
+      "data_source": "val_de_de_meet",
+      "parent_rows": 60,
+      "audio_segments": 766,
+      "formatted_rows": 3
+    },
+    {
+      "locale": "en-GB",
+      "data_source": "val_en_gb_meet",
+      "parent_rows": 63,
+      "audio_segments": 776,
+      "formatted_rows": 3
+    },
+    {
+      "locale": "en-IN",
+      "data_source": "val_en_in_meet",
+      "parent_rows": 57,
+      "audio_segments": 752,
+      "formatted_rows": 3
+    },
+    {
+      "locale": "es-ES",
+      "data_source": "val_es_es_meet",
+      "parent_rows": 60,
+      "audio_segments": 790,
+      "formatted_rows": 3
+    },
+    {
+      "locale": "es-MX",
+      "data_source": "val_es_mx_meet",
+      "parent_rows": 60,
+      "audio_segments": 735,
+      "formatted_rows": 3
+    },
+    {
+      "locale": "fr-FR",
+      "data_source": "val_fr_fr_meet",
+      "parent_rows": 11,
+      "audio_segments": 853,
+      "formatted_rows": 3
+    },
+    {
+      "locale": "hi-IN",
+      "data_source": "val_hi_in_meet",
+      "parent_rows": 55,
+      "audio_segments": 741,
+      "formatted_rows": 3
+    },
+    {
+      "locale": "it-IT",
+      "data_source": "val_it_it_meet",
+      "parent_rows": 65,
+      "audio_segments": 825,
+      "formatted_rows": 3
+    },
+    {
+      "locale": "ja-JP",
+      "data_source": "val_ja_jp_meet",
+      "parent_rows": 24,
+      "audio_segments": 590,
+      "formatted_rows": 3
+    },
+    {
+      "locale": "ko-KR",
+      "data_source": "val_ko_kr_meet",
+      "parent_rows": 24,
+      "audio_segments": 556,
+      "formatted_rows": 3
+    },
+    {
+      "locale": "pt-BR",
+      "data_source": "val_pt_br_meet",
+      "parent_rows": 59,
+      "audio_segments": 774,
+      "formatted_rows": 3
+    },
+    {
+      "locale": "zh-CN",
+      "data_source": "val_zh_cn_meet",
+      "parent_rows": 54,
+      "audio_segments": 800,
+      "formatted_rows": 3
+    }
+  ]
+}

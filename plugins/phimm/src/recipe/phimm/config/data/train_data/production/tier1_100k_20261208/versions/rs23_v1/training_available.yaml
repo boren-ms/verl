@@ -1,0 +1,47 @@
+# @package _global_
+# Apply after the chosen experiment base.
+defaults:
+- /data/train_data/production/tier1_100k_20261208/versions/rs23_v1/tier1_available_100k@_production_tier1_rs23_v1_train
+- _self_
+data:
+  train_data:
+  - ${_production_tier1_rs23_v1_train}
+  max_audio_dur: null
+  mix:
+  - shuffle: true
+    datasource:
+    - name: tier1_100k_ar-SA_rs23_v1
+      sample: 100000
+      shuffle: true
+    - name: tier1_100k_de-DE_rs23_v1
+      sample: 100000
+      shuffle: true
+    - name: tier1_100k_en-IN_rs23_v1
+      sample: 100000
+      shuffle: true
+    - name: tier1_100k_fr-FR_rs23_v1
+      sample: 100000
+      shuffle: true
+    - name: tier1_100k_it-IT_rs23_v1
+      sample: 100000
+      shuffle: true
+    - name: tier1_100k_ja-JP_rs23_v1
+      sample: 100000
+      shuffle: true
+    - name: tier1_100k_ko-KR_rs23_v1
+      sample: 100000
+      shuffle: true
+    - name: tier1_100k_zh-CN_rs23_v1
+      sample: 100000
+      shuffle: true
+asr:
+  expected_training_rows: 800000
+reward_map:
+  tier1_100k_ar-SA_rs23_v1: train_librispeech
+  tier1_100k_de-DE_rs23_v1: train_librispeech
+  tier1_100k_en-IN_rs23_v1: train_librispeech
+  tier1_100k_fr-FR_rs23_v1: train_librispeech
+  tier1_100k_it-IT_rs23_v1: train_librispeech
+  tier1_100k_ja-JP_rs23_v1: train_aishell1_char
+  tier1_100k_ko-KR_rs23_v1: train_librispeech
+  tier1_100k_zh-CN_rs23_v1: train_aishell1_char

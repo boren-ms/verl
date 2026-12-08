@@ -1,0 +1,22 @@
+# RS23 v1: split each parent recording into 2 or 3 ordered audio segments at load time.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/ar-SA.jsonl.gz
+  add_task_info:
+    style: display
+    language: Arabic
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: tier1_100k_ar-SA_rs23_v1
+    verl_format:
+      prompt_key: prompt
+  pre_process:
+    rename_fields:
+      mappings:
+        audio_path: audio_chunk
+    random_split:
+      count:
+      - 2
+      - 3
+      seed: 42

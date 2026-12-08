@@ -1,0 +1,173 @@
+{
+  "verification_stage": "Before runtime metadata compaction; audio transforms are unchanged.",
+  "receipt": {
+    "version": "rs23_v1",
+    "status": "passed",
+    "scope": "All parent JSONL rows loaded; 16 formatted rows per locale checked twice; one native parent audio per locale reconstructed exactly from all segments.",
+    "pool": "enhc-1k-rs23-hard-id-n2-critical",
+    "cluster": "prod-westus2-cw-6",
+    "resources": "GPU disabled; CPU affinity 126,127; nice 19; ionice idle",
+    "locales": [
+      {
+        "locale": "ar-SA",
+        "config_sha256": "ad1523f5028396d75799f795c0a0bf74977ad682a621870895816bef2460b8b4",
+        "arrow_rows": 100000,
+        "formatted_rows": 16,
+        "segment_counts_in_smoke": {
+          "2": 10,
+          "3": 6
+        },
+        "deterministic": true,
+        "transcript_and_provenance_preserved": true,
+        "audio_source_row": 943,
+        "native_chunk_index": 0,
+        "native_audio_reference": "az://orngwus2cresco/data/speech/users/v-kuyang/ar/Display/ar-SA_CHINSHU-MDT-RJ005_202602/6simu/ChunkFiles/base_chunk/chunk_f680f6a0-17e1-11f1-8e3d-000d3a7e0a55.audio:1000:0",
+        "decoded_segments": 2,
+        "sample_rate": 16000,
+        "parent_frames": 94672,
+        "reconstructed_frames": 94672,
+        "waveform_exact_match": true
+      },
+      {
+        "locale": "de-DE",
+        "config_sha256": "9e68dbe18b589334d7f5a318cb91e0fd6575c75c057c9548854ad76758e7c711",
+        "arrow_rows": 100000,
+        "formatted_rows": 16,
+        "segment_counts_in_smoke": {
+          "2": 10,
+          "3": 6
+        },
+        "deterministic": true,
+        "transcript_and_provenance_preserved": true,
+        "audio_source_row": 1,
+        "native_chunk_index": 0,
+        "native_audio_reference": "az://orngwus2cresco/data/speech/users/v-wanhu/TaskForRui/Data/HumanAnnotation/FY26/de-DE/ChunkFiles/chunk_aeb3ed7c-a83d-11f1-9216-002248a913bf.audio:100:0",
+        "decoded_segments": 2,
+        "sample_rate": 16000,
+        "parent_frames": 384512,
+        "reconstructed_frames": 384512,
+        "waveform_exact_match": true
+      },
+      {
+        "locale": "en-IN",
+        "config_sha256": "a6c7df48b9ea19b88c21fa0601f31ec1ea61ef2bded0e433e08be82161cc57a9",
+        "arrow_rows": 100000,
+        "formatted_rows": 16,
+        "segment_counts_in_smoke": {
+          "2": 10,
+          "3": 6
+        },
+        "deterministic": true,
+        "transcript_and_provenance_preserved": true,
+        "audio_source_row": 46,
+        "native_chunk_index": 0,
+        "native_audio_reference": "az://orngwus2cresco/data/speech/users/v-wanhu/TaskForRui/Data/HumanAnnotation/FY26/en-IN/ChunkFiles/chunk_05cef4ac-baeb-11f1-8934-000d3a5f3ca3.audio:100:0",
+        "decoded_segments": 2,
+        "sample_rate": 16000,
+        "parent_frames": 368000,
+        "reconstructed_frames": 368000,
+        "waveform_exact_match": true
+      },
+      {
+        "locale": "fr-FR",
+        "config_sha256": "bffb79cac300ba66fd6559a23a898fbf47076a894c24a745c79760407bb58bd1",
+        "arrow_rows": 100000,
+        "formatted_rows": 16,
+        "segment_counts_in_smoke": {
+          "2": 10,
+          "3": 6
+        },
+        "deterministic": true,
+        "transcript_and_provenance_preserved": true,
+        "audio_source_row": 330,
+        "native_chunk_index": 0,
+        "native_audio_reference": "az://orngwus2cresco/data/speech/am_data/human_caption/hc_release_2026-09-13/fr/chunks/chunk_0588cfef-f090-42b0-993f-b8b892ca4470.audio:506:0",
+        "decoded_segments": 2,
+        "sample_rate": 16000,
+        "parent_frames": 335360,
+        "reconstructed_frames": 335360,
+        "waveform_exact_match": true
+      },
+      {
+        "locale": "it-IT",
+        "config_sha256": "08a90ea113ffb4ce73919bd306a9cfa1f996a6e49ee4e2d5955327149393613e",
+        "arrow_rows": 100000,
+        "formatted_rows": 16,
+        "segment_counts_in_smoke": {
+          "2": 10,
+          "3": 6
+        },
+        "deterministic": true,
+        "transcript_and_provenance_preserved": true,
+        "audio_source_row": 108,
+        "native_chunk_index": 0,
+        "native_audio_reference": "az://orngwus2cresco/data/speech/am_data/human_caption/hc_release_2026-09-13/it/chunks/chunk_9a505e81-eeab-4918-bb97-33f4434a7e18.audio:509:0",
+        "decoded_segments": 2,
+        "sample_rate": 16000,
+        "parent_frames": 98880,
+        "reconstructed_frames": 98880,
+        "waveform_exact_match": true
+      },
+      {
+        "locale": "ja-JP",
+        "config_sha256": "48f164f1f70abdccb02c6906654a4eb1dc8c1ab1993adb79195db26dfc7cfab1",
+        "arrow_rows": 100000,
+        "formatted_rows": 16,
+        "segment_counts_in_smoke": {
+          "2": 10,
+          "3": 6
+        },
+        "deterministic": true,
+        "transcript_and_provenance_preserved": true,
+        "audio_source_row": 272,
+        "native_chunk_index": 0,
+        "native_audio_reference": "az://orngwus2cresco/data/speech/am_data/human_caption/hc_release_2026-09-13/ja/chunks/chunk_ebe77eed-90a8-45be-a835-f1b81f7f9feb.audio:504:0",
+        "decoded_segments": 2,
+        "sample_rate": 16000,
+        "parent_frames": 466600,
+        "reconstructed_frames": 466600,
+        "waveform_exact_match": true
+      },
+      {
+        "locale": "ko-KR",
+        "config_sha256": "abc440c65c7d51f811c0491238804ac3499d5448c8bc12ca3c6b1f2232c1f9a7",
+        "arrow_rows": 100000,
+        "formatted_rows": 16,
+        "segment_counts_in_smoke": {
+          "2": 10,
+          "3": 6
+        },
+        "deterministic": true,
+        "transcript_and_provenance_preserved": true,
+        "audio_source_row": 38,
+        "native_chunk_index": 0,
+        "native_audio_reference": "az://orngwus2cresco/data/speech/users/v-wanhu/TaskForRui/Data/HumanAnnotation/FY26/ko-KR/ChunkFiles/chunk_7efa1eac-a839-11f1-9560-000d3a76af43.audio:100:0",
+        "decoded_segments": 2,
+        "sample_rate": 16000,
+        "parent_frames": 38240,
+        "reconstructed_frames": 38240,
+        "waveform_exact_match": true
+      },
+      {
+        "locale": "zh-CN",
+        "config_sha256": "2903ff8577e06dbb70c6d4f6fec6cc6714a8b0312c68d4b4ba5623547e17a19c",
+        "arrow_rows": 100000,
+        "formatted_rows": 16,
+        "segment_counts_in_smoke": {
+          "2": 10,
+          "3": 6
+        },
+        "deterministic": true,
+        "transcript_and_provenance_preserved": true,
+        "audio_source_row": 662,
+        "native_chunk_index": 0,
+        "native_audio_reference": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_6b9b6f58-c38f-11f0-8390-7c1e52a90115.audio:2000:0",
+        "decoded_segments": 2,
+        "sample_rate": 16000,
+        "parent_frames": 67312,
+        "reconstructed_frames": 67312,
+        "waveform_exact_match": true
+      }
+    ]
+  }
+}

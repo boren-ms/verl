@@ -1,0 +1,209 @@
+# Eight published locales, 100000 parent rows each; compact training datasource names.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/ar-SA.jsonl.gz
+  add_task_info:
+    style: display
+    language: Arabic
+    lang_hint: true
+  post_process:
+    audio_augment:
+      seed: 0
+      snr:
+      - -5
+      - 5
+    add_field:
+      fields:
+        data_source: tr_ar_sa
+    verl_format:
+      prompt_key: prompt
+  pre_process:
+    rename_fields:
+      mappings:
+        audio_path: audio_chunk
+    random_split:
+      count:
+      - 2
+      - 3
+      seed: 42
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/de-DE.jsonl.gz
+  add_task_info:
+    style: display
+    language: German
+    lang_hint: true
+  post_process:
+    audio_augment:
+      seed: 0
+      snr:
+      - -5
+      - 5
+    add_field:
+      fields:
+        data_source: tr_de_de
+    verl_format:
+      prompt_key: prompt
+  pre_process:
+    rename_fields:
+      mappings:
+        audio_path: audio_chunk
+    random_split:
+      count:
+      - 2
+      - 3
+      seed: 42
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/en-IN.jsonl.gz
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    audio_augment:
+      seed: 0
+      snr:
+      - -5
+      - 5
+    add_field:
+      fields:
+        data_source: tr_en_in
+    verl_format:
+      prompt_key: prompt
+  pre_process:
+    rename_fields:
+      mappings:
+        audio_path: audio_chunk
+    random_split:
+      count:
+      - 2
+      - 3
+      seed: 42
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/fr-FR.jsonl.gz
+  add_task_info:
+    style: display
+    language: French
+    lang_hint: true
+  post_process:
+    audio_augment:
+      seed: 0
+      snr:
+      - -5
+      - 5
+    add_field:
+      fields:
+        data_source: tr_fr_fr
+    verl_format:
+      prompt_key: prompt
+  pre_process:
+    rename_fields:
+      mappings:
+        audio_path: audio_chunk
+    random_split:
+      count:
+      - 2
+      - 3
+      seed: 42
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/it-IT.jsonl.gz
+  add_task_info:
+    style: display
+    language: Italian
+    lang_hint: true
+  post_process:
+    audio_augment:
+      seed: 0
+      snr:
+      - -5
+      - 5
+    add_field:
+      fields:
+        data_source: tr_it_it
+    verl_format:
+      prompt_key: prompt
+  pre_process:
+    rename_fields:
+      mappings:
+        audio_path: audio_chunk
+    random_split:
+      count:
+      - 2
+      - 3
+      seed: 42
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/ja-JP.jsonl.gz
+  add_task_info:
+    style: display
+    language: Japanese
+    lang_hint: true
+  post_process:
+    audio_augment:
+      seed: 0
+      snr:
+      - -5
+      - 5
+    add_field:
+      fields:
+        data_source: tr_ja_jp
+    verl_format:
+      prompt_key: prompt
+  pre_process:
+    rename_fields:
+      mappings:
+        audio_path: audio_chunk
+    random_split:
+      count:
+      - 2
+      - 3
+      seed: 42
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/ko-KR.jsonl.gz
+  add_task_info:
+    style: display
+    language: Korean
+    lang_hint: true
+  post_process:
+    audio_augment:
+      seed: 0
+      snr:
+      - -5
+      - 5
+    add_field:
+      fields:
+        data_source: tr_ko_kr
+    verl_format:
+      prompt_key: prompt
+  pre_process:
+    rename_fields:
+      mappings:
+        audio_path: audio_chunk
+    random_split:
+      count:
+      - 2
+      - 3
+      seed: 42
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/zh-CN.jsonl.gz
+  add_task_info:
+    style: display
+    language: Chinese
+    lang_hint: true
+  post_process:
+    audio_augment:
+      seed: 0
+      snr:
+      - -5
+      - 5
+    add_field:
+      fields:
+        data_source: tr_zh_cn
+    verl_format:
+      prompt_key: prompt
+  pre_process:
+    rename_fields:
+      mappings:
+        audio_path: audio_chunk
+    random_split:
+      count:
+      - 2
+      - 3
+      seed: 42

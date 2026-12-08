@@ -1,0 +1,35 @@
+{
+  "name": "tier1_25k_rs23_snrn5p5_meetings",
+  "total_parent_samples": 200000,
+  "samples_per_locale": 25000,
+  "locales": [
+    "ar-SA",
+    "de-DE",
+    "en-IN",
+    "fr-FR",
+    "it-IT",
+    "ja-JP",
+    "ko-KR",
+    "zh-CN"
+  ],
+  "source_budgets": {
+    "tr_ar_sa": 25000,
+    "tr_de_de": 25000,
+    "tr_en_in": 25000,
+    "tr_fr_fr": 25000,
+    "tr_it_it": 25000,
+    "tr_ja_jp": 25000,
+    "tr_ko_kr": 25000,
+    "tr_zh_cn": 25000
+  },
+  "selection": "training mixer shuffled subset per data source; original JSONL reused",
+  "train_batch_size": 128,
+  "training_steps": 1562,
+  "drop_last_parent_rows": 64,
+  "validation": "Tier 1 meetings Dtest TER/EER, 14 locales, 16 datasets, 671 parent recordings, 11763 audio segments",
+  "hydra_compose": "passed",
+  "training_launched": false,
+  "validation_config": "../../validation_meetings/validation.yaml",
+  "training_config": "training_25k.yaml",
+  "experiment_config": "v2611_dev/ctx_display/remax_2611s3a_tier1_25k_rs23_snrn5p5_meetings.yaml"
+}

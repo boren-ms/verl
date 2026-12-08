@@ -1,0 +1,154 @@
+{
+  "name": "production_tier1_100k_20261208_rs23_v1",
+  "version": "rs23_v1",
+  "parent_version": "production_tier1_100k_20261208",
+  "parent_sampling": "../../sampling.json",
+  "parent_sampling_sha256": "ed570f29898a04c95e7175111b50bfac8143f4c2c4960f4fe518ea703d96a645",
+  "snapshot": true,
+  "complete": false,
+  "pending_locales": [
+    "en-GB",
+    "en-US",
+    "es-ES",
+    "es-MX",
+    "hi-IN",
+    "pt-BR"
+  ],
+  "parent_samples_per_locale": 100000,
+  "total_parent_samples": 800000,
+  "random_split": {
+    "count": [
+      2,
+      3
+    ],
+    "seed": 42,
+    "enabled": true
+  },
+  "semantics": "At dataset load time each parent row becomes one training row with 2 or 3 ordered audio segments covering the full recording; the full transcript is preserved. No train/validation partition.",
+  "audio_field_mapping": {
+    "audio_path": "audio_chunk"
+  },
+  "materialized_jsonl": false,
+  "max_audio_dur": null,
+  "locales": {
+    "ar-SA": {
+      "parent_rows": 100000,
+      "jsonl": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/ar-SA.jsonl.gz",
+      "jsonl_sha256": "1769e9f0629cf12168205b5a62420362a28f6f3726be5b6a01dad330d4cf5567",
+      "parent_yaml": "../../ar-SA.yaml",
+      "parent_yaml_sha256": "911df3da72ef2cf12efcdc3f8a940909e02451023d73b0733c5ecbe141645f6c",
+      "yaml": "ar-SA.yaml",
+      "data_source": "tier1_100k_ar-SA_rs23_v1",
+      "source_kind_counts": {
+        "human_transcription": 100000
+      },
+      "parent_yaml_sha256_before_metadata_compaction": "ef6816c6272d1ae0c83196b0c1fdf70d63fec343af592c92f4d0679d8dbd3eda"
+    },
+    "de-DE": {
+      "parent_rows": 100000,
+      "jsonl": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/de-DE.jsonl.gz",
+      "jsonl_sha256": "3ad8aad291132cfec7c0cc183337bd4a2e3d480689cd9791694a6ded031297cb",
+      "parent_yaml": "../../de-DE.yaml",
+      "parent_yaml_sha256": "a0bffce8ee94d53f4a9fc23782c1bdc7b00c3de4810015ce851e58ee49c8949a",
+      "yaml": "de-DE.yaml",
+      "data_source": "tier1_100k_de-DE_rs23_v1",
+      "source_kind_counts": {
+        "human_annotation": 100000
+      },
+      "parent_yaml_sha256_before_metadata_compaction": "28e0e000ef28c1716fdc741be739f74bc101d00ffe124c412439fd215a4bda14"
+    },
+    "en-IN": {
+      "parent_rows": 100000,
+      "jsonl": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/en-IN.jsonl.gz",
+      "jsonl_sha256": "b7742f22fae4e520d59f712e89bc5d5f716bc13154e3d8e4ba8dafe9002bda8d",
+      "parent_yaml": "../../en-IN.yaml",
+      "parent_yaml_sha256": "a0d8e98d0461214f8fb278d45f1ab1b4f04a8a64638149c3c038c77c58028482",
+      "yaml": "en-IN.yaml",
+      "data_source": "tier1_100k_en-IN_rs23_v1",
+      "source_kind_counts": {
+        "human_annotation": 90994,
+        "human_transcription": 9006
+      },
+      "parent_yaml_sha256_before_metadata_compaction": "23a69e998a48a61bb9e6f74aad60ba803015e8bbff961cfacdbb3f71620ca8a3"
+    },
+    "fr-FR": {
+      "parent_rows": 100000,
+      "jsonl": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/fr-FR.jsonl.gz",
+      "jsonl_sha256": "d6622374b585305b11d3a688aedad8cef97b6666e3315bf2624a4bd85e185282",
+      "parent_yaml": "../../fr-FR.yaml",
+      "parent_yaml_sha256": "44aef9217ce9af1d6c56001c7e82e927a2b1c8e14b36d29cf0695760031ee500",
+      "yaml": "fr-FR.yaml",
+      "data_source": "tier1_100k_fr-FR_rs23_v1",
+      "source_kind_counts": {
+        "human_caption": 100000
+      },
+      "parent_yaml_sha256_before_metadata_compaction": "df02310368711b4753222d8e8eab5703dbab27c83f4f32df7fe3e54e2a4c94bf"
+    },
+    "it-IT": {
+      "parent_rows": 100000,
+      "jsonl": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/it-IT.jsonl.gz",
+      "jsonl_sha256": "5e18137cec0ba8f38c328bedfd3b958879f742bd70921b1ec2941780c40c5f3a",
+      "parent_yaml": "../../it-IT.yaml",
+      "parent_yaml_sha256": "2ae7fec4dc9705ac4d233be054e263db7474c22d1ea082ef63d98d60a0377a35",
+      "yaml": "it-IT.yaml",
+      "data_source": "tier1_100k_it-IT_rs23_v1",
+      "source_kind_counts": {
+        "human_caption": 100000
+      },
+      "parent_yaml_sha256_before_metadata_compaction": "8c2f4b9151ffb379c1ab8dfcf27a175c8fb8052a03b4f992bde8577e70e016df"
+    },
+    "ja-JP": {
+      "parent_rows": 100000,
+      "jsonl": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/ja-JP.jsonl.gz",
+      "jsonl_sha256": "0c3a1f5e45d3e12fce50064f8dcecf3aa60d12132e9bed03062e91fa65d581c2",
+      "parent_yaml": "../../ja-JP.yaml",
+      "parent_yaml_sha256": "271e7cb355e2d1676b96119fc3f01344d499ded35c0b2381f2e291aa10c85d11",
+      "yaml": "ja-JP.yaml",
+      "data_source": "tier1_100k_ja-JP_rs23_v1",
+      "source_kind_counts": {
+        "human_caption": 100000
+      },
+      "parent_yaml_sha256_before_metadata_compaction": "1f24faffa8babfd617e83cf23e01f66db09ba921ebb1ec4b5e96c74f47338902"
+    },
+    "ko-KR": {
+      "parent_rows": 100000,
+      "jsonl": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/ko-KR.jsonl.gz",
+      "jsonl_sha256": "517ff3192bec04890143fd60a424e895cea27aad5a56ac2cc66bbdef442c99fe",
+      "parent_yaml": "../../ko-KR.yaml",
+      "parent_yaml_sha256": "87ff2b5740b887d6d66f34b8b4b789ea86f02f4b6d409f476a1a0f237f377e2d",
+      "yaml": "ko-KR.yaml",
+      "data_source": "tier1_100k_ko-KR_rs23_v1",
+      "source_kind_counts": {
+        "human_annotation": 100000
+      },
+      "parent_yaml_sha256_before_metadata_compaction": "028331bd241d50b7b7db681295b835cbbc347de977f17b9f0173d93d2a3b1b7e"
+    },
+    "zh-CN": {
+      "parent_rows": 100000,
+      "jsonl": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/zh-CN.jsonl.gz",
+      "jsonl_sha256": "08f9ed8ca4b7aac30ba5874a03bbe9930f11d4da871ac21cd57bdbe3755e983b",
+      "parent_yaml": "../../zh-CN.yaml",
+      "parent_yaml_sha256": "7a9270323f759032ee585c9adef49cec6bd820c7f26ff3d1492577218629e372",
+      "yaml": "zh-CN.yaml",
+      "data_source": "tier1_100k_zh-CN_rs23_v1",
+      "source_kind_counts": {
+        "human_transcription": 100000
+      },
+      "parent_yaml_sha256_before_metadata_compaction": "51e248bb4375e7157cb2d5dc81f19245c85e62dc6fd3002959b93517d5119c94"
+    }
+  },
+  "runtime_extra_info": {
+    "training": [
+      "id",
+      "language",
+      "keywords"
+    ],
+    "validation": [
+      "id",
+      "language",
+      "keywords",
+      "parent_audio_path"
+    ],
+    "provenance": "Original JSONL and sampling manifests retain provenance."
+  }
+}

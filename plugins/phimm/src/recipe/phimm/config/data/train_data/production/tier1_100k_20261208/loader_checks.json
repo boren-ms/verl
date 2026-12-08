@@ -1,0 +1,52 @@
+{
+  "status": "passed",
+  "scope": "16 actual Orange rows per training locale; scalar audio or RS23/SNR specifications and complete transcript preserved; minimal runtime metadata.",
+  "resources": "GPU disabled; CPU affinity 126,127; nice 19; ionice idle",
+  "training_extra_info": [
+    "id",
+    "language",
+    "keywords"
+  ],
+  "training": [
+    {
+      "locale": "ar-SA",
+      "formatted_rows": 16,
+      "config_sha256": "911df3da72ef2cf12efcdc3f8a940909e02451023d73b0733c5ecbe141645f6c"
+    },
+    {
+      "locale": "de-DE",
+      "formatted_rows": 16,
+      "config_sha256": "a0bffce8ee94d53f4a9fc23782c1bdc7b00c3de4810015ce851e58ee49c8949a"
+    },
+    {
+      "locale": "en-IN",
+      "formatted_rows": 16,
+      "config_sha256": "a0d8e98d0461214f8fb278d45f1ab1b4f04a8a64638149c3c038c77c58028482"
+    },
+    {
+      "locale": "fr-FR",
+      "formatted_rows": 16,
+      "config_sha256": "44aef9217ce9af1d6c56001c7e82e927a2b1c8e14b36d29cf0695760031ee500"
+    },
+    {
+      "locale": "it-IT",
+      "formatted_rows": 16,
+      "config_sha256": "2ae7fec4dc9705ac4d233be054e263db7474c22d1ea082ef63d98d60a0377a35"
+    },
+    {
+      "locale": "ja-JP",
+      "formatted_rows": 16,
+      "config_sha256": "271e7cb355e2d1676b96119fc3f01344d499ded35c0b2381f2e291aa10c85d11"
+    },
+    {
+      "locale": "ko-KR",
+      "formatted_rows": 16,
+      "config_sha256": "87ff2b5740b887d6d66f34b8b4b789ea86f02f4b6d409f476a1a0f237f377e2d"
+    },
+    {
+      "locale": "zh-CN",
+      "formatted_rows": 16,
+      "config_sha256": "7a9270323f759032ee585c9adef49cec6bd820c7f26ff3d1492577218629e372"
+    }
+  ]
+}

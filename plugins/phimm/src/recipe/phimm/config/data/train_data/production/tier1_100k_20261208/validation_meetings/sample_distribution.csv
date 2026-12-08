@@ -1,0 +1,16 @@
+locale,datasets,parent_recordings,audio_segments
+en-US,3,20,2070
+ar-SA,1,59,735
+de-DE,1,60,766
+en-GB,1,63,776
+en-IN,1,57,752
+es-ES,1,60,790
+es-MX,1,60,735
+fr-FR,1,11,853
+hi-IN,1,55,741
+it-IT,1,65,825
+ja-JP,1,24,590
+ko-KR,1,24,556
+pt-BR,1,59,774
+zh-CN,1,54,800
+TOTAL,16,671,11763

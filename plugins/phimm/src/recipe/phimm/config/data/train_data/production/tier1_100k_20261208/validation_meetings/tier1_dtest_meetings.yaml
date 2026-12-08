@@ -1,0 +1,226 @@
+# @package data.val_data
+# Tier 1 OnlineMeetings datasets: all 14 locales, 16 distinct source datasets.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/en-US/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: val_en_us_meet
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/en-US/OnlineMeetings_CS_Product_FY22_en-US_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: val_en_us_product
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/en-US/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: val_en_us_shiproom
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/ar-SA/Conversation_OnlineMeetings_DTEST_FY24Q2_ar-SA.jsonl
+  add_task_info:
+    style: display
+    language: Arabic
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: val_ar_sa_meet
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/de-DE/Conversation_OnlineMeetings_DTEST_FY24Q3_de-DE_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: German
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: val_de_de_meet
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/en-GB/Conversation_OnlineMeetings_DTEST_FY23Q1_en-GB_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: val_en_gb_meet
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/en-IN/Conversation_OnlineMeetings_DTEST_FY24Q2_en-IN.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: val_en_in_meet
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/es-ES/Conversation_OnlineMeetings_DTEST_FY22Q4_es-ES_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Spanish
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: val_es_es_meet
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/es-MX/Conversation_OnlineMeetings_DTEST_FY23Q1_es-MX_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Spanish
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: val_es_mx_meet
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/fr-FR/Conversation_OnlineMeetings_DTEST_FY23Q1_fr-FR_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: French
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: val_fr_fr_meet
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/hi-IN/Conversation_OnlineMeetings_DTEST_FY24Q2_hi-IN.jsonl
+  add_task_info:
+    style: display
+    language: Hindi
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: val_hi_in_meet
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/it-IT/Conversation_OnlineMeetings_DTEST_FY23Q1_it-IT_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Italian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: val_it_it_meet
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/ja-JP/Conversation_OnlineMeetings_DTEST_FY23Q1_ja-JP_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Japanese
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: val_ja_jp_meet
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/ko-KR/Conversation_OnlineMeetings_DTEST_FY23Q1_ko-KR_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Korean
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: val_ko_kr_meet
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/pt-BR/Conversation_OnlineMeetings_DTEST_FY23Q1_pt-BR_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Portuguese
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: val_pt_br_meet
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/zh-CN/Conversation_OnlineMeetings_DTEST_FY22Q4_zh-CN_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Chinese
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: val_zh_cn_meet
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path
