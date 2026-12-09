@@ -1,0 +1,111 @@
+# Two independently seeded RS2 views per original, generated at dataset loading.
+# Existing random_split uses percentage ranges; no minimum segment duration.
+# Splits remain fixed by seed and source-row index, rather than changing each epoch.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/earnings_org.jsonl
+  pre_process:
+    random_split:
+      count: [2, 2]
+      seed: 42
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_rs2_v1
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fl_org.jsonl
+  pre_process:
+    random_split:
+      count: [2, 2]
+      seed: 42
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fl_rs2_v1
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_org.jsonl
+  pre_process:
+    random_split:
+      count: [2, 2]
+      seed: 42
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fisher_rs2_v1
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/earnings_org.jsonl
+  pre_process:
+    random_split:
+      count: [2, 2]
+      seed: 43
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_rs2_v2
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fl_org.jsonl
+  pre_process:
+    random_split:
+      count: [2, 2]
+      seed: 43
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fl_rs2_v2
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_org.jsonl
+  pre_process:
+    random_split:
+      count: [2, 2]
+      seed: 43
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fisher_rs2_v2
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
