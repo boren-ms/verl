@@ -25,6 +25,8 @@ def main():
     parser.add_argument("--details", type=Path, required=True)
     parser.add_argument("--terminal-proof", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--catalog", type=Path, default=HERE / "catalog.json")
+    parser.add_argument("--submission-id", default="short-audio-s3a-20261208")
     parser.add_argument("--workers", type=int, default=4, choices=range(1, 9))
     parser.add_argument(
         "--exclude-dataset", action="append", default=[], help="Exact data_source owned by another replay"
@@ -35,8 +37,8 @@ def main():
     from recipe.phimm.reward.asr_response import get_hyp_text
 
     terminal = json.loads(args.terminal_proof.read_text())
-    assert terminal["submission_id"] == "short-audio-s3a-20261208" and terminal["status"] == "SUCCEEDED"
-    catalog = json.loads((HERE / "catalog.json").read_text())
+    assert terminal["submission_id"] == args.submission_id and terminal["status"] == "SUCCEEDED"
+    catalog = json.loads(args.catalog.read_text())
     generated = {}
     for line in args.details.read_text().splitlines():
         row = json.loads(line)

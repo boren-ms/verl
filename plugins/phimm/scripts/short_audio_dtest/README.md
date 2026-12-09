@@ -256,3 +256,48 @@ Render the new `summary.json` with `report.py`, retaining the existing
 The current task's launch, transfer, header audit and monitoring receipts live
 under `tmp/short_audio_dtest_2611s3a_20261208/`. No PR, commit or publication to
 the upstream repository is part of this request.
+
+## V4 step3291 without context
+
+Use the current compact manifests with the merged export at
+`az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_org_sc23_v4/global_step_3291/hf_export`.
+Copy `catalog_compact.json` to a separate run directory and replace only its
+`model` value. Preserve data paths, hashes and counts. Obtain the producer's
+`export_receipt.json`; runtime preflight verifies every exported file's cached
+SHA and all tensor shapes against that receipt instead of the step40 provenance.
+
+Pass the same repeated `--override` values to preflight that will be used for
+submission: `actor_rollout_ref.model.path=<V4 URI>`,
+`trainer.experiment_name=<unique experiment>`, and
+`asr.context_aware.enable=false`. Run `preflight.py --runtime --catalog
+<run>/catalog.json --export-receipt <run>/export_receipt.json --output
+<run>/runtime_preflight.json` after pool readiness, occupancy checks, source
+sync, editable registration and complete audio prefetch. Submit only after
+it passes, using `plugins/phimm/submit.py --evaluate --config-path
+config/v2611_dev/eval --config-name eval_short_audio` with the exact overrides
+and a unique `--submission-id`. Check that ID before retrying an unknown submission.
+
+After native success and complete combined/per-dataset UUID and reference
+verification, both `replay.py` and `ter_replay.py` accept `--catalog
+<run>/catalog.json --submission-id <exact ID>` in addition to `--details`,
+`--terminal-proof` and `--output`. Use the pinned CPU resources described above.
+The selected catalog contains the authorized ja/ko references; those sets
+are scored without altering the original v1 annotations.
+
+Compare with the **measured** S3A `replay_moe_ref_v4/summary.json` (12-set WER
+mean 8.8820161%), rather than the historical reference column:
+
+```bash
+python plugins/phimm/scripts/short_audio_dtest/compare.py \
+  --baseline <baseline-run>/replay_moe_ref_v4/summary.json \
+  --candidate <run>/replay/summary.json --state <run>/state.json \
+  --output <run>/report
+```
+
+The state must identify `model_uri`, `submission_id` and `phase`. Omit
+`--candidate` for Pending reports. The JSON/Excel preserve full-precision
+WER/DTER, integer counts, source hashes and reference protocol; the PDF and
+table images show two-decimal rates. Zero-baseline RER is undefined. Persist
+GPU artifacts and release the exact owned pool before CPU scoring/reporting.
+The original V4 task was stopped before submission; its local paths and paused
+pool are handoff evidence, not completed evaluation results.
