@@ -13,7 +13,7 @@ from omegaconf import OmegaConf
 HERE = Path(__file__).resolve().parent
 
 
-def audit_model(uri):
+def audit_model(uri, export_receipt=None):
     uri = uri.rstrip("/")
     index_uri = uri + "/model.safetensors.index.json"
     if bf.exists(index_uri):
@@ -25,6 +25,7 @@ def audit_model(uri):
     else:
         weights, index_sha256 = ["model.safetensors"], None
     shards = {}
+    shapes = {}
     for name in weights:
         size = bf.stat(uri + "/" + name).size
         with bf.BlobFile(uri + "/" + name, "rb") as stream:
@@ -33,8 +34,48 @@ def audit_model(uri):
             raw = stream.read(header_size)
         header = json.loads(raw)
         tensors = {k: v for k, v in header.items() if k != "__metadata__"}
+        assert not shapes.keys() & tensors.keys()
+        shapes.update({k: v["shape"] for k, v in tensors.items()})
         assert tensors and max(v["data_offsets"][1] for v in tensors.values()) + 8 + header_size == size
         shards[name] = dict(bytes=size, tensors=len(tensors), header_sha256=hashlib.sha256(raw).hexdigest())
+    if export_receipt is not None:
+        receipt = json.loads(export_receipt.read_text())
+        assert receipt["phase"] == "SUCCEEDED" and receipt["readback_sha256_verified"]
+        assert receipt["output_uri"].rstrip("/") == uri
+        proof = receipt["export_proof"]
+        assert proof["checkpoint_step"] == 3291
+        assert proof["checkpoint_uri"].rstrip("/") + "/hf_export" == uri
+        assert proof["tensor_count"] == sum(shard["tensors"] for shard in shards.values())
+        assert shapes == proof["tensor_shapes"]
+        uploaded_paths = {item["path"] for item in receipt["uploaded"]}
+        assert len(uploaded_paths) == len(receipt["uploaded"])
+        assert {uri + "/" + name for name in weights} <= uploaded_paths
+        from verl.utils.fs import copy_to_local
+
+        local = Path(copy_to_local(uri))
+        assets = {}
+        for item in receipt["uploaded"]:
+            path = item["path"]
+            assert path.startswith(uri + "/")
+            assert bf.stat(path).size == item["size_bytes"]
+            cached = local / path.removeprefix(uri + "/")
+            assert cached.stat().st_size == item["size_bytes"]
+            with cached.open("rb") as stream:
+                assert hashlib.file_digest(stream, "sha256").hexdigest() == item["sha256"], path
+            if not path.endswith(".safetensors"):
+                with bf.BlobFile(path, "rb") as stream:
+                    digest = hashlib.sha256(stream.read()).hexdigest()
+                assert digest == item["sha256"], path
+                assets[path.rsplit("/", 1)[-1]] = digest
+        return dict(
+            model=uri,
+            shards=shards,
+            assets=assets,
+            checkpoint_step=3291,
+            local_cache=str(local),
+            all_export_file_sha256_verified=True,
+            export_receipt_sha256=hashlib.sha256(export_receipt.read_bytes()).hexdigest(),
+        )
     assets = {}
     for name in ("config.json", "tokenizer_config.json", "preprocessor_config.json", "export_provenance.json"):
         with bf.BlobFile(uri + "/" + name, "rb") as stream:
@@ -55,6 +96,8 @@ def main():
     parser.add_argument("--runtime", action="store_true", help="Also audit Ray, model assets and source audio")
     parser.add_argument("--config-name", default="eval_short_audio")
     parser.add_argument("--catalog", type=Path, default=HERE / "catalog_compact.json")
+    parser.add_argument("--override", action="append", default=[], help="Exact Hydra override; repeatable")
+    parser.add_argument("--export-receipt", type=Path, help="Verified V4 step3291 export receipt")
     args = parser.parse_args()
     from recipe.phimm.agentic.dataset import ASRDataset
     from recipe.phimm.agentic.details import expand_segments
@@ -63,7 +106,7 @@ def main():
     OmegaConf.register_new_resolver("eval", lambda x: eval(x, {"__builtins__": {}}, {}), replace=True)
     directory = HERE.parents[1] / "src/recipe/phimm/config/v2611_dev/eval"
     with initialize_config_dir(config_dir=str(directory), version_base=None):
-        cfg = compose(config_name=args.config_name)
+        cfg = compose(config_name=args.config_name, overrides=args.override)
     OmegaConf.resolve(cfg)
     catalog = json.loads(args.catalog.read_text())
     assert cfg.trainer.nnodes == 1 and cfg.trainer.n_gpus_per_node == 8
@@ -132,7 +175,7 @@ def main():
         for source, segment in audio_samples.items():
             audio, rate = load_audio(segment, None)
             assert rate == 16000 and 0 < len(audio) / rate <= 30
-        model_audit = audit_model(catalog["model"])
+        model_audit = audit_model(catalog["model"], args.export_receipt)
         ray.init(address="auto", log_to_driver=False)
         nodes = [n for n in ray.nodes() if n["Alive"] and n["Resources"].get("GPU", 0) > 0]
         assert len(nodes) == 1 and nodes[0]["Resources"]["GPU"] == 8

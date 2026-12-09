@@ -24,15 +24,17 @@ def main():
     parser.add_argument("--details", type=Path, required=True, help="Combined val_data_gen/0.jsonl")
     parser.add_argument("--terminal-proof", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--catalog", type=Path, default=HERE / "catalog.json")
+    parser.add_argument("--submission-id", default="short-audio-s3a-20261208")
     args = parser.parse_args()
     from recipe.phimm.reward import asr_inhouse_measure as measure
     from recipe.phimm.reward.asr_response import get_hyp_text
 
     terminal = json.loads(args.terminal_proof.read_text())
-    if terminal["submission_id"] != "short-audio-s3a-20261208" or terminal["status"] != "SUCCEEDED":
+    if terminal["submission_id"] != args.submission_id or terminal["status"] != "SUCCEEDED":
         raise ValueError("Exact requested evaluation must have terminal success")
     args.output.mkdir(parents=True, exist_ok=True)
-    catalog = json.loads((HERE / "catalog.json").read_text())
+    catalog = json.loads(args.catalog.read_text())
     generated = {}
     for line in args.details.read_text().splitlines():
         row = json.loads(line)
@@ -206,7 +208,6 @@ def main():
                 dataset=entry["Dataset"],
                 recordings=entry["recordings"],
                 reference_percent=float(entry["2611s3a"]),
-                shadow_reference_percent=float(entry["2611-s2-shadow"]),
                 display_wer_percent=wer_percent,
                 display_wer_edits=wer_edits,
                 display_wer_status="Verified" if wer_percent is not None else "Pending",
@@ -235,13 +236,13 @@ def main():
         datasets=summary,
         equal_dataset_means={
             key: sum(r[key] for r in summary) / len(summary) if all(r[key] is not None for r in summary) else None
-            for key in ("reference_percent", "shadow_reference_percent", "display_wer_percent", "native_dter_percent")
+            for key in ("reference_percent", "display_wer_percent", "native_dter_percent")
         },
         limitations=[
             catalog["reference_note"],
             "Historical scorer/decoding receipt unavailable; WER and DTER are separate.",
-            "Display WER -d requires original lexical Transcription; "
-            "datasets with missing lexical references remain Pending without dropping samples.",
+            "Display WER -d uses the selected catalog's Transcription/entity_transcription; "
+            "authorized MoE ja/ko Display references are versioned, not recovered lexical annotations.",
         ],
     )
     (args.output / "summary.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
