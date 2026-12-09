@@ -1,0 +1,61 @@
+# @package _global_
+# Full V2S3A Verb + Display training mix with SC23 x1.
+# Common model/trainer settings and validation live in v2s3a_base.yaml; training data settings live here.
+defaults:
+- v2s3a_base@_global_
+- /data/train_data/noisy/ls_rir_verb_langhint@_noisy_ls_train
+- /data/train_data/aishell/aishell1_train_top10k_2611r2_verb_langhint@_aishell_train
+- /data/train_data/offline_audio/split/train_org@_split_org_train
+- /data/train_data/offline_audio/split/train_sc23@_split_sc23_train
+- /data/train_data/offline_audio/split/fl_org_sc23@_split_fl_train
+- /data/train_data/offline_audio/split/ml1k_org@_ml1k_org_train
+- /data/train_data/offline_audio/split/ml1k_sc23@_ml1k_sc23_train
+- /data/train_data/offline_audio/split/quartr_b2_1st74_org@_quartr_b2_org_train
+- /data/train_data/offline_audio/split/quartr_b2_1st74_sc23@_quartr_b2_sc23_train
+- /data/train_data/offline_audio/split/train_org_sc23_display_additional@_split_display_train
+- /data/train_data/offline_audio/split/quartr_b2_1st74_sc23_display@_quartr_b2_sc23_display_train
+- /data/train_data/offline_audio/split/quartr_b2_1st74_org_display@_quartr_b2_org_display_train
+- _self_
+data:
+  train_batch_size: 128
+  max_prompt_length: 4096
+  train_data:
+  - ${_split_org_train}
+  - ${_split_sc23_train}
+  - ${_split_fl_train}
+  - ${_noisy_ls_train}
+  - ${_aishell_train}
+  - ${_ml1k_org_train}
+  - ${_ml1k_sc23_train}
+  - ${_quartr_b2_org_train}
+  - ${_quartr_b2_sc23_train}
+  - ${_split_display_train}
+  - ${_quartr_b2_sc23_display_train}
+  - ${_quartr_b2_org_display_train}
+  mix:
+  - shuffle: true
+    datasource:
+    - {name: earnings_org, sample: 24868, shuffle: true}
+    - {name: earnings_sc23, sample: 22481, shuffle: true}
+    - {name: fl_org, sample: 2712, shuffle: true}
+    - {name: fl_sc23, sample: 1928, shuffle: true}
+    - {name: fisher_org, sample: 25995, shuffle: true}
+    - {name: fisher_sc23, sample: 25994, shuffle: true}
+    - {name: noisy_ls, sample: 20424, shuffle: true}
+    - {name: aishell1_train_top10k, sample: 10000, shuffle: true}
+    - {name: ml1k_org, sample: 11000, shuffle: true}
+    - {name: ml1k_sc23, sample: 11000, shuffle: true}
+    - {name: quartr_b2_1st74_org, sample: 9435, shuffle: true}
+    - {name: quartr_b2_1st74_sc23, sample: 9219, shuffle: true}
+    - {name: quartr_b2_1st74_sc23_display, sample: 9219, shuffle: true}
+    - {name: quartr_b2_1st74_org_display, sample: 9435, shuffle: true}
+    - {name: earnings_org_display, sample: 24868, shuffle: true}
+    - {name: earnings_sc23_display, sample: 22481, shuffle: true}
+    - {name: fisher_org_display, sample: 25995, shuffle: true}
+    - {name: fisher_sc23_display, sample: 25994, shuffle: true}
+asr:
+  expected_training_rows: 293048
+  expected_training_steps: 2289
+trainer:
+  experiment_name: remax_v2s3a_v4
+  total_training_steps: 2289

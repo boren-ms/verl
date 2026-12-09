@@ -125,22 +125,23 @@ instructions.
 Typical checks, adapted to the actual live environment:
 
 ```bash
-brix pools -a
-brix ssh -c prod-westus2-cw-6 -n boren <pool> -- \
+picker brix pools -a
+picker brix ssh -c prod-westus2-cw-6 -n boren <pool> -- \
   'bash -l -c "ray job list; ray status"'
-brix ssh -c prod-westus2-cw-6 -n boren <pod> -- \
+picker brix ssh -c prod-westus2-cw-6 -n boren <pod> -- \
   'nvidia-smi --query-gpu=index,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits'
 ```
 
 ## Submit and verify
 
-Sync the exact local revision to every participating GPU node with `bpush`,
+Use Picker's bundled Brix (`picker brix`) for local cluster operations.
+Sync the exact local revision to every participating GPU node with `bpush <pool>`,
 then register the source without replacing dependencies as described in
 `remote-development`. Use the Main ASR submitter from that checkout:
 
 ```bash
 bpush <pool>
-brix ssh -c prod-westus2-cw-6 -n boren <pool> -- \
+picker brix ssh -c prod-westus2-cw-6 -n boren <pool> -- \
   'bash -lc "cd /root/code/verl && python plugins/phimm/submit.py --submission-id <unique-id> <hydra-overrides...>"'
 ```
 
@@ -149,11 +150,28 @@ preset with `--config-name`, adding `--config-path config/v2611_dev/<group>`
 for grouped presets. Paths are relative to the selected recipe module.
 Use `--evaluate` for full evaluation. The submission ID supplies the default
 experiment name; an explicit `trainer.experiment_name=` override wins.
+The submitter uses Ray's JobSubmissionClient directly. Native single-node
+ASR pools need neither local Python `rcall`/`twdev` nor an OpenAI checkout or
+TorchFlow/rayfract registration. Provision them with the native helper in
+[remote-development](../remote-development/SKILL.md); retain managed bootstrap
+only when the requested workflow needs TorchFlow/Beam behavior.
 The submitter sets synced source paths for the driver and workers. It does not
 install packages or check capacity: compose the exact Hydra config and verify
 its topology against live Ray GPU nodes before submitting. Retain the resolved
 config and submission receipt with the task's state. Do not use the removed
 quick installer or legacy quick-run entrypoint for Main ASR.
+
+For W&B logging on native pools, verify the workload's credential environment
+and effective `trainer.project_name` before submission; local rcall config is
+not inherited. Use a namespace Secret reference for `WANDB_API_KEY`, never a
+plaintext key in artifacts. Enable the intended `trainer.logger` explicitly.
+
+An ASR smoke job checks recipe/config loading, audio plugin registration,
+model-independent rewards and GPU backward through Ray, as described in
+`remote-development`. Passing it establishes basic readiness, not full-model
+decode, an ASR optimizer step, W&B logging or training completion. A request
+only to validate a node or run a smoke job does not start this skill's default
+train/export/evaluate/report pipeline or its monitoring timer.
 
 Capture the submission ID; verify its live entrypoint, config, experiment,
 resources, logs and GPU activity. Submission output alone is insufficient.
