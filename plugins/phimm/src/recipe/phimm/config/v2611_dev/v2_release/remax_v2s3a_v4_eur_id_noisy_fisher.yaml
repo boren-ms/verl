@@ -1,0 +1,38 @@
+# @package _global_
+# V2S3A V4 with EUR Verb references, identity rewards and Fisher SNR [-5, +5] dB.
+# Inherit V4 source quotas, validation, topology and training budget.
+# Display views retain their original audio and text.
+defaults:
+- remax_v2s3a_v4@_global_
+- /data/train_data/offline_audio/eur_full/train_org_euros_v1@_eur_full_org_train
+- /data/train_data/offline_audio/eur_full/train_sc23_euros_v1@_eur_full_sc23_train
+- /data/train_data/offline_audio/eur_full/quartr_b2_1st74_org_euros_v1@_eur_full_quartr_org_train
+- /data/train_data/offline_audio/eur_full/quartr_b2_1st74_sc23_euros_v1@_eur_full_quartr_sc23_train
+- /data/train_data/offline_audio/split/fisher_org_snrn5p5@_fisher_snr_org_train
+- /data/train_data/offline_audio/split/fisher_sc23_snrn5p5@_fisher_snr_sc23_train
+- _self_
+data:
+  train_data:
+  - ${_eur_full_org_train.0}
+  - ${_fisher_snr_org_train}
+  - ${_eur_full_sc23_train.0}
+  - ${_fisher_snr_sc23_train}
+  - ${_split_fl_train}
+  - ${_noisy_ls_train}
+  - ${_aishell_train}
+  - ${_ml1k_org_train}
+  - ${_ml1k_sc23_train}
+  - ${_eur_full_quartr_org_train}
+  - ${_eur_full_quartr_sc23_train}
+  - ${_split_display_train}
+  - ${_quartr_b2_sc23_display_train}
+  - ${_quartr_b2_org_display_train}
+trainer:
+  experiment_name: remax_v2s3a_v4_eur_id_noisy_fisher
+rewards:
+  train_librispeech:
+    reward_kwargs:
+      text_norm: identity
+  train_aishell1_char:
+    reward_kwargs:
+      text_norm: identity

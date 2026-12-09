@@ -1,0 +1,16 @@
+# Full Verb manifest with EUR amounts rendered as euros; other sources unchanged.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/2611v2s3a_eur_full_verb_v1/quartr_b2_1st74_sc23.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: quartr_b2_1st74_sc23
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
