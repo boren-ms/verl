@@ -28,7 +28,7 @@ data:
   - ${_quartr_b2_sc23_display_train}
   - ${_quartr_b2_org_display_train}
 trainer:
-  experiment_name: remax_v2s3a_v4_eur_id_noisy_fisher
+  experiment_name: remax_v2s3a_v4a
 rewards:
   train_librispeech:
     reward_kwargs:
