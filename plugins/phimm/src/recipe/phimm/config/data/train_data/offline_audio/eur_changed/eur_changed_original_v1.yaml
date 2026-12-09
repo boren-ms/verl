@@ -1,0 +1,57 @@
+# Paired changed-only EUR references: 1,161 rows across org + sc23.
+# Same row order, audio selectors and non-text metadata in both versions.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/v2d_eur_changed_only_v1/original/earnings_org.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_org
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_length, random_segment_count]
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/v2d_eur_changed_only_v1/original/earnings_sc23.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_sc23
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_length, random_segment_count]
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/v2d_eur_changed_only_v1/original/quartr_b2_1st74_org.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: quartr_b2_1st74_org
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_length, random_segment_count]
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/v2d_eur_changed_only_v1/original/quartr_b2_1st74_sc23.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: quartr_b2_1st74_sc23
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_length, random_segment_count]

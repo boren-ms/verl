@@ -1,0 +1,16 @@
+# Full standard Earnings22 long-form: 125 parents / 17,099 presegmented clips.
+# Identical entry to openlong_seg_verb_langhint_zip.yaml; preserve parent grouping.
+- dataset_name: jsonl
+  val_batch_size: -1
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenASR_long_seg_presegment_30s/earnings22/test-*/data_zip.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings22
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [id, language, audio_path, parent_audio_path, seg_index, n_segments, seg_start, seg_end]
