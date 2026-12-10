@@ -18,7 +18,7 @@ BMC = Path(os.environ.get("BMC", "/home/boren/data/bmc"))
 VV = Path("/home/boren/orca/workspaces/verl/vibevoice-paper-repro/tmp/vvrepro")
 REPO = Path(__file__).resolve().parents[4]
 PY = str(VV / "scoring/.venv/bin/python")
-ENV = {**os.environ, "PYTHONPATH": f"{REPO}/plugins/vibevoice_asr/src:{REPO}"}
+ENV = {**os.environ, "PYTHONPATH": f"{REPO}/plugins/vibevoice_asr/src:{REPO}/plugins/phimm/src:{REPO}"}
 LANG = {"ami-ihm": "en", "ami-sdm": "en", "aishell4-test": "zh", "alimeeting-test": "zh"}
 
 p = argparse.ArgumentParser()
@@ -36,7 +36,7 @@ for ds in a.datasets.split(","):
         cmd += ["--speaker-map", str(a.speaker_map_dir / ds / f"speaker_map.thr{a.system.split('thr')[1]}.json")]
     subprocess.run(cmd, check=True, env=ENV)
     if ds == "davidai-test":
-        subprocess.run([PY, str(VV / "scripts/davidai_score.py"), str(out / "davidai"), f"{a.system}=details:{details}"],
+        subprocess.run([PY, str(Path(__file__).with_name("davidai_score.py")), str(out / "davidai"), f"{a.system}=details:{details}"],
                        check=True, env=ENV, stdout=open(out / "davidai.log", "w"), stderr=subprocess.STDOUT)
         continue
     base = ds.removesuffix("-mean8")
@@ -47,6 +47,6 @@ for ds in a.datasets.split(","):
     subprocess.run([PY, "-m", "vibevoice_asr.meeting_eval", "--details", str(details),
                     "--reference-seglst", str(ref / "reference.seglst.json"), "--reference-rttm", str(ref / "reference.rttm"),
                     "--uem", str(ref / "reference.uem"), "--language", LANG[base], "--qwen-eval-dir", str(VV / "qwen2_audio_eval"),
-                    "--output-dir", str(eval_dir), "--lenient-parse"], check=True, env=ENV,
+                    "--output-dir", str(eval_dir), "--lenient-parse", "--no-speaker-limit"], check=True, env=ENV,
                    stdout=open(out / "eval.log", "w"), stderr=subprocess.STDOUT)
     print(a.system, ds, (eval_dir / "summary.json").read_text().replace("\n", " "), flush=True)

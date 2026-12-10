@@ -296,6 +296,29 @@ def score_der(reference_rttm, hypothesis_rttm, uem, sessions):
     return out
 
 
+def lift_meeteval_speaker_guards():
+    """Remove MeetEval's speaker-count safety guards (cp/tcp > 20, ORC > 10 streams).
+
+    The guards only stop the run; they do not change any computation. They are
+    hit by windowed systems whose per-window speakers are not linked (e.g. 100+
+    labels per session). cpWER/tcpWER use a Hungarian assignment and greedy
+    ORC is linear in the number of streams, so both stay tractable. The
+    guarded functions are re-defined from their own source with the guard
+    thresholds raised; nothing else in the source is changed.
+    """
+    import inspect
+    import re as _re
+
+    from meeteval.wer.wer import cp, orc
+
+    for module, name in ((cp, "_minimum_permutation_word_error_rate"), (orc, "_orc_error_rate")):
+        source = inspect.getsource(getattr(module, name))
+        patched, n = _re.subn(r"\) > (10|20):", ") > 10**9:", source)
+        if n != 1:
+            raise RuntimeError(f"unexpected MeetEval source for {name}: {n} guards")
+        exec(compile(patched, inspect.getsourcefile(module), "exec"), module.__dict__)
+
+
 def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -322,7 +345,14 @@ def main(argv=None):
         action="store_true",
         help="After strict parsing fails, recover individually well-formed segment objects",
     )
+    parser.add_argument(
+        "--no-speaker-limit",
+        action="store_true",
+        help="Lift MeetEval's speaker-count safety guards (needed for unlinked windowed outputs)",
+    )
     args = parser.parse_args(argv)
+    if args.no_speaker_limit:
+        lift_meeteval_speaker_guards()
     global LENIENT
     LENIENT = args.lenient_parse
     char_level = args.language in DEFAULT_CHAR_LEVEL if args.char_level is None else args.char_level
@@ -344,6 +374,7 @@ def main(argv=None):
     result = {
         "sessions": sessions,
         "lenient_parse": args.lenient_parse,
+        "no_speaker_limit": args.no_speaker_limit,
         "zh_normalizer": args.zh_normalizer,
         "language": args.language,
         "char_level": char_level,

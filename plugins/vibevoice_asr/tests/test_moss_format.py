@@ -123,3 +123,23 @@ def test_vendored_parser_matches_official():
         assert official.parse_transcript(text) == vendored.parse_transcript(text) or [
             (s.start, s.end, s.speaker, s.text) for s in official.parse_transcript(text)
         ] == [(s.start, s.end, s.speaker, s.text) for s in vendored.parse_transcript(text)]
+
+
+def test_lift_meeteval_speaker_guards_keeps_results():
+    meeteval = pytest.importorskip("meeteval")
+    from meeteval.io import SegLST
+    from meeteval.wer import cpwer, greedy_orcwer
+
+    ref = SegLST([{"session_id": "s", "speaker": "A", "start_time": 0, "end_time": 1, "words": "a b c"},
+                  {"session_id": "s", "speaker": "B", "start_time": 1, "end_time": 2, "words": "d e"}])
+    hyp_small = SegLST([{"session_id": "s", "speaker": "x", "start_time": 0, "end_time": 1, "words": "a b"},
+                        {"session_id": "s", "speaker": "y", "start_time": 1, "end_time": 2, "words": "d e f"}])
+    before = (cpwer(ref, hyp_small)["s"].errors, greedy_orcwer(ref, hyp_small)["s"].errors)
+    hyp_many = SegLST([{"session_id": "s", "speaker": f"w{i}", "start_time": i, "end_time": i + 1, "words": "a"} for i in range(25)])
+    with pytest.raises(RuntimeError):
+        greedy_orcwer(ref, hyp_many)
+    meeting_eval.lift_meeteval_speaker_guards()
+    assert (cpwer(ref, hyp_small)["s"].errors, greedy_orcwer(ref, hyp_small)["s"].errors) == before
+    assert greedy_orcwer(ref, hyp_many)["s"].errors >= 0
+    # A "a b c" vs one "a": 2 del; B "d e" vs one "a": 1 sub + 1 del; 23 unmatched streams: 23 ins
+    assert cpwer(ref, hyp_many)["s"].errors == 27
