@@ -96,6 +96,13 @@ class Decoder:
         self.processor = VibeVoiceASRProcessor.from_pretrained(args.model)
         if args.backend == "hf":
             import hf_vibevoice_asr  # noqa: F401
+
+            if args.acoustic_mean:
+                # Same switch as the upstream vLLM plugin's VIBEVOICE_USE_MEAN=1:
+                # feed the acoustic latent mean instead of a noisy sample.
+                from vibevoice.modular.modular_vibevoice_tokenizer import VibeVoiceTokenizerEncoderOutput
+
+                VibeVoiceTokenizerEncoderOutput.sample = lambda self, dist_type="fix": (self.mean, self.std)
             from transformers import AutoConfig, AutoModelForCausalLM
 
             config = AutoConfig.from_pretrained(args.model, trust_remote_code=False)
@@ -243,7 +250,14 @@ def main():
         action="store_true",
         help="HF batch 1 only: official long-audio repetition recovery (vllm_plugin/tests/test_api_auto_recover.py)",
     )
+    parser.add_argument(
+        "--acoustic-mean",
+        action="store_true",
+        help="HF only: use the acoustic latent mean instead of sampling (upstream vLLM VIBEVOICE_USE_MEAN=1)",
+    )
     args = parser.parse_args()
+    if args.acoustic_mean and args.backend != "hf":
+        parser.error("--acoustic-mean is for --backend hf; set VIBEVOICE_USE_MEAN=1 for vLLM")
     if args.loop_recovery and (args.backend != "hf" or args.batch_size != 1):
         parser.error("--loop-recovery requires --backend hf --batch-size 1")
     if args.batch_size < 1 or args.num_shards < 1 or not 0 <= args.shard_index < args.num_shards:
