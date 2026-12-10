@@ -1,0 +1,641 @@
+{
+  "cluster": "prod-westus2-cw-6",
+  "namespace": "boren",
+  "priority": "team-critical",
+  "team": "team-moonfire-speech",
+  "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+  "topology_per_case": {
+    "nodes": 1,
+    "gpus_per_node": 8
+  },
+  "export_assets": [
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/audio_embedding.py",
+      "sha256": "f033d8147f7c47413a24013a9958d55c6d9d5140a26cd2c239d5c4f4c05b5f57",
+      "size_bytes": 12548
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/cascade_encoder.py",
+      "sha256": "cf96f040180793731a899510cf97a838cc694bcff0747a8512aa25beded190a0",
+      "size_bytes": 44843
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/config.json",
+      "sha256": "530f52d9faf74dd44e676ffca2cd992b5ea9fc1e56ec10bb59e40b53dc1750d6",
+      "size_bytes": 4019
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/configuration_qwen3_5_audio.py",
+      "sha256": "c06a05e40484fcdaf0d402b801f13dd9b2ac6af1073cda2c90015bda84dd4eab",
+      "size_bytes": 3735
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/export_proof.json",
+      "sha256": "52fe8b54ac045d935d3586f8ff4e3b9153481ddab3427ab6507949ffd4b72d9e",
+      "size_bytes": 73502
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/flash_encoder.py",
+      "sha256": "80976a3ef71b8bb939640b30639ce945309ae3c292cad718eba20eb281628605",
+      "size_bytes": 55893
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/merges.txt",
+      "sha256": "a9d356d7bdf1ef4949e3e748e95b8e10ad9d4e2e838eddc38a0a7b6b94d1db8d",
+      "size_bytes": 3353259
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/modeling_qwen3_5_audio.py",
+      "sha256": "c85b292fbabe989cdc966f0d0bdf9c50db85b93293cec7d2d9dd42a4f195d8aa",
+      "size_bytes": 41178
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/preprocessor_config.json",
+      "sha256": "0aa526c4f2cf5d1258d522c5b08be56c4a50bba17b2d6c3f1bb4be022e1de04a",
+      "size_bytes": 381
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/processing_qwen3_5_audio.py",
+      "sha256": "673a6f7874a705e47aea9eaf3415219ccbacb46158d56596f3237d8c8ee53d35",
+      "size_bytes": 10990
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/tokenizer.json",
+      "sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+      "size_bytes": 12807982
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/tokenizer_config.json",
+      "sha256": "49e2b6e395f959f077f1e992b338919c0d4a9732fc6e613995e06557f843500c",
+      "size_bytes": 16709
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/verify_hf_model.py",
+      "sha256": "b77497002f4a87f374ab567e069dd0972dbb422ba72f4bf757e465a32bedf30a",
+      "size_bytes": 5689
+    },
+    {
+      "path": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export/vocab.json",
+      "sha256": "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003",
+      "size_bytes": 6722759
+    }
+  ],
+  "thread_id": "01a2337c-ff97-79c3-93e5-c6d5eeea09bd",
+  "created_utc": "2026-12-02T21:33:06.070746+00:00",
+  "config_name": "eval_enus_dtest",
+  "config_path": "config/v2611_dev/eval",
+  "cases": {
+    "baseline": {
+      "pool": "eer-s3a-n1-critical",
+      "pool_uid": "dd23e745-389c-4fdc-b2d8-5047e9cae1f5",
+      "model_uri": "az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/",
+      "context_enable": false,
+      "chain_size": 1,
+      "experiment_name": "enus-verb-baseline-20261202T213306Z-392a6f",
+      "submission_id": "enus-verb-baseline-20261202T213306Z-392a6f",
+      "overrides": [
+        "actor_rollout_ref.model.path=az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/",
+        "actor_rollout_ref.model.lora_rank=0",
+        "trainer.experiment_name=enus-verb-baseline-20261202T213306Z-392a6f",
+        "trainer.project_name=v2611_eval",
+        "trainer.nnodes=1",
+        "trainer.n_gpus_per_node=8",
+        "trainer.resume_mode=disable",
+        "trainer.val_only=true",
+        "asr.context_aware.enable=false",
+        "asr.context_aware.validation_source=generated",
+        "asr.context_aware.mode=text",
+        "asr.context_aware.max_history=2",
+        "asr.context_aware.chain_size=1",
+        "data.max_audio_dur=60",
+        "_entity.0.add_task_info.style=verb",
+        "_entity.1.add_task_info.style=verb",
+        "_entity.2.add_task_info.style=verb",
+        "_entity.3.add_task_info.style=verb",
+        "_entity.4.add_task_info.style=verb",
+        "_entity.5.add_task_info.style=verb",
+        "_entity.6.add_task_info.style=verb"
+      ],
+      "result_root": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-baseline-20261202T213306Z-392a6f/val_data_gen",
+      "manifest_evidence": [
+        {
+          "dataset": "conversation",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_DTEST_FY21Q1_en-US.jsonl",
+          "parents": 32,
+          "segments": 731
+        },
+        {
+          "dataset": "meetings",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+          "parents": 10,
+          "segments": 740
+        },
+        {
+          "dataset": "product",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Product_FY22_en-US_DTEST.jsonl",
+          "parents": 5,
+          "segments": 596
+        },
+        {
+          "dataset": "shiproom",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST.jsonl",
+          "parents": 5,
+          "segments": 734
+        },
+        {
+          "dataset": "dictation",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Dictation_Commonset_OfficeOffline_FY24Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+          "parents": 113,
+          "segments": 774
+        },
+        {
+          "dataset": "banking",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST.jsonl",
+          "parents": 36,
+          "segments": 626
+        },
+        {
+          "dataset": "medical",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST.jsonl",
+          "parents": 69,
+          "segments": 1193
+        }
+      ],
+      "phase": "PREPARED_RESOURCE_AUDIT",
+      "planned_work": "Current chat enus_dtest verb-only baseline; all7 required because prompt changed",
+      "plan": {
+        "case": "baseline",
+        "model_uri": "az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/",
+        "context": {
+          "enable": false,
+          "validation_source": "generated",
+          "mode": "text",
+          "prefix": null,
+          "max_history": 2,
+          "chain_size": 1,
+          "max_terms": -1,
+          "filter_common": true,
+          "filter_numbers": true,
+          "filter_fillers": true,
+          "common_words": []
+        },
+        "manifest_evidence": [
+          {
+            "dataset": "conversation",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_DTEST_FY21Q1_en-US.jsonl",
+            "parents": 32,
+            "segments": 731
+          },
+          {
+            "dataset": "meetings",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+            "parents": 10,
+            "segments": 740
+          },
+          {
+            "dataset": "product",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Product_FY22_en-US_DTEST.jsonl",
+            "parents": 5,
+            "segments": 596
+          },
+          {
+            "dataset": "shiproom",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST.jsonl",
+            "parents": 5,
+            "segments": 734
+          },
+          {
+            "dataset": "dictation",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Dictation_Commonset_OfficeOffline_FY24Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+            "parents": 113,
+            "segments": 774
+          },
+          {
+            "dataset": "banking",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST.jsonl",
+            "parents": 36,
+            "segments": 626
+          },
+          {
+            "dataset": "medical",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST.jsonl",
+            "parents": 69,
+            "segments": 1193
+          }
+        ],
+        "prompt_style": "verb",
+        "reference": "Unchanged DisplayTranscription; EER nondisfluency",
+        "overrides": [
+          "actor_rollout_ref.model.path=az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/",
+          "actor_rollout_ref.model.lora_rank=0",
+          "trainer.experiment_name=enus-verb-baseline-20261202T213306Z-392a6f",
+          "trainer.project_name=v2611_eval",
+          "trainer.nnodes=1",
+          "trainer.n_gpus_per_node=8",
+          "trainer.resume_mode=disable",
+          "trainer.val_only=true",
+          "asr.context_aware.enable=false",
+          "asr.context_aware.validation_source=generated",
+          "asr.context_aware.mode=text",
+          "asr.context_aware.max_history=2",
+          "asr.context_aware.chain_size=1",
+          "data.max_audio_dur=60",
+          "_entity.0.add_task_info.style=verb",
+          "_entity.1.add_task_info.style=verb",
+          "_entity.2.add_task_info.style=verb",
+          "_entity.3.add_task_info.style=verb",
+          "_entity.4.add_task_info.style=verb",
+          "_entity.5.add_task_info.style=verb",
+          "_entity.6.add_task_info.style=verb"
+        ],
+        "resolved_config_sha256": "5ce7de61280358520f6bfb813bc181d127ef72c1a0dfb7c5e3a6c273da6f7ba4"
+      }
+    },
+    "rl_noctx": {
+      "pool": "eer-f2082-chain1-n1-critical",
+      "pool_uid": "d85d95d8-ed12-4ea6-85c4-2848c37b646a",
+      "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+      "context_enable": false,
+      "chain_size": 1,
+      "experiment_name": "enus-verb-rl_noctx-20261202T213312Z-cbdffe",
+      "submission_id": "enus-verb-rl_noctx-20261202T213312Z-cbdffe",
+      "overrides": [
+        "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+        "actor_rollout_ref.model.lora_rank=0",
+        "trainer.experiment_name=enus-verb-rl_noctx-20261202T213312Z-cbdffe",
+        "trainer.project_name=v2611_eval",
+        "trainer.nnodes=1",
+        "trainer.n_gpus_per_node=8",
+        "trainer.resume_mode=disable",
+        "trainer.val_only=true",
+        "asr.context_aware.enable=false",
+        "asr.context_aware.validation_source=generated",
+        "asr.context_aware.mode=text",
+        "asr.context_aware.max_history=2",
+        "asr.context_aware.chain_size=1",
+        "data.max_audio_dur=60",
+        "_entity.0.add_task_info.style=verb",
+        "_entity.1.add_task_info.style=verb",
+        "_entity.2.add_task_info.style=verb",
+        "_entity.3.add_task_info.style=verb",
+        "_entity.4.add_task_info.style=verb",
+        "_entity.5.add_task_info.style=verb",
+        "_entity.6.add_task_info.style=verb"
+      ],
+      "result_root": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-rl_noctx-20261202T213312Z-cbdffe/val_data_gen",
+      "manifest_evidence": [
+        {
+          "dataset": "conversation",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_DTEST_FY21Q1_en-US.jsonl",
+          "parents": 32,
+          "segments": 731
+        },
+        {
+          "dataset": "meetings",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+          "parents": 10,
+          "segments": 740
+        },
+        {
+          "dataset": "product",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Product_FY22_en-US_DTEST.jsonl",
+          "parents": 5,
+          "segments": 596
+        },
+        {
+          "dataset": "shiproom",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST.jsonl",
+          "parents": 5,
+          "segments": 734
+        },
+        {
+          "dataset": "dictation",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Dictation_Commonset_OfficeOffline_FY24Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+          "parents": 113,
+          "segments": 774
+        },
+        {
+          "dataset": "banking",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST.jsonl",
+          "parents": 36,
+          "segments": 626
+        },
+        {
+          "dataset": "medical",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST.jsonl",
+          "parents": 69,
+          "segments": 1193
+        }
+      ],
+      "phase": "PREPARED_RESOURCE_AUDIT",
+      "planned_work": "Current chat enus_dtest verb-only rl_noctx; all7 required because prompt changed",
+      "plan": {
+        "case": "rl_noctx",
+        "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+        "context": {
+          "enable": false,
+          "validation_source": "generated",
+          "mode": "text",
+          "prefix": null,
+          "max_history": 2,
+          "chain_size": 1,
+          "max_terms": -1,
+          "filter_common": true,
+          "filter_numbers": true,
+          "filter_fillers": true,
+          "common_words": []
+        },
+        "manifest_evidence": [
+          {
+            "dataset": "conversation",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_DTEST_FY21Q1_en-US.jsonl",
+            "parents": 32,
+            "segments": 731
+          },
+          {
+            "dataset": "meetings",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+            "parents": 10,
+            "segments": 740
+          },
+          {
+            "dataset": "product",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Product_FY22_en-US_DTEST.jsonl",
+            "parents": 5,
+            "segments": 596
+          },
+          {
+            "dataset": "shiproom",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST.jsonl",
+            "parents": 5,
+            "segments": 734
+          },
+          {
+            "dataset": "dictation",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Dictation_Commonset_OfficeOffline_FY24Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+            "parents": 113,
+            "segments": 774
+          },
+          {
+            "dataset": "banking",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST.jsonl",
+            "parents": 36,
+            "segments": 626
+          },
+          {
+            "dataset": "medical",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST.jsonl",
+            "parents": 69,
+            "segments": 1193
+          }
+        ],
+        "prompt_style": "verb",
+        "reference": "Unchanged DisplayTranscription; EER nondisfluency",
+        "overrides": [
+          "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+          "actor_rollout_ref.model.lora_rank=0",
+          "trainer.experiment_name=enus-verb-rl_noctx-20261202T213312Z-cbdffe",
+          "trainer.project_name=v2611_eval",
+          "trainer.nnodes=1",
+          "trainer.n_gpus_per_node=8",
+          "trainer.resume_mode=disable",
+          "trainer.val_only=true",
+          "asr.context_aware.enable=false",
+          "asr.context_aware.validation_source=generated",
+          "asr.context_aware.mode=text",
+          "asr.context_aware.max_history=2",
+          "asr.context_aware.chain_size=1",
+          "data.max_audio_dur=60",
+          "_entity.0.add_task_info.style=verb",
+          "_entity.1.add_task_info.style=verb",
+          "_entity.2.add_task_info.style=verb",
+          "_entity.3.add_task_info.style=verb",
+          "_entity.4.add_task_info.style=verb",
+          "_entity.5.add_task_info.style=verb",
+          "_entity.6.add_task_info.style=verb"
+        ],
+        "resolved_config_sha256": "e8a889dfd9f8a4e1fd7258a19118297ad0e5faecfebe03005f03bd4b910d9462"
+      }
+    },
+    "ctx_rl": {
+      "pool": "eer-f2082-chainfull-n1-critical",
+      "pool_uid": "f921a02e-1b6d-4780-a6a8-eded688da42f",
+      "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+      "context_enable": true,
+      "chain_size": -1,
+      "experiment_name": "enus-verb-ctx_rl-20261202T213312Z-0a66e6",
+      "submission_id": "enus-verb-ctx_rl-20261202T213312Z-0a66e6",
+      "overrides": [
+        "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+        "actor_rollout_ref.model.lora_rank=0",
+        "trainer.experiment_name=enus-verb-ctx_rl-20261202T213312Z-0a66e6",
+        "trainer.project_name=v2611_eval",
+        "trainer.nnodes=1",
+        "trainer.n_gpus_per_node=8",
+        "trainer.resume_mode=disable",
+        "trainer.val_only=true",
+        "asr.context_aware.enable=true",
+        "asr.context_aware.validation_source=generated",
+        "asr.context_aware.mode=text",
+        "asr.context_aware.max_history=2",
+        "asr.context_aware.chain_size=-1",
+        "data.max_audio_dur=60",
+        "_entity.0.add_task_info.style=verb",
+        "_entity.1.add_task_info.style=verb",
+        "_entity.2.add_task_info.style=verb",
+        "_entity.3.add_task_info.style=verb",
+        "_entity.4.add_task_info.style=verb",
+        "_entity.5.add_task_info.style=verb",
+        "_entity.6.add_task_info.style=verb"
+      ],
+      "result_root": "az://orngwus2cresco/data/boren/outputs/v2611_eval/enus-verb-ctx_rl-20261202T213312Z-0a66e6/val_data_gen",
+      "manifest_evidence": [
+        {
+          "dataset": "conversation",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_DTEST_FY21Q1_en-US.jsonl",
+          "parents": 32,
+          "segments": 731
+        },
+        {
+          "dataset": "meetings",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+          "parents": 10,
+          "segments": 740
+        },
+        {
+          "dataset": "product",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Product_FY22_en-US_DTEST.jsonl",
+          "parents": 5,
+          "segments": 596
+        },
+        {
+          "dataset": "shiproom",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST.jsonl",
+          "parents": 5,
+          "segments": 734
+        },
+        {
+          "dataset": "dictation",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Dictation_Commonset_OfficeOffline_FY24Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+          "parents": 113,
+          "segments": 774
+        },
+        {
+          "dataset": "banking",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST.jsonl",
+          "parents": 36,
+          "segments": 626
+        },
+        {
+          "dataset": "medical",
+          "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST.jsonl",
+          "parents": 69,
+          "segments": 1193
+        }
+      ],
+      "phase": "PREPARED_RESOURCE_AUDIT",
+      "planned_work": "Current chat enus_dtest verb-only ctx_rl; all7 required because prompt changed",
+      "plan": {
+        "case": "ctx_rl",
+        "model_uri": "az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+        "context": {
+          "enable": true,
+          "validation_source": "generated",
+          "mode": "text",
+          "prefix": null,
+          "max_history": 2,
+          "chain_size": -1,
+          "max_terms": -1,
+          "filter_common": true,
+          "filter_numbers": true,
+          "filter_fillers": true,
+          "common_words": []
+        },
+        "manifest_evidence": [
+          {
+            "dataset": "conversation",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_DTEST_FY21Q1_en-US.jsonl",
+            "parents": 32,
+            "segments": 731
+          },
+          {
+            "dataset": "meetings",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+            "parents": 10,
+            "segments": 740
+          },
+          {
+            "dataset": "product",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Product_FY22_en-US_DTEST.jsonl",
+            "parents": 5,
+            "segments": 596
+          },
+          {
+            "dataset": "shiproom",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST.jsonl",
+            "parents": 5,
+            "segments": 734
+          },
+          {
+            "dataset": "dictation",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_ter_v1/Dictation_Commonset_OfficeOffline_FY24Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+            "parents": 113,
+            "segments": 774
+          },
+          {
+            "dataset": "banking",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST.jsonl",
+            "parents": 36,
+            "segments": 626
+          },
+          {
+            "dataset": "medical",
+            "uri": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_enus_eer_v1/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST.jsonl",
+            "parents": 69,
+            "segments": 1193
+          }
+        ],
+        "prompt_style": "verb",
+        "reference": "Unchanged DisplayTranscription; EER nondisfluency",
+        "overrides": [
+          "actor_rollout_ref.model.path=az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_earnings_original_sc23_fisher_original_sc23_genh2_gspo_lr2p4e6_bs256/global_step_2082/hf_export",
+          "actor_rollout_ref.model.lora_rank=0",
+          "trainer.experiment_name=enus-verb-ctx_rl-20261202T213312Z-0a66e6",
+          "trainer.project_name=v2611_eval",
+          "trainer.nnodes=1",
+          "trainer.n_gpus_per_node=8",
+          "trainer.resume_mode=disable",
+          "trainer.val_only=true",
+          "asr.context_aware.enable=true",
+          "asr.context_aware.validation_source=generated",
+          "asr.context_aware.mode=text",
+          "asr.context_aware.max_history=2",
+          "asr.context_aware.chain_size=-1",
+          "data.max_audio_dur=60",
+          "_entity.0.add_task_info.style=verb",
+          "_entity.1.add_task_info.style=verb",
+          "_entity.2.add_task_info.style=verb",
+          "_entity.3.add_task_info.style=verb",
+          "_entity.4.add_task_info.style=verb",
+          "_entity.5.add_task_info.style=verb",
+          "_entity.6.add_task_info.style=verb"
+        ],
+        "resolved_config_sha256": "50ce5f38db73720aba9a196844985887852b9c30a7b6bd46e30db83a4817630b"
+      }
+    }
+  },
+  "observed_fingerprints": {},
+  "reported_fingerprints": {},
+  "delivered_fingerprints": {},
+  "primary_aggregation": "equal_dataset_mean",
+  "expected_parents": 270,
+  "expected_segments": 5394,
+  "data_sources": [
+    "conversation",
+    "meetings",
+    "product",
+    "shiproom",
+    "dictation",
+    "banking",
+    "medical"
+  ],
+  "expected_counts": {
+    "conversation": [
+      32,
+      731
+    ],
+    "meetings": [
+      10,
+      740
+    ],
+    "product": [
+      5,
+      596
+    ],
+    "shiproom": [
+      5,
+      734
+    ],
+    "dictation": [
+      113,
+      774
+    ],
+    "banking": [
+      36,
+      626
+    ],
+    "medical": [
+      69,
+      1193
+    ]
+  },
+  "prompt_style": "verb",
+  "reference": "Unchanged DisplayTranscription; EER nondisfluency",
+  "scope": "Three standalone verb prompt evaluations on union7; TER all7 and EER annotated5; compare existing display on matched official5 TER and5 EER suites plus clearly labeled union7 TER",
+  "fixed_summary": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_fixed_ter_eer_rescore_20261202/summary.json",
+  "report_root": "/home/boren/code/verl/tmp/run_openasr_exp/inhouse_enus_dtest_verb_20261202/report",
+  "end_condition": "Three verb evaluations native SUCCEEDED, full reference/prompt/context/count audits and CPU fixed rescoring matched, durable SHA256 copies, display-versus-verb report delivered, exact eligible pools native suspended; disable only this monitor",
+  "cadence_minutes": 30,
+  "timezone": "America/Los_Angeles",
+  "planned_work": "Only current-chat verb-mode evaluations; chain2 supplement remains separate and untouched"
+}

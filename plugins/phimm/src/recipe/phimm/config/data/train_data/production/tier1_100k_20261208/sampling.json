@@ -1,0 +1,207 @@
+{
+  "name": "production_tier1_100k_20261208",
+  "complete": false,
+  "target_samples_per_locale": 100000,
+  "target_total_samples": 1400000,
+  "available_total_samples": 800000,
+  "pending_locales": [
+    "en-GB",
+    "en-US",
+    "es-ES",
+    "es-MX",
+    "hi-IN",
+    "pt-BR"
+  ],
+  "seed": "tier1-100k-20261208",
+  "replacement": false,
+  "algorithm": "source priority, then SHA256 chunk rank, then record rank; first 100000 eligible unique source records per locale",
+  "uniform_over_utterances": false,
+  "quality_filters": {
+    "human_caption_min_human_score": 3.5,
+    "human_caption_max_wer": 0.3,
+    "transcript": "stored transcription; exact FY26 locale sub rules; reject invalid, empty and residual markup"
+  },
+  "quality_caveat": "Source type and HC scores are quality proxies; no listening audit was performed.",
+  "audio_verification": "Source-to-Orange size and available MD5; 3 decoded utterances per locale; actual training loader checked.",
+  "max_audio_dur": null,
+  "locales": {
+    "ar-SA": {
+      "rows": 100000,
+      "unique_audio_chunks": 117,
+      "jsonl": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/ar-SA.jsonl.gz",
+      "yaml": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/yaml/ar-SA.yaml",
+      "sha256": "1769e9f0629cf12168205b5a62420362a28f6f3726be5b6a01dad330d4cf5567",
+      "bytes": 15069024,
+      "sample_decodes": 3,
+      "source_kinds": [
+        "human_transcription"
+      ],
+      "source_kind_counts": {
+        "human_transcription": 100000
+      },
+      "quality_metadata": {
+        "scored_rows": 0,
+        "hc_score_min": null,
+        "hc_score_median": null,
+        "wer_max": null,
+        "wer_median": null
+      }
+    },
+    "de-DE": {
+      "rows": 100000,
+      "unique_audio_chunks": 1001,
+      "jsonl": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/de-DE.jsonl.gz",
+      "yaml": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/yaml/de-DE.yaml",
+      "sha256": "3ad8aad291132cfec7c0cc183337bd4a2e3d480689cd9791694a6ded031297cb",
+      "bytes": 15123436,
+      "sample_decodes": 3,
+      "source_kinds": [
+        "human_annotation"
+      ],
+      "source_kind_counts": {
+        "human_annotation": 100000
+      },
+      "quality_metadata": {
+        "scored_rows": 0,
+        "hc_score_min": null,
+        "hc_score_median": null,
+        "wer_max": null,
+        "wer_median": null
+      }
+    },
+    "en-IN": {
+      "rows": 100000,
+      "unique_audio_chunks": 1100,
+      "jsonl": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/en-IN.jsonl.gz",
+      "yaml": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/yaml/en-IN.yaml",
+      "sha256": "b7742f22fae4e520d59f712e89bc5d5f716bc13154e3d8e4ba8dafe9002bda8d",
+      "bytes": 20859481,
+      "sample_decodes": 3,
+      "source_kinds": [
+        "human_annotation",
+        "human_transcription"
+      ],
+      "source_kind_counts": {
+        "human_annotation": 90994,
+        "human_transcription": 9006
+      },
+      "quality_metadata": {
+        "scored_rows": 0,
+        "hc_score_min": null,
+        "hc_score_median": null,
+        "wer_max": null,
+        "wer_median": null
+      }
+    },
+    "fr-FR": {
+      "rows": 100000,
+      "unique_audio_chunks": 286,
+      "jsonl": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/fr-FR.jsonl.gz",
+      "yaml": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/yaml/fr-FR.yaml",
+      "sha256": "d6622374b585305b11d3a688aedad8cef97b6666e3315bf2624a4bd85e185282",
+      "bytes": 31908609,
+      "sample_decodes": 3,
+      "source_kinds": [
+        "human_caption"
+      ],
+      "source_kind_counts": {
+        "human_caption": 100000
+      },
+      "quality_metadata": {
+        "scored_rows": 100000,
+        "hc_score_min": 3.5000033378601074,
+        "hc_score_median": 4.033941984176636,
+        "wer_max": 0.29906541109085083,
+        "wer_median": 0.06849315017461777
+      }
+    },
+    "it-IT": {
+      "rows": 100000,
+      "unique_audio_chunks": 296,
+      "jsonl": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/it-IT.jsonl.gz",
+      "yaml": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/yaml/it-IT.yaml",
+      "sha256": "5e18137cec0ba8f38c328bedfd3b958879f742bd70921b1ec2941780c40c5f3a",
+      "bytes": 29137423,
+      "sample_decodes": 3,
+      "source_kinds": [
+        "human_caption"
+      ],
+      "source_kind_counts": {
+        "human_caption": 100000
+      },
+      "quality_metadata": {
+        "scored_rows": 100000,
+        "hc_score_min": 3.5000128746032715,
+        "hc_score_median": 4.007904291152954,
+        "wer_max": 0.29870128631591797,
+        "wer_median": 0.05000000074505806
+      }
+    },
+    "ja-JP": {
+      "rows": 100000,
+      "unique_audio_chunks": 263,
+      "jsonl": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/ja-JP.jsonl.gz",
+      "yaml": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/yaml/ja-JP.yaml",
+      "sha256": "0c3a1f5e45d3e12fce50064f8dcecf3aa60d12132e9bed03062e91fa65d581c2",
+      "bytes": 29846905,
+      "sample_decodes": 3,
+      "source_kinds": [
+        "human_caption"
+      ],
+      "source_kind_counts": {
+        "human_caption": 100000
+      },
+      "quality_metadata": {
+        "scored_rows": 100000,
+        "hc_score_min": 3.5000312328338623,
+        "hc_score_median": 4.1230316162109375,
+        "wer_max": 0.19923371076583862,
+        "wer_median": 0.10112359374761581
+      }
+    },
+    "ko-KR": {
+      "rows": 100000,
+      "unique_audio_chunks": 1013,
+      "jsonl": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/ko-KR.jsonl.gz",
+      "yaml": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/yaml/ko-KR.yaml",
+      "sha256": "517ff3192bec04890143fd60a424e895cea27aad5a56ac2cc66bbdef442c99fe",
+      "bytes": 17045198,
+      "sample_decodes": 3,
+      "source_kinds": [
+        "human_annotation"
+      ],
+      "source_kind_counts": {
+        "human_annotation": 100000
+      },
+      "quality_metadata": {
+        "scored_rows": 0,
+        "hc_score_min": null,
+        "hc_score_median": null,
+        "wer_max": null,
+        "wer_median": null
+      }
+    },
+    "zh-CN": {
+      "rows": 100000,
+      "unique_audio_chunks": 51,
+      "jsonl": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/zh-CN.jsonl.gz",
+      "yaml": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/yaml/zh-CN.yaml",
+      "sha256": "08f9ed8ca4b7aac30ba5874a03bbe9930f11d4da871ac21cd57bdbe3755e983b",
+      "bytes": 12922068,
+      "sample_decodes": 3,
+      "source_kinds": [
+        "human_transcription"
+      ],
+      "source_kind_counts": {
+        "human_transcription": 100000
+      },
+      "quality_metadata": {
+        "scored_rows": 0,
+        "hc_score_min": null,
+        "hc_score_median": null,
+        "wer_max": null,
+        "wer_median": null
+      }
+    }
+  }
+}

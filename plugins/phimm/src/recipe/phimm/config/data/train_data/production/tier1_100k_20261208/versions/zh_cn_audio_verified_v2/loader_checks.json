@@ -1,0 +1,32 @@
+{
+  "version": "zh_cn_audio_verified_v2",
+  "status": "passed",
+  "scope": "All parent JSONL rows loaded; 16 formatted rows per locale checked twice; one native audio segment per locale decoded with measured SNR.",
+  "resources": "GPU disabled; last two permitted CPUs; nice19; ionice idle; OMP/BLAS threads1",
+  "pool": "tier1-25k-rs23-snrn5p5-n2-critical",
+  "locales": [
+    {
+      "locale": "zh-CN",
+      "config_sha256": "0e1a0d363a3c8a0e64a19efda2860ae2b0302f0deb247011ff564c34fe5b41fe",
+      "arrow_rows": 100000,
+      "formatted_rows": 16,
+      "segment_counts_in_smoke": {
+        "2": 10,
+        "3": 6
+      },
+      "deterministic_settings": true,
+      "transcript_and_audio_reference_preserved": true,
+      "minimal_runtime_metadata": true,
+      "sampled_snr_min": -4.611389379024839,
+      "sampled_snr_max": 4.850677706356683,
+      "decoded_source_row": 662,
+      "sample_rate": 16000,
+      "segment_frames": 65629,
+      "target_snr_db": -2.302132862361297,
+      "measured_snr_db": -2.302132675504475,
+      "actual_noise_loader": "passed"
+    }
+  ],
+  "pod": "tier1-25k-rs23-snrn5p5-n2-critical-0",
+  "provenance_note": "Executed existing check_rs23_snr.py from separate tier1-data-prep checkout. Replaced its historical hardcoded pool/resource labels with actual invocation metadata."
+}

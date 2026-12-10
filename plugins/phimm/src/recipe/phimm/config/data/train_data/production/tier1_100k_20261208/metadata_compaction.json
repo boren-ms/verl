@@ -1,0 +1,107 @@
+{
+  "scope": "Tier 1 production and existing versions only",
+  "training_extra_info": [
+    "id",
+    "language",
+    "keywords"
+  ],
+  "validation_extra_info": [
+    "id",
+    "language",
+    "keywords",
+    "parent_audio_path"
+  ],
+  "changes": [
+    {
+      "yaml": "ar-SA.yaml",
+      "before_sha256": "ef6816c6272d1ae0c83196b0c1fdf70d63fec343af592c92f4d0679d8dbd3eda",
+      "after_sha256": "911df3da72ef2cf12efcdc3f8a940909e02451023d73b0733c5ecbe141645f6c"
+    },
+    {
+      "yaml": "de-DE.yaml",
+      "before_sha256": "28e0e000ef28c1716fdc741be739f74bc101d00ffe124c412439fd215a4bda14",
+      "after_sha256": "a0bffce8ee94d53f4a9fc23782c1bdc7b00c3de4810015ce851e58ee49c8949a"
+    },
+    {
+      "yaml": "en-IN.yaml",
+      "before_sha256": "23a69e998a48a61bb9e6f74aad60ba803015e8bbff961cfacdbb3f71620ca8a3",
+      "after_sha256": "a0d8e98d0461214f8fb278d45f1ab1b4f04a8a64638149c3c038c77c58028482"
+    },
+    {
+      "yaml": "fr-FR.yaml",
+      "before_sha256": "df02310368711b4753222d8e8eab5703dbab27c83f4f32df7fe3e54e2a4c94bf",
+      "after_sha256": "44aef9217ce9af1d6c56001c7e82e927a2b1c8e14b36d29cf0695760031ee500"
+    },
+    {
+      "yaml": "it-IT.yaml",
+      "before_sha256": "8c2f4b9151ffb379c1ab8dfcf27a175c8fb8052a03b4f992bde8577e70e016df",
+      "after_sha256": "2ae7fec4dc9705ac4d233be054e263db7474c22d1ea082ef63d98d60a0377a35"
+    },
+    {
+      "yaml": "ja-JP.yaml",
+      "before_sha256": "1f24faffa8babfd617e83cf23e01f66db09ba921ebb1ec4b5e96c74f47338902",
+      "after_sha256": "271e7cb355e2d1676b96119fc3f01344d499ded35c0b2381f2e291aa10c85d11"
+    },
+    {
+      "yaml": "ko-KR.yaml",
+      "before_sha256": "028331bd241d50b7b7db681295b835cbbc347de977f17b9f0173d93d2a3b1b7e",
+      "after_sha256": "87ff2b5740b887d6d66f34b8b4b789ea86f02f4b6d409f476a1a0f237f377e2d"
+    },
+    {
+      "yaml": "tier1_available_100k.yaml",
+      "before_sha256": "de58640c831ecbbae87ec26fce62c635d3fc1e05162ed742dda117284c753ef6",
+      "after_sha256": "3dd5048b9551277c4a299e4284aed8fe313b342efb581301f8a164000fc9b49d"
+    },
+    {
+      "yaml": "zh-CN.yaml",
+      "before_sha256": "51e248bb4375e7157cb2d5dc81f19245c85e62dc6fd3002959b93517d5119c94",
+      "after_sha256": "7a9270323f759032ee585c9adef49cec6bd820c7f26ff3d1492577218629e372"
+    },
+    {
+      "yaml": "versions/rs23_v1/ar-SA.yaml",
+      "before_sha256": "ad1523f5028396d75799f795c0a0bf74977ad682a621870895816bef2460b8b4",
+      "after_sha256": "e059ce60cdbc9e34cb4a7ab166c901527823554b8cc8cd7214cdc4a52b361db8"
+    },
+    {
+      "yaml": "versions/rs23_v1/de-DE.yaml",
+      "before_sha256": "9e68dbe18b589334d7f5a318cb91e0fd6575c75c057c9548854ad76758e7c711",
+      "after_sha256": "ca47e6cbd797cb0f02b831da0125515696efda117997605227ab913d5ca8888d"
+    },
+    {
+      "yaml": "versions/rs23_v1/en-IN.yaml",
+      "before_sha256": "a6c7df48b9ea19b88c21fa0601f31ec1ea61ef2bded0e433e08be82161cc57a9",
+      "after_sha256": "f7e3f56a3e18ee9186b984bcba87a19a4edd57712678a50fd2c2530b1edd404f"
+    },
+    {
+      "yaml": "versions/rs23_v1/fr-FR.yaml",
+      "before_sha256": "bffb79cac300ba66fd6559a23a898fbf47076a894c24a745c79760407bb58bd1",
+      "after_sha256": "da88e2c68d041ac4501ea704097c9801e78e373824d49ffdbb9f5b4d2cdfd661"
+    },
+    {
+      "yaml": "versions/rs23_v1/it-IT.yaml",
+      "before_sha256": "08a90ea113ffb4ce73919bd306a9cfa1f996a6e49ee4e2d5955327149393613e",
+      "after_sha256": "89f244f9f337f02b7919db0466254ccce82cbf429bae6ad329c48caaeb2f41c9"
+    },
+    {
+      "yaml": "versions/rs23_v1/ja-JP.yaml",
+      "before_sha256": "48f164f1f70abdccb02c6906654a4eb1dc8c1ab1993adb79195db26dfc7cfab1",
+      "after_sha256": "b6141d35a3ca99137539f5691d4eb82fccdb1900a92cba749f0e2ac8d8512562"
+    },
+    {
+      "yaml": "versions/rs23_v1/ko-KR.yaml",
+      "before_sha256": "abc440c65c7d51f811c0491238804ac3499d5448c8bc12ca3c6b1f2232c1f9a7",
+      "after_sha256": "733e98c3dd6e2235260c05f3c5e0941557447b606e3eb1eb593c5ef483cd14c0"
+    },
+    {
+      "yaml": "versions/rs23_v1/tier1_available_100k.yaml",
+      "before_sha256": "fd831a876ef509676353daaceccad04d024a2171a75dbe64f28076e6bf5ae1a7",
+      "after_sha256": "83b2c0042b380ca80646a8b83d6fc8ca6a096888a3bca9daf13d0275b4ef2d62"
+    },
+    {
+      "yaml": "versions/rs23_v1/zh-CN.yaml",
+      "before_sha256": "2903ff8577e06dbb70c6d4f6fec6cc6714a8b0312c68d4b4ba5623547e17a19c",
+      "after_sha256": "a77adede039f37e2c9e314796545ec645dc2a7c40f009a02b12c2dcce1241666"
+    }
+  ],
+  "data_selection_audio_transforms_and_reward_routing": "unchanged"
+}

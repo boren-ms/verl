@@ -1,0 +1,20 @@
+# Load original Fisher recordings and partition them during dataset loading.
+# Counts are uniform in [2, 3]; cut positions use percentages without duration IO.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_org.jsonl
+  pre_process:
+    random_split:
+      count: [2, 3]
+      seed: 42
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fisher_sc23
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length

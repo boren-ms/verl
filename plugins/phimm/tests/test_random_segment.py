@@ -172,8 +172,7 @@ def test_dataset_block_expands_paths_without_splitting_reference_or_loading_audi
         assert row["audio_path"] == ["A.wav#0%:50%", "A.wav#50%:100%"]
     assert row["reward_model"]["ground_truth"] == "full reference"
     assert [segment["audio_path"] for segment in row["asr_segments"]] == row["audio_path"]
-    assert all(segment["prompt"] == row["prompt"] for segment in row["asr_segments"])
-    assert all(segment["reward_model"]["ground_truth"] == "full reference" for segment in row["asr_segments"])
+    assert all(set(segment) == {"audio_path"} for segment in row["asr_segments"])
     assert not row["asr_validate"]
     # Global training augmentation must not change validation inputs.
     val = ASRDataset("val", object(), config)
@@ -238,8 +237,8 @@ def test_original_percent_selector_and_existing_chunk_grammar(tmp_path):
     second, _ = load_audio({"audio_path": f"{path}#50%:100%"}, min_dur=0)
     assert len(first) == len(second) == 8000
     assert _is_chunk_spec("archive.chunk:100:2")
-    with pytest.raises(ValueError, match="full reference"):
-        load_audio({"audio_path": f"{path}#0%:100%", "asr_full_reference": True}, max_dur=0.1)
+    with pytest.raises(ValueError, match="exceeds max_audio_dur"):
+        load_audio({"audio_path": f"{path}#0%:100%"}, max_dur=0.1)
 
 
 def test_random_partitions_support_archive_entries_and_concatenated_ranges(tmp_path):

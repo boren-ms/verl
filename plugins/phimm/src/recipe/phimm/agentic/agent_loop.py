@@ -7,17 +7,19 @@ from uuid import uuid4
 
 import ray
 import torch
+
 from recipe.phimm.agentic.context_prompt import (
     DEFAULT_CONTEXT_MODE,
     DEFAULT_MAX_BIAS_TERMS,
     ContextPrompt,
     context_options,
+    context_source,
 )
+from recipe.phimm.agentic.details import expand_segments, validation_detail
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
 from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
-
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutput, DictConfigWrap, register
 from verl.trainer.ppo.v1.agent_loop_tq import AgentLoopManagerTQ, AgentLoopWorkerTQBase
 from verl.utils.profiler import simple_timer
@@ -83,46 +85,103 @@ class ASRAgentLoop(AgentLoopBase):
             extra_fields={**output.extra_fields, "asr_previous_context": previous_context},
         )
 
-    async def generate_segments(self, rows, sampling_params, *, validate):
-        """Optionally condition each segment on earlier outputs in this trajectory."""
+    async def generate_segments(self, rows, sampling_params, *, validate, training_context=None, global_steps=None):
+        """Decode with no context, fixed reference context, or generated history."""
         if not rows:
             raise ValueError("ASR requires at least one segment")
+        # Greedy baselines use validation decoding limits but remain training trajectories.
+        training = not validate if training_context is None else training_context
         config = context_options(getattr(self.config, "asr", {}))
-        if config.get("enable", False):
-            outputs, texts = [], []
-            context = ContextPrompt(
-                config.get("mode", DEFAULT_CONTEXT_MODE),
-                prefix=config.get("prefix"),
-                max_history=config.get("max_history", 1),
-                max_terms=config.get("max_terms", DEFAULT_MAX_BIAS_TERMS),
-                filter_common=config.get("filter_common", True),
-                filter_numbers=config.get("filter_numbers", True),
-                filter_fillers=config.get("filter_fillers", True),
-                extra_common_words=config.get("common_words", ()),
-            )
-            # Use the supplied segment order. Each invocation has its own context.
-            for row in rows:
-                output = await self.generate_row(
-                    row, sampling_params, validate=validate, previous_context=context.prompt
-                )
-                outputs.append(output)
-                # Score raw new responses; the context builder consumes cleaned text.
-                text = self.tokenizer.decode(output.response_ids, skip_special_tokens=True)
-                texts.append(text)
-                context.observe(text)
-            return outputs, texts
-        outputs = await asyncio.gather(*[self.generate_row(row, sampling_params, validate=validate) for row in rows])
+        source = context_source(config, training=training, global_steps=global_steps)
+
+        if source == "generated":
+            chain_size = config.get("chain_size", -1)
+            if not isinstance(chain_size, int) or isinstance(chain_size, bool) or (chain_size != -1 and chain_size < 1):
+                raise ValueError("asr.context_aware.chain_size must be -1 or a positive integer")
+
+            async def decode_chain(chain):
+                outputs, texts = [], []
+                context = self._context_prompt(config)
+                for row in chain:
+                    output = await self.generate_row(
+                        row, sampling_params, validate=validate, previous_context=context.prompt
+                    )
+                    text = self.tokenizer.decode(output.response_ids, skip_special_tokens=True)
+                    outputs.append(output)
+                    texts.append(text)
+                    context.observe(text)
+                return outputs, texts
+
+            if chain_size == -1 or chain_size >= len(rows):
+                return await decode_chain(rows)
+            # Each chain owns its history. Gather preserves source order even
+            # when later chains finish first, keeping scoring and actor rows aligned.
+            tasks = [
+                asyncio.create_task(decode_chain(rows[i : i + chain_size])) for i in range(0, len(rows), chain_size)
+            ]
+            try:
+                chains = await asyncio.gather(*tasks)
+            except BaseException:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+                raise
+            return [output for outputs, _ in chains for output in outputs], [
+                text for _, texts in chains for text in texts
+            ]
+
+        if source == "reference":
+            prompts = self._reference_prompts(config, rows)
+        else:
+            prompts = [""] * len(rows)
+        outputs = await asyncio.gather(
+            *[
+                self.generate_row(row, sampling_params, validate=validate, previous_context=prompt)
+                for row, prompt in zip(rows, prompts, strict=True)
+            ]
+        )
         texts = [self.tokenizer.decode(output.response_ids, skip_special_tokens=True) for output in outputs]
         return outputs, texts
 
+    @staticmethod
+    def _context_prompt(config):
+        return ContextPrompt(
+            config.get("mode", DEFAULT_CONTEXT_MODE),
+            prefix=config.get("prefix"),
+            max_history=config.get("max_history", 1),
+            max_terms=config.get("max_terms", DEFAULT_MAX_BIAS_TERMS),
+            filter_common=config.get("filter_common", True),
+            filter_numbers=config.get("filter_numbers", True),
+            filter_fillers=config.get("filter_fillers", True),
+            extra_common_words=config.get("common_words", ()),
+        )
+
+    def _reference_prompts(self, config, rows):
+        # A single original clip has no preceding segment to supply context.
+        if len(rows) == 1:
+            return [""]
+        if any(not isinstance(row.get("asr_reference_text"), str) for row in rows):
+            raise ValueError(
+                "Reference context requires one string segment_reference_texts entry per segment; "
+                "prepare the dataset with recipe.phimm.tools.offline_reference_context"
+            )
+        context = self._context_prompt(config)
+        prompts = []
+        for row in rows:
+            # Observe only after constructing this segment's prompt: no current/future label leakage.
+            prompts.append(context.prompt)
+            context.observe(row["asr_reference_text"])
+        return prompts
+
     async def greedy_baseline(self, row):
         params = dict(temperature=0.0, top_p=1.0, top_k=-1, logprobs=False)
-        rows = row.get("asr_segments") or [row]
-        # A greedy trajectory conditions on its own earlier outputs, matching
-        # the sampled trajectory's context policy without sharing its history.
-        # validate=True selects greedy decoding limits. History uses the same
-        # context settings in sampled training, greedy training and validation.
-        _, texts = await self.generate_segments(rows, params, validate=True)
+        rows = expand_segments(row)
+        # validate=True selects greedy decoding limits. This is still a
+        # training trajectory: it shares fixed reference inputs with sampled
+        # training, or builds its own generated history under the default policy.
+        _, texts = await self.generate_segments(
+            rows, params, validate=True, training_context=True, global_steps=row.get("global_steps")
+        )
         text = "\n".join(texts)
         info = copy.deepcopy(row.get("extra_info") or {})
         info.pop("greedy_reward", None)
@@ -132,8 +191,10 @@ class ASRAgentLoop(AgentLoopBase):
 
     async def run(self, sampling_params, **kwargs):
         validate = kwargs["asr_validate"]
-        rows = kwargs["asr_segments"]
-        outputs, texts = await self.generate_segments(rows, sampling_params, validate=validate)
+        rows = expand_segments(kwargs, kwargs["asr_segments"])
+        outputs, texts = await self.generate_segments(
+            rows, sampling_params, validate=validate, global_steps=kwargs.get("global_steps")
+        )
         output = outputs[0]
         if validate:
             info = copy.deepcopy(rows[0].get("extra_info") or {})
@@ -150,13 +211,11 @@ class ASRAgentLoop(AgentLoopBase):
             **result,
             "asr_data_source": rows[0]["data_source"],
             "asr_detail": json.dumps(
-                {
-                    "parent_info": info,
-                    "segment_outputs": texts,
-                    "segment_info": [r.get("extra_info") or {} for r in rows],
-                    "previous_contexts": [o.extra_fields.get("asr_previous_context", "") for o in outputs],
-                    **({"segment_rows": rows} if validate else {}),
-                },
+                validation_detail(
+                    kwargs,
+                    texts,
+                    [o.extra_fields.get("asr_previous_context", "") for o in outputs],
+                ),
                 ensure_ascii=False,
             ),
         }

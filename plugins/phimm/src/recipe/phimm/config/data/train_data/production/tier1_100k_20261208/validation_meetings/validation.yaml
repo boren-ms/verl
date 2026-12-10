@@ -1,0 +1,209 @@
+# @package _global_
+# Meetings-only Tier 1 TER/EER validation; original Display-reference scoring.
+defaults:
+- /data/train_data/production/tier1_100k_20261208/validation_meetings/tier1_dtest_meetings@_tier1_meetings_val
+- _self_
+data:
+  val_data:
+  - ${_tier1_meetings_val}
+rewards:
+  en_us_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: en-us
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  ar_sa_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ar-sa
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  de_de_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: de-de
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  en_gb_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: en-gb
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  en_in_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: en-in
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  es_es_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: es-es
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  es_mx_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: es-mx
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  fr_fr_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: fr-fr
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  hi_in_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: hi-in
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  it_it_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: it-it
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  ja_jp_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ja-jp
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  ko_kr_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ko-kr
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  pt_br_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: pt-br
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+  zh_cn_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: zh-cn
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+reward_map:
+  val_en_us_meet: en_us_entity
+  val_ar_sa_meet: ar_sa_entity
+  val_de_de_meet: de_de_entity
+  val_en_gb_meet: en_gb_entity
+  val_en_in_meet: en_in_entity
+  val_es_es_meet: es_es_entity
+  val_es_mx_meet: es_mx_entity
+  val_fr_fr_meet: fr_fr_entity
+  val_hi_in_meet: hi_in_entity
+  val_it_it_meet: it_it_entity
+  val_ja_jp_meet: ja_jp_entity
+  val_ko_kr_meet: ko_kr_entity
+  val_pt_br_meet: pt_br_entity
+  val_zh_cn_meet: zh_cn_entity
+_inhouse_suites:
+  ter:
+    en-US:
+    - val_en_us_meet
+    ar-SA:
+    - val_ar_sa_meet
+    de-DE:
+    - val_de_de_meet
+    en-GB:
+    - val_en_gb_meet
+    en-IN:
+    - val_en_in_meet
+    es-ES:
+    - val_es_es_meet
+    es-MX:
+    - val_es_mx_meet
+    fr-FR:
+    - val_fr_fr_meet
+    hi-IN:
+    - val_hi_in_meet
+    it-IT:
+    - val_it_it_meet
+    ja-JP:
+    - val_ja_jp_meet
+    ko-KR:
+    - val_ko_kr_meet
+    pt-BR:
+    - val_pt_br_meet
+    zh-CN:
+    - val_zh_cn_meet
+  eer:
+    en-US:
+    - val_en_us_meet
+    ar-SA:
+    - val_ar_sa_meet
+    de-DE:
+    - val_de_de_meet
+    en-GB:
+    - val_en_gb_meet
+    en-IN:
+    - val_en_in_meet
+    es-ES:
+    - val_es_es_meet
+    es-MX:
+    - val_es_mx_meet
+    fr-FR:
+    - val_fr_fr_meet
+    hi-IN:
+    - val_hi_in_meet
+    it-IT:
+    - val_it_it_meet
+    ja-JP:
+    - val_ja_jp_meet
+    ko-KR:
+    - val_ko_kr_meet
+    pt-BR:
+    - val_pt_br_meet
+    zh-CN:
+    - val_zh_cn_meet

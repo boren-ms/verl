@@ -1,0 +1,353 @@
+{
+  "status": "passed",
+  "scope": "16 actual Orange rows per training locale; 3 per validation dataset. Validation formatted rows match canonical configuration after metadata pruning and datasource renaming; parent grouping preserved.",
+  "resources": "GPU disabled; CPU affinity 126,127; nice 19; ionice idle",
+  "training_extra_info": [
+    "id",
+    "language",
+    "keywords"
+  ],
+  "validation_extra_info": [
+    "id",
+    "language",
+    "keywords",
+    "parent_audio_path"
+  ],
+  "training": [
+    {
+      "locale": "ar-SA",
+      "formatted_rows": 16,
+      "config_sha256": "17ef9043b1ecd4b0f7042cc246074c5cbafb750d2791b7de36793ebd457754bb"
+    },
+    {
+      "locale": "de-DE",
+      "formatted_rows": 16,
+      "config_sha256": "65a4551e914c43c84637636a0ca53ea572dcd025fd9e1c4fdeb55a011110b801"
+    },
+    {
+      "locale": "en-IN",
+      "formatted_rows": 16,
+      "config_sha256": "a56adfa6ffd3d17a51fc70d848dafca01c88dba6a28f7cc05223fce0a3f18d51"
+    },
+    {
+      "locale": "fr-FR",
+      "formatted_rows": 16,
+      "config_sha256": "d250adffdcf62abf32de135c3fc31643bf30bffcf4b2b6960b96f617beba7d4a"
+    },
+    {
+      "locale": "it-IT",
+      "formatted_rows": 16,
+      "config_sha256": "ec0609cdd7fa180d8209548df678f8a8ce3a28ee97d1d43c0b74acb1efd713c4"
+    },
+    {
+      "locale": "ja-JP",
+      "formatted_rows": 16,
+      "config_sha256": "27b97d17667a581b0ee99be76cd9065b2c083ba5e3590c4cc9974a179730ecb1"
+    },
+    {
+      "locale": "ko-KR",
+      "formatted_rows": 16,
+      "config_sha256": "abae7ed787e45f49397ac93e13870485dba7341ac2a4eb9d40380200ed26cd77"
+    },
+    {
+      "locale": "zh-CN",
+      "formatted_rows": 16,
+      "config_sha256": "89976591a6193259f05f72037e5924049858b5de172fcd77cdc0ed588af77c36"
+    }
+  ],
+  "validation_config_sha256": "192004d9c9d59724be1d1c9787086761d51110c9f105efe976fae55c81470f40",
+  "validation": [
+    {
+      "data_source": "val_en_us_conv",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_en_us_meet",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_en_us_product",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_en_us_shiproom",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_en_us_dict",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_ar_sa_conv",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_ar_sa_conv_msa",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_ar_sa_meet",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_ar_sa_dict_ar_bh",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_de_de_conv",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_de_de_meet",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_de_de_dict",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_en_gb_conv",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_en_gb_meet",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_en_gb_dict",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_en_in_conv",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_en_in_meet",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_en_in_dict",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_es_es_conv",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_es_es_meet",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_es_es_dict",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_es_mx_conv",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_es_mx_meet",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_es_mx_dict",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_fr_fr_conv",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_fr_fr_meet",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_fr_fr_dict",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_hi_in_conv",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_hi_in_meet",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_hi_in_dict",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_it_it_conv",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_it_it_meet",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_it_it_dict",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_ja_jp_conv",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_ja_jp_meet",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_ja_jp_dict",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_ko_kr_conv",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_ko_kr_meet",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_ko_kr_dict",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_pt_br_conv",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_pt_br_meet",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_pt_br_dict",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_zh_cn_conv",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_zh_cn_meet",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_zh_cn_dict",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_en_us_bank",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_en_us_med",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_ar_sa_bank",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_ar_sa_med",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_de_de_bank",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_de_de_med",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_en_gb_bank",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_en_gb_med",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_en_in_bank",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_en_in_med",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_es_es_bank",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_es_es_med",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_es_mx_bank",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_es_mx_med",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_fr_fr_bank",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_fr_fr_med",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_hi_in_bank",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_hi_in_med",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_it_it_bank",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_it_it_med",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_ja_jp_bank",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_ja_jp_med",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_ko_kr_bank",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_ko_kr_med",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_pt_br_bank",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_pt_br_med",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_zh_cn_bank",
+      "formatted_rows": 3
+    },
+    {
+      "data_source": "val_zh_cn_med",
+      "formatted_rows": 3
+    }
+  ]
+}

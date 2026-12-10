@@ -1,0 +1,14 @@
+# @package _global_
+# Parent GSPO settings with per-source sampled echo: 250-500 ms, decay 0.6-0.85.
+# Preserve training rows, validation, model, optimizer and rewards.
+defaults:
+  - remax_urgent_gspo_e4
+  - /data/train_data/noisy/ls_rir_verb_langhint_echo@_urgent_echo_train
+  - _self_
+
+data:
+  train_data:
+    - ${_urgent_echo_train}
+
+trainer:
+  experiment_name: remax_urgent_gspo_e4_echo

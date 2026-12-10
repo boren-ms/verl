@@ -4,6 +4,7 @@ from copy import deepcopy
 
 import pytest
 import yaml
+
 from recipe.phimm.data.inhouse_dtest_enus import EER_DATASETS as DATASETS
 from recipe.phimm.data.inhouse_dtest_enus import REFERENCE_ROOT, normalize_recordings
 
@@ -41,6 +42,61 @@ def test_existing_clips_and_full_display_entities_preserved():
     assert row["audio_path"] == [clip["WavPath"] for clip in clips]
     assert row["data_source"] == "shiproom"
     assert (original, clips) == before
+
+
+def test_explicit_multilingual_scope_retains_original_references_and_rejects_wrong_root():
+    old_domain, original, clips = examples()
+    domain = "Conversation_DTEST_FY23Q2_de-DE_DTEST"
+    root = REFERENCE_ROOT.rsplit("/", 1)[0] + "/de-DE"
+    for clip in clips:
+        for field in ("WavPath", "parent_audio_path"):
+            clip[field] = clip[field].replace(REFERENCE_ROOT, root).replace(old_domain, domain)
+    kwargs = dict(
+        domain=domain,
+        source_manifest="source",
+        allowed_domains={domain},
+        reference_root=root,
+        language="German",
+        data_source="de_de__conversation",
+    )
+    row = normalize_recordings(original, clips, **kwargs)[0]
+    assert row["language"] == "German" and row["data_source"] == "de_de__conversation"
+    assert row["text"] == original[0]["DisplayTranscription"]
+    assert row["audio_path"] == [clip["WavPath"] for clip in clips]
+    with pytest.raises(ValueError, match="Unexpected source audio root"):
+        normalize_recordings(original, clips, **{**kwargs, "reference_root": REFERENCE_ROOT})
+
+
+def test_empty_source_references_keep_recording_audio_and_exact_strings():
+    domain, original, clips = examples()
+    for row in original + clips:
+        row.update(Transcription="", DisplayTranscription="")
+    before = deepcopy((original, clips))
+    rows = normalize_recordings(original, clips, domain=domain, source_manifest="source")
+    assert len(rows) == 1
+    assert rows[0]["id"] == original[0]["UUID"]
+    assert rows[0]["text"] == rows[0]["entity_transcription"] == ""
+    assert rows[0]["audio_path"] == [clip["WavPath"] for clip in clips]
+    assert rows[0]["n_segments"] == 2
+    assert (original, clips) == before
+
+
+@pytest.mark.parametrize("field", ["Transcription", "DisplayTranscription"])
+@pytest.mark.parametrize("bad_value", [None, 0, "changed"])
+def test_empty_reference_does_not_allow_type_errors_or_changed_clip(field, bad_value):
+    domain, original, clips = examples()
+    for row in original + clips:
+        row[field] = ""
+    clips[0][field] = bad_value
+    with pytest.raises(ValueError, match="Changed or non-string"):
+        normalize_recordings(original, clips, domain=domain, source_manifest="source")
+    # Matching null/numeric values are still invalid references.
+    if not isinstance(bad_value, str):
+        original[0][field] = bad_value
+        for clip in clips:
+            clip[field] = bad_value
+        with pytest.raises(ValueError, match="Changed or non-string"):
+            normalize_recordings(original, clips, domain=domain, source_manifest="source")
 
 
 @pytest.mark.parametrize("corruption", ["missing", "duplicate", "reference", "bounds", "parent", "unselected"])
@@ -93,7 +149,9 @@ def test_yaml_selects_exact_datasets_and_shared_english_task():
 
     root = Path(inhouse_dtest_enus.__file__).parent.parent / "config/data/val_data/inhouse"
     for suite, datasets in inhouse_dtest_enus.SUITES.items():
-        specs = yaml.safe_load((root / f"{suite}.yaml").read_text())
+        # The TER compatibility preset selects the first five union entries.
+        name = "enus_dtest" if suite == "ter" else suite
+        specs = yaml.safe_load((root / f"{name}.yaml").read_text())[: len(datasets)]
         assert len(specs) == 5
         assert [Path(spec["jsonl_paths"]).stem for spec in specs] == list(datasets)
         sources = []

@@ -1,0 +1,12 @@
+# @package _global_
+# Hard v2 adds measured-room reverberation; training controls inherit SC23 unchanged.
+defaults:
+  - /v2611_dev/earnings/prompt_ctx/fisher/remax_fisher_sc23_v0@_global_
+  - /data/train_data/offline_audio/split/fisher_sc23_sr44100_hard_v2@_fisher_sc23_sr441_hard_v2_train
+  - _self_
+
+data:
+  train_data: ${_fisher_sc23_sr441_hard_v2_train}
+
+trainer:
+  experiment_name: remax_fisher_sc23_v0_sr441_hard_v2

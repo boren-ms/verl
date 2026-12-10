@@ -1,0 +1,34 @@
+# @package _global_
+# URGENT/AISHELL refinement from A's step600 checkpoint exported as Qwen HF weights.
+# Keep Base4b's model/GSPO/validation; train only on noisy LS and AISHELL.
+defaults:
+  - remax_2611s3a_base4b@_global_
+  - _self_
+
+actor_rollout_ref:
+  model:
+    # Export the step600 actor shards here before launching this experiment.
+    # actor/huggingface contains tokenizer/config files only, not model weights.
+    path: az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_fl_earnings_rm23_x4_fisher_1to1_refh2_gspo_lr2p4e6_bs256_s2081/global_step_600/qwen_hf
+
+data:
+  train_batch_size: 128
+  train_data:
+    - ${_noisy_ls_train}
+    - ${_aishell_train}
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: noisy_ls, sample: 20424, shuffle: true}
+        - {name: aishell1_train_top10k, sample: 10000, shuffle: true}
+
+asr:
+  expected_training_rows: 30424
+
+trainer:
+  experiment_name: remax_2611s3b_fix_urgent_aishell
+  nnodes: 2
+  save_freq: 50
+  test_freq: 50
+  # floor(30,424 / 128) = 237 updates in one epoch (88 leftover rows).
+  total_training_steps: 237

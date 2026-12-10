@@ -1,0 +1,27 @@
+# RS23 followed by independent per-segment SNR [-5,+5] dB white noise.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/ar-SA.jsonl.gz
+  add_task_info:
+    style: display
+    language: Arabic
+    lang_hint: true
+  post_process:
+    audio_augment:
+      seed: 0
+      snr:
+      - -5
+      - 5
+    add_field:
+      fields:
+        data_source: tr_ar_sa
+    verl_format:
+      prompt_key: prompt
+  pre_process:
+    rename_fields:
+      mappings:
+        audio_path: audio_chunk
+    random_split:
+      count:
+      - 2
+      - 3
+      seed: 42

@@ -1,0 +1,19 @@
+# 9,219 records; minimum chunk duration 1 second.
+# Preparation: preparation.json; upload/readback verification: publication.json.
+# Fixed 2-3 contiguous chunks per parent, retaining its full transcript.
+# 216 clips of 1-2 seconds appear only in the original version.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/quartr_b2_1st74_split_20261201_v1/quartr_b2_1st74_sc23.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: quartr_b2_1st74_sc23
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count

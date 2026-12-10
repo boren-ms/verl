@@ -1,0 +1,24 @@
+# 44.1 kHz English dataset: APY161101039-en-US-Children-DT (data/category1 + data/category2 only; BTEST/DTEST excluded)
+# Source: https://lrspeech.blob.core.windows.net/vault8/en-US-Children-DT-APY161101039
+# Orange audio root: az://orngwus2cresco/data/boren/data/Training/sr441/APY161101039-en-US-Children-DT
+# Stats: 65,713 utterances (0 empty, 0 missing), 44.11 hours, avg 2.42 s/utt, 306,126 words, 44,100 Hz WAV PCM_16 mono
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/sr441/manifests/apy161101039_en_us_children_dt.jsonl.gz
+  pre_process:
+    rename_fields:
+      mappings:
+        text: transcription
+    clean_tagged_text: {}
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: apy161101039_en_us_children_dt
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - sampling_rate

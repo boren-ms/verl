@@ -1,0 +1,9 @@
+# Keep the cached speed/BUT RIR/noise data and add online uniform SNR [-5, +5] dB white noise.
+# SNR is relative to the cached waveform, including its existing noise.
+defaults:
+  - ls_rir_verb_langhint
+  - _self_
+
+post_process:
+  audio_augment:
+    snr: [-5, 5]

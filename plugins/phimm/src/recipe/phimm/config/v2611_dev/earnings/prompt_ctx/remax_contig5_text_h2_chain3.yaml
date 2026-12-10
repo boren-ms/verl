@@ -1,0 +1,20 @@
+# @package _global_
+# Contig5 Text H2 baseline with generated context reset every three segments.
+defaults:
+  - remax_contig5_text_h2
+  - _self_
+
+data:
+  # Full OpenLong: Earnings21, Earnings22, and CORAAL (inherited manifests).
+  val_data: ${_openlong}
+
+asr:
+  context_aware:
+    chain_size: 3
+    training_source: generated
+    validation_source: generated
+
+trainer:
+  experiment_name: remax_contig5_text_h2_chain3
+  save_freq: 100
+  test_freq: 200

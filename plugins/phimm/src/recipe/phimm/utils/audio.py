@@ -7,10 +7,12 @@ import blobfile as bf
 import numpy as np
 import soundfile as sf
 from cachetools import FIFOCache, cached
-from recipe.phimm.data.chunk import load_chunk_example, load_chunk_sample
 
+from recipe.phimm.data.chunk import load_chunk_example, load_chunk_sample
+from recipe.phimm.utils.audio_ffmpeg import postprocess_audio
 from verl.audio_cache import localize_audio_source, split_audio_sources
 from verl.audio_chunk import open_chunk_audio, read_chunk_audio, split_chunk_audio_source
+from verl.audio_source import AUDIO_AUGMENT_FIELDS, audio_spec_source, parse_audio_spec
 from verl.audio_zip import read_zip_audio, split_zip_audio_source
 
 logger = logging.getLogger(__name__)
@@ -67,7 +69,7 @@ def sf_write(file_path, audio, sr):
 
 
 def resample_audio(x, fs, target_fs=TARGET_SAMPLE_RATE):
-    """Resample audio to target_fs if needed."""
+    """Preserve the model loader's resampling; explicit effects use FFmpeg."""
     if fs != target_fs:
         import torch
         import torchaudio.functional as F
@@ -136,13 +138,37 @@ def _parse_range_endpoint(value: str, default=None):
     return number, is_percent
 
 
-def get_audio_duration(source):
-    """Read duration from headers without decoding waveforms or using ChunkManager.
+def _resolve_rounded_audio_end(end, duration):
+    # Original millisecond clip timestamps can round just past the WAV's final
+    # sample. Read the available samples, as an array slice would, without
+    # accepting a materially out-of-bounds selector or padding synthetic audio.
+    if duration < end <= duration + 0.001:
+        logger.warning("Reading rounded clip endpoint %.9f at audio EOF %.9f", end, duration)
+        return duration
+    return end
 
+
+def get_audio_duration(source):
+    """Read source duration, or preview the longest time-changing augmentation.
+
+    Unaugmented sources use headers without decoding waveforms or ChunkManager.
     Archive references read only the selected encoded entry. Legacy chunk
     references use the byte index rather than ChunkManager. Ordinary remote
     files use a seekable BlobFile, preferring an existing local copy.
     """
+    spec = parse_audio_spec(source)
+    if spec is not None:
+        if any(name in spec for name in ("asetrate", "atempo", "aecho", "adelay", "apad")):
+            # Preview duration-changing effects at their longest configured settings.
+            # Keep waveform loaders out of dataset transform fingerprints, which
+            # would otherwise traverse their populated decode caches.
+            from recipe.phimm.utils.audio import load_raw_audio
+            from recipe.phimm.utils.audio_ffmpeg import duration_preview_spec
+
+            data, rate = load_raw_audio({"audio_path": duration_preview_spec(spec)})
+            return len(data) / rate
+        # Resampling changes the sample count, not the intended duration.
+        return get_audio_duration(audio_spec_source(spec))
     if _is_time_chunk_spec(source) and (";" not in source or _is_time_chunk_spec(source.rpartition("#")[0])):
         inner, _, tail = source.rpartition("#")
         duration = get_audio_duration(inner)
@@ -155,6 +181,8 @@ def get_audio_duration(source):
         end = limit if end is None else end
         if end < 0:
             end += limit
+        if not start_percent and not e_str.startswith("-"):
+            end = _resolve_rounded_audio_end(end, duration)
         if (
             not start_percent
             and e_str.startswith("-")
@@ -197,12 +225,15 @@ def _load_time_chunk(spec):
         raise ValueError(f"Range endpoints must use the same unit: {tail!r}")
 
     chunk_audio = None
-    if split_chunk_audio_source(file_path) is not None:
+    # A nested time range (e.g. ``chunk#a:b#c:d``) is handled by the
+    # _is_time_chunk_spec branch below, not as a byte-addressed source.
+    nested = _is_time_chunk_spec(file_path)
+    if not nested and split_chunk_audio_source(file_path) is not None:
         with open_chunk_audio(file_path) as record, sf.SoundFile(record) as wav:
             first, last = _time_chunk_frames(start, end, start_is_percent, e_str, wav.frames, wav.samplerate, spec)
             wav.seek(first)
             return wav.read(last - first), wav.samplerate
-    if split_zip_audio_source(file_path) is not None:
+    if not nested and split_zip_audio_source(file_path) is not None:
         chunk_audio, sr = sf_read(file_path)
         chunk_audio = np.asarray(chunk_audio)
         frames = len(chunk_audio)
@@ -248,6 +279,8 @@ def _time_chunk_frames(start, end, start_is_percent, e_str, frames, sr, spec):
         end = duration if end is None else end
         if end < 0:
             end += duration
+        if not e_str.startswith("-"):
+            end = _resolve_rounded_audio_end(end, duration)
         if e_str.startswith("-") and (start >= duration or end <= 0 or end <= start):
             logger.warning(
                 "Skipping overlapping edge cuts %r for %.3fs audio %s",
@@ -296,6 +329,12 @@ def _load_chunk(spec):
 
 def _load_audio_source(source):
     """Load one source, or concatenate semicolon-separated sources in order."""
+    spec = parse_audio_spec(source)
+    if spec is not None:
+        data, sr = _load_audio_source(audio_spec_source(spec))
+        return postprocess_audio(
+            data, sr, settings={key: value for key, value in spec.items() if key in AUDIO_AUGMENT_FIELDS}
+        )
     # Apply an outer selector before splitting concatenated inner time ranges.
     if _is_time_chunk_spec(source) and _is_time_chunk_spec(source.rpartition("#")[0]):
         data, sr = _load_time_chunk(source)
@@ -336,27 +375,11 @@ def load_raw_audio(x):
 
 
 def load_audio(x, max_dur=None, min_dur=0.16):
+    """Load one segment and reject durations exceeding its configured limit."""
     data, fs = load_raw_audio(x)
-    if x.get("asr_full_reference") and max_dur is not None and len(data) / fs > max_dur:
+    if max_dur is not None and len(data) / fs > max_dur:
         raise ValueError(
-            "A segmented training sample would be truncated against its full reference; "
-            "set data.max_audio_dur=null or use shorter segments"
+            f"Audio segment duration {len(data) / fs:.6f}s exceeds max_audio_dur={max_dur}s; "
+            "use shorter segments or set data.max_audio_dur=null"
         )
     return limit_audio(data, fs, max_dur=max_dur, min_dur=min_dur)
-
-
-def load_raw_audios(x):  # x is batched
-    from itertools import zip_longest
-
-    audio_paths = x.get("audio_path") or x.get("audio_file") or []
-    audio_chunks = x.get("audio_chunk", [])
-
-    for audio_path, audio_chunk in zip_longest(audio_paths, audio_chunks, fillvalue=None):
-        source = audio_path or audio_chunk
-        if not source:
-            raise ValueError("No audio data found in the input dictionary.")
-        yield _load_audio_source(source)
-
-
-def load_audios(x, max_dur=None, min_dur=0.16):  # x is batched
-    return [limit_audio(data, fs, max_dur=max_dur, min_dur=min_dur) for data, fs in load_raw_audios(x)]

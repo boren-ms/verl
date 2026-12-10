@@ -1,0 +1,96 @@
+{
+  "completed_utc": "2026-11-30T21:20:23.920890+00:00",
+  "orange_root": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1",
+  "files": {
+    "earnings_org": {
+      "local_path": "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/separated_sources/earnings_original.jsonl",
+      "orange_uri": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/earnings_org.jsonl",
+      "bridge_uri": "az://orngtransfer/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/earnings_org.jsonl",
+      "bytes": 14757443,
+      "rows": 24868,
+      "sha256": "8f76193ab2d54a1e1519622d9b799f3fff49f8c62ab8c3fcd92b6dd30fa67bd8",
+      "readback_sha256_verified": true,
+      "transfer_logs": [
+        "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/orange_publication/earnings_org_bridge.log",
+        "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/orange_publication/earnings_org_orange.log",
+        "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/orange_publication/earnings_org_readback.log"
+      ],
+      "verified_utc": "2026-11-30T21:20:21.114510+00:00"
+    },
+    "earnings_sc23": {
+      "local_path": "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/separated_sources/earnings_segmented.jsonl",
+      "orange_uri": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/earnings_sc23.jsonl",
+      "bridge_uri": "az://orngtransfer/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/earnings_sc23.jsonl",
+      "bytes": 19150991,
+      "rows": 22481,
+      "sha256": "f2d77122f9f9019a2d99ac6aab5acc41de92204442749da409ee4779b0f0ee16",
+      "readback_sha256_verified": true,
+      "transfer_logs": [
+        "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/orange_publication/earnings_sc23_bridge.log",
+        "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/orange_publication/earnings_sc23_orange.log",
+        "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/orange_publication/earnings_sc23_readback.log"
+      ],
+      "verified_utc": "2026-11-30T21:20:21.208443+00:00"
+    },
+    "fl_org": {
+      "local_path": "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/separated_sources/fl_original.jsonl",
+      "orange_uri": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fl_org.jsonl",
+      "bridge_uri": "az://orngtransfer/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fl_org.jsonl",
+      "bytes": 1143133,
+      "rows": 2712,
+      "sha256": "f1c947d3d753a093f71b30a0d2c2b7fd520e49d9e02d48d20bc8dcbfb39a9ea3",
+      "readback_sha256_verified": true,
+      "transfer_logs": [
+        "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/orange_publication/fl_org_bridge.log",
+        "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/orange_publication/fl_org_orange.log",
+        "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/orange_publication/fl_org_readback.log"
+      ],
+      "verified_utc": "2026-11-30T21:20:21.214868+00:00"
+    },
+    "fl_sc23": {
+      "local_path": "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/separated_sources/fl_segmented.jsonl",
+      "orange_uri": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fl_sc23.jsonl",
+      "bridge_uri": "az://orngtransfer/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fl_sc23.jsonl",
+      "bytes": 1149615,
+      "rows": 1928,
+      "sha256": "5d1ad61314475d6f9279c03e30a709cb5089625dac857ff000c3df6eefa64653",
+      "readback_sha256_verified": true,
+      "transfer_logs": [
+        "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/orange_publication/fl_sc23_bridge.log",
+        "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/orange_publication/fl_sc23_orange.log",
+        "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/orange_publication/fl_sc23_readback.log"
+      ],
+      "verified_utc": "2026-11-30T21:20:21.221415+00:00"
+    },
+    "fisher_org": {
+      "local_path": "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/fisher_original.jsonl",
+      "orange_uri": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_org.jsonl",
+      "bridge_uri": "az://orngtransfer/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_org.jsonl",
+      "bytes": 254143465,
+      "rows": 266555,
+      "sha256": "ad9baae60ca9a6af59f110dd61c6fa870a9c0f7da6d46712c146b0a500192c39",
+      "readback_sha256_verified": true,
+      "transfer_logs": [
+        "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/orange_publication/fisher_org_bridge.log",
+        "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/orange_publication/fisher_org_orange.log",
+        "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/orange_publication/fisher_org_readback_retry2.log"
+      ],
+      "verified_utc": "2026-11-30T21:20:22.336412+00:00"
+    },
+    "fisher_sc23": {
+      "local_path": "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/fisher_segmented.jsonl",
+      "orange_uri": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_sc23.jsonl",
+      "bridge_uri": "az://orngtransfer/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_sc23.jsonl",
+      "bytes": 345004384,
+      "rows": 266555,
+      "sha256": "4a2c3dd5e7f08521a644b37e94ebc8b4d7e856927275b5a7e99a07b18e3161fb",
+      "readback_sha256_verified": true,
+      "transfer_logs": [
+        "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/orange_publication/fisher_sc23_bridge.log",
+        "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/orange_publication/fisher_sc23_orange.log",
+        "/home/boren/code/verl/tmp/training_data/split_original_segmented_20261130/orange_publication/fisher_sc23_readback.log"
+      ],
+      "verified_utc": "2026-11-30T21:20:23.920862+00:00"
+    }
+  }
+}

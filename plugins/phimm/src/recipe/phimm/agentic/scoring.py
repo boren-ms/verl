@@ -3,6 +3,7 @@
 import importlib
 from collections import defaultdict
 from functools import cache
+from math import isfinite
 
 import numpy as np
 from recipe.phimm.reward.asr_response import is_jsonl_segment, parse_jsonl_response
@@ -74,6 +75,33 @@ def aggregate_error_rates(data_sources, extra_infos):
                     section = "val-core" if name.endswith(("p_err", "pb_err")) else "val-aux"
                     metrics[f"{section}/{source}/{name}/mean@1"] = value / denominator
     return metrics
+
+
+def baseline_error_rates(metrics, baseline):
+    """Compare corpus rates and complete equal-dataset suites to a saved baseline."""
+    result = {}
+    for suite, spec in (baseline or {}).get("suites", {}).items():
+        metric, rates = spec["metric"], spec["rates"]
+        if not rates:
+            continue
+        targets = []
+        for source, reference in rates.items():
+            result[f"val-baseline/{source}/{metric}/mean@1"] = reference
+            target = metrics.get(f"val-core/{source}/{metric}/mean@1")
+            if target is None or not isfinite(target):
+                continue
+            targets.append(target)
+            if reference > 0:
+                result[f"val-aux/{source}/{metric}_rr/mean@1"] = 1 - target / reference
+        reference_mean = sum(rates.values()) / len(rates)
+        result[f"val-baseline/{suite}/{metric}/mean@1"] = reference_mean
+        # Missing datasets must never silently become an official suite mean.
+        if len(targets) == len(rates):
+            target_mean = sum(targets) / len(targets)
+            result[f"val-core/{suite}/{metric}/mean@1"] = target_mean
+            if reference_mean > 0:
+                result[f"val-core/{suite}/{metric}_rr/mean@1"] = 1 - target_mean / reference_mean
+    return result
 
 
 # Reused from the source branch: verl/trainer/ppo/ray_trainer.py.

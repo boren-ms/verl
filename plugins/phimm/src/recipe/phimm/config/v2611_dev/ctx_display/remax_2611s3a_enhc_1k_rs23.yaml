@@ -1,0 +1,61 @@
+# @package _global_
+# HumanCaption display training with random 2-3-way audio splits.
+# Inherit the requested v0 checkpoint, optimizer, generated text history (2),
+# batch size, prompt limit, and resource settings; validate on EN-US TER/EER.
+defaults:
+  - /v2611_dev/earnings/prompt_ctx/remax_2611s3a_org_sc23_v0@_global_
+  - /data/train_data/enus_display/enhc_1k_rs23@_hc_display_rs23_train
+  - /data/val_data/inhouse/enus_dtest@_enus_dtest_val
+  - /validation_baseline/enus_dtest_display@asr.validation_baseline
+  - _self_
+
+data:
+  val_data:
+    - ${_enus_dtest_val}
+  train_data:
+    - ${_hc_display_rs23_train}
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: enhc_1k_rs23, sample: 499473, shuffle: true}
+
+rewards:
+  val_inhouse_ter:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: en-us
+      compute_eer: false
+  val_inhouse_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: en-us
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+
+# Corpus TER/EER are reported per dataset from summed error/reference counts.
+# TER5: conversation, meetings, product, shiproom, dictation.
+# EER5: banking, medical, meetings, product, shiproom.
+# Log equal-dataset suite means and relative reductions against Display H0.
+# val-core/enus_{ter,eer}5/{dter,eer}_p_err{,_rr}/mean@1 (fractions).
+reward_map:
+  conversation: val_inhouse_ter
+  dictation: val_inhouse_ter
+  banking: val_inhouse_entity
+  medical: val_inhouse_entity
+  meetings: val_inhouse_entity
+  product: val_inhouse_entity
+  shiproom: val_inhouse_entity
+  enhc_1k_rs23: train_librispeech
+
+asr:
+  expected_training_rows: 499473
+  expected_training_steps: 3902
+
+trainer:
+  experiment_name: remax_2611s3a_enhc_1k_rs23
+  # floor(499,473 / 128) = 3,902 full batches; 17 leftover parent rows.
+  total_training_steps: 3902

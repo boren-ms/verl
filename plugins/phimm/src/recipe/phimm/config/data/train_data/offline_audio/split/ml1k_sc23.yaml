@@ -1,0 +1,14 @@
+# 11,000 samples: 1,000 per language; fixed random 2-3 segments per sample.
+# Full original transcripts and per-row language hints; no foreign masking.
+# Preparation and publication provenance: multilingual_1k_sc23.preparation.json.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/multilingual_1k_sc23_20261201_v1/multilingual_1k_sc23.jsonl
+  add_task_info:
+    style: verb
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ml1k_sc23
+    verl_format:
+      prompt_key: prompt

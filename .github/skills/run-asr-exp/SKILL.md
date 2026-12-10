@@ -1,6 +1,6 @@
 ---
 name: run-asr-exp
-description: Run, monitor, and recover scoped verl ASR jobs on Brix. Training defaults to final-checkpoint export, full OpenASR evaluation and an Excel comparison unless explicitly disabled, with 30-minute monitoring and validation-triggered reports.
+description: Run, monitor, and recover scoped verl ASR jobs on Brix, with current-chat local timers, overview tables, WER comparison figures and validation-triggered reports. Training includes final export, evaluation and Excel comparison unless disabled.
 ---
 
 # Run ASR Exp
@@ -12,7 +12,13 @@ export, full OpenASR evaluation and an Excel comparison by default unless the
 user explicitly disables them (including a training-only request). State this
 pipeline at launch. This default does not expand status-only, generation-only,
 export-only or standalone evaluation requests. During
-authorized execution, monitor tracked work every 30 minutes and invoke
+authorized execution, use [schedule-current-thread](../schedule-current-thread/SKILL.md)
+to create or update one local 30-minute timer in the current chat for tracking,
+scoped automatic recovery and status replies. Each status update includes an
+[evaluation overview table](references/evaluation-overview.md) followed by
+WER-versus-step comparison figures for the user's selected datasets, defaulting
+to OpenLong, using the current chat's figure style. These figure defaults do not
+change the requested evaluation suites. Invoke
 [report-experiment](../report-experiment/SKILL.md) when new or corrected
 completed validation is ready, rather than on every monitor pass. Honor an
 explicit different monitoring cadence, report opt-out or status-only boundary.
@@ -67,12 +73,14 @@ minimal recovery within the authorized boundary. A successful submission,
 intermediate checkpoint, completed evaluation/report, or Ray `SUCCEEDED`
 below `T` does not fulfill the training request. Keep unfinished training in the
 tracked set and diagnose early exits under the recovery reference. Continue in
-the current chat with one 30-minute monitor that tracks progress, applies
+the current chat with one 30-minute monitor installed through
+`schedule-current-thread` that tracks progress, applies
 authorized minimal fixes, and invokes `report-experiment` when new or corrected
 completed validation is ready. Keep monitoring and recovery
 active if reporting fails. Honor an explicit different cadence or read-only
 boundary. Follow the monitoring reference for persistence, report refreshes,
 and stop conditions.
+Skill edits and timer drafts alone do not create or activate a timer.
 If the user stops work or recovery requires a decision outside scope, report
 training as incomplete with the last verified step, remaining steps and blocker.
 
@@ -117,22 +125,23 @@ instructions.
 Typical checks, adapted to the actual live environment:
 
 ```bash
-brix pools -a
-brix ssh -c prod-westus2-cw-6 -n boren <pool> -- \
+picker brix pools -a
+picker brix ssh -c prod-westus2-cw-6 -n boren <pool> -- \
   'bash -l -c "ray job list; ray status"'
-brix ssh -c prod-westus2-cw-6 -n boren <pod> -- \
+picker brix ssh -c prod-westus2-cw-6 -n boren <pod> -- \
   'nvidia-smi --query-gpu=index,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits'
 ```
 
 ## Submit and verify
 
-Sync the exact local revision to every participating GPU node with `bpush`,
+Use Picker's bundled Brix (`picker brix`) for local cluster operations.
+Sync the exact local revision to every participating GPU node with `bpush <pool>`,
 then register the source without replacing dependencies as described in
 `remote-development`. Use the Main ASR submitter from that checkout:
 
 ```bash
 bpush <pool>
-brix ssh -c prod-westus2-cw-6 -n boren <pool> -- \
+picker brix ssh -c prod-westus2-cw-6 -n boren <pool> -- \
   'bash -lc "cd /root/code/verl && python plugins/phimm/submit.py --submission-id <unique-id> <hydra-overrides...>"'
 ```
 
@@ -141,11 +150,28 @@ preset with `--config-name`, adding `--config-path config/v2611_dev/<group>`
 for grouped presets. Paths are relative to the selected recipe module.
 Use `--evaluate` for full evaluation. The submission ID supplies the default
 experiment name; an explicit `trainer.experiment_name=` override wins.
+The submitter uses Ray's JobSubmissionClient directly. Native single-node
+ASR pools need neither local Python `rcall`/`twdev` nor an OpenAI checkout or
+TorchFlow/rayfract registration. Provision them with the native helper in
+[remote-development](../remote-development/SKILL.md); retain managed bootstrap
+only when the requested workflow needs TorchFlow/Beam behavior.
 The submitter sets synced source paths for the driver and workers. It does not
 install packages or check capacity: compose the exact Hydra config and verify
 its topology against live Ray GPU nodes before submitting. Retain the resolved
 config and submission receipt with the task's state. Do not use the removed
 quick installer or legacy quick-run entrypoint for Main ASR.
+
+For W&B logging on native pools, verify the workload's credential environment
+and effective `trainer.project_name` before submission; local rcall config is
+not inherited. Use a namespace Secret reference for `WANDB_API_KEY`, never a
+plaintext key in artifacts. Enable the intended `trainer.logger` explicitly.
+
+An ASR smoke job checks recipe/config loading, audio plugin registration,
+model-independent rewards and GPU backward through Ray, as described in
+`remote-development`. Passing it establishes basic readiness, not full-model
+decode, an ASR optimizer step, W&B logging or training completion. A request
+only to validate a node or run a smoke job does not start this skill's default
+train/export/evaluate/report pipeline or its monitoring timer.
 
 Capture the submission ID; verify its live entrypoint, config, experiment,
 resources, logs and GPU activity. Submission output alone is insufficient.

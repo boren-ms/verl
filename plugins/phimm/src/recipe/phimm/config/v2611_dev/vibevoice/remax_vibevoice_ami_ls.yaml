@@ -143,6 +143,8 @@ trainer:
   project_name: vibevoice_diarization
   nnodes: 1
   n_gpus_per_node: 8
+  # The shared v2611_dev base disables it; keep the initial validation pass.
+  val_before_train: true
 ray_kwargs:
   ray_init:
     runtime_env:

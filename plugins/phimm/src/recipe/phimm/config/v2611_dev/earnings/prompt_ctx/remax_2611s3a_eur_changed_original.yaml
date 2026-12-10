@@ -1,0 +1,9 @@
+# @package _global_
+# Fresh seed initialization; compare against the paired euros recipe.
+defaults:
+  - eur_changed_base@_global_
+  - /data/train_data/offline_audio/eur_changed/eur_changed_original_v1@_eur_changed_train
+  - _self_
+
+trainer:
+  experiment_name: remax_2611s3a_eur_changed_original

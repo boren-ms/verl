@@ -1,0 +1,42 @@
+{
+  "status": "passed",
+  "scope": "OnlineMeetings-only selection update; retained payloads equal prior committed entries; both meetings recipes and untouched full-suite recipes composed.",
+  "selection_updated_utc": "2026-12-08T19:53:19.287003+00:00",
+  "retained_source_payloads_unchanged": true,
+  "training_recipe_preserved": true,
+  "locales": 14,
+  "parent_rows": 661,
+  "audio_segments": 10433,
+  "combined_config_sha256": "0091592d9de863b2bd25f53ac80cbe3a2f8461d38cbee22f4bfb14495047b11e",
+  "validation_wrapper_sha256": "8b6d73a91edb0405295994019f0c749267aaf833bd9b91553a23f3e8e89e1072",
+  "checks": [
+    {
+      "config": "v2611_dev/ctx_display/remax_2611s3a_tier1_5k_rs23_snrn5p5_meetings",
+      "training_rows": 40000,
+      "steps": 312,
+      "validation_datasets": 14,
+      "hydra_compose": "passed"
+    },
+    {
+      "config": "v2611_dev/ctx_display/remax_2611s3a_tier1_25k_rs23_snrn5p5_meetings",
+      "training_rows": 200000,
+      "steps": 1562,
+      "validation_datasets": 14,
+      "hydra_compose": "passed"
+    },
+    {
+      "config": "v2611_dev/ctx_display/remax_2611s3a_tier1_5k_rs23_snrn5p5",
+      "training_rows": 40000,
+      "steps": 312,
+      "validation_datasets": 73,
+      "hydra_compose": "passed"
+    },
+    {
+      "config": "v2611_dev/ctx_display/remax_2611s3a_tier1_100k_rs23_snrn5p5",
+      "training_rows": 800000,
+      "steps": 6250,
+      "validation_datasets": 73,
+      "hydra_compose": "passed"
+    }
+  ]
+}

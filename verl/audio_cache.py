@@ -1,16 +1,18 @@
 import fcntl
 import hashlib
+import json
 import logging
 import multiprocessing
 import os
-from pathlib import Path
 import signal
 import subprocess
 import threading
 import uuid
+from pathlib import Path
 
-from verl.audio_zip import split_zip_audio_source
 from verl.audio_chunk import split_chunk_audio_source
+from verl.audio_source import map_audio_spec, parse_audio_spec
+from verl.audio_zip import split_zip_audio_source
 
 logger = logging.getLogger(__name__)
 
@@ -30,8 +32,17 @@ class RemoteAudioCacheError(RuntimeError):
     """Raised when an Orange audio object cannot be cached locally."""
 
 
-def split_audio_sources(source: str) -> list[str]:
+def split_audio_sources(source: str | dict) -> list[str | dict]:
     """Split a concatenated audio reference while preserving single paths."""
+    spec = parse_audio_spec(source)
+    if spec is not None:
+        # A semicolon inside JSON belongs to the enclosed audio reference.
+        parts = split_audio_sources(spec["audio_path"])
+        if len(parts) == 1:
+            return [source]
+        if isinstance(source, dict):
+            return [{**spec, "audio_path": part} for part in parts]
+        return [json.dumps({**spec, "audio_path": part}) for part in parts]
     parts = source.split(";")
     if len(parts) > 1:
         parts = [part.strip() for part in parts]
@@ -40,14 +51,19 @@ def split_audio_sources(source: str) -> list[str]:
     return parts
 
 
-def _split_audio_source(source: str) -> tuple[str, str]:
+def _split_audio_source(source: str | dict) -> tuple[str, str]:
     """Separate the physical file from optional chunk and trailing time selectors."""
+    spec = parse_audio_spec(source)
+    if spec is not None:
+        return _split_audio_source(spec["audio_path"])
     suffix = ""
-    if "#" in source:
+    while "#" in source:
         file_path, separator, time_range = source.rpartition("#")
         if ":" in time_range:
             source = file_path
-            suffix = f"{separator}{time_range}"
+            suffix = f"{separator}{time_range}{suffix}"
+        else:
+            break
 
     byte_reference = split_chunk_audio_source(source) or split_zip_audio_source(source)
     if byte_reference is not None:
@@ -60,8 +76,11 @@ def _split_audio_source(source: str) -> tuple[str, str]:
     return source, suffix
 
 
-def local_audio_source(source: str) -> str:
+def local_audio_source(source: str | dict) -> str | dict:
     """Map an Orange audio reference to its persistent local equivalent."""
+    mapped = map_audio_spec(source, local_audio_source)
+    if mapped is not None:
+        return mapped
     if ";" in source:
         return ";".join(local_audio_source(part) for part in split_audio_sources(source))
     file_path, suffix = _split_audio_source(source)
@@ -71,8 +90,11 @@ def local_audio_source(source: str) -> str:
     return f"{LOCAL_DATA_ROOT / relative_path}{suffix}"
 
 
-def resolve_audio_source(source: str) -> str:
+def resolve_audio_source(source: str | dict) -> str | dict:
     """Prefer an existing local copy of an Orange audio reference."""
+    mapped = map_audio_spec(source, resolve_audio_source)
+    if mapped is not None:
+        return mapped
     if ";" in source:
         return ";".join(resolve_audio_source(part) for part in split_audio_sources(source))
     local_source = local_audio_source(source)
@@ -141,8 +163,11 @@ def _ensure_cached_remote_file(remote_path: str, local_path: Path) -> None:
             _copy_remote_file(remote_path, local_path)
 
 
-def cache_audio_source(source: str) -> str:
+def cache_audio_source(source: str | dict) -> str | dict:
     """Cache the physical Orange file under ``~/data``, preserving chunk and time selectors."""
+    mapped = map_audio_spec(source, cache_audio_source)
+    if mapped is not None:
+        return mapped
     if ";" in source:
         return ";".join(cache_audio_source(part) for part in split_audio_sources(source))
     local_source = local_audio_source(source)
@@ -159,7 +184,10 @@ def _cache_sources(sources):
     """Deduplicate physical files across concatenated references and selectors."""
     files = {}
     for source in sources:
-        if not isinstance(source, str) or not source:
+        if isinstance(source, list):
+            files.update(dict.fromkeys(_cache_sources(source)))
+            continue
+        if not isinstance(source, str | dict) or not source:
             continue
         try:
             parts = split_audio_sources(source)
@@ -227,7 +255,7 @@ def _submit_audio_cache_request(request) -> None:
 
 def submit_audio_cache(sources, max_workers: int = 16) -> None:
     """Submit audio references for background caching without waiting for them."""
-    sources = tuple(dict.fromkeys(source for source in sources if isinstance(source, str) and source))
+    sources = _cache_sources(sources)
     if sources:
         _submit_audio_cache_request(("sources", sources, max(1, int(max_workers))))
 
@@ -239,8 +267,11 @@ def submit_audio_cache_dataset(ds, fields, max_workers: int = 16) -> None:
         _submit_audio_cache_request(("dataset", (ds, fields), max(1, int(max_workers))))
 
 
-def localize_audio_source(source: str) -> str:
+def localize_audio_source(source: str | dict) -> str | dict:
     """Prefer or cache a local copy of an Orange audio reference."""
+    mapped = map_audio_spec(source, localize_audio_source)
+    if mapped is not None:
+        return mapped
     if ";" in source:
         return ";".join(localize_audio_source(part) for part in split_audio_sources(source))
     resolved_source = resolve_audio_source(source)

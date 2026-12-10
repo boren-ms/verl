@@ -15,12 +15,36 @@ The usual context is cluster `prod-westus2-cw-6`, namespace `boren`, local repo
 `/home/boren/code/verl`, and remote repo `/root/code/verl`. Verify current state
 instead of relying on an old report.
 
-- Use `brix ssh`; never raw `ssh`, `scp`, or `brix tmux`.
+- Use `picker brix ssh`; never raw `ssh`, `scp`, or `picker brix tmux`.
 - Edit code locally and send it with `bpush`; avoid remote source edits.
 - Use `bbb` through Azure Blob for non-code files.
 - Do not pause, delete, restart, or otherwise alter unrelated pools.
 - Preserve the requested cluster, topology, priority, team, image, packages, and test
   scope unless the user authorizes a change.
+
+## Local tools and startup configuration
+
+Use `picker` as the current CLI name (`orng` is its compatibility name).
+`picker brix` runs the bundled Brix binary; it does not replace Python `rcall`.
+For a requested TorchFlow devbox, use `picker venv run twdev ...` with a
+working managed OpenAI environment; native single-node ASR pools use the
+launcher below and do not need local Python `rcall` or `twdev`.
+Inspect that environment before provisioning; a monorepo package-discovery
+failure is a local launcher problem, not a cluster-capacity failure.
+`picker brix create -o json` still applies the workload in the installed CLI;
+do not use output formatting as a dry-run or execute probes with a real pool
+name unless creation is authorized.
+
+For the TorchFlow/rcall launch path, local `~/.rcall_config.py` uses `EXTRA_SETUP` to register synced rayfract
+with `/opt/oai/bin/python3 -m pip install --no-deps --no-build-isolation
+-e /root/code/openai/distributed/rayfract` when that directory exists. Preserve
+existing setup and propagate installation failure. Verify the launch actually
+loads this config: project image configs may require
+`skip_rcall_user_config=true` and explicitly load the user config themselves.
+The generated local file may be overwritten by laptop bootstrap.
+For that managed path, keep the image owner's TorchFlow setup guard and editable plugin registration;
+do not reinstall baked runtime dependencies. This setup precedes the rcall
+entrypoint; ASR submission to an already running Ray cluster is a separate step.
 
 ## Resolve or provision the node
 
@@ -46,7 +70,7 @@ tag or rebuild an image as part of ordinary development.
 Inspect all matching states, including suspended pools:
 
 ```bash
-brix pools -a -c prod-westus2-cw-6 -n boren 'verl-n*'
+picker brix pools -a -c prod-westus2-cw-6 -n boren 'verl-n*'
 ```
 
 Create or resume an authorized case-owned pool through normal scheduler
@@ -64,16 +88,50 @@ pools, inspect scheduling/events and wait; do not repeatedly resume or recreate
 them. Diagnose failed pools before changing them:
 
 ```bash
-brix resume -c prod-westus2-cw-6 -n boren <POOL>
-brix pools -a -c prod-westus2-cw-6 -n boren <POOL>
+picker brix resume -c prod-westus2-cw-6 -n boren <POOL>
+picker brix pools -a -c prod-westus2-cw-6 -n boren <POOL>
 ```
 
-For a missing pool that the user asked to create, inspect the installed
-`twdev create-ray-devbox` interface and the selected image's launch configuration.
-Use its supported image/launch options; do not invoke the deleted repository
-hook or copy a historical digest. Preserve normal network, storage and
-infrastructure settings. Confirm setup hooks reuse baked dependencies and
-register any required TorchFlow Ray plugin without replacing live Ray.
+For a fresh single-node ASR Ray service, prefer the native launcher:
+
+```bash
+python .github/skills/remote-development/scripts/create_asr_pool.py \
+  --name <UNUSED_POOL> --image <VERIFIED_IMAGE@sha256:DIGEST> \
+  --output /tmp/asr-workload.json --apply
+```
+
+Without `--apply`, this helper only writes JSON. With `--apply`, it checks for
+an existing pool in all states, snapshots the current checkout under its
+canonical repository name, and applies `picker brix create --from` with an
+explicit image, quota, priority, eight GPUs, a Ray head/dashboard, and a
+memory-backed `/dev/shm`. The default Ray object store is 10 GiB. Keep the
+image's Python/Ray versions and adjust explicit resource options when requested.
+Native startup does not execute local rcall `EXTRA_SETUP`; this image supplies
+the Ray dependencies, and current verl/audio/recipe packages are registered
+after sync. It does not need TorchFlow's `rayfract` launcher for plain Ray.
+Explicitly select only the required repositories: the current ASR workflow
+needs `verl`, not an OpenAI or MoE checkout. Do not add TorchFlow/rayfract
+installation commands or setup guards to native startup. The `RCALL_*`
+environment names in the native helper provide compatibility metadata; they
+do not imply a Python `rcall` dependency.
+
+When asked to remove a legacy OpenAI dependency from an existing native pool,
+first verify its identity and that no active jobs or reserved work would be
+interrupted. Remove the installation commands from both the owning Workload's
+pool-template entrypoint and the live Pool's entrypoint; changing the Workload
+alone may leave the Pool's old entrypoint in place. Remove `openai` from that
+pool's Git resource while preserving the `verl` snapshot. Uninstall only the
+editable TorchFlow/rayfract packages pointing into the checkout, check for
+unsaved source changes, and remove the checkout. Restart only the authorized
+pool's container, then verify both persistent entrypoints, repository selection,
+checkout absence, image identity and actual Ray readiness after restart.
+
+Use `picker venv run twdev create-ray-devbox` when the requested workflow
+needs TorchFlow/Beam-managed launch behavior, especially multi-node setups.
+Inspect its supported options and the image owner's launch configuration;
+preserve the normal network, storage and infrastructure settings, TorchFlow
+setup guard and required plugin registration without replacing live Ray.
+Do not substitute plain Ray for requested TorchFlow semantics.
 
 Poll at a reasonable interval until Ready or a scheduling/error condition
 requires user action. Report the exact pool, cluster, status, and GPU topology.
@@ -90,18 +148,19 @@ commands in a login shell:
 
 ```bash
 BRIX_AVAILABLE_CLUSTERS=prod-westus2-cw-6 bpush <POOL>
-brix ssh -c prod-westus2-cw-6 -n boren <POOL> -- \
+picker brix ssh -c prod-westus2-cw-6 -n boren <POOL> -- \
   'bash -l -c "cd /root/code/verl && <COMMAND>"'
 ```
 
-`bpush` wraps `brix git push`, preserves the canonical repo name for worktrees,
+`bpush <POOL>` wraps `picker brix git push` with `--repositories <repo>` and
+`--path <repo>=<checkout>`, preserves the canonical repo name for worktrees,
 and targets `/root/code/<repo>`. It may be a shell function or an executable
 (`~/.local/bin/bpush` here); check `command -v bpush` before assuming an
 interactive shell is required. Scope `BRIX_AVAILABLE_CLUSTERS` to the requested
 cluster so a matching pool elsewhere is not synced. It includes non-ignored
 untracked files and dirty tracked changes; do not stage or commit unrelated
-local changes just to sync. If a command is not on `PATH`, check
-`~/.virtualenvs/openai/bin/{brix,bbb}`.
+local changes just to sync. Use Picker's official wrappers; check `picker version`, `picker brix version`, and
+`command -v bpush`. Do not fall back to obsolete standalone Brix binaries.
 
 Wait for the pool to have a Ready pod before treating a successful `bpush` as
 proof of synchronization: it can return success with `currentReplicas: 0`
@@ -122,16 +181,51 @@ submitter sets source paths for its driver and workers, but editable registratio
 is still needed for Hydra plugin discovery. Do not replace Ray in a running
 cluster. Verify an import, targeted test or generated artifact as appropriate.
 
+Native pools also do not inherit W&B credentials from local rcall config.
+For W&B-enabled training, set `WANDB_BASE_URL`, `WANDB_ENTITY` and the intended
+project, with `WANDB_API_KEY` supplied through an existing namespace Secret
+reference in the workload environment. Never put the key in saved JSON or logs.
+Verify the effective `trainer.project_name` because the tracker passes it to
+`wandb.init`; `WANDB_PROJECT` alone does not override it. Check credential
+presence without printing its value.
+
 ## Validate the image when requested
+
+A request for a fresh node requires an unused pool name, including paused pools
+in the name audit. Do not reuse an existing running or paused pool for that
+request. Keep the new node available after validation unless cleanup was
+requested; image-only validation does not start the ASR training pipeline.
 
 Save pod UID, node, main-container imageID, readiness and restart count before
 and after validation. Run the current build owner's GPU verifier against baked
 source before installing editable code, then repeat against the synced checkout.
+Prefer the verifier baked into the exact selected image when cached build
+sources disagree; record its package pins and source identity rather than
+changing the runtime to match an old verifier. Check both Brix readiness and
+Ray readiness: SSH can succeed while startup is still installing editable
+packages. Require Ray to advertise the requested GPUs and use `/dev/shm`
+for its object store, then exercise kernels, Ray workers and NCCL.
+For ASR readiness, also import the current ASR recipe and audio plugin,
+compose the selected Hydra config, and run a model-independent reward check.
+Hydra config directories without `__init__.py` need `initialize_config_dir`
+with their resolved absolute path, not `initialize_config_module`. Keep this
+validation correction separate from runtime/source package changes.
 Use the verifier and NCCL probe from that verified build checkout; the former
 repository probes were removed. Test all allocated GPUs and cross-node
 communication for a multi-node request. Save version, import, GPU kernel,
 Ray-worker and NCCL results through `bbb` before cleanup. Source setup must not
 mask a broken baked image, and environment checks do not prove model quality.
+
+After source setup or a startup dependency change, submit a small, uniquely
+named ASR smoke job through Ray's JobSubmissionClient. Exercise the current
+recipe import, Hydra config composition, HF/vLLM audio plugin registration,
+model-independent multilingual reward checks, and a GPU computation with
+backward. Require Ray `SUCCEEDED` and the expected check output, and save the
+submission ID and logs. Verify Ray separately advertises all requested GPUs;
+a one-GPU smoke job does not test all devices. Report this as basic ASR
+readiness: it does not load a full ASR model, decode audio, perform an ASR
+optimizer step, or verify W&B logging. A smoke-only request does not authorize
+starting the training/evaluation pipeline.
 
 ## Network and file transfer
 
@@ -151,11 +245,11 @@ Examples:
 ```bash
 # Local -> Blob -> remote
 bbb sync /local/files/ az://orngwus2cresco/data/boren/data/verl/files/
-brix ssh -c prod-westus2-cw-6 -n boren <POOL> -- \
+picker brix ssh -c prod-westus2-cw-6 -n boren <POOL> -- \
   'bash -l -c "bbb sync az://orngwus2cresco/data/boren/data/verl/files/ /root/data/files/"'
 
 # Remote -> Blob -> local
-brix ssh -c prod-westus2-cw-6 -n boren <POOL> -- \
+picker brix ssh -c prod-westus2-cw-6 -n boren <POOL> -- \
   'bash -l -c "bbb sync /root/data/results/ az://orngwus2cresco/data/boren/data/verl/results/"'
 bbb sync az://orngwus2cresco/data/boren/data/verl/results/ /local/results/
 ```
@@ -171,7 +265,7 @@ the exact pool's UID against the one recorded at creation, then delete only
 that pool (no wildcard):
 
 ```bash
-brix delete -c prod-westus2-cw-6 -n boren -y <POOL>
+picker brix delete -c prod-westus2-cw-6 -n boren -y <POOL>
 ```
 
 Confirm the Pool and its owned pods are gone; a successful delete request is

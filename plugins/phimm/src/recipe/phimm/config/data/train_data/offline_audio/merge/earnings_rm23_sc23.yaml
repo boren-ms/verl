@@ -1,0 +1,147 @@
+# Existing Earnings random_merge23 components, each split into 2 or 3 parts.
+# Full transcription prompts: target_only disabled.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_rm23_sc23_context_v1/earnings_batch1/data.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+    target_only: false
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_rm23_sc23
+        original_data_source: earn_fy27
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - data_source
+      - audio_length
+      - random_merge_count
+      - random_merge_source_indices
+      - source_audio_lengths
+      - source_languages
+      - random_segment_count
+      - random_segment_counts
+      - random_segment_parent_indices
+      - random_segment_audio_lengths
+      - random_segment_source_paths
+      - random_segment_seed
+      - rm23_sc23_source_manifest
+      - rm23_sc23_source_row
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_rm23_sc23_context_v1/earnings_batch2/data.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+    target_only: false
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_rm23_sc23
+        original_data_source: earn_fy27
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - data_source
+      - audio_length
+      - random_merge_count
+      - random_merge_source_indices
+      - source_audio_lengths
+      - source_languages
+      - random_segment_count
+      - random_segment_counts
+      - random_segment_parent_indices
+      - random_segment_audio_lengths
+      - random_segment_source_paths
+      - random_segment_seed
+      - rm23_sc23_source_manifest
+      - rm23_sc23_source_row
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_rm23_sc23_context_v1/quartr_first23/data.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+    target_only: false
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_rm23_sc23
+        original_data_source: quartr_1st23
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - data_source
+      - audio_length
+      - random_merge_count
+      - random_merge_source_indices
+      - source_audio_lengths
+      - source_languages
+      - random_segment_count
+      - random_segment_counts
+      - random_segment_parent_indices
+      - random_segment_audio_lengths
+      - random_segment_source_paths
+      - random_segment_seed
+      - rm23_sc23_source_manifest
+      - rm23_sc23_source_row
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_rm23_sc23_context_v1/quartr_second48/data.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+    target_only: false
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_rm23_sc23
+        original_data_source: quartr_2nd48
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - data_source
+      - audio_length
+      - random_merge_count
+      - random_merge_source_indices
+      - source_audio_lengths
+      - source_languages
+      - random_segment_count
+      - random_segment_counts
+      - random_segment_parent_indices
+      - random_segment_audio_lengths
+      - random_segment_source_paths
+      - random_segment_seed
+      - rm23_sc23_source_manifest
+      - rm23_sc23_source_row
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_rm23_sc23_context_v1/quartr_third38/data.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+    target_only: false
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_rm23_sc23
+        original_data_source: quartr_3rd38
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - data_source
+      - audio_length
+      - random_merge_count
+      - random_merge_source_indices
+      - source_audio_lengths
+      - source_languages
+      - random_segment_count
+      - random_segment_counts
+      - random_segment_parent_indices
+      - random_segment_audio_lengths
+      - random_segment_source_paths
+      - random_segment_seed
+      - rm23_sc23_source_manifest
+      - rm23_sc23_source_row

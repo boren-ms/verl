@@ -1,0 +1,36 @@
+# @package _global_
+# Fisher-only baseline with org_sc23_v0 optimization and generated-text history.
+# Use the original shadow step-38000 base model and CORAAL-only validation.
+# Use the full Fisher SC23 manifest; publication.json verifies 266,555 rows.
+defaults:
+  - /v2611_dev/earnings/prompt_ctx/gspo_base@_global_
+  - /data/train_data/offline_audio/split/fisher_sc23@_fisher_sc23_train
+  - /data/val_data/openasr/coraal_seg_verb_langhint_zip@_coraal_val
+  - _self_
+
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/speech/projects/phi-fastllm-2611/amlt-results/fast-llm-2611-qwen9b-flashenc-mtp-s2-data-v3-8-2-1-shadow/38000/qwen_hf/
+
+data:
+  train_batch_size: 128
+  max_prompt_length: 4096
+  train_data: ${_fisher_sc23_train}
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: fisher_sc23, sample: null, shuffle: true}
+  val_data:
+    - ${_coraal_val}
+
+reward_map:
+  fisher_sc23: train_librispeech
+
+asr:
+  expected_training_rows: 266555
+  expected_training_steps: 2082
+
+trainer:
+  experiment_name: remax_2611s3a_fisher_sc23_v0
+  # floor(266,555 / 128) = 2082 full batches; 59 leftover rows.
+  total_training_steps: 2082

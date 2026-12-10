@@ -1,0 +1,48 @@
+# @package _global_
+# V0D budgets with independently sampled fixed-count SC5 views (two copies per original).
+# Noisy LS, AISHELL, prompts, validation, and shared training settings stay Regular.
+defaults:
+  - gspo_base@_global_
+  - /data/train_data/noisy/ls_rir_verb_langhint@_noisy_ls_train
+  - /data/train_data/aishell/aishell1_train_top10k_2611r2_verb_langhint@_aishell_train
+  - /data/train_data/offline_audio/split/sc2345_twice_min1s/sc5@_fixed_sc_train
+  - /data/val_data/openasr/openlong_seg_verb_langhint_zip@_openlong_gspo
+  - /data/val_data/openasr/zh_aishell_urgent2024_verb_langhint_zip@_zh_urgent_val
+  - /data/val_data/openasr/es_mls_verb_langhint_zip@_es_mls_val
+  - _self_
+
+data:
+  train_batch_size: 128
+  max_prompt_length: 4096
+  val_data:
+    - ${_openlong_gspo}
+    - ${_zh_urgent_val}
+    - ${_es_mls_val}
+  train_data:
+    - ${_fixed_sc_train}
+    - ${_noisy_ls_train}
+    - ${_aishell_train}
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: earnings_sc5, sample: 49736, shuffle: true} # 2 * 24,868
+        - {name: fl_sc5, sample: 5424, shuffle: true} # 2 * 2,712
+        - {name: fisher_sc5, sample: 51988, shuffle: true} # 2 * 25,994
+        - {name: noisy_ls, sample: 20424, shuffle: true}
+        - {name: aishell1_train_top10k, sample: 10000, shuffle: true}
+
+reward_map:
+  earnings_sc5: train_librispeech
+  fl_sc5: train_librispeech
+  fisher_sc5: train_librispeech
+  noisy_ls: train_librispeech
+  aishell1_train_top10k: train_aishell1_char
+
+asr:
+  expected_training_rows: 137572
+  expected_training_steps: 1074
+
+trainer:
+  experiment_name: remax_2611s3a_v0d_sc5_2x
+  # floor(137,572 / 128) = 1074 full batches; 100 leftover rows.
+  total_training_steps: 1074

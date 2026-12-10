@@ -79,9 +79,21 @@ def recording_statistics(rows, segments=()):
     }
 
 
-def normalize_recordings(original, segments, *, domain, source_manifest, suite="eer"):
+def normalize_recordings(
+    original,
+    segments,
+    *,
+    domain,
+    source_manifest,
+    suite="eer",
+    allowed_domains=None,
+    reference_root=REFERENCE_ROOT,
+    language="English",
+    data_source=None,
+    require_monotonic_starts=True,
+):
     """Keep exact source references, parent IDs, clip selectors and ordering."""
-    if domain not in SUITES[suite]:
+    if domain not in (SUITES[suite] if allowed_domains is None else allowed_domains):
         raise ValueError(f"Dataset outside workbook suite: {domain}")
     parents = {row["UUID"]: row for row in original}
     if not parents or len(parents) != len(original):
@@ -102,10 +114,12 @@ def normalize_recordings(original, segments, *, domain, source_manifest, suite="
             if int(clip["n_segments"]) != len(clips):
                 raise ValueError(f"Incomplete segment group: {uid}")
             for key in ("Transcription", "DisplayTranscription"):
-                if clip[key] != parent[key] or not isinstance(parent[key], str) or not parent[key].strip():
-                    raise ValueError(f"Changed or empty {key}: {uid}")
+                # Preserve empty source references and their recordings too;
+                # the selected metric backend owns zero-reference semantics.
+                if not isinstance(parent[key], str) or clip[key] != parent[key]:
+                    raise ValueError(f"Changed or non-string {key}: {uid}")
             start, end = float(clip["seg_start"]), float(clip["seg_end"])
-            if not 0 <= start < end or start < previous_start or end - start > 60:
+            if not 0 <= start < end or (require_monotonic_starts and start < previous_start) or end - start > 60:
                 raise ValueError(f"Invalid or over-60s existing clip: {uid}")
             previous_start = start
             audio, _, selector = clip["WavPath"].partition("#")
@@ -115,7 +129,7 @@ def normalize_recordings(original, segments, *, domain, source_manifest, suite="
                 raise ValueError(f"Changed clip bounds: {uid}")
             if not selector and (len(clips) != 1 or start != 0):
                 raise ValueError(f"Unbounded path is not a single complete recording: {uid}")
-            if not audio.startswith(f"{REFERENCE_ROOT}/{domain}/wav/"):
+            if not audio.startswith(f"{reference_root}/{domain}/wav/"):
                 raise ValueError(f"Unexpected source audio root: {uid}")
             paths.append(clip["WavPath"])
         output.append(
@@ -125,12 +139,12 @@ def normalize_recordings(original, segments, *, domain, source_manifest, suite="
                 "parent_audio_path": clips[0]["parent_audio_path"],
                 "text": parent["DisplayTranscription"],
                 "entity_transcription": parent["Transcription"],
-                "language": "English",
-                "data_source": DATA_SOURCES[suite][domain],
+                "language": language,
+                "data_source": data_source if data_source is not None else DATA_SOURCES[suite][domain],
                 "n_segments": len(clips),
                 "reference_scope": "parent",
                 "source_manifest": source_manifest,
-                "reference_manifest": f"{REFERENCE_ROOT}/{domain}/test.jsonl",
+                "reference_manifest": f"{reference_root}/{domain}/test.jsonl",
             }
         )
     return output

@@ -1,0 +1,26 @@
+# 44.1 kHz English dataset: DAI_ADR_en-us;acc=aaa_single-scripted_generic_B1_v01_Dataset_FY24Q2
+# Source: https://lrspeech.blob.core.windows.net/vault8/DAI_ADR_en-us;acc=aaa_single-scripted_generic_B1_v01_Dataset_FY24Q2
+# Orange audio root: az://orngwus2cresco/data/boren/data/Training/sr441/DAI_ADR_en-us_acc=aaa_single-scripted_generic_B1_v01_Dataset_FY24Q2
+# Stats: 19,160 utterances (0 empty), 23.28 hours, avg 4.37 s/utt, 90,124 words, 44,100 Hz WAV PCM_16 mono
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/sr441/manifests/dai_adr_en_us_aaa_scripted_generic_fy24q2.jsonl.gz
+  pre_process:
+    rename_fields:
+      mappings:
+        text: transcription
+    clean_tagged_text: {}
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: dai_adr_en_us_aaa_scripted_generic_fy24q2
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - sampling_rate
+      - speaker_id
+      - accent

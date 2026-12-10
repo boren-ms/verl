@@ -1,0 +1,28 @@
+# @package _global_
+# Reference: EN1k context Display, remax_2611s3a_enhc_1k_rs23.
+# Same model, GSPO/ReMax optimizer, generated text H2, batch/prompt and resources.
+# Eight published Tier 1 locales x 100000 parent rows; one epoch = 6250 updates.
+# Runtime RS23 then SNR [-5,+5] dB on training only.
+# Validation: all 14 Tier 1 locales, canonical Dtest TER/EER union.
+defaults:
+- /v2611_dev/earnings/prompt_ctx/gspo_base@_global_
+- /data/train_data/production/tier1_100k_20261208/versions/rs23_snrn5p5_v1/training_available@_global_
+- /data/train_data/production/tier1_100k_20261208/versions/rs23_snrn5p5_v1/validation_tier1_dtest@_global_
+- _self_
+data:
+  train_batch_size: 128
+  max_prompt_length: 4096
+  max_audio_dur: null
+asr:
+  context_aware:
+    enable: true
+    mode: text
+    max_history: 2
+    training_source: generated
+    validation_source: generated
+  expected_training_rows: 800000
+  expected_training_steps: 6250
+trainer:
+  experiment_name: remax_2611s3a_tier1_100k_rs23_snrn5p5
+  total_epochs: 1
+  total_training_steps: 6250

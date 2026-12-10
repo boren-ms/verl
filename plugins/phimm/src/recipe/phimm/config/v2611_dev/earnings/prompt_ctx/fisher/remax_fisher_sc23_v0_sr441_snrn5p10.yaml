@@ -1,0 +1,13 @@
+# @package _global_
+# Fisher SC23 at 44.1 kHz with uniform per-utterance SNR from -5 to +10 dB.
+# Tag snrn5p10: n5 = negative 5 dB, p10 = positive 10 dB.
+defaults:
+  - /v2611_dev/earnings/prompt_ctx/fisher/remax_fisher_sc23_v0_sr441@_global_
+  - /data/train_data/offline_audio/split/fisher_sc23_sr44100_snrn5p10@_fisher_sc23_sr441_snrn5p10_train
+  - _self_
+
+data:
+  train_data: ${_fisher_sc23_sr441_snrn5p10_train}
+
+trainer:
+  experiment_name: remax_fisher_sc23_v0_sr441_snrn5p10

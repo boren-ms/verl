@@ -1,0 +1,51 @@
+# @package data.val_data
+# Target-only AISHELL-1 Chinese and paired URGENT2024 noisy/clean validation.
+# Canonical ZIP manifests; AISHELL retains its CER/metric metadata.
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_ml_expansion/18143a6e/aishell1_zh/data_zip.jsonl
+  add_task_info:
+    style: verb
+    language: Chinese
+    lang_hint: true
+    target_only: true
+  post_process:
+    add_field:
+      fields:
+        data_source: zh_aishell1
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - id
+      - language
+      - audio_path
+      - source_revision
+      - source_row
+      - metric
+      - include_in_average_wer
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/urgent2024/data_zip.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+    target_only: true
+  post_process:
+    add_field:
+      fields:
+        data_source: urgent2024
+    verl_format:
+      prompt_key: prompt
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/urgent2024_clean/data_zip.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+    target_only: true
+  post_process:
+    add_field:
+      fields:
+        data_source: urgent2024_clean
+    verl_format:
+      prompt_key: prompt

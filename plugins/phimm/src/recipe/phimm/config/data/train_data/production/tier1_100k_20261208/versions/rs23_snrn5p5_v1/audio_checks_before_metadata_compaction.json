@@ -1,0 +1,170 @@
+{
+  "version": "rs23_snrn5p5_v1",
+  "status": "passed",
+  "scope": "All parent JSONL rows loaded; 16 formatted rows per locale checked twice; one native audio segment per locale decoded with measured SNR.",
+  "resources": "GPU disabled; CPU affinity 126,127; nice 19; ionice idle",
+  "pool": "enhc-1k-rs23-hard-id-n2-critical",
+  "locales": [
+    {
+      "locale": "ar-SA",
+      "config_sha256": "29ccfd7d985579278d44e6cdc3cde52365588478c4ac7d7bbb268727e282affa",
+      "arrow_rows": 100000,
+      "formatted_rows": 16,
+      "segment_counts_in_smoke": {
+        "2": 10,
+        "3": 6
+      },
+      "deterministic_settings": true,
+      "transcript_and_provenance_preserved": true,
+      "sampled_snr_min": -4.611389379024839,
+      "sampled_snr_max": 4.850677706356683,
+      "decoded_source_row": 943,
+      "sample_rate": 16000,
+      "segment_frames": 92305,
+      "target_snr_db": -2.302132862361297,
+      "measured_snr_db": -2.3021331437448267,
+      "actual_noise_loader": "passed"
+    },
+    {
+      "locale": "de-DE",
+      "config_sha256": "81ae6129a0f7b93e8b982fe0c4288ca1d6a7f5770a271e5fef8daede32a1a110",
+      "arrow_rows": 100000,
+      "formatted_rows": 16,
+      "segment_counts_in_smoke": {
+        "2": 10,
+        "3": 6
+      },
+      "deterministic_settings": true,
+      "transcript_and_provenance_preserved": true,
+      "sampled_snr_min": -4.611389379024839,
+      "sampled_snr_max": 4.850677706356683,
+      "decoded_source_row": 1,
+      "sample_rate": 16000,
+      "segment_frames": 374896,
+      "target_snr_db": -2.302132862361297,
+      "measured_snr_db": -2.3021333590714126,
+      "actual_noise_loader": "passed"
+    },
+    {
+      "locale": "en-IN",
+      "config_sha256": "93cd3520c445df7b29bd6ffe52d9289c506b006f0f1aec49b2a8c8ad1b520768",
+      "arrow_rows": 100000,
+      "formatted_rows": 16,
+      "segment_counts_in_smoke": {
+        "2": 10,
+        "3": 6
+      },
+      "deterministic_settings": true,
+      "transcript_and_provenance_preserved": true,
+      "sampled_snr_min": -4.611389379024839,
+      "sampled_snr_max": 4.850677706356683,
+      "decoded_source_row": 46,
+      "sample_rate": 16000,
+      "segment_frames": 358797,
+      "target_snr_db": -2.302132862361297,
+      "measured_snr_db": -2.3021322834658857,
+      "actual_noise_loader": "passed"
+    },
+    {
+      "locale": "fr-FR",
+      "config_sha256": "d9a80a467a6b11225b9f58b8bff3ebf7a3c1acbe391ec18f7b20dd70803df049",
+      "arrow_rows": 100000,
+      "formatted_rows": 16,
+      "segment_counts_in_smoke": {
+        "2": 10,
+        "3": 6
+      },
+      "deterministic_settings": true,
+      "transcript_and_provenance_preserved": true,
+      "sampled_snr_min": -4.611389379024839,
+      "sampled_snr_max": 4.850677706356683,
+      "decoded_source_row": 330,
+      "sample_rate": 16000,
+      "segment_frames": 326973,
+      "target_snr_db": -2.302132862361297,
+      "measured_snr_db": -2.302133132228597,
+      "actual_noise_loader": "passed"
+    },
+    {
+      "locale": "it-IT",
+      "config_sha256": "0e250aac44951793c8d7822fabb8e4556009e2966e1636fa5e53162b1cd6ce91",
+      "arrow_rows": 100000,
+      "formatted_rows": 16,
+      "segment_counts_in_smoke": {
+        "2": 10,
+        "3": 6
+      },
+      "deterministic_settings": true,
+      "transcript_and_provenance_preserved": true,
+      "sampled_snr_min": -4.611389379024839,
+      "sampled_snr_max": 4.850677706356683,
+      "decoded_source_row": 108,
+      "sample_rate": 16000,
+      "segment_frames": 96407,
+      "target_snr_db": -2.302132862361297,
+      "measured_snr_db": -2.302133429142026,
+      "actual_noise_loader": "passed"
+    },
+    {
+      "locale": "ja-JP",
+      "config_sha256": "30598373aa531f80c5b746f5da672409648bcf8ae018e4564a7cfed659601269",
+      "arrow_rows": 100000,
+      "formatted_rows": 16,
+      "segment_counts_in_smoke": {
+        "2": 10,
+        "3": 6
+      },
+      "deterministic_settings": true,
+      "transcript_and_provenance_preserved": true,
+      "sampled_snr_min": -4.611389379024839,
+      "sampled_snr_max": 4.850677706356683,
+      "decoded_source_row": 272,
+      "sample_rate": 16000,
+      "segment_frames": 454930,
+      "target_snr_db": -2.302132862361297,
+      "measured_snr_db": -2.3021329096706125,
+      "actual_noise_loader": "passed"
+    },
+    {
+      "locale": "ko-KR",
+      "config_sha256": "148cfaed923a3122ec115faf58e025b83d960f4514a9b8b9ed43ff50865f315a",
+      "arrow_rows": 100000,
+      "formatted_rows": 16,
+      "segment_counts_in_smoke": {
+        "2": 10,
+        "3": 6
+      },
+      "deterministic_settings": true,
+      "transcript_and_provenance_preserved": true,
+      "sampled_snr_min": -4.611389379024839,
+      "sampled_snr_max": 4.850677706356683,
+      "decoded_source_row": 38,
+      "sample_rate": 16000,
+      "segment_frames": 37284,
+      "target_snr_db": -2.302132862361297,
+      "measured_snr_db": -2.3021332653018187,
+      "actual_noise_loader": "passed"
+    },
+    {
+      "locale": "zh-CN",
+      "config_sha256": "605c778356f48b0615c185f05926f5ea9c5a56ab6b6c7f579a9920cbe1cca678",
+      "arrow_rows": 100000,
+      "formatted_rows": 16,
+      "segment_counts_in_smoke": {
+        "2": 10,
+        "3": 6
+      },
+      "deterministic_settings": true,
+      "transcript_and_provenance_preserved": true,
+      "sampled_snr_min": -4.611389379024839,
+      "sampled_snr_max": 4.850677706356683,
+      "decoded_source_row": 662,
+      "sample_rate": 16000,
+      "segment_frames": 65629,
+      "target_snr_db": -2.302132862361297,
+      "measured_snr_db": -2.3021324001773094,
+      "actual_noise_loader": "passed"
+    }
+  ],
+  "verification_stage": "Before runtime metadata compaction; audio transforms are unchanged. Config hashes identify the earlier configs."
+}

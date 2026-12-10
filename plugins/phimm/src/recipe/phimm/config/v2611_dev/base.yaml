@@ -108,7 +108,8 @@ data:
     path: pkg://recipe.phimm.agentic.dataset
     name: ASRDataset
   max_model_length: ${eval:${data.max_prompt_length}+${data.max_response_length}}
-  max_audio_dur: 40
+  # Keep complete audio by default; set a numeric limit to reject longer segments.
+  max_audio_dur: null
   chunk_load_mode: indexed
 
 algorithm:
@@ -139,7 +140,7 @@ trainer:
   experiment_name: null
   total_training_steps: null
   resume_mode: auto
-  val_before_train: true
+  val_before_train: false
 
 reward_map:
   monsoon_hi_in: val_openasr_hi_in
@@ -236,9 +237,11 @@ reward_map:
 asr:
   context_aware:
     enable: false
+    validation_source: null  # null | reference | generated, or training_source-style step phases.
     mode: text  # text | bias
     prefix: null  # Override the text before context; null keeps the mode's default instruction.
     max_history: 1  # Number of previous response turns used as context in either mode.
+    chain_size: -1  # Generated context: -1 runs serially; N resets history every N segments, in parallel.
     max_terms: -1  # No cap; positive T keeps last T words (text) or recent T distinct terms (bias).
     filter_common: true
     filter_numbers: true  # Exclude numeric terms; keep mixed names such as 3M.

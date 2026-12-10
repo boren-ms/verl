@@ -1,11 +1,14 @@
 """Reproducible, text-preserving random partitions of complete ASR recordings."""
 
+import json
 import math
 import random
 from collections.abc import Sequence
 from numbers import Real
 
 from recipe.phimm.utils.audio import get_audio_duration
+
+from verl.audio_source import audio_spec_source, parse_audio_spec
 
 
 def _validate_range(value, name, *, integers=False):
@@ -142,11 +145,18 @@ def random_segment(
         bounds.append(100.0)
         # A full inner selector makes the outer range apply to the entire
         # concatenation, including when its last file has no selector yet.
-        segment_source = f"{source}#0%:100%" if ";" in source else source
-        return {
-            "audio_path": [
-                f"{segment_source}#{start:.12g}%:{end:.12g}%" for start, end in zip(bounds, bounds[1:], strict=False)
-            ]
-        }
+        spec = parse_audio_spec(source)
+        selected_source = audio_spec_source(spec) if spec is not None else source
+        segment_source = f"{selected_source}#0%:100%" if ";" in selected_source else selected_source
+
+        def segment_reference(start, end):
+            path = f"{segment_source}#{start:.12g}%:{end:.12g}%"
+            if spec is None:
+                return path
+            # Existing flat selection is folded into audio_path before partitioning.
+            requirements = {key: value for key, value in spec.items() if key not in {"audio_path", "start", "end"}}
+            return json.dumps({"audio_path": path, **requirements})
+
+        return {"audio_path": [segment_reference(start, end) for start, end in zip(bounds, bounds[1:], strict=False)]}
 
     return ds.map(partition, with_indices=True, num_proc=num_proc, desc="Random audio segmentation")

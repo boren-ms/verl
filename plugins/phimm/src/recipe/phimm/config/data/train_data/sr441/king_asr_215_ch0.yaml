@@ -1,0 +1,24 @@
+# 44.1 kHz English dataset: King-ASR-215 (CHANNEL0 only; 4-channel simultaneous desktop mic)
+# Source: https://lrspeech.blob.core.windows.net/vault8/King-ASR-215/DATA/CHANNEL0/
+# Orange audio root: az://orngwus2cresco/data/boren/data/Training/sr441/King-ASR-215/DATA/CHANNEL0
+# Stats: 60,238 utterances (0 empty, 0 missing), 112.12 hours, avg 6.70 s/utt, 829,824 words, 44,100 Hz WAV PCM_16 mono
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/sr441/manifests/king_asr_215_ch0.jsonl.gz
+  pre_process:
+    rename_fields:
+      mappings:
+        text: transcription
+    clean_tagged_text: {}
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: king_asr_215_ch0
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - sampling_rate

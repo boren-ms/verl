@@ -1,0 +1,20 @@
+{
+  "name": "tier1_25k_zh_cn_audio_verified_v2",
+  "samples_per_locale": 25000,
+  "total_parent_samples": 200000,
+  "source_budgets": {
+    "tr_ar_sa": 25000,
+    "tr_de_de": 25000,
+    "tr_en_in": 25000,
+    "tr_fr_fr": 25000,
+    "tr_it_it": 25000,
+    "tr_ja_jp": 25000,
+    "tr_ko_kr": 25000,
+    "tr_zh_cn": 25000
+  },
+  "selection": "Existing training mixer shuffled subset per source; only zh-CN uses independently regenerated 100k JSONL.",
+  "training_config": "training_25k.yaml",
+  "validation_config": "../../validation_meetings/validation.yaml",
+  "validation": "14 Conversation_OnlineMeetings sources; 661 parents / 10433 segments",
+  "active_training_modified": false
+}

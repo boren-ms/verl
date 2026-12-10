@@ -1,0 +1,14 @@
+# Merge v1 source; original manifests and per-segment references retained.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/earnings_org.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+    target_only: false
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_org
+    verl_format:
+      prompt_key: prompt

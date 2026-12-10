@@ -1,0 +1,69 @@
+{
+  "verification_stage": "Before runtime metadata compaction; audio transforms are unchanged.",
+  "receipt": [
+    {
+      "locale": "ar-SA",
+      "arrow_rows": 100000,
+      "formatted_rows": 16,
+      "sample_rate": 16000,
+      "sample_frames": 121552,
+      "audio_loader": "recipe.phimm.utils.audio.load_raw_audio"
+    },
+    {
+      "locale": "de-DE",
+      "arrow_rows": 100000,
+      "formatted_rows": 16,
+      "sample_rate": 16000,
+      "sample_frames": 316192,
+      "audio_loader": "recipe.phimm.utils.audio.load_raw_audio"
+    },
+    {
+      "locale": "en-IN",
+      "arrow_rows": 100000,
+      "formatted_rows": 16,
+      "sample_rate": 16000,
+      "sample_frames": 304000,
+      "audio_loader": "recipe.phimm.utils.audio.load_raw_audio"
+    },
+    {
+      "locale": "fr-FR",
+      "arrow_rows": 100000,
+      "formatted_rows": 16,
+      "sample_rate": 16000,
+      "sample_frames": 449600,
+      "audio_loader": "recipe.phimm.utils.audio.load_raw_audio"
+    },
+    {
+      "locale": "it-IT",
+      "arrow_rows": 100000,
+      "formatted_rows": 16,
+      "sample_rate": 16000,
+      "sample_frames": 474567,
+      "audio_loader": "recipe.phimm.utils.audio.load_raw_audio"
+    },
+    {
+      "locale": "ja-JP",
+      "arrow_rows": 100000,
+      "formatted_rows": 16,
+      "sample_rate": 16000,
+      "sample_frames": 468271,
+      "audio_loader": "recipe.phimm.utils.audio.load_raw_audio"
+    },
+    {
+      "locale": "ko-KR",
+      "arrow_rows": 100000,
+      "formatted_rows": 16,
+      "sample_rate": 16000,
+      "sample_frames": 94752,
+      "audio_loader": "recipe.phimm.utils.audio.load_raw_audio"
+    },
+    {
+      "locale": "zh-CN",
+      "arrow_rows": 100000,
+      "formatted_rows": 16,
+      "sample_rate": 16000,
+      "sample_frames": 122000,
+      "audio_loader": "recipe.phimm.utils.audio.load_raw_audio"
+    }
+  ]
+}

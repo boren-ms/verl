@@ -1,15 +1,21 @@
 """JSONL loading and transforms required by Base3a training and validation."""
 
 import gzip
+import json
 import os
+import random
 import re
 import string
+from collections.abc import Sequence as SequenceABC
 from pathlib import Path
 
 import blobfile as bf
+import numpy as np
 import pyarrow as pa
 import pyarrow.json as pjson
 from datasets import Dataset, Sequence, Value, concatenate_datasets
+from omegaconf import OmegaConf
+
 from recipe.phimm.data.prompts import get_task_output, get_task_prompt, resolve_language
 from recipe.phimm.data.speaker_jsonl import SPEAKER_JSONL_PROMPT, format_speaker_jsonl
 from recipe.phimm.utils.languages import LANGUAGES
@@ -19,14 +25,21 @@ from recipe.phimm.utils.shared import (
     get_value,
     rank_print,
 )
-
 from verl.audio_cache import submit_audio_cache_dataset
+from verl.audio_source import (
+    AUDIO_AUGMENT_FIELDS,
+    audio_spec_source,
+    canonical_audio_spec,
+    parse_audio_spec,
+    sample_audio_settings,
+)
 
 
 def jsonl_dataset(jsonl_paths, jsonl_schema=None, **kwargs):
     """Load a JSONL dataset from the specified paths.
 
     Supports both plain ``.jsonl`` files and gzip-compressed ``.jsonl.gz`` files.
+    ``jsonl_block_size`` can increase Arrow's read block for large parent rows.
     """
 
     fields = [pa.field("keywords", pa.list_(pa.string()))]
@@ -46,13 +59,15 @@ def jsonl_dataset(jsonl_paths, jsonl_schema=None, **kwargs):
     elif jsonl_schema is not None:
         raise ValueError(f"Unknown JSONL schema: {jsonl_schema!r}")
     parse_options = pjson.ParseOptions(explicit_schema=pa.schema(fields), unexpected_field_behavior="infer")
+    # Parent rows with all preceding histories can exceed Arrow's default 1 MiB block.
+    read_options = pjson.ReadOptions(block_size=kwargs.get("jsonl_block_size", 1024 * 1024))
 
     def load_jsonl(file_path):
         with bf.BlobFile(file_path, "rb") as file_obj:
             if file_path.endswith(".gz"):
                 with gzip.GzipFile(fileobj=file_obj, mode="rb") as gz:
-                    return Dataset(pjson.read_json(gz, parse_options=parse_options))
-            return Dataset(pjson.read_json(file_obj, parse_options=parse_options))
+                    return Dataset(pjson.read_json(gz, parse_options=parse_options, read_options=read_options))
+            return Dataset(pjson.read_json(file_obj, parse_options=parse_options, read_options=read_options))
 
     return _load_expanded_datasets(jsonl_paths, ext=("jsonl", "jsonl.gz"), load_fn=load_jsonl)
 
@@ -209,6 +224,56 @@ def cache_audio(ds, **kwargs):
     return ds
 
 
+def audio_augment(ds, **kwargs):
+    """Sample fixed augmentation settings per source during dataset preparation."""
+    map_kwargs = pop_map_kwargs(kwargs)
+    seed = kwargs.pop("seed", 0)
+    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+        raise ValueError("audio_augment seed must be a nonnegative integer")
+    kwargs = {
+        key: OmegaConf.to_container(value, resolve=True) if OmegaConf.is_config(value) else value
+        for key, value in kwargs.items()
+    }
+    unsupported = set(kwargs) - AUDIO_AUGMENT_FIELDS - {"start", "end"}
+    if unsupported:
+        raise ValueError(f"Unsupported audio_augment requirements: {sorted(unsupported)}")
+    # Validate settings even for an empty dataset, before any audio I/O.
+    parse_audio_spec(json.dumps({"audio_path": "validation", **kwargs}))
+    if "reverb" in kwargs:
+        from recipe.phimm.utils.audio_reverb import resolve_reverb_settings
+
+        kwargs = resolve_reverb_settings(kwargs)
+    audio_fields = ("audio_path", "audio_file", "audio_chunk")
+    if not any(field in ds.column_names for field in audio_fields):
+        raise ValueError("audio_augment requires an audio_path, audio_file or audio_chunk column")
+
+    def prepare_source(source, rng):
+        if not isinstance(source, str | dict) or not source:
+            raise ValueError("audio_augment requires non-empty audio_path strings or dictionaries")
+        spec = parse_audio_spec(source)
+        if spec is None:
+            spec = {"audio_path": source}
+        result = {**spec, **kwargs}
+        settings = sample_audio_settings(
+            {key: value for key, value in result.items() if key in AUDIO_AUGMENT_FIELDS}, rng
+        )
+        result.update(settings)
+        return canonical_audio_spec(parse_audio_spec(result))
+
+    def map_fn(row, index):
+        # Stable across map worker counts and independent of rollout worker RNG.
+        rng = np.random.default_rng(np.random.SeedSequence([seed, index]))
+        # Match load_raw_audio's per-row fallback for heterogeneous manifests.
+        paths = row.get("audio_path") or row.get("audio_file") or row.get("audio_chunk")
+        if isinstance(paths, list):
+            if not paths:
+                raise ValueError("audio_augment requires a non-empty audio_path list")
+            return {"audio_path": [prepare_source(path, rng) for path in paths]}
+        return {"audio_path": [prepare_source(paths, rng)]}
+
+    return ds.map(map_fn, with_indices=True, **map_kwargs, desc="Sampling audio augmentation settings")
+
+
 def rename_fields(ds, **kwargs):
     """Map the dataset fields."""
     mappings = kwargs.get("mappings", {})
@@ -300,6 +365,48 @@ def add_field_ds(ds, **kwargs):
     return ds.map(map_fn, **pop_map_kwargs(kwargs))
 
 
+def random_split(ds, *, count=(2, 3), seed=42, enabled=True, num_proc=None):
+    """Replace audio_path with random percentage ranges during dataset loading.
+
+    Sample an inclusive uniform count without inspecting duration. All other
+    fields stay unchanged. Partitions are fixed by seed and source-row index.
+    """
+    if not enabled:
+        return ds
+    if (
+        not isinstance(count, SequenceABC)
+        or isinstance(count, str | bytes)
+        or len(count) != 2
+        or any(isinstance(n, bool) or not isinstance(n, int) or n < 1 for n in count)
+        or count[0] > count[1]
+    ):
+        raise ValueError("random_split count must be [minimum, maximum] with positive ordered integers")
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError("random_split seed must be an integer")
+
+    def split(row, index):
+        source = row.get("audio_path")
+        if not isinstance(source, str) or not source:
+            raise ValueError("random_split requires a non-empty scalar audio_path")
+        rng = random.Random(seed + index)
+        n = rng.randint(count[0], count[1])
+        bounds = [0.0, *sorted(rng.uniform(0, 100) for _ in range(n - 1)), 100.0]
+        spec = parse_audio_spec(source)
+        selected_source = audio_spec_source(spec) if spec is not None else source
+        if ";" in selected_source:
+            selected_source += "#0%:100%"
+        paths = []
+        for start, end in zip(bounds, bounds[1:], strict=False):
+            path = f"{selected_source}#{start:.12g}%:{end:.12g}%"
+            if spec is not None:
+                settings = {k: v for k, v in spec.items() if k not in {"audio_path", "start", "end"}}
+                path = json.dumps({"audio_path": path, **settings})
+            paths.append(path)
+        return {"audio_path": paths}
+
+    return ds.map(split, with_indices=True, num_proc=num_proc, desc="Random percentage audio splitting")
+
+
 def process_ds(ds, **kwargs):
     """Post process the dataset."""
     map_kwargs = pop_map_kwargs(kwargs)
@@ -308,6 +415,8 @@ def process_ds(ds, **kwargs):
         "path_map",
         "rename_fields",
         "clean_tagged_text",
+        "random_split",
+        "audio_augment",
         "cache_audio",
         "add_field",
         "verl_format",
@@ -323,6 +432,13 @@ def process_ds(ds, **kwargs):
     if "clean_tagged_text" in kwargs:
         clean_tagged_text_kwargs = dict(kwargs.get("clean_tagged_text") or {})
         ds = clean_tagged_text(ds, **merge_kwargs(map_kwargs, clean_tagged_text_kwargs))
+    if "random_split" in kwargs:
+        split_options = dict(kwargs.get("random_split") or {})
+        split_options.setdefault("num_proc", map_kwargs.get("num_proc"))
+        ds = random_split(ds, **split_options)
+    if "audio_augment" in kwargs:
+        audio_augment_kwargs = dict(kwargs.get("audio_augment") or {})
+        ds = audio_augment(ds, **merge_kwargs(map_kwargs, audio_augment_kwargs))
     if "cache_audio" in kwargs:
         cache_audio_kwargs = kwargs.get("cache_audio") or {}
         ds = cache_audio(ds, **merge_kwargs(map_kwargs, cache_audio_kwargs))
@@ -406,6 +522,10 @@ def mask_foreign_language(ds, *, task_info, **kwargs):
 
 def add_task_info(ds, *, style="verb", language=None, lang_hint=False, **kwargs):
     """Add the prompt, formatted output, and resolved language without changing text."""
+    # JSONL targets have no locale-labelled header or target-only prompt.
+    unsupported = [key for key in ("target_only", "locale", "output_locale") if kwargs.pop(key, None)]
+    if unsupported:
+        raise ValueError(f"add_task_info does not support {unsupported} with JSONL ASR targets")
 
     def format_jsonl_example(row):
         # A merged list can contain multiple spoken languages. The configured

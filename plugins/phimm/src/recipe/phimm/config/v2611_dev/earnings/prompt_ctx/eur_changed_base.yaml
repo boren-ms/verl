@@ -1,0 +1,54 @@
+# @package _global_
+# Shared configuration for the paired EUR reference-format experiment.
+# Concrete recipes supply _eur_changed_train and a unique experiment_name.
+defaults:
+  - gspo_base@_global_
+  - /data/val_data/openasr/earnings22_long_verb_langhint_zip@_earnings22_long_val
+  - _self_
+
+data:
+  train_batch_size: 64
+  max_prompt_length: 4096
+  train_data:
+    - ${_eur_changed_train}
+  val_data:
+    - ${_earnings22_long_val}
+  mix:
+    - shuffle: true
+      datasource:
+        # Repeat each source's full changed-only membership four times.
+        - {name: earnings_org, sample: 1588, shuffle: true}
+        - {name: earnings_sc23, sample: 1576, shuffle: true}
+        - {name: quartr_b2_1st74_org, sample: 740, shuffle: true}
+        - {name: quartr_b2_1st74_sc23, sample: 740, shuffle: true}
+
+reward_map:
+  earnings_org: train_librispeech
+  earnings_sc23: train_librispeech
+  quartr_b2_1st74_org: train_librispeech
+  quartr_b2_1st74_sc23: train_librispeech
+
+# Match V2D's identity training reward; preserve the canonical validation scorer.
+rewards:
+  train_librispeech:
+    reward_kwargs:
+      text_norm: identity
+  train_aishell1_char:
+    reward_kwargs:
+      text_norm: identity
+
+asr:
+  expected_training_rows: 4644
+  expected_training_steps: 72
+
+trainer:
+  nnodes: 1
+  n_gpus_per_node: 8
+  # floor(4644 / 64) = 72 batches; drop_last omits 36 rows.
+  total_epochs: 1
+  total_training_steps: 72
+  val_before_train: true
+  save_freq: 100
+  test_freq: 36
+  resume_mode: disable
+  resume_from_path: null

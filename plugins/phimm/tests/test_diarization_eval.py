@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
+
 from recipe.phimm.agentic.scoring import aggregate_error_rates, score_response
 from recipe.phimm.reward.diarization_eval import diarization_eval, measure_der, measure_wder
 
@@ -410,6 +411,7 @@ def test_native_eval_config_dispatches_to_diarization_and_preserves_row_fields(d
     assert invalid["wer"] == 0
 
     from recipe.phimm.agentic.dataset import ASRDataset
+    from recipe.phimm.agentic.details import expand_segments
     from recipe.phimm.data.speaker_jsonl import SPEAKER_JSONL_PROMPT
 
     # Exercise the native loader and list-audio expansion, including DAI's
@@ -426,7 +428,9 @@ def test_native_eval_config_dispatches_to_diarization_and_preserves_row_fields(d
     data.jsonl_paths = str(path)
     config.data.train_data = None
     processed = ASRDataset(config.data.val_files, None, config.data)[0]
-    for clip, audio_path in zip(processed["asr_segments"], source["audio_path"], strict=True):
+    # Segments carry only per-clip overrides; the agent loop merges shared fields.
+    clips = expand_segments(processed)
+    for clip, audio_path in zip(clips, source["audio_path"], strict=True):
         assert clip["audio_path"] == audio_path
         assert clip["prompt"] == [{"role": "user", "content": SPEAKER_JSONL_PROMPT}]
         assert clip["reward_model"]["ground_truth"] == source["text"]

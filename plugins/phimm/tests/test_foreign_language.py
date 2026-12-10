@@ -2,6 +2,7 @@ import json
 
 import pytest
 from datasets import Dataset
+
 from recipe.phimm.data.dataset import add_task_info, augment, mask_foreign_language
 from recipe.phimm.data.prompts import get_task_output, get_task_prompt, resolve_language
 
@@ -158,3 +159,10 @@ def test_invalid_hint_cannot_mask_valid_speech():
     ds = Dataset.from_list([{"text": "Hello", "language": "en"}])
     with pytest.raises(ValueError, match="known hint language"):
         mask_foreign_language(ds, task_info={**TASK, "language": "not-a-language"})
+
+
+@pytest.mark.parametrize("option", [{"target_only": True}, {"locale": "zh-TW"}, {"output_locale": "zh-TW"}])
+def test_header_only_task_options_are_rejected_for_jsonl_targets(option):
+    ds = Dataset.from_list([{"text": "Hello", "language": "en"}])
+    with pytest.raises(ValueError, match="with JSONL ASR targets"):
+        add_task_info(ds, **TASK, **option)

@@ -9,6 +9,7 @@ import soundfile as sf
 import torch
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
+
 from recipe.phimm.agentic.dataset import _prepare_data_confs
 from recipe.phimm.agentic.scoring import aggregate_error_rates, score_response
 from recipe.phimm.data.prompts import get_task_output
@@ -332,7 +333,7 @@ def test_jsonl_full_eval_extracts_transcript_and_counts_invalid_responses():
             overrides=["actor_rollout_ref.model.path=/models/jsonl", "trainer.experiment_name=jsonl-eval"],
         )
     sources = _prepare_data_confs(cfg.data, is_train=False)
-    assert len(sources) == 35 and all(source.get("add_task_info") for source in sources)
+    assert len(sources) == 33 and all(source.get("add_task_info") for source in sources)
     line = json.dumps({"language": "English", "text": 'He said "hi".\nThen left.'}, ensure_ascii=False)
     assert parse_jsonl_response(line)[0]["text"] == 'He said "hi".\nThen left.'
     other = json.dumps({"language": "English", "text": "Again."})

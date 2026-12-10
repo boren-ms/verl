@@ -1,0 +1,15 @@
+# @package _global_
+# SC23 with sampled bandwidth, pitch-preserving tempo, echo and lossy Opus.
+# Adds uniform SNR [-10, 0] dB white noise after Opus; all effects apply per segment.
+# Requires FFmpeg with libopus.
+# Inherits SC23 rows/target/model/reward/CORAAL-only validation without changes.
+defaults:
+  - /v2611_dev/earnings/prompt_ctx/fisher/remax_fisher_sc23_v0@_global_
+  - /data/train_data/offline_audio/split/fisher_sc23_sr44100_hard@_fisher_sc23_sr441_hard_train
+  - _self_
+
+data:
+  train_data: ${_fisher_sc23_sr441_hard_train}
+
+trainer:
+  experiment_name: remax_fisher_sc23_v0_sr441_hard

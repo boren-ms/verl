@@ -1,0 +1,27 @@
+# @package _global_
+# V2A identity (V2D) with full Verb manifests rendering EUR amounts as euros.
+# Preserve all source budgets, validation, and the two-epoch training recipe.
+defaults:
+  - remax_2611s3a_org_sc23_v2d@_global_
+  - /data/train_data/offline_audio/eur_full/train_org_euros_v1@_eur_full_org_train
+  - /data/train_data/offline_audio/eur_full/train_sc23_euros_v1@_eur_full_sc23_train
+  - /data/train_data/offline_audio/eur_full/quartr_b2_1st74_org_euros_v1@_eur_full_quartr_org_train
+  - /data/train_data/offline_audio/eur_full/quartr_b2_1st74_sc23_euros_v1@_eur_full_quartr_sc23_train
+  - _self_
+
+data:
+  train_data:
+    - ${_eur_full_org_train}
+    - ${_eur_full_sc23_train}
+    - ${_split_fl_train}
+    - ${_noisy_ls_train}
+    - ${_aishell_train}
+    - ${_ml1k_org_train}
+    - ${_ml1k_sc23_train}
+    - ${_eur_full_quartr_org_train}
+    - ${_eur_full_quartr_sc23_train}
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v2d_eurs
+  test_freq: 200
+  resume_mode: auto

@@ -1,0 +1,38 @@
+{
+  "datasets": [
+    {
+      "tier": "Tier1",
+      "locale": "es-ES",
+      "data_locale": "es-ES",
+      "language": "Spanish",
+      "domain": "Conversation_OnlineMeetings_DTEST_FY22Q4_es-ES_DTEST",
+      "data_source": "es_es__conversation_onlinemeetings_dtest_fy22q4_es_es_dtest",
+      "reference_root": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/es-ES",
+      "reference_manifest": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/es-ES/Conversation_OnlineMeetings_DTEST_FY22Q4_es-ES_DTEST/test.jsonl",
+      "source_manifest": "az://orngwus2cresco/data/boren/data/Evaluation/InhouseASR_2605_seg_presegment_30s/es-ES/Conversation_OnlineMeetings_DTEST_FY22Q4_es-ES_DTEST/test.jsonl",
+      "manifest": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/diagnosed_recovery/tier1_eof_parent_20261203T110002Z/parents.jsonl",
+      "metrics": [
+        "ter",
+        "eer"
+      ],
+      "reference_percent": {
+        "ter": 20.47,
+        "eer": 15.58
+      },
+      "reference_labels": {
+        "ter": "conversation_onlinemeetings_dtest_fy22q4_es-es_dtest",
+        "eer": "Conversation_OnlineMeetings_DTEST_FY22Q4"
+      },
+      "txflow_id": "fc5e348f-0d0a-4a10-b55b-96909c09ad3a",
+      "expected_corp_reference_bytes": 763665,
+      "scoring_locale": "es-es",
+      "manifest_sha256": "a29b48953aaf42a3fb8f8f78913ee8152e51589b29701ca0d220b133e21beea7",
+      "parents": 1,
+      "segments": 11,
+      "source_sha256": {
+        "reference_manifest": "1fe0674c57073a41fab56678c0b4815da0ac90a0936b461e91e59628f7b1f79d",
+        "source_manifest": "a1a1e08c422f729258ab296e26caece2277b1f84b820db1353f1dfad274cc516"
+      }
+    }
+  ]
+}

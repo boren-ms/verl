@@ -1,0 +1,69 @@
+# @package _global_
+# Regular base with full Fisher and default rollout n=8, plus multilingual org/sc23.
+# Each multilingual manifest contributes all 11,000 samples once per epoch.
+defaults:
+  - gspo_base@_global_
+  - /data/train_data/noisy/ls_rir_verb_langhint@_noisy_ls_train
+  - /data/train_data/aishell/aishell1_train_top10k_2611r2_verb_langhint@_aishell_train
+  - /data/train_data/offline_audio/split/train_org@_split_org_train
+  - /data/train_data/offline_audio/split/train_sc23@_split_sc23_train
+  - /data/train_data/offline_audio/split/fl_org_sc23@_split_fl_train
+  - /data/train_data/offline_audio/split/ml1k_org@_ml1k_org_train
+  - /data/train_data/offline_audio/split/ml1k_sc23@_ml1k_sc23_train
+  - /data/val_data/openasr/openlong_seg_verb_langhint_zip@_openlong_gspo
+  - /data/val_data/openasr/zh_aishell_urgent2024_verb_langhint_zip@_zh_urgent_val
+  - /data/val_data/openasr/es_mls_verb_langhint_zip@_es_mls_val
+  - _self_
+
+data:
+  train_batch_size: 128
+  max_prompt_length: 4096
+  val_data:
+    - ${_openlong_gspo}
+    - ${_zh_urgent_val}
+    - ${_es_mls_val}
+  train_data:
+    - ${_split_org_train}
+    - ${_split_sc23_train}
+    - ${_split_fl_train}
+    - ${_noisy_ls_train}
+    - ${_aishell_train}
+    - ${_ml1k_org_train}
+    - ${_ml1k_sc23_train}
+  mix:
+    - shuffle: true
+      datasource:
+        # Preserve the regular Earnings, FL, noisy LS and AISHELL budgets.
+        - {name: earnings_org, sample: 24868, shuffle: true}
+        - {name: earnings_sc23, sample: 22481, shuffle: true}
+        - {name: fl_org, sample: 2712, shuffle: true}
+        - {name: fl_sc23, sample: 1928, shuffle: true}
+        # Full regular Fisher budget, split equally to within one row.
+        - {name: fisher_org, sample: 25995, shuffle: true}
+        - {name: fisher_sc23, sample: 25994, shuffle: true}
+        - {name: noisy_ls, sample: 20424, shuffle: true}
+        - {name: aishell1_train_top10k, sample: 10000, shuffle: true}
+        # Original multilingual transcripts with per-row language hints.
+        - {name: ml1k_org, sample: 11000, shuffle: true}
+        - {name: ml1k_sc23, sample: 11000, shuffle: true}
+
+reward_map:
+  earnings_org: train_librispeech
+  earnings_sc23: train_librispeech
+  fl_org: train_librispeech
+  fl_sc23: train_librispeech
+  fisher_org: train_librispeech
+  fisher_sc23: train_librispeech
+  noisy_ls: train_librispeech
+  aishell1_train_top10k: train_aishell1_char
+  ml1k_org: train_librispeech
+  ml1k_sc23: train_librispeech
+
+asr:
+  expected_training_rows: 156402
+  expected_training_steps: 1221
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v2
+  # floor(156,402 / 128) = 1221 full batches; 114 leftover rows.
+  total_training_steps: 1221

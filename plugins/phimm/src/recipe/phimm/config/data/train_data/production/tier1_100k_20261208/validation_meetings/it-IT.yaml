@@ -1,0 +1,16 @@
+# @package data.val_data
+# Complete meetings parent recordings; no validation audio augmentation.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/it-IT/Conversation_OnlineMeetings_DTEST_FY23Q1_it-IT_DTEST.jsonl
+  add_task_info:
+    style: display
+    language: Italian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: val_it_it_meet
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path

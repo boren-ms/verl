@@ -1,6 +1,6 @@
 # dtest_enus_ter
 
-The adjacent YAML selects exactly MoE's five
+`eval_enus_ter` selects the first five entries of `enus_dtest.yaml`, exactly MoE's five
 `disfluencytolerant_ter / default / Tier1 / en-US` rows from
 `/home/boren/code/MoE/scripts/audio_eval/result_orders/2611_eval_rows.tsv`.
 No other locale or dataset is selected. Three meeting sets are shared with EER.
@@ -77,7 +77,8 @@ add_task_info:
 This generates the standard display task with an English language hint.
 Full recording `DisplayTranscription` remains the scoring reference.
 
-Each YAML contains five independent dataset entries with one manifest per entry.
+The TER-only preset selects five independent dataset entries with one manifest per entry.
+The combined seven-dataset preset is documented in [enus_dtest.md](enus_dtest.md).
 Short data-source names route scores and label the saved results.
 
 Data sources: `conversation`, `meetings`, `product`, `shiproom`, `dictation`.

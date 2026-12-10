@@ -1,0 +1,12 @@
+# @package _global_
+# RM23_SC23 v0 with generated context reset every three segments.
+defaults:
+  - remax_2611s3a_org_rm23_sc23_v0
+  - _self_
+
+asr:
+  context_aware:
+    chain_size: 3
+
+trainer:
+  experiment_name: remax_2611s3a_org_rm23_sc23_v0a

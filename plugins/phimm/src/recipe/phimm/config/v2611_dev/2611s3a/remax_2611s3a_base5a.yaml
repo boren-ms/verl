@@ -1,0 +1,12 @@
+# @package _global_
+# Base5a: Base4c with target-only Fisher/Earnings training and OpenLong validation.
+# Shared 2611s3a model, GSPO, context and trainer settings come from 2611s3a_gspo_base.yaml.
+defaults:
+  - 2611s3a_gspo_base@_global_
+  - /data/base5a@_global_
+  - _self_
+
+trainer:
+  experiment_name: remax_2611s3a_base5a
+  # floor(254,200 / 256) = 992 updates in one epoch (248 leftover rows).
+  total_training_steps: 992

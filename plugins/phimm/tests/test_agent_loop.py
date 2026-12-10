@@ -18,6 +18,7 @@ from omegaconf import OmegaConf
 @pytest.fixture
 def agent_loop(monkeypatch):
     import ray
+
     import recipe.phimm
     import recipe.phimm.utils.audio  # Import TransferQueue before replacing ray.remote below.
 
@@ -128,6 +129,7 @@ def test_generation_reuses_features_for_actor(agent_loop, validate):
         for key, value in features.items():
             assert inputs[key] is value
     processor.assert_called_once_with(text=["task<audio>"], audios=[audio], return_tensors="pt")
+    namespace["load_audio"].assert_called_once_with({"prompt": ["task"], "extra_info": {}}, 40)
     tokenizer.decode.assert_not_called()
     assert "audios" not in output.multi_modal_data
 
@@ -165,6 +167,48 @@ def test_actor_inputs_without_multimodal_data(agent_loop):
     assert worker._compute_multi_modal_inputs(SimpleNamespace(multi_modal_data=None), torch.tensor([1])) is None
 
 
+def test_hard_chunk_debug_compaction_preserves_raw_scoring(agent_loop):
+    import json
+
+    paths = [f"audio.zip!100:160044#{i * 2}:{(i + 1) * 2}" for i in range(3)]
+    info = {"audio_path": paths, "n_segments": 3, "chunking_method": "hard_nonoverlapping"}
+    parent_reference = "The exact full-parent reference."
+    rows = [
+        {
+            "data_source": "test",
+            "audio_path": path,
+            "extra_info": info,
+            "reward_model": {"ground_truth": parent_reference},
+        }
+        for path in paths
+    ]
+    texts = ["<verbatim>The exact</verbatim>", "<verbatim>full-parent</verbatim>", "<verbatim>reference.</verbatim>"]
+    outputs = [
+        SimpleNamespace(response_ids=[i], extra_fields={}, metrics=SimpleNamespace(generate_sequences=1.0))
+        for i in range(3)
+    ]
+    loop = agent_loop["ASRAgentLoop"]()
+    loop.config = SimpleNamespace(data=SimpleNamespace(version=2609))
+    loop.generate_segments = AsyncMock(return_value=(outputs, texts))
+    loop.tokenizer = SimpleNamespace(encode=lambda text, **kwargs: [30])
+    scorer = Mock(return_value={"score": 1.0, "n_err": 0, "n_ref": 5})
+    loop.run.__globals__["score_response"] = scorer
+
+    parent = {**rows[0], "audio_path": paths}
+    segments = [{"audio_path": path} for path in paths]
+    result = asyncio.run(loop.run({}, asr_validate=True, asr_segments=segments, **parent))
+
+    assert scorer.call_args.args[2] is texts
+    assert scorer.call_args.args[1]["reward_model"]["ground_truth"] == parent_reference
+    assert scorer.call_args.kwargs["extra_info"] == info
+    assert result.reward_score == 1.0
+    detail = json.loads(result.extra_fields["reward_extra_info"]["asr_detail"])
+    assert "parent_row" not in detail and "parent_info" not in detail
+    assert detail["extra_info"] == info
+    assert detail["segment_outputs"] == texts
+    assert [row["audio_path"] for row in detail["asr_segments"]] == paths
+
+
 def test_grouped_validation_retains_first_segments_features(agent_loop):
     features = {"input_audio_embeds": torch.ones(1, 16, 80)}
     outputs = [
@@ -196,7 +240,8 @@ def test_grouped_validation_retains_first_segments_features(agent_loop):
 
 
 @pytest.mark.parametrize("validate", [False, True])
-def test_both_modes_score_raw_json_and_parent_reference(agent_loop, validate):
+@pytest.mark.parametrize("segment_only", [False, True])
+def test_both_modes_score_raw_json_and_parent_reference(agent_loop, validate, segment_only):
     from recipe.phimm.agentic.scoring import score_response
 
     texts = ['{"language":"English","text":"hello"}', ""]
@@ -228,8 +273,17 @@ def test_both_modes_score_raw_json_and_parent_reference(agent_loop, validate):
     rows = [
         {"data_source": "test", "reward_model": {"ground_truth": "segment reference"}, "extra_info": {}} for _ in texts
     ]
+    if segment_only:
+        for index, row in enumerate(rows):
+            row.update(audio_path=f"parent.wav#{index}:{index + 1}")
+            row["extra_info"] = {"chunking_method": "hard_nonoverlapping", "audio_path": ["parent.wav"]}
     parent = {"ground_truth": "hello world"}
-    output = asyncio.run(loop.run({}, asr_validate=validate, asr_segments=rows, reward_model=parent, extra_info={}))
+    shared = {"data_source": "test", "reward_model": parent, "extra_info": rows[0]["extra_info"]}
+    transport = rows
+    if segment_only:
+        transport = [{"audio_path": row["audio_path"], "reward_model": row["reward_model"]} for row in rows]
+    output = asyncio.run(loop.run({}, asr_validate=validate, asr_segments=transport, **shared))
+    assert loop.generate_segments.call_args.args[0] == rows
     if not validate:
         assert len(output) == 2
         assert all(segment.reward_score == 0.5 for segment in output)
@@ -357,9 +411,42 @@ def test_segments_have_independent_contexts_and_aligned_actor_inputs(multi_turn_
 
 
 @pytest.mark.parametrize("validate", [False, True])
+def test_max_audio_duration_is_checked_per_segment(multi_turn_loop, validate):
+    import numpy as np
+
+    from recipe.phimm.utils.audio import load_audio
+
+    loop, rows, _ = multi_turn_loop
+    loop.config.data.max_audio_dur = 1
+    loop.generate_row.__globals__["load_audio"] = load_audio
+    for row in rows:
+        row.update(audio=np.zeros(12000, dtype=np.float32), sr=16000)
+    loop.processor = Mock(
+        side_effect=lambda **kwargs: {"input_ids": torch.tensor([[10]]), "attention_mask": torch.ones(1, 1)}
+    )
+    loop.processor.chat_template = "test"
+    loop.processor.apply_chat_template.return_value = "task<audio>"
+    loop.server_manager.generate = AsyncMock(
+        return_value=SimpleNamespace(token_ids=[900], log_probs=None, extra_fields={})
+    )
+
+    outputs, _ = asyncio.run(loop.generate_segments(rows, {}, validate=validate))
+
+    assert len(outputs) == 2  # Total 1.5s is allowed: each segment is 0.75s.
+    assert [len(call.kwargs["audio_data"][0][0]) for call in loop.server_manager.generate.call_args_list] == [12000] * 2
+    loop.processor.reset_mock()
+    loop.server_manager.generate.reset_mock()
+    rows[0]["audio"] = np.zeros(16001, dtype=np.float32)
+    with pytest.raises(ValueError, match="exceeds max_audio_dur=1"):
+        asyncio.run(loop.generate_row(rows[0], {}, validate=validate))
+    loop.processor.assert_not_called()
+    loop.server_manager.generate.assert_not_called()
+
+
+@pytest.mark.parametrize("validate", [False, True])
 def test_context_enters_user_prompt_and_scores_only_new_tokens(multi_turn_loop, validate):
     loop, rows, generated = multi_turn_loop
-    loop.config.asr = {"context_aware": True}
+    loop.config.asr = {"context_aware": {"enable": True, "validation_source": "generated"}}
     loop.rollout_config.prompt_length = 512
     outputs, texts = asyncio.run(loop.generate_segments(rows, {"logprobs": not validate}, validate=validate))
     requests = [call.kwargs for call in loop.server_manager.generate.call_args_list]
@@ -389,7 +476,7 @@ def test_context_enters_user_prompt_and_scores_only_new_tokens(multi_turn_loop, 
 
 def test_context_resets_between_parents_and_uses_only_previous_segment(multi_turn_loop):
     loop, rows, _ = multi_turn_loop
-    loop.config.asr = {"context_aware": True}
+    loop.config.asr = {"context_aware": {"enable": True, "validation_source": "generated"}}
     loop.rollout_config.prompt_length = 512
 
     async def evaluate():
@@ -556,7 +643,9 @@ def test_filler_filter_can_be_disabled_and_does_not_change_previous_text(multi_t
 @pytest.mark.parametrize("mode", ["text", "bias"])
 def test_response_window_reaches_prompts_and_resets_per_trajectory(multi_turn_loop, validate, mode):
     loop, rows, _ = multi_turn_loop
-    loop.config.asr = {"context_aware": {"enable": True, "mode": mode, "max_history": 2}}
+    loop.config.asr = {
+        "context_aware": {"enable": True, "mode": mode, "max_history": 2, "validation_source": "generated"}
+    }
     loop.rollout_config.prompt_length = 512
     transcripts = iter(["Alpha.", "Beta.", "Gamma.", "Delta."])
     loop.tokenizer.decode = lambda ids, **kwargs: next(transcripts)
@@ -617,7 +706,7 @@ def test_context_contains_only_transcript_and_preserves_raw_scoring(
     multi_turn_loop, validate, raw_response, transcript
 ):
     loop, rows, generated = multi_turn_loop
-    loop.config.asr = {"context_aware": True}
+    loop.config.asr = {"context_aware": {"enable": True, "validation_source": "generated"}}
     loop.rollout_config.prompt_length = 512
     loop.tokenizer.decode = lambda ids, **kwargs: raw_response if ids[0] == 900 else "current transcript"
     outputs, texts = asyncio.run(loop.generate_segments(rows, {"logprobs": True}, validate=validate))
@@ -640,6 +729,7 @@ def test_prefix_reaches_model(multi_turn_loop, validate):
         "context_aware": {
             "enable": True,
             "mode": "text",
+            "validation_source": "generated",
             "prefix": "Previous segment transcript (for context):",
         }
     }
@@ -653,7 +743,7 @@ def test_prefix_reaches_model(multi_turn_loop, validate):
 
 def test_context_counts_towards_prompt_limit(multi_turn_loop):
     loop, rows, _ = multi_turn_loop
-    loop.config.asr = {"context_aware": True}
+    loop.config.asr = {"context_aware": {"enable": True, "validation_source": "generated"}}
     text = loop.processor.apply_chat_template(rows[0]["prompt"], add_generation_prompt=True)
     loop.rollout_config.prompt_length = len(loop.tokenizer.encode(text)) + rows[0]["frames"] // 8 - 1
     with pytest.raises(ValueError, match="Audio prompt has"):
@@ -713,10 +803,11 @@ def test_greedy_baseline_uses_its_own_segment_context(multi_turn_loop, context_e
 
 @pytest.mark.parametrize("trajectory", ["sampled", "greedy", "validation"])
 @pytest.mark.parametrize("context_enabled", [False, True])
-def test_training_and_validation_share_history_flag(multi_turn_loop, trajectory, context_enabled):
+def test_training_and_validation_default_context_sources(multi_turn_loop, trajectory, context_enabled):
     loop, rows, _ = multi_turn_loop
     loop.config.asr = {"context_aware": {"enable": context_enabled}}
     loop.rollout_config.prompt_length = 512
+    uses_context = context_enabled and trajectory != "validation"
     if trajectory == "greedy":
         loop.run.__globals__["score_response"] = Mock(return_value={"score": 0.5})
         asyncio.run(loop.greedy_baseline({**rows[0], "asr_segments": rows}))
@@ -725,12 +816,12 @@ def test_training_and_validation_share_history_flag(multi_turn_loop, trajectory,
         outputs, _ = asyncio.run(loop.generate_segments(rows, {"logprobs": not validate}, validate=validate))
         assert [o.extra_fields["asr_previous_context"] for o in outputs] == [
             "",
-            "Previous context: transcript-900" if context_enabled else "",
+            "Previous context: transcript-900" if uses_context else "",
         ]
-    expected_prefix = "transcript-900" if context_enabled else ""
+    expected_prefix = "transcript-900" if uses_context else ""
     second_text = next(text[0][0] for text in loop.processor.calls if text[1][0][0] == rows[1]["frames"])
     assert second_text.endswith("<|im_start|>assistant\n")
-    assert (f"Previous context: {expected_prefix}<|im_end|>" in second_text) is context_enabled
+    assert (f"Previous context: {expected_prefix}<|im_end|>" in second_text) is uses_context
 
 
 def test_sampled_and_greedy_contexts_are_isolated(multi_turn_loop):
@@ -782,13 +873,387 @@ def test_segments_reject_empty_samples(multi_turn_loop):
     loop.server_manager.generate.assert_not_called()
 
 
+@pytest.mark.parametrize("trajectory", ["sampled", "greedy"])
+def test_reference_training_context_submits_all_segments_before_any_completes(multi_turn_loop, trajectory):
+    loop, rows, generated = multi_turn_loop
+    loop.config.asr = {"context_aware": {"enable": True, "training_source": "reference", "max_history": 1}}
+    loop.rollout_config.prompt_length = 512
+    rows[0]["asr_reference_text"] = "Annotated previous segment."
+    rows[1]["asr_reference_text"] = "Future reference."
+    original_generate = loop.server_manager.generate.side_effect
+    requests = []
+
+    async def run():
+        started = asyncio.Event()
+
+        async def generate(**request):
+            requests.append(request)
+            if len(requests) == len(rows):
+                started.set()
+            # A sequential implementation times out here: no response can
+            # finish until every segment has reached the inference server.
+            await asyncio.wait_for(started.wait(), timeout=5)
+            return await original_generate(**request)
+
+        loop.server_manager.generate.side_effect = generate
+        if trajectory == "greedy":
+            loop.run.__globals__["score_response"] = Mock(return_value={"score": 0.5})
+            text, result = await loop.greedy_baseline({**rows[0], "asr_segments": rows})
+            assert text == "\n".join(map(_json_output, ("transcript-900", "transcript-902")))
+            assert result["score"] == 0.5
+        else:
+            outputs, texts = await loop.generate_segments(rows, {"logprobs": True}, validate=False)
+            assert [o.response_ids for o in outputs] == generated
+            assert texts == [_json_output("transcript-900"), _json_output("transcript-902")]
+            assert [o.extra_fields["asr_previous_context"] for o in outputs] == [
+                "",
+                "Previous context: Annotated previous segment.",
+            ]
+
+    asyncio.run(run())
+    second_text = next(text[0][0] for text in loop.processor.calls if text[1][0][0] == 8)
+    assert "Previous context: Annotated previous segment." in second_text
+    assert "transcript-900" not in second_text and "reference-1" not in second_text
+    assert rows[1]["prompt"][-1]["content"] == "task<audio>"
+
+
+def test_reference_training_context_never_enters_validation(multi_turn_loop):
+    loop, rows, _ = multi_turn_loop
+    loop.config.asr = {"context_aware": {"enable": True, "training_source": "reference"}}
+    loop.rollout_config.prompt_length = 512
+    for row in rows:
+        row["asr_reference_text"] = "SECRET VALIDATION LABEL"
+    outputs, _ = asyncio.run(loop.generate_segments(rows, {}, validate=True))
+    assert [o.extra_fields["asr_previous_context"] for o in outputs] == ["", ""]
+    assert all("SECRET" not in text[0][0] for text in loop.processor.calls)
+
+
+@pytest.mark.parametrize("trajectory", ["sampled", "greedy", "validation"])
+def test_own_reference_text_builds_previous_only_prompts(multi_turn_loop, trajectory):
+    loop, rows, _ = multi_turn_loop
+    loop.config.asr = {
+        "context_aware": {
+            "enable": True,
+            "training_source": "reference",
+            "validation_source": "reference",
+            "max_history": 4,
+        }
+    }
+    loop.rollout_config.prompt_length = 512
+    rows[0]["asr_reference_text"] = "First reference."
+    rows[1]["asr_reference_text"] = "Future reference must never enter its own prompt."
+    outputs, _ = asyncio.run(
+        loop.generate_segments(rows, {}, validate=trajectory != "sampled", training_context=trajectory != "validation")
+    )
+    assert [output.extra_fields["asr_previous_context"] for output in outputs] == [
+        "",
+        "Previous context: First reference.",
+    ]
+    assert all("Future reference" not in text[0][0] for text in loop.processor.calls)
+
+
+@pytest.mark.parametrize("window,expected", [(1, ""), (2, "Previous context: First reference.")])
+def test_own_reference_text_history_keeps_empty_turns(multi_turn_loop, window, expected):
+    loop, rows, _ = multi_turn_loop
+    rows = [dict(rows[0], asr_reference_text=text) for text in ["First reference.", "", "Current."]]
+    prompts = loop._reference_prompts({"max_history": window}, rows)
+    assert prompts == ["", "Previous context: First reference.", expected]
+
+
+@pytest.mark.parametrize("trajectory", ["sampled", "greedy"])
+def test_original_single_clip_needs_no_reference_history(multi_turn_loop, trajectory):
+    loop, rows, _ = multi_turn_loop
+    loop.config.asr = {"context_aware": {"enable": True, "training_source": "reference"}}
+    row = dict(rows[0])
+    row.pop("asr_reference_text", None)
+    outputs, _ = asyncio.run(loop.generate_segments([row], {}, validate=trajectory == "greedy", training_context=True))
+    assert len(outputs) == 1
+    assert outputs[0].extra_fields["asr_previous_context"] == ""
+
+
+@pytest.mark.parametrize("invalid", [None, 1, ["text"]])
+def test_own_reference_text_rejects_malformed_segments_before_decode(multi_turn_loop, invalid):
+    loop, rows, _ = multi_turn_loop
+    loop.config.asr = {"context_aware": {"enable": True, "training_source": "reference"}}
+    rows[0]["asr_reference_text"] = "First reference."
+    rows[1]["asr_reference_text"] = invalid
+    with pytest.raises(ValueError, match="segment_reference_texts"):
+        asyncio.run(loop.generate_segments(rows, {}, validate=False))
+    loop.server_manager.generate.assert_not_called()
+
+
+@pytest.mark.parametrize("reference", [None, ["label"], [None], 1])
+@pytest.mark.parametrize("validate", [False, True])
+def test_reference_context_rejects_missing_or_malformed_data_before_generation(multi_turn_loop, reference, validate):
+    loop, rows, _ = multi_turn_loop
+    source_key = "validation_source" if validate else "training_source"
+    loop.config.asr = {"context_aware": {"enable": True, source_key: "reference"}}
+    rows[0]["asr_reference_text"] = "First label."
+    rows[1]["asr_reference_text"] = reference
+    with pytest.raises(ValueError, match="offline_reference_context"):
+        asyncio.run(loop.generate_segments(rows, {}, validate=validate))
+    loop.server_manager.generate.assert_not_called()
+
+
+@pytest.mark.parametrize("trajectory", ["sampled", "greedy", "validation"])
+@pytest.mark.parametrize(
+    "step,training_prompt",
+    [
+        (1, ""),
+        (200, ""),
+        (201, "Annotated text."),
+        (400, "Annotated text."),
+        (401, "transcript-900"),
+        (600, "transcript-900"),
+        (601, "transcript-900"),
+    ],
+)
+def test_context_schedule_boundaries_reach_sampled_greedy_and_validation(
+    multi_turn_loop, trajectory, step, training_prompt
+):
+    loop, rows, _ = multi_turn_loop
+    loop.config.asr = OmegaConf.create(
+        {
+            "context_aware": {
+                "enable": True,
+                "training_source": [
+                    {"start_step": 1, "source": None},
+                    {"start_step": 201, "source": "reference"},
+                    {"start_step": 401, "source": "generated"},
+                ],
+            }
+        }
+    )
+    loop.rollout_config.prompt_length = 512
+    # Context-off and generated phases must not require annotated data.
+    if training_prompt == "Annotated text.":
+        rows[0]["asr_reference_text"] = training_prompt
+        rows[1]["asr_reference_text"] = "Current label."
+    loop.run.__globals__["score_response"] = Mock(return_value={"score": 0.5})
+    if trajectory == "greedy":
+        asyncio.run(loop.greedy_baseline({**rows[0], "asr_segments": rows, "global_steps": step}))
+    else:
+        asyncio.run(
+            loop.run(
+                {"logprobs": trajectory == "sampled"},
+                asr_validate=trajectory == "validation",
+                asr_segments=rows,
+                extra_info={},
+                global_steps=step,
+            )
+        )
+    expected = "" if trajectory == "validation" else training_prompt
+    second_text = next(text[0][0] for text in loop.processor.calls if text[1][0][0] == 8)
+    assert ("Previous context:" in second_text) is bool(expected)
+    if expected:
+        assert f"Previous context: {expected}<|im_end|>" in second_text
+    assert loop.config.asr.context_aware.enable is True
+
+
+@pytest.mark.parametrize("trajectory", ["sampled", "greedy", "validation"])
+@pytest.mark.parametrize(
+    "step,validation_prompt",
+    [(0, ""), (1, ""), (200, ""), (201, "Annotated text."), (400, "Annotated text."), (401, "transcript-900")],
+)
+def test_validation_schedule_is_independent_of_training(multi_turn_loop, trajectory, step, validation_prompt):
+    loop, rows, _ = multi_turn_loop
+    loop.config.asr = OmegaConf.create(
+        {
+            "context_aware": {
+                "enable": True,
+                "training_source": "generated",
+                "validation_source": [
+                    {"start_step": 1, "source": None},
+                    {"start_step": 201, "source": "reference"},
+                    {"start_step": 401, "source": "generated"},
+                ],
+            }
+        }
+    )
+    loop.rollout_config.prompt_length = 512
+    if validation_prompt == "Annotated text.":
+        rows[0]["asr_reference_text"] = validation_prompt
+        rows[1]["asr_reference_text"] = "Current label."
+    loop.run.__globals__["score_response"] = Mock(return_value={"score": 0.5})
+    if trajectory == "greedy":
+        asyncio.run(loop.greedy_baseline({**rows[0], "asr_segments": rows, "global_steps": step}))
+    else:
+        asyncio.run(
+            loop.run(
+                {"logprobs": trajectory == "sampled"},
+                asr_validate=trajectory == "validation",
+                asr_segments=rows,
+                extra_info={},
+                global_steps=step,
+            )
+        )
+    expected = validation_prompt if trajectory == "validation" else "transcript-900"
+    second_text = next(text[0][0] for text in loop.processor.calls if text[1][0][0] == 8)
+    assert ("Previous context:" in second_text) is bool(expected)
+    if expected:
+        assert f"Previous context: {expected}<|im_end|>" in second_text
+
+
+@pytest.mark.parametrize(
+    "source,expected", [(None, ""), ("reference", "Annotated text."), ("generated", "transcript-900")]
+)
+def test_validation_fixed_sources_reach_prompt(multi_turn_loop, source, expected):
+    loop, rows, _ = multi_turn_loop
+    loop.config.asr = {"context_aware": {"enable": True, "validation_source": source}}
+    loop.rollout_config.prompt_length = 512
+    if source == "reference":
+        rows[0]["asr_reference_text"] = expected
+        rows[1]["asr_reference_text"] = "Current label."
+    outputs, _ = asyncio.run(loop.generate_segments(rows, {}, validate=True))
+    assert [o.extra_fields["asr_previous_context"] for o in outputs] == [
+        "",
+        f"Previous context: {expected}" if expected else "",
+    ]
+
+
+@pytest.mark.parametrize("source", [None, "None", "none"])
+def test_no_context_source_submits_segments_in_parallel(multi_turn_loop, source):
+    loop, rows, _ = multi_turn_loop
+    loop.config.asr = {"context_aware": {"enable": True, "training_source": source}}
+    loop.rollout_config.prompt_length = 512
+    original_generate = loop.server_manager.generate.side_effect
+
+    async def run():
+        started = asyncio.Event()
+        requests = []
+
+        async def generate(**request):
+            requests.append(request)
+            if len(requests) == len(rows):
+                started.set()
+            await asyncio.wait_for(started.wait(), timeout=5)
+            return await original_generate(**request)
+
+        loop.server_manager.generate.side_effect = generate
+        outputs, _ = await loop.generate_segments(rows, {"logprobs": True}, validate=False)
+        assert [o.extra_fields["asr_previous_context"] for o in outputs] == ["", ""]
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("trajectory", ["sampled", "greedy", "validation"])
+@pytest.mark.parametrize("mode", ["text", "bias"])
+@pytest.mark.parametrize("chain_size", [-1, 1, 2, 3, 10])
+def test_generated_context_parallel_chains_preserve_order_and_isolate_history(agent_loop, trajectory, mode, chain_size):
+    loop = agent_loop["ASRAgentLoop"]()
+    loop.config = OmegaConf.create(
+        {
+            "asr": {
+                "context_aware": {
+                    "enable": True,
+                    "mode": mode,
+                    "max_history": 2,
+                    "training_source": "generated",
+                    "validation_source": "generated",
+                    "chain_size": chain_size,
+                }
+            }
+        }
+    )
+    names = ["NVIDIA", "OpenAI", "Cytiva", "Pall", "Danaher"]
+    loop.tokenizer = SimpleNamespace(decode=lambda ids, **kwargs: names[ids[0]])
+    rows = [{"index": i} for i in range(len(names))]
+    size = len(rows) if chain_size == -1 else chain_size
+    heads = set(range(0, len(rows), size))
+    contexts, finished = {}, []
+
+    async def run():
+        all_heads_started, other_chains_finished = asyncio.Event(), asyncio.Event()
+        started = set()
+
+        async def generate(row, sampling_params, *, validate, previous_context):
+            i = row["index"]
+            assert validate == (trajectory != "sampled")
+            # Every prior segment in this chain must have completed first.
+            assert all(j in finished for j in range((i // size) * size, i))
+            contexts[i] = previous_context
+            started.add(i)
+            if heads <= started:
+                all_heads_started.set()
+            await all_heads_started.wait()  # A serial implementation deadlocks here when size < len(rows).
+            if len(heads) > 1 and i == 0:
+                await other_chains_finished.wait()  # Force completion out of input order.
+            finished.append(i)
+            if all(j in finished for j in range(size, len(rows))):
+                other_chains_finished.set()
+            return SimpleNamespace(response_ids=[i], extra_fields={"asr_previous_context": previous_context})
+
+        loop.generate_row = generate
+        return await asyncio.wait_for(
+            loop.generate_segments(
+                rows, {}, validate=trajectory != "sampled", training_context=trajectory != "validation"
+            ),
+            timeout=5,
+        )
+
+    outputs, texts = asyncio.run(run())
+    assert texts == names
+    assert [o.response_ids for o in outputs] == [[i] for i in range(len(rows))]
+    for i, output in enumerate(outputs):
+        history = names[max((i // size) * size, i - 2) : i]
+        if not history:
+            expected = ""
+        elif mode == "text":
+            expected = "Previous context: " + "\n".join(history)
+        else:
+            terms = ", ".join(f"*{name}*" for name in reversed(history))
+            expected = f"Pay extra attention to the following phrases/words: {terms}."
+        assert contexts[i] == output.extra_fields["asr_previous_context"] == expected
+    if len(heads) > 1:
+        assert finished[0] != 0
+
+
+@pytest.mark.parametrize("chain_size", [0, -2, True, False, 1.5, "2", None])
+def test_generated_context_rejects_invalid_chain_size(agent_loop, chain_size):
+    loop = agent_loop["ASRAgentLoop"]()
+    loop.config = SimpleNamespace(asr={"context_aware": {"enable": True, "chain_size": chain_size}})
+    loop.generate_row = AsyncMock()
+    with pytest.raises(ValueError, match="chain_size must be -1 or a positive integer"):
+        asyncio.run(loop.generate_segments([{}], {}, validate=False))
+    loop.generate_row.assert_not_called()
+
+
+def test_generated_chain_failure_cancels_other_chains(agent_loop):
+    loop = agent_loop["ASRAgentLoop"]()
+    loop.config = SimpleNamespace(asr={"context_aware": {"enable": True, "chain_size": 2}})
+    cancelled, started = [], []
+
+    async def run():
+        second_chain_started = asyncio.Event()
+
+        async def generate(row, *args, **kwargs):
+            started.append(row)
+            if row == 0:
+                await second_chain_started.wait()
+                raise RuntimeError("decode failed")
+            second_chain_started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                cancelled.append(row)
+                raise
+
+        loop.generate_row = generate
+        with pytest.raises(RuntimeError, match="decode failed"):
+            await asyncio.wait_for(loop.generate_segments(list(range(4)), {}, validate=False), timeout=5)
+
+    asyncio.run(run())
+    assert started == [0, 2]
+    assert cancelled == [2]
+
+
 def test_u2_validation_decodes_with_history_and_scores_full_reference_once(agent_loop):
     from recipe.phimm.agentic.scoring import score_response
 
     loop = agent_loop["ASRAgentLoop"]()
     loop.config = OmegaConf.create(
         {
-            "asr": {"context_aware": True},
+            "asr": {"context_aware": {"enable": True, "validation_source": "generated"}},
             "data": {},
             "rewards": {
                 "test": {
@@ -834,6 +1299,7 @@ def test_u2_validation_decodes_with_history_and_scores_full_reference_once(agent
 @pytest.mark.parametrize("validate", [False, True])
 def test_random_merge_audio_list_enters_context_decode_in_order(multi_turn_loop, validate):
     import datasets
+
     from recipe.phimm.agentic.dataset import ASRDataset
     from recipe.phimm.data.dataset import augment
     from recipe.phimm.tools.random_merge_list import random_merge
@@ -852,11 +1318,18 @@ def test_random_merge_audio_list_enters_context_decode_in_order(multi_turn_loop,
     dataset = ASRDataset.__new__(ASRDataset)
     dataset.ds, dataset.groups, dataset.prompt_key = prepared, None, "prompt"
     sample = dataset[0]
-    loop.config.asr = {"context_aware": True}
+    loop.config.asr = {"context_aware": {"enable": True, "validation_source": "generated"}}
     loop.rollout_config.prompt_length = 512
     frames = {"a.wav": 16, "b.wav": 8}
     loop.generate_segments.__globals__["load_audio"] = lambda row, duration: (frames[row["audio_path"]], 16000)
-    outputs, texts = asyncio.run(loop.generate_segments(sample["asr_segments"], {}, validate=validate))
+    from recipe.phimm.agentic.details import RUNTIME_FIELDS
+
+    shared = {key: value for key, value in sample.items() if key not in RUNTIME_FIELDS}
+    rows = [
+        {**shared, **s, "extra_info": {**shared["extra_info"], **s.get("extra_info", {})}}
+        for s in sample["asr_segments"]
+    ]
+    outputs, texts = asyncio.run(loop.generate_segments(rows, {}, validate=validate))
     assert len(outputs) == 2
     previous_text = json.loads(texts[0])["text"]
     assert [out.extra_fields["asr_previous_context"] for out in outputs] == ["", f"Previous context: {previous_text}"]

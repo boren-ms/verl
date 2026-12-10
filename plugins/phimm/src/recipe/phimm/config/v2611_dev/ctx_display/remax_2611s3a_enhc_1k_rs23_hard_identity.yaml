@@ -1,0 +1,17 @@
+# @package _global_
+# Hard audio augmentation with identity text normalization for training rewards.
+# Shared text_norm applies to char, word, deletion, insertion and keyword measures.
+defaults:
+  - remax_2611s3a_enhc_1k_rs23_hard@_global_
+  - _self_
+
+rewards:
+  train_librispeech:
+    reward_kwargs:
+      text_norm: identity
+  train_aishell1_char:
+    reward_kwargs:
+      text_norm: identity
+
+trainer:
+  experiment_name: remax_2611s3a_enhc_1k_rs23_hard_identity

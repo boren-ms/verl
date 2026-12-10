@@ -1,0 +1,18 @@
+{
+  "source": "User-provided Step40 baseline EER reference table",
+  "model_label": "2611-stage3-v2",
+  "checkpoint_step": 40,
+  "metric": "EER",
+  "reported_average_percent": 23.08,
+  "dataset_percent": {
+    "banking": 8.28,
+    "medical": 6.73,
+    "meetings": 23.04,
+    "product": 32.2,
+    "shiproom": 45.16
+  },
+  "precision": "Two-decimal percentages supplied; unrounded rates and native counts unavailable",
+  "native_scorer_settings": "Not established from supplied reference table; do not infer equality with local fixed-code settings",
+  "independently_rescored": false,
+  "equal_average_of_supplied_percent": 23.082
+}

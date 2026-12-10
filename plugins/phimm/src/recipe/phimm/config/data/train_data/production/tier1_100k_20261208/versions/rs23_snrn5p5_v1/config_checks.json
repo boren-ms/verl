@@ -1,0 +1,41 @@
+{
+  "status": "passed",
+  "checks": [
+    {
+      "config": "v2611_dev/ctx_display/remax_2611s3a_tier1_5k_rs23_snrn5p5",
+      "recipe_sha256": "dde9de5b29a02fcbd8b8485f548a6736c91aa4f2eaabbcb502835c416865ee74",
+      "training_parent_rows": 40000,
+      "samples_per_locale": 5000,
+      "training_steps": 312,
+      "training_locales": 8,
+      "validation_locales": 14,
+      "validation_datasets": 73,
+      "ter_memberships": 45,
+      "eer_memberships": 44,
+      "names_unique": 81,
+      "max_datasource_name_length": 20,
+      "validation_audio_references_prompts_scorers_and_memberships_preserved": true,
+      "runtime_metadata_minimal": true,
+      "hydra_compose": "passed"
+    },
+    {
+      "config": "v2611_dev/ctx_display/remax_2611s3a_tier1_100k_rs23_snrn5p5",
+      "recipe_sha256": "f4e2f7a188c4381d94ec93479776f8d0e31c2c96f616c365b6e6dc18c0ec4d98",
+      "training_parent_rows": 800000,
+      "samples_per_locale": 100000,
+      "training_steps": 6250,
+      "training_locales": 8,
+      "validation_locales": 14,
+      "validation_datasets": 73,
+      "ter_memberships": 45,
+      "eer_memberships": 44,
+      "names_unique": 81,
+      "max_datasource_name_length": 20,
+      "validation_audio_references_prompts_scorers_and_memberships_preserved": true,
+      "runtime_metadata_minimal": true,
+      "hydra_compose": "passed"
+    }
+  ],
+  "datasource_mapping": "datasource_names.json",
+  "training_launched": false
+}

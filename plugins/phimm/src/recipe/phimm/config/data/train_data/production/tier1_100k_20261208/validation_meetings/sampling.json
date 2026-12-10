@@ -1,0 +1,232 @@
+{
+  "name": "tier1_dtest_meetings",
+  "selection": "Conversation_OnlineMeetings DTEST only: one dataset per Tier 1 locale, all rows; excludes CS Product and CS Shiproom.",
+  "materialized_jsonl": false,
+  "source_config": "../versions/rs23_snrn5p5_v1/tier1_dtest_compact.yaml",
+  "source_config_sha256": "192004d9c9d59724be1d1c9787086761d51110c9f105efe976fae55c81470f40",
+  "locales": {
+    "en-US": {
+      "yaml": "en-US.yaml",
+      "datasets": [
+        {
+          "data_source": "val_en_us_meet",
+          "jsonl": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/en-US/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection.jsonl",
+          "reward": "en_us_entity",
+          "parent_rows": 10,
+          "audio_segments": 740
+        }
+      ],
+      "parent_rows": 10,
+      "audio_segments": 740,
+      "yaml_sha256": "f6f4d6b45c3692c9ea33050d9f406a9cd84a827e003cbf6a2a3d2fa1959ae667"
+    },
+    "ar-SA": {
+      "yaml": "ar-SA.yaml",
+      "datasets": [
+        {
+          "data_source": "val_ar_sa_meet",
+          "jsonl": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/ar-SA/Conversation_OnlineMeetings_DTEST_FY24Q2_ar-SA.jsonl",
+          "reward": "ar_sa_entity",
+          "parent_rows": 59,
+          "audio_segments": 735
+        }
+      ],
+      "parent_rows": 59,
+      "audio_segments": 735,
+      "yaml_sha256": "dfc23390da12e6b84d33f8a324d4c96078f353eb6f0d55d98ac5f72d816f2fb8"
+    },
+    "de-DE": {
+      "yaml": "de-DE.yaml",
+      "datasets": [
+        {
+          "data_source": "val_de_de_meet",
+          "jsonl": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/de-DE/Conversation_OnlineMeetings_DTEST_FY24Q3_de-DE_DTEST_OfflineDataCollection.jsonl",
+          "reward": "de_de_entity",
+          "parent_rows": 60,
+          "audio_segments": 766
+        }
+      ],
+      "parent_rows": 60,
+      "audio_segments": 766,
+      "yaml_sha256": "5d88cbe6caf34599bdd246c2a562ecf4c2d058b73d1dc3ebd157798adbc76ec5"
+    },
+    "en-GB": {
+      "yaml": "en-GB.yaml",
+      "datasets": [
+        {
+          "data_source": "val_en_gb_meet",
+          "jsonl": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/en-GB/Conversation_OnlineMeetings_DTEST_FY23Q1_en-GB_DTEST.jsonl",
+          "reward": "en_gb_entity",
+          "parent_rows": 63,
+          "audio_segments": 776
+        }
+      ],
+      "parent_rows": 63,
+      "audio_segments": 776,
+      "yaml_sha256": "56286d995a5f2ae9b756f7fe8966902837b44933ac8846abd4fa6663924d321d"
+    },
+    "en-IN": {
+      "yaml": "en-IN.yaml",
+      "datasets": [
+        {
+          "data_source": "val_en_in_meet",
+          "jsonl": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/en-IN/Conversation_OnlineMeetings_DTEST_FY24Q2_en-IN.jsonl",
+          "reward": "en_in_entity",
+          "parent_rows": 57,
+          "audio_segments": 752
+        }
+      ],
+      "parent_rows": 57,
+      "audio_segments": 752,
+      "yaml_sha256": "3dfafc66025ac83beabf95ca4b0c62de33fb869ee8d3410617c1547e6a39bd43"
+    },
+    "es-ES": {
+      "yaml": "es-ES.yaml",
+      "datasets": [
+        {
+          "data_source": "val_es_es_meet",
+          "jsonl": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/es-ES/Conversation_OnlineMeetings_DTEST_FY22Q4_es-ES_DTEST.jsonl",
+          "reward": "es_es_entity",
+          "parent_rows": 60,
+          "audio_segments": 790
+        }
+      ],
+      "parent_rows": 60,
+      "audio_segments": 790,
+      "yaml_sha256": "21a0018225bf34a80cef17720077c20019919f68005177660306ba80b9fe5768"
+    },
+    "es-MX": {
+      "yaml": "es-MX.yaml",
+      "datasets": [
+        {
+          "data_source": "val_es_mx_meet",
+          "jsonl": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/es-MX/Conversation_OnlineMeetings_DTEST_FY23Q1_es-MX_DTEST.jsonl",
+          "reward": "es_mx_entity",
+          "parent_rows": 60,
+          "audio_segments": 735
+        }
+      ],
+      "parent_rows": 60,
+      "audio_segments": 735,
+      "yaml_sha256": "9b1e0ffd674362bf8d6571b176d8448d867e30fe3853cdc92642649537535b9a"
+    },
+    "fr-FR": {
+      "yaml": "fr-FR.yaml",
+      "datasets": [
+        {
+          "data_source": "val_fr_fr_meet",
+          "jsonl": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/fr-FR/Conversation_OnlineMeetings_DTEST_FY23Q1_fr-FR_DTEST.jsonl",
+          "reward": "fr_fr_entity",
+          "parent_rows": 11,
+          "audio_segments": 853
+        }
+      ],
+      "parent_rows": 11,
+      "audio_segments": 853,
+      "yaml_sha256": "f51260e985cc451bc8ee3c595e52ee4b8dbe98bcf6c55b3ccf7564bf1b75f245"
+    },
+    "hi-IN": {
+      "yaml": "hi-IN.yaml",
+      "datasets": [
+        {
+          "data_source": "val_hi_in_meet",
+          "jsonl": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/hi-IN/Conversation_OnlineMeetings_DTEST_FY24Q2_hi-IN.jsonl",
+          "reward": "hi_in_entity",
+          "parent_rows": 55,
+          "audio_segments": 741
+        }
+      ],
+      "parent_rows": 55,
+      "audio_segments": 741,
+      "yaml_sha256": "353c2c979d7bfab715a5056c5b6bc7666f0c615854400101c231ec37effa8f06"
+    },
+    "it-IT": {
+      "yaml": "it-IT.yaml",
+      "datasets": [
+        {
+          "data_source": "val_it_it_meet",
+          "jsonl": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/it-IT/Conversation_OnlineMeetings_DTEST_FY23Q1_it-IT_DTEST.jsonl",
+          "reward": "it_it_entity",
+          "parent_rows": 65,
+          "audio_segments": 825
+        }
+      ],
+      "parent_rows": 65,
+      "audio_segments": 825,
+      "yaml_sha256": "4cfb69ea1faba8023340e36332e68e5b002d1c15e01059fa99f97ae684e9b2e5"
+    },
+    "ja-JP": {
+      "yaml": "ja-JP.yaml",
+      "datasets": [
+        {
+          "data_source": "val_ja_jp_meet",
+          "jsonl": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/ja-JP/Conversation_OnlineMeetings_DTEST_FY23Q1_ja-JP_DTEST.jsonl",
+          "reward": "ja_jp_entity",
+          "parent_rows": 24,
+          "audio_segments": 590
+        }
+      ],
+      "parent_rows": 24,
+      "audio_segments": 590,
+      "yaml_sha256": "f97808b2e3e08eda4641bd1d2a33fc8b2233d5727245bf4ff72260ba7e171a49"
+    },
+    "ko-KR": {
+      "yaml": "ko-KR.yaml",
+      "datasets": [
+        {
+          "data_source": "val_ko_kr_meet",
+          "jsonl": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/ko-KR/Conversation_OnlineMeetings_DTEST_FY23Q1_ko-KR_DTEST.jsonl",
+          "reward": "ko_kr_entity",
+          "parent_rows": 24,
+          "audio_segments": 556
+        }
+      ],
+      "parent_rows": 24,
+      "audio_segments": 556,
+      "yaml_sha256": "ff3b1a011d9c22682162f71ef49ded5882bd191b9c2a715f7edc8c853215dd2c"
+    },
+    "pt-BR": {
+      "yaml": "pt-BR.yaml",
+      "datasets": [
+        {
+          "data_source": "val_pt_br_meet",
+          "jsonl": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/pt-BR/Conversation_OnlineMeetings_DTEST_FY23Q1_pt-BR_DTEST.jsonl",
+          "reward": "pt_br_entity",
+          "parent_rows": 59,
+          "audio_segments": 774
+        }
+      ],
+      "parent_rows": 59,
+      "audio_segments": 774,
+      "yaml_sha256": "0508f6b9151816fcaf9ca4884b38f1297a8124a82077270c512772d8e0f2fb2b"
+    },
+    "zh-CN": {
+      "yaml": "zh-CN.yaml",
+      "datasets": [
+        {
+          "data_source": "val_zh_cn_meet",
+          "jsonl": "az://orngwus2cresco/data/boren/data/Evaluation/dtest_tiers_20261203_v1/tier1/zh-CN/Conversation_OnlineMeetings_DTEST_FY22Q4_zh-CN_DTEST.jsonl",
+          "reward": "zh_cn_entity",
+          "parent_rows": 54,
+          "audio_segments": 800
+        }
+      ],
+      "parent_rows": 54,
+      "audio_segments": 800,
+      "yaml_sha256": "e229b797098e753941664355dc9dd477432a05ce9596d6ea3e89b39f582542f5"
+    }
+  },
+  "distinct_datasets": 14,
+  "locale_count": 14,
+  "ter_memberships": 14,
+  "eer_memberships": 14,
+  "runtime_extra_info": [
+    "id",
+    "language",
+    "keywords",
+    "parent_audio_path"
+  ],
+  "status": "verified",
+  "total_parent_rows": 661,
+  "total_audio_segments": 10433
+}

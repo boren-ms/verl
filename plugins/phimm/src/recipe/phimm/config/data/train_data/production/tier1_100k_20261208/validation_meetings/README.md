@@ -1,0 +1,23 @@
+# Tier 1 meetings validation
+
+Conversation_OnlineMeetings DTEST only: one dataset per Tier 1 locale,
+14 locales and 14 distinct source datasets. CS Product and CS Shiproom are
+excluded. All rows in each retained source are used.
+Existing Orange JSONL and audio are reused without copying or augmentation.
+
+Each `<locale>.yaml` is independently loadable. `tier1_dtest_meetings.yaml`
+combines all sources. Include `validation.yaml@_global_` after an experiment
+base to install the matching TER/EER reward routing. Both suites contain all
+14 datasets; EER uses the existing strict nondisfluency Display-reference scorer.
+
+Prompts and language come from `add_task_info`. The formatter retains its default
+`id`, `language`, `keywords`, plus `parent_audio_path` for recording grouping.
+`sampling.json` records source paths and verified recording/segment counts.
+
+The current 25K-per-training-locale experiment (200,000 training rows) is
+`v2611_dev/ctx_display/remax_2611s3a_tier1_25k_rs23_snrn5p5_meetings.yaml`.
+The earlier 5K-per-locale experiment remains available.
+
+Verified totals: **661 parent recordings and 10,433 audio segments**.
+Per-locale counts are in `sample_distribution.csv` and `sampling.json`. All
+source JSONL rows were checked; the real loader formatted three rows per source.

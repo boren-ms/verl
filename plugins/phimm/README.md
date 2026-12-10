@@ -25,6 +25,8 @@ corpus metrics, durable checkpoint resume and validation artifacts.
 
 See [REFACTOR.md](REFACTOR.md) for the dependency boundaries, removals and local
 validation limits. Historical reproduction reports remain unchanged.
+See [REFERENCE_CONTEXT.md](REFERENCE_CONTEXT.md) for parallel segment rollout
+with fixed preceding-reference context and its offline data preparation.
 
 Install into the existing GPU environment without replacing its dependencies:
 
@@ -47,6 +49,234 @@ The ASR scorer computes the delta/absolute vote reward. The
 trainer passes the baseline score to the standard ReMax advantage estimator.
 Validation groups and sorts segments before scoring full parent references;
 corpus error rates use summed error/reference counts.
+
+Audio references support dictionaries, plain strings and JSON-encoded settings.
+The `audio_path` value in a JSONL row can contain a plain path or a JSON string:
+
+```jsonl
+{"audio_path": "clip.wav", "text": "reference"}
+{"audio_path": "{\"audio_path\": \"clip.wav#0:5\", \"aresample\": 44100, \"snr\": [0, 12]}", "text": "reference"}
+```
+
+Plain files, Blob URIs, archive/chunk references, concatenation and nested
+`#start:end` selectors retain their existing formats inside `audio_path`.
+Selectors appended after the closing JSON brace are rejected. Only flat
+`start` and `end` fields are accepted; nested `time_range` is rejected.
+Numbers are seconds; quoted strings ending with `%` are percentages. Both
+endpoints must use the same unit. Omitted/null endpoints mean beginning/end.
+
+| `start` / `end` | Selection |
+| --- | --- |
+| `0` / `10` | First 10 seconds |
+| `"10%"` / `"90%"` | Middle 80% |
+| `0` / `-1` | Exclude the last second |
+| `"10%"` / `"-10%"` | Trim 10% at both ends |
+
+Use the `audio_augment` data block to assign post-load settings without
+rewriting source manifests or decoding audio during dataset mapping:
+
+```yaml
+post_process:
+  audio_augment:
+    aresample: 44100
+    atempo: [0.9, 1.1]
+    volume: [0.8, 1.2]
+    highpass: [60, 120]
+    lowpass: [6000, 7500]
+    equalizer:
+      f: [300, 3000]
+      t: q
+      w: [0.5, 2]
+      g: [-6, 6]
+    aecho:
+      delays: [30, 100]
+      decays: [0.1, 0.3]
+    snr: [0, 12]
+    anoisesrc:
+      color: white
+```
+
+Each numerical setting, including `snr`, accepts a scalar value or `[min, max]`.
+The `audio_augment` block independently samples
+values uniformly for each utterance/segment during dataset mapping. Its optional
+`seed` defaults to 0; draws depend on the seed and source-row index and are stable
+across map worker counts. Audio loading uses the stored values without drawing
+new parameter values. `aresample` and
+`asetrate` ranges sample integer Hz uniformly, including both endpoints.
+`opus.bitrate` ranges similarly sample integer bits/second.
+Other ranges sample continuous values in their stated units. `[x, x]` fixes a
+value. Direct structured audio references that bypass this block still resolve
+ranges at load time. FFmpeg noise realizations use NumPy's worker random state
+and remain fresh on each load, even with a fixed SNR. Categorical and boolean
+settings remain fixed.
+
+These named FFmpeg filters and options are supported:
+
+| Setting | Meaning / supported options |
+| --- | --- |
+| `aresample` | Positive integer output sampling rate in Hz; scalar or range |
+| `asetrate` | Positive integer declared sampling rate; changes pitch and duration |
+| `atempo` | Tempo factor, 0.5–100; preserves pitch |
+| `volume` | Nonnegative linear amplitude multiplier |
+| `highpass`, `lowpass` | Cutoff Hz, positive and below the sampled Nyquist frequency |
+| `equalizer` | `f` Hz, `w` width, `g` dB; `t`: `q` (default), `h`, `o`, `s`, `k` |
+| `aecho` | `in_gain`, `out_gain` in 0–1; `delays` in (0, 90000] ms; `decays` in 0–1 |
+| `adelay` | `delays` ms, `all` boolean; inserts leading silence |
+| `acompressor` | `threshold` amplitude, `ratio`, `attack`/`release` ms, `makeup` multiplier |
+| `alimiter` | `limit` amplitude, `attack`/`release` ms, `level`/`latency` booleans |
+| `loudnorm` | `I` target LUFS (-70 to -5), `TP` dBTP (-9 to 0), `LRA` LU (1–50) |
+| `afftdn` | `nr` noise reduction dB (0.01–97), `nf` noise floor dB (-80 to -20) |
+| `afade` | `t`: `in`/`out`; `d` duration seconds, optional `st` start seconds |
+| `apad` | Required `pad_dur` seconds; adds trailing silence |
+| `areverse` | Boolean; reverses sample order |
+| `snr` | Target signal-to-noise ratio in dB; scalar or range; lower adds stronger noise |
+| `anoisesrc` | Optional `color`: white/pink/brown/blue/violet/velvet; requires `snr` |
+| `opus` | Required `bitrate`: integer bits/second (6000–510000), scalar or range; real libopus encode/decode |
+| `reverb` | Exactly one of `manifest` (JSONL catalog) or `rir_path` (path or uniformly sampled path list); optional `wet` in [0,1], scalar or range |
+
+Nested option numbers also accept ranges. For example:
+
+```yaml
+post_process:
+  audio_augment:
+    acompressor:
+      threshold: [0.08, 0.2]
+      ratio: [2, 4]
+      attack: [5, 20]
+      release: [50, 200]
+    alimiter:
+      limit: [0.8, 1.0]
+      level: false  # Disable automatic level compensation.
+      latency: true
+    loudnorm:
+      I: [-24, -16]
+      TP: -1.5
+      LRA: 11
+```
+
+Unspecified options use FFmpeg defaults. `aecho.delays` and `decays` ranges
+configure one sampled echo tap, rather than a list of multiple taps.
+`afade: {t: out, d: [0.1, 0.3]}` fades relative to the actual clip end;
+providing `st` uses an absolute start time instead. `asetrate` changes both
+pitch and speed; `atempo` changes speed while preserving pitch.
+
+All resampling and enhancement run through FFmpeg subprocesses. Python passes
+samples, selects settings and computes the SNR gain; FFmpeg performs all
+waveform transformations, RMS measurement (`astats`), noise generation
+(`anoisesrc`) and mixing (`pan`). There is no Python waveform-processing
+fallback for these operations. Install `ffmpeg` on PATH or set `FFMPEG_BINARY`
+to its executable. The training Dockerfile installs FFmpeg. Commands run as
+argument lists without a shell.
+
+Processing order: existing decoding/range selection/concatenation → `aresample`
+→ `asetrate` → high/low-pass → equalizer → tempo → volume → echo/delay →
+compressor/limiter → loudness normalization → denoising → padding → fade →
+reverse → measured-RIR reverberation → lossy Opus round trip → sampled-SNR noise → model input conversion to 16 kHz. Thus SNR is
+measured against the waveform after all configured effects. White noise uses
+FFmpeg's uniformly distributed samples. Noise power is measured on its finite
+waveform, then scaled to meet `SNR_dB = 10*log10(signal_power/noise_power)`.
+Silence stays silent. The mix is not clipped or peak-normalized. Later model
+rate conversion may change SNR.
+
+Duration queries for time-changing effects return a deterministic preview at
+the longest configured settings, without consuming augmentation randomness.
+Actual training durations come from the processed waveforms. Other duration
+queries use the existing header/selector path.
+
+For combined training distortion, use the SC23 preset
+`v2611_dev/earnings/prompt_ctx/fisher/remax_fisher_sc23_v0_sr441_hard`.
+It retains the original SC23 data, model, target and CORAAL validation, while
+applying these independently sampled settings to every training segment:
+
+```yaml
+audio_augment:
+  seed: 0
+  snr: [-10, 0]           # dB, white noise added after Opus
+  aresample: 44100
+  highpass: [200, 400]       # Hz
+  lowpass: [2800, 3800]     # Hz
+  atempo: [0.85, 1.15]      # pitch-preserving speaking rate
+  aecho:
+    in_gain: 0.8
+    out_gain: 0.7
+    delays: [40, 150]      # ms, one echo tap
+    decays: [0.1, 0.3]
+  opus:
+    bitrate: [8000, 16000] # bits/second
+```
+
+Opus requires an FFmpeg build with the `libopus` encoder. It uses constant
+bitrate speech mode, encodes at 48 kHz, and decodes back to the waveform's
+pre-codec sample rate and sample count. Ogg codec-delay metadata preserves
+alignment; resampling rounding is trimmed/padded only at the end. It adds no
+time-stretching beyond configured `atempo` and no echo beyond configured
+`aecho`. Compression here means lossy coding, distinct from the existing
+`acompressor` dynamic-range filter. This preset adds white noise at uniformly
+sampled SNR [-10, 0] dB, with a fresh noise realization per load.
+
+The `remax_fisher_sc23_v0_sr441_hard_v2` preset retains these effects and adds
+measured BUT ReverbDB reverberation to every training segment:
+
+```yaml
+reverb:
+  manifest: az://orngwus2cresco/data/boren/data/augmentation/but_reverbdb_19_06_v1/manifest.jsonl
+  wet: [0.5, 1.0]
+```
+
+The JSONL manifest has one `audio_path` per RIR; paths can use the existing
+`archive.zip!byte_offset:byte_length` reference format. Dataset preparation
+reads the catalog once, uniformly selects one RIR per source segment and stores
+its scalar `reverb.rir_path` and sampled wet mix with the other settings. The
+seed and map-worker determinism follow `audio_augment`. Loading a prepared
+segment reuses the selected room; direct references can also specify a single
+`rir_path` or a list of candidate paths. These lists select categorical paths,
+whereas numeric two-element lists remain uniform numeric ranges.
+
+RIRs must be nonempty finite mono waveforms with positive energy, at most
+30 seconds long. They are cached per worker and resampled to the current audio
+rate through FFmpeg when necessary. NumPy FFT convolution processes channels
+independently. The absolute RIR peak is aligned to the original speech position;
+the result retains exactly the pre-reverb sample count, discarding the tail
+beyond the segment boundary. The wet signal is RMS-matched to the dry signal
+per channel before mixing: `(1-wet)*dry + wet*reverberant`. `wet=1` is fully
+reverberant; `wet=0` bypasses RIR loading. Noise SNR is measured after reverb and
+Opus. Reverberation changes neither the transcript nor duration-preview bounds.
+
+Prepare the official BUT ReverbDB RIR archive with
+`plugins/phimm/scripts/prepare_but_reverbdb.py --archive <download.tgz>
+--output-dir <new-directory> --reference-root <blob-directory>`. The script
+keeps only RIR WAVs, preserves their original bytes, verifies every ZIP byte
+range and emits `rirs.zip`, `manifest.jsonl`, `provenance.json` and attribution.
+The provenance records archive/bundle/manifest SHA256 values and per-RIR hashes,
+rooms, rates and peak positions. The official dataset page lists CC BY 4.0;
+retain attribution and cite Szőke et al., DOI:10.1109/JSTSP.2019.2917582.
+The prepared `but_reverbdb_19_06_v1` catalog contains 2,325 original mono RIRs
+at 16 kHz from nine rooms. Its adjacent `provenance.json` records the source
+archive SHA256 `d0d14cdd626b4b05401027c5a774b4f24369f4ea38f57480c6fc6e04e9f3f5b5`.
+
+The block converts scalar paths to a one-element list of dictionaries and
+converts segment lists entry by entry, preserving their order and boundaries:
+
+```yaml
+audio_path:
+  - audio_path: clip.wav
+    aresample: 44100
+    atempo: 1.02  # Example stored draw from [0.9, 1.1].
+    snr: 7.4      # Example stored draw from [0, 12].
+```
+
+Sampled numeric settings are stored as scalar values in the mapped dictionaries.
+Integer rates and floating-point effect values use consistent types across sources
+so Arrow can align their schemas.
+
+Explicit block settings override existing settings. `audio_augment: {}` wraps
+paths without adding effects. Arrow-inserted null optional fields are treated
+as unset. Mapping runs after path mapping/field renaming and before caching
+and RL formatting. Caching deduplicates physical files and retains settings;
+audio loading applies the stored parameters. Source manifests are not
+rewritten. The old `audio_load`, `sr`, `snr_db` and `ffmpeg_filters` interfaces
+are rejected; use `audio_augment` with named FFmpeg settings instead.
+
 The default U2 cohort uses
 `openlong_all_2parents_error_2609r2b_u2.yaml`: 1,085 unchanged audio clips
 from eight parent recordings, with the original full reference repeated on
@@ -330,7 +560,24 @@ preparation workflow. See [offline SVAD segmentation](src/recipe/phimm/utils/sva
 for dependencies, boundary behavior, and configuration. It uses the supported
 `file#start:end` selector syntax.
 
-Random Segment, Smart VAD, and Random Merge run only in offline tools, never in the
+For random splitting during dataset loading, use the `pre_process.random_split`
+block (for example, `/data/train_data/rand_split/fisher_rs23`):
+
+```yaml
+pre_process:
+  random_split:
+    count: [2, 3]    # Inclusive, uniformly sampled segment count.
+    seed: 42
+```
+
+The block only replaces `audio_path` with an ordered list of percentage ranges
+covering 0%–100%, using uniform random cut positions. It does not read audio
+or duration metadata, enforce a minimum length, or add metadata fields.
+Splits are fixed by seed and row index during loading,
+so rollouts and the baseline share the same audio. They do not change per epoch.
+Use this block before `verl_format` and on scalar, unsplit audio sources.
+
+The existing Random Segment, Smart VAD, and Random Merge transforms run only in offline tools, never in the
 training loader's `pre_process` or `post_process` blocks. For a **new** dataset
 or segmentation range, start from the raw base with a preparation plan:
 
@@ -457,6 +704,92 @@ must describe the selected source's duration.
 The training loader consumes the saved list unchanged. All sampled rollouts,
 greedy baselines and epochs reuse the same saved boundaries; validation is
 never randomly augmented. The normal per-segment token limits still apply.
+
+### Locale script hints
+
+Pass an explicit `locale` to `add_task_info` to append MoE's script guidance:
+
+```yaml
+add_task_info:
+  style: display
+  language: Chinese
+  lang_hint: true
+  locale: zh-TW
+```
+
+This produces:
+
+```text
+Transcribe the audio clip into text.<audio>
+The language is Chinese. Use Traditional Chinese for the transcription.
+```
+
+Locale matching is case-insensitive. The MoE mappings cover Bosnian/Croatian/
+Maltese Latin script, Kazakh/Kyrgyz/Serbian Cyrillic script, Traditional Chinese
+for `zh-TW`/`zh-HK`, and Simplified Chinese for `yue-CN`.
+Omitting `locale` or using an unmapped locale leaves the prompt unchanged.
+The option applies to `verb`, `lex`, and `display`; it does not infer a locale
+from row metadata or convert references or output text.
+
+`language` also accepts hyphenated locale IDs: `zh-TW` resolves to Chinese,
+`zh-HK` to Cantonese, and `sr-Cyrl-RS` to Serbian. When `locale` is omitted,
+a locale supplied as `language` supplies the script hint too. Known multiword
+names such as `Tok Pisin` and `Norwegian Bokmål` remain one language; `en_fr`
+and `English French` still describe code-switching.
+
+Set `output_locale: zh-TW` separately to format the assistant reference as
+`<src=Chinese><tgt=Taiwanese>` using MoE's output-label convention. `zh-CN`
+uses `<src=Chinese><tgt=Mandarin>`; `zh-HK`/`yue-CN` use Cantonese. This changes
+the label only, preserving transcript text, foreign-language components, and
+explicit translation targets. Leaving `output_locale` unset retains existing
+assistant labels, allowing prompt-only comparisons.
+
+The Tier generator passes both locales and retains the prompt produced by
+`add_task_info`. Scorer routing remains independent: it uses the actual data
+locale, including `sr-RS` and the TER `ha-NE` → `ha-NG` alias. Existing generated
+evaluation configurations are preserved; generating a new configuration opts
+into this behavior.
+
+### Target-language-only transcription prompts
+
+Use `target_only` to explicitly ask the model to omit speech
+outside the configured target languages, without translating it:
+
+```yaml
+add_task_info:
+  style: verb
+  language: English
+  lang_hint: true
+  target_only: true
+```
+
+This adds `Transcribe only speech in English. Omit speech in all other languages
+without translating it.` on a new line after the language hint. The flag defaults to false and works
+with `verb`, `lex`, and `display`. It requires `lang_hint: true` and explicit
+known target languages. Set `language: en_fr` (or `language: English French`)
+to allow both English and French; `en_fr_zh` allows English, French, and Chinese.
+For example:
+
+```yaml
+add_task_info:
+  style: verb
+  language: en_fr
+  lang_hint: true
+  target_only: true
+```
+
+The prompt ends with:
+
+```text
+The languages are English and French.
+Transcribe only speech in English and French. Omit speech in all other languages without translating it.
+```
+
+For merged audio,
+the configured targets take precedence over the source-language union.
+The flag guides generation only: it does not filter audio, rewrite reference
+text/components, or guarantee model compliance. Prepare references for the
+desired transcription policy before using it for training or scoring.
 
 ### Random Merge: ordered audio lists
 
@@ -753,6 +1086,7 @@ For context-aware OpenLong evaluation, select `eval_openlong_context_zip`:
 ```bash
 python plugins/phimm/submit.py --evaluate --submission-id <unique-context-eval-id> \
   --config-name eval_openlong_context_zip \
+  asr.context_aware.validation_source=generated \
   actor_rollout_ref.model.path=<verified-HF-path>
 ```
 
@@ -803,6 +1137,29 @@ examples. Set `offline_data.random_segment.segment_count` to choose another supp
 segment count, or enable the flag directly on an existing multi-segment config.
 Single-segment samples have no preceding context.
 
+Generated context can decode a recording as independent parallel chains. Set
+`asr.context_aware.chain_size=N` to process segments `1..N`,
+`N+1..2N`, and so on concurrently. Each chain decodes sequentially with its
+own initially empty history; `max_history` still controls the previous responses
+retained inside that chain. For example, with `N=3`:
+
+```text
+segment 1 → segment 2 → segment 3
+segment 4 → segment 5 → segment 6
+segment 7 → segment 8 → ...
+```
+
+The default `-1` keeps the full recording serial. `1` decodes all segments
+independently, without history. A positive N at least as large as the recording's
+segment count also keeps one serial chain. The final chain can be shorter.
+Outputs and saved previous-context instructions retain original segment order.
+This setting applies to generated context in sampled training, the greedy
+baseline and validation, in both text and bias modes. Reference and disabled
+context retain their existing behavior. Resetting context at chain boundaries
+changes recognition inputs; comparisons should record this setting. This limits
+chain length, not the number of concurrent requests; the rollout server controls
+execution capacity.
+
 Context settings live in one mapping:
 
 ```yaml
@@ -811,6 +1168,7 @@ asr:
     enable: true
     mode: bias
     max_history: 1
+    chain_size: -1  # Set N for independent parallel chains of up to N segments.
     filter_common: true
     filter_numbers: true
     filter_fillers: true

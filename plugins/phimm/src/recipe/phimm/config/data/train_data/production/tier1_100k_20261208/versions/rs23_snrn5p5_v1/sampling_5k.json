@@ -1,0 +1,32 @@
+{
+  "name": "tier1_5k_rs23_snrn5p5",
+  "total_parent_samples": 40000,
+  "samples_per_locale": 5000,
+  "locales": [
+    "ar-SA",
+    "de-DE",
+    "en-IN",
+    "fr-FR",
+    "it-IT",
+    "ja-JP",
+    "ko-KR",
+    "zh-CN"
+  ],
+  "source_budgets": {
+    "tr_ar_sa": 5000,
+    "tr_de_de": 5000,
+    "tr_en_in": 5000,
+    "tr_fr_fr": 5000,
+    "tr_it_it": 5000,
+    "tr_ja_jp": 5000,
+    "tr_ko_kr": 5000,
+    "tr_zh_cn": 5000
+  },
+  "selection": "training mixer shuffled subset per data source; original JSONL reused",
+  "train_batch_size": 128,
+  "training_steps": 312,
+  "drop_last_parent_rows": 64,
+  "validation": "unchanged Tier 1 Dtest TER/EER, 14 locales, 73 datasets",
+  "hydra_compose": "passed",
+  "training_launched": false
+}

@@ -1,0 +1,808 @@
+{
+  "version": "zh_cn_audio_verified_v2",
+  "original_jsonl": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/jsonl/zh-CN.jsonl.gz",
+  "original_sha256": "08f9ed8ca4b7aac30ba5874a03bbe9930f11d4da871ac21cd57bdbe3755e983b",
+  "jsonl": "az://orngwus2cresco/data/boren/data/verl/tier1_training_100k_20261208/versions/zh_cn_audio_verified_v2/zh-CN.jsonl.gz",
+  "sha256": "2335b6b4434ee1335069e4b1e530150b5c25cbde172dc287f2d0937550e41254",
+  "rows": 100000,
+  "original_rows_retained": 99989,
+  "rows_with_corrected_count": 5963,
+  "removed_missing_tail_ids": [
+    "f1df0a236520e77cbc01b157b62cd1bc59548c08d48e8cece83070c72287ff77",
+    "e2aea8d624d41906e6b232b905d52f32bcb1a8b4585f05ea793407d1785e00bf",
+    "2a943f0f6350c32f35d61c2cdc247b810544f774d2bd61ce1ddeff9a85471b20",
+    "67dc1b5c55081801d893c62167af61b2512fd3657ed34de76ff8ab72430da571",
+    "623b3b3ba4cc395830bae9ce9552d632ae940dfdfd50b13b5a7f3f3568396d61",
+    "79ae2a353992708534eb6713a443ca4637bbbdd354e50e105b118ad673770540",
+    "068ac057d12f1d78f2e8bac789c13d5bebcd2b478d7d232f2aab630390bf2076",
+    "562bd1c4a1f274570782113ac4e6399b908c90b7c5c21269e87d392958810af0",
+    "1f592473d0ed641e6e421395c423f10366e64395724055e2ccfa43180287998c",
+    "2ead5409695b00056cba378a7f4cdaf7a3845c3fb59b8becd7d829cfea3dd0dc",
+    "85e906b7f350e69532af3f5834be7ce354a26e31d1cde25d1ee40892875853b4"
+  ],
+  "added_ids": [
+    "b6219f773066f717e1a990346e9c51cc954bcd8cd515382ecf8aacbfcbcabcdf",
+    "a61e4ebd2746cc5b886bb9f971827b58fb2aaa3e035647d8f5c01760190281c9",
+    "30a3cd66effc8779d73e6ab615ff471eaaa1a488af263ef64706cce002794219",
+    "9ffc4786dafdd02c0dd01c6c25f995cb01bfe09bdda9febbabda3fa837c1834b",
+    "bfb2b927c89a329392517783dcdbd1eff4823fad3d5d436e8d645046502fbb8a",
+    "7e5ef7449dcfcf530b5557f9171ee4f80bacbbdc200779b92d07a6a6a9b7b8af",
+    "6a6c987f4ee9340b20e0bd3bd2d5e3ed46d02307e2456047ec5e0217f0a04824",
+    "ebb4aa176a45c8e690f01e8d177b2c6162af3e1487437003fe9693b225a26244",
+    "cea59d8d56fb93693ae0f8ca29d6c9445c144142026fd9ad2c0a1a50db206750",
+    "da61ecba81d2f39c8044ba9058ef3e818e38875ec722e286c0ee1fc267f8e0db",
+    "a2d0fb4324b95f09a56f4a78d3b2e905fdd343a6bbba40c8923d55a15bbb588d"
+  ],
+  "unique_audio_chunks": 51,
+  "all_selected_indices_verified": true,
+  "audio_audit": {
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250602001_QingdaoDialectConversation/mandarin/chunk_6d9c43a8-99c4-11f0-ae7d-6045bdb4a43f.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 200777155,
+      "sha256": "bc85296c5ebf71b33ffc1baef9cb7f9d09460b0dd725e8b2b8ab365043ad61e9",
+      "md5": "89709d894081b1098b8b1f4d22a2c3a1",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250602001_QingdaoDialectConversation/mandarin/chunk_6d9c43a8-99c4-11f0-ae7d-6045bdb4a43f.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250602001_QingdaoDialectConversation/mandarin/chunk_ab4ad598-99c4-11f0-9d53-000d3a7d897e.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 202330999,
+      "sha256": "dcfdee3ba1bd4f1321db1fea9d4eb135bead9a124f182ac53dc5b12fb6892e02",
+      "md5": "a95db8aa2a38f67fe85a3dec4552b5de",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250602001_QingdaoDialectConversation/mandarin/chunk_ab4ad598-99c4-11f0-9d53-000d3a7d897e.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250602001_QingdaoDialectConversation/mandarin/chunk_adc4abdc-99c4-11f0-afa0-0022484e4c33.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 200794847,
+      "sha256": "896e0c2e03bb891c20cb47ad9f99551e9d2c207efb4c6a383e0e0d041981076e",
+      "md5": "7d164901cec880146bac2f5e44e0846e",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250602001_QingdaoDialectConversation/mandarin/chunk_adc4abdc-99c4-11f0-afa0-0022484e4c33.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_12bca6da-99c4-11f0-ae56-000d3a7d87f5.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 189364727,
+      "sha256": "de64400fd2033959c8b33aa53a8dccc8dbd7683a3f4a8be4521aa203d027bc3d",
+      "md5": "413106b5171b5cccf8dd2546b449c83c",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_12bca6da-99c4-11f0-ae56-000d3a7d87f5.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_621b0a5a-99c4-11f0-803e-6045bd7a42b7.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 1997,
+      "bytes": 185235043,
+      "sha256": "530f92d83fb25c920e4fed7bad20776ee036e3a1ad29fe830675b7c45c1c9283",
+      "md5": "492b97df46904fefcf4f3d40daa96512",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_621b0a5a-99c4-11f0-803e-6045bd7a42b7.audio",
+      "missing_selected_indices": [
+        1997,
+        1998,
+        1999
+      ]
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_7cc54726-99c4-11f0-92e4-6045bd82b5f0.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 1994,
+      "bytes": 186658147,
+      "sha256": "b342115208b17ed6e0d9bcfe98798655cf7b3fd114c2f5f2b209158de0889301",
+      "md5": "67d997e80d5c709efae3d2281e3754a5",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_7cc54726-99c4-11f0-92e4-6045bd82b5f0.audio",
+      "missing_selected_indices": [
+        1994,
+        1995,
+        1996,
+        1997,
+        1998,
+        1999
+      ]
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_97217022-99c4-11f0-aeab-6045bdb9ec7f.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 1998,
+      "bytes": 191603721,
+      "sha256": "7892841a223f887959035eb9a9bb96122eefc2f4bdf19481849e3409d0433222",
+      "md5": "89d85bc4acd4473764ad347edff37e50",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_97217022-99c4-11f0-aeab-6045bdb9ec7f.audio",
+      "missing_selected_indices": [
+        1998,
+        1999
+      ]
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_affdbeac-99c4-11f0-ae56-000d3a7d87f5.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 184885119,
+      "sha256": "1cbf3f28483fe3228bbf7cc194fdb1b2b99f205f81779298e5e9268155bf325e",
+      "md5": "d94b23b76183dfdc87d9fd47ea1504ad",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_affdbeac-99c4-11f0-ae56-000d3a7d87f5.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_5d4f2130-c392-11f0-a06f-7c1e529aade4.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 395915017,
+      "sha256": "692a05ebd92190edfc76247e007104c2d9db9131d6357ed92742ccf59cb47a8b",
+      "md5": "29c6b35c955bbf0faf3666d2b182e7de",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_5d4f2130-c392-11f0-a06f-7c1e529aade4.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_9420a9a4-c392-11f0-bad3-7c1e52eb326a.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 405129671,
+      "sha256": "2af208f4c57313290451e3553df26bc77e4b70d4327df20eac90b80f54c497f3",
+      "md5": "f2eea1c45265fcc2c0d91055ea817ea0",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_9420a9a4-c392-11f0-bad3-7c1e52eb326a.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_9b344cf6-c391-11f0-a253-6045bd77a945.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 399041409,
+      "sha256": "d08aa985d2dd1464d075f2682f912aa2fa653399e50ae82ef3bc5843b040a89d",
+      "md5": "40660446d174a6f443d54f601df68c9c",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_9b344cf6-c391-11f0-a253-6045bd77a945.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_b892b704-c393-11f0-94f9-7c1e52a053ea.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 400056571,
+      "sha256": "8634299db3ae43815b9ddbe8a5bcd4d43baa838126908c4bc9494f9afb26456c",
+      "md5": "5e7e8e439a624f6a31fb609d241812dd",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_b892b704-c393-11f0-94f9-7c1e52a053ea.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_c279acb4-c393-11f0-82e2-7c1e52911d6c.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 405279783,
+      "sha256": "8225bd02471743bf2a5f98c1c2e5dd94ee119cc925ee9ba4cb872b3702aab62c",
+      "md5": "63030c57de48544253afe0c812052164",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_c279acb4-c393-11f0-82e2-7c1e52911d6c.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_e8354e82-c392-11f0-bad3-7c1e52eb326a.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 407332419,
+      "sha256": "872df245a62569e5b2d4e1cda89be56bd7ce69f6aa99bfb3bf0a222966ad868a",
+      "md5": "339b166cf9442e8837a14255b71c5b7c",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_e8354e82-c392-11f0-bad3-7c1e52eb326a.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_fcacab7a-c393-11f0-bee3-7c1e526d8d37.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 397867541,
+      "sha256": "3d0c8ca40ec896d7b2be6b2494dc35be874247dbefc22e9c420c1b5f03723d03",
+      "md5": "f5ee50bfc305670883adf1f630f8eab2",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_fcacab7a-c393-11f0-bee3-7c1e526d8d37.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_0a20551a-c39c-11f0-8d37-7c1e52a55c68.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 320320121,
+      "sha256": "78e689a752dfad928e6fa03c34f473cc70704866868a550bdeb3c7c9d9811c10",
+      "md5": "ee73e5484bc0c9a743a588292627648b",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_0a20551a-c39c-11f0-8d37-7c1e52a55c68.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_20a90020-c39c-11f0-84b1-6045bd7ca341.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 329898691,
+      "sha256": "b92e828c5321792f68413458984350480fe9bf5914ca68fcc3018cbcde6ab59c",
+      "md5": "6b6430800b0db5f461b5e95e33240ba3",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_20a90020-c39c-11f0-84b1-6045bd7ca341.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_2c1b028e-c39a-11f0-beaa-0022484e5186.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 332775049,
+      "sha256": "10ece89e8f666d471a809255f2d571b6adc0c5a8dcfad4231c615e41805a3426",
+      "md5": "3beba372669f9275e2bf350d2845e6bb",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_2c1b028e-c39a-11f0-beaa-0022484e5186.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_602562c2-c39a-11f0-b708-7c1e52d75b5d.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 329981989,
+      "sha256": "d5ff7571da2152ba0c86c0ed2532d73a4ad1f876c0c3b8829c8b4f9141ab7bd6",
+      "md5": "bb0167472afad102eb2d2afca6fdc2f9",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_602562c2-c39a-11f0-b708-7c1e52d75b5d.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_7575b432-c39b-11f0-b708-7c1e52d75b5d.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 325135757,
+      "sha256": "685481c19ea0f46be342c00363b7425d42e0e7e402b0dfea4b20912be26d3d5e",
+      "md5": "f020785454ef474bd4d7a4ccd8486579",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_7575b432-c39b-11f0-b708-7c1e52d75b5d.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_8dd13ff6-c39b-11f0-9442-7c1e52a58476.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 324540603,
+      "sha256": "16d7a028364e754120e382116b86f05e0e73d9f361aefec8a3779a9915fe1920",
+      "md5": "1b930f42a6dad27ee466e55bd078ba07",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_8dd13ff6-c39b-11f0-9442-7c1e52a58476.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_a8cb6c74-c39a-11f0-8d37-7c1e52a55c68.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 321972739,
+      "sha256": "71efcdbd19beac9e338995aadbed85e081ef2a4673aa142ce2edb25c20d5a8a6",
+      "md5": "9c5fdbaf4f7ad51d3aafee35f159d608",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_a8cb6c74-c39a-11f0-8d37-7c1e52a55c68.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_a9b227c6-c39b-11f0-b5ae-7c1e52ab0618.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 337968745,
+      "sha256": "6411144c164f3f6b748d4bd24a38618d3785dab4e6fe125ec90f14473639a210",
+      "md5": "d58cef28bb9b8b32efadba5e9386ae02",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_a9b227c6-c39b-11f0-b5ae-7c1e52ab0618.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_ba946b18-c39a-11f0-b1ca-7c1e52c29589.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 325546217,
+      "sha256": "cddd62ca0ce6ef20671b4329e8dbbdf0fbce4bd16f696437c69b1cdfa8fdd782",
+      "md5": "f7d43fbf7f10a5b07ab87b6cece04ca6",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_ba946b18-c39a-11f0-b1ca-7c1e52c29589.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_ea4a7e06-c39a-11f0-b708-7c1e52d75b5d.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 330907183,
+      "sha256": "c52f2ae0a65b8be16af92a7c51a8725613ee8dbe620a53cd9f7222cdcb7fa0f5",
+      "md5": "5a3029254b32888bc06f62bcb0282c00",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_ea4a7e06-c39a-11f0-b708-7c1e52d75b5d.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_fef73e4c-c39b-11f0-b708-7c1e52d75b5d.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 338580007,
+      "sha256": "3f0eb7c4d715cf150c34d14be2deb2b05096140d1bff50d61517d4355130bc50",
+      "md5": "309b4e5ba2bd18a88db888a9674b0b89",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_fef73e4c-c39b-11f0-b708-7c1e52d75b5d.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ405_16kHz_Dialect_Tianjin_Spoken-Speech-paragraph/chunk_9441ab06-c38b-11f0-8cd0-7c1e52b89ccf.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 421617223,
+      "sha256": "963e83076a4029b1db9fdf499542f9aa7f2a6a31482e868ddddf52b02aa9d162",
+      "md5": "f1d38ac3f0de753b43bc1211aea10188",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ405_16kHz_Dialect_Tianjin_Spoken-Speech-paragraph/chunk_9441ab06-c38b-11f0-8cd0-7c1e52b89ccf.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ405_16kHz_Dialect_Tianjin_Spoken-Speech-paragraph/chunk_e3f71244-c38b-11f0-a9e4-7c1e52a05cf2.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 424399013,
+      "sha256": "5a131e748e8dad5554dc1fa2c31f1b4f6af81d49bd877fd56379ebd099c2b4d9",
+      "md5": "e0ddb0147b51d4162a6f832ddd18d755",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ405_16kHz_Dialect_Tianjin_Spoken-Speech-paragraph/chunk_e3f71244-c38b-11f0-a9e4-7c1e52a05cf2.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ405_16kHz_Dialect_Tianjin_Spoken-Speech-paragraph/chunk_f5876d98-c38a-11f0-8cd0-7c1e52b89ccf.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 426194409,
+      "sha256": "989408bf413eb766aca9dac871f1f6e7312652924fed48d64c491710f5bd1332",
+      "md5": "90edbb7b47e80c47cee03f403a4ab8cf",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ405_16kHz_Dialect_Tianjin_Spoken-Speech-paragraph/chunk_f5876d98-c38a-11f0-8cd0-7c1e52b89ccf.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ406_16kHz_Dialect_Anhui_Spoken-Speech-paragraph/chunk_0d93e9b4-c392-11f0-9c2f-7c1e526d866a.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 427452263,
+      "sha256": "6f2e44802cced780948d9f45e5ffaebd475a0c4ad184638075365bd6d3116acb",
+      "md5": "746fddaaae2994fbe0650a2ba5691d40",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ406_16kHz_Dialect_Anhui_Spoken-Speech-paragraph/chunk_0d93e9b4-c392-11f0-9c2f-7c1e526d866a.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ406_16kHz_Dialect_Anhui_Spoken-Speech-paragraph/chunk_3a520b16-c392-11f0-9c2f-7c1e526d866a.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 429164505,
+      "sha256": "72dcbac5ceb48ce91aa4c024a2cd55b3f3dd44d0cf5ee7c66fb5560209201ac2",
+      "md5": "b976ac0669d13735f0c9366cd4a24db1",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ406_16kHz_Dialect_Anhui_Spoken-Speech-paragraph/chunk_3a520b16-c392-11f0-9c2f-7c1e526d866a.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_3b743f84-c390-11f0-b177-7c1e52ee4b85.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 427122177,
+      "sha256": "2bdc2b22d841b7e37b738387a2f1707ac873dd4a1c68170851bc218eb7bb43c4",
+      "md5": "075b5bbb15ab318bd95f45c3c844b6b1",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_3b743f84-c390-11f0-b177-7c1e52ee4b85.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_6b9b6f58-c38f-11f0-8390-7c1e52a90115.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 424097461,
+      "sha256": "fa5bde6ec90e6cc44fbcb6d6b4be25b168b6a58049117e3d21574cf6c4b186ff",
+      "md5": "8e71e83c8a2226f3e825be88cbe37f02",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_6b9b6f58-c38f-11f0-8390-7c1e52a90115.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_819d5cc0-c390-11f0-b168-6045bd795f84.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 425408715,
+      "sha256": "6c8565ecf3ef6a5e5de551f7a55a1e318df219eb0ccebe6fc59b1189e8022654",
+      "md5": "1eb3c963975eeb71a3cd93afb40ce551",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_819d5cc0-c390-11f0-b168-6045bd795f84.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_c39a5778-c38f-11f0-9057-0022484cbc2e.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 426410527,
+      "sha256": "9ea6807fd335041d33a4bce456941393790b919571d2746d7d02c46759d9ddb4",
+      "md5": "d0dea11c448cf8bba6e5a188eb7275b3",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_c39a5778-c38f-11f0-9057-0022484cbc2e.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_dd59509c-c38f-11f0-b168-6045bd795f84.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 424398093,
+      "sha256": "f2f09be4f8dc8a36802378f3af7c98bf6723e04e8b0d81ace1f73f2d28806e31",
+      "md5": "77bce4488e6b15f4cbec56eb924235c7",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_dd59509c-c38f-11f0-b168-6045bd795f84.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_2fb3ef96-c395-11f0-b814-0022484e4ac4.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 447831119,
+      "sha256": "8575960aa8997222bbab9b8d9786b2cc03b8067cc0eea0839923321aff401155",
+      "md5": "ca65c916f5462eb639fa0ec4314c8023",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_2fb3ef96-c395-11f0-b814-0022484e4ac4.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_3419e822-c392-11f0-922f-6045bd797aeb.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 434395203,
+      "sha256": "d93ea02d0acf368d959cb4b243d1dda2df54b56f1feefdb2b89cc1606f4efd21",
+      "md5": "a54577ea99294febaba66949e4cb69cc",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_3419e822-c392-11f0-922f-6045bd797aeb.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_343306ce-c395-11f0-9931-7c1e52a553cd.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 438779691,
+      "sha256": "2bc18d405c3f5c31e652dbe3aa837810bafb8c6ce7759c8c3680d68ede507dc6",
+      "md5": "61e1c9469ce574c56c2202593481613d",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_343306ce-c395-11f0-9931-7c1e52a553cd.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_b86c7a0e-c392-11f0-88c6-7c1e52458ad8.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 443073569,
+      "sha256": "d823b12a6b0b5c030cc616129b2fc745b948e5d37651c71cb3499691f99d5789",
+      "md5": "fba9f66d80750c2f5f1d155fb8ecffeb",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_b86c7a0e-c392-11f0-88c6-7c1e52458ad8.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_bcff712e-c393-11f0-bcd4-7c1e52da7d8d.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 442196751,
+      "sha256": "53cd41f195bbcadecd793c1e61535afee2516d1f7deae28b39258ceadef95ada",
+      "md5": "66ddcbb5526f812e1839630ad9d6298b",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_bcff712e-c393-11f0-bcd4-7c1e52da7d8d.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_def2d24a-c392-11f0-930c-7c1e526d866a.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 444150983,
+      "sha256": "141c70db848822b8c57e04570dfcfe4f2af322db7316cbccb91744b9b0ade7ec",
+      "md5": "524699ade92ddb46f6befc18712af05b",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_def2d24a-c392-11f0-930c-7c1e526d866a.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_f4da3e34-c394-11f0-bb0a-7c1e52ee4ab4.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 445975121,
+      "sha256": "2b0def92c37856c94ae2ea688a4ab5fa465ad67559c575f00cdea5b7db56b2ef",
+      "md5": "ebf18019b6b13f198e2333a662e00ce5",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_f4da3e34-c394-11f0-bb0a-7c1e52ee4ab4.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_fbe03832-c394-11f0-8047-7c1e52c54669.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 440733233,
+      "sha256": "786cdbdb1fe87b0ce8e92fe19c844e1d7a3b25c9a8e1aa6c88f81bc8a36e752d",
+      "md5": "3a742f1891122dbbce8983bd780ed42a",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_fbe03832-c394-11f0-8047-7c1e52c54669.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_17129d48-c390-11f0-a237-7c1e529ef0fc.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 434991423,
+      "sha256": "1600e3eacf1df08b098975ffd985d91d4e96ecd6334edc3a410961ade69affa2",
+      "md5": "5d32056a7b01b66cd633bfa5f66f6abb",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_17129d48-c390-11f0-a237-7c1e529ef0fc.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_17d68a82-c390-11f0-9110-7c1e52d75ba3.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 428757333,
+      "sha256": "e4dae0da5bc4c9b68acfd6ce4764366472dd943c2c5bed59393ca30fce71e90b",
+      "md5": "6c3f263b5c26b698ebc8e5a1bfad9925",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_17d68a82-c390-11f0-9110-7c1e52d75ba3.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_18738932-c38f-11f0-b876-7c1e52c25826.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 430599137,
+      "sha256": "e3efdf8e045e0126191aa7993a9aea0f0bdd5b442bd157d1e78e52db394a819a",
+      "md5": "e46165dc58962b0851bf50bfe1769a27",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_18738932-c38f-11f0-b876-7c1e52c25826.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_549783cc-c390-11f0-b291-6045bdba111f.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 429824073,
+      "sha256": "be97787bdadfb0afd1704875cfc79baa46845da90939a40561aa9930b32213c6",
+      "md5": "bd962afce348af4cf9e73e5fad3bf1b0",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_549783cc-c390-11f0-b291-6045bdba111f.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_9895ca80-c38f-11f0-8a08-7c1e52ee4ab4.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 432413419,
+      "sha256": "ffe2db3ced45d5221172633ea3ca5cbbe15d57d98f571ccef2676892b6233d69",
+      "md5": "666b5616832a13150f03f3cae555df2d",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_9895ca80-c38f-11f0-8a08-7c1e52ee4ab4.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_c941e8d0-c38f-11f0-ae2f-7c1e52458ad8.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 429182117,
+      "sha256": "da44272e0977dc1a16fd9b72b685c1b43bf55dcef8e28861b86800d76584da63",
+      "md5": "def012b25aa1830f256173995feee555",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_c941e8d0-c38f-11f0-ae2f-7c1e52458ad8.audio",
+      "missing_selected_indices": []
+    },
+    "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_cf7da554-c38f-11f0-b291-6045bdba111f.audio": {
+      "declared_counts": [
+        2000
+      ],
+      "actual_records": 2000,
+      "bytes": 424171209,
+      "sha256": "8af1ead2c346cbf190c4df2714a6ca72e465f786f279972d2ce39c14f889bee6",
+      "md5": "e371a39d29a337350f6bf5ed2134741b",
+      "cached_file": "/root/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_cf7da554-c38f-11f0-b291-6045bdba111f.audio",
+      "missing_selected_indices": []
+    }
+  },
+  "metadata_sha256": {
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_6b9b6f58-c38f-11f0-8390-7c1e52a90115.info": "7395e30e8259d0176c912a6f0d953ee45a85461b06a1ecbf489010ba1a3bb2b3",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_6b9b6f58-c38f-11f0-8390-7c1e52a90115.transcription": "3c99670991cfcee512084b1b2f496919309fc4fb44213756fc0a8c7ccec5d1e5",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ405_16kHz_Dialect_Tianjin_Spoken-Speech-paragraph/chunk_f5876d98-c38a-11f0-8cd0-7c1e52b89ccf.info": "3698bf3d2e7991f50a82696221cc4583a7f567b23464b7284a45a0927880b772",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ405_16kHz_Dialect_Tianjin_Spoken-Speech-paragraph/chunk_f5876d98-c38a-11f0-8cd0-7c1e52b89ccf.transcription": "fb366420e9b030b0000c40c961481765ea5b6100dd86a116d7c194e1ac129f88",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_fef73e4c-c39b-11f0-b708-7c1e52d75b5d.info": "2a32a75bec57346f37fb3fe90aa5bcaf7f2e9f7bb515d122eecf8f8576a0557d",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_fef73e4c-c39b-11f0-b708-7c1e52d75b5d.transcription": "85bf6fa6169f57da3f66e4f087e8611fc84401405131fd978a6ddbf0227b043a",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_819d5cc0-c390-11f0-b168-6045bd795f84.info": "8569ec94e15ed38f3623dfdc107d4cd6c6c1f4d7e40de13f05d908e59b8e0243",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_819d5cc0-c390-11f0-b168-6045bd795f84.transcription": "eba827faf0009b3f3dadd3c95da826edc04bb454e4daa760f0237ebc698d7a4f",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_5d4f2130-c392-11f0-a06f-7c1e529aade4.info": "ff38d495520e9b785f9135f0fa008736d7cfe6447caf4b7991ef5e39940d9f46",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_5d4f2130-c392-11f0-a06f-7c1e529aade4.transcription": "8a1c199ba72885bae1f6291b0a14a46083ebf7e7f93a9477a2483215bee6c953",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_b86c7a0e-c392-11f0-88c6-7c1e52458ad8.info": "b7f6f453a24c6268d82ad5dcdc2e22c874bd473b72430977fd83b91bd412a83f",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_b86c7a0e-c392-11f0-88c6-7c1e52458ad8.transcription": "81b0c5fd8c818d15065ddc8340bdbc755b02b4efb3994ab2ef19988a686c03ba",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_2c1b028e-c39a-11f0-beaa-0022484e5186.info": "45027c9843e21b41368f0b1ae2a34651a617ff79c970cd4fd44988e624b3fc29",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_2c1b028e-c39a-11f0-beaa-0022484e5186.transcription": "f603b87bf1178a92d63400c4fe0f7a1c6b59fdcbbcc2a255d7d4c191c024da3a",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_18738932-c38f-11f0-b876-7c1e52c25826.info": "e66e3b2392cc3783bdffb210cb8e4b04f12bc3c91429ad5f9d425bd07aab7780",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_18738932-c38f-11f0-b876-7c1e52c25826.transcription": "bfe2f720a1139366a92038009a584396fefd6525a760c103a1d7c5bb1f8e0547",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250602001_QingdaoDialectConversation/mandarin/chunk_6d9c43a8-99c4-11f0-ae7d-6045bdb4a43f.info": "27a5d528e7d60da87f16bb31385934d80e90ca5abd77dc568d0eb10e1603bb38",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250602001_QingdaoDialectConversation/mandarin/chunk_6d9c43a8-99c4-11f0-ae7d-6045bdb4a43f.transcription": "3925cb51760e9cd0d0bb3fac06cdd80ee23194c59e661471068f835606f57333",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_a8cb6c74-c39a-11f0-8d37-7c1e52a55c68.info": "a954eff27863ef94ab693c48201a6570de9d52a16216a30d054d526e2b4f41df",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_a8cb6c74-c39a-11f0-8d37-7c1e52a55c68.transcription": "a26b8ec64b6b6206c8c0d162e7fe440f4871104793486f442da068000fdc5e02",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_e8354e82-c392-11f0-bad3-7c1e52eb326a.info": "95e895c294c51b5cf8c2bc767cf236ba9d96c1448988b9b9f4675a45bb1fc964",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_e8354e82-c392-11f0-bad3-7c1e52eb326a.transcription": "508f10ab35d152d861182cd73f9fab0efd29ceff6d254ad44602f06bb992b1c6",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_c941e8d0-c38f-11f0-ae2f-7c1e52458ad8.info": "a21c0f81c6791c0a26622d3fe4dd4a06e6d050b7696f329391d897b43abd741a",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_c941e8d0-c38f-11f0-ae2f-7c1e52458ad8.transcription": "b3295daa6467dde31690dd4f424fa720e70264568571acdcf004c385d09b7493",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ406_16kHz_Dialect_Anhui_Spoken-Speech-paragraph/chunk_3a520b16-c392-11f0-9c2f-7c1e526d866a.info": "ceef9e03935b9130b96bbe761192f8401c082033b4234074f84b8aab6d8e9b2d",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ406_16kHz_Dialect_Anhui_Spoken-Speech-paragraph/chunk_3a520b16-c392-11f0-9c2f-7c1e526d866a.transcription": "72595320f01c2f26d31542b6a56412b9864fa09491cf21c54f78bec9d25069f4",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_affdbeac-99c4-11f0-ae56-000d3a7d87f5.info": "4c07b4ada043274eba295383a378d09901f872383d1a7d5b77263486831806e1",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_affdbeac-99c4-11f0-ae56-000d3a7d87f5.transcription": "99a5cefe52a3b4d5b8114127100b6ce304b04348a7c1fa390b922519c1afcaa0",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_20a90020-c39c-11f0-84b1-6045bd7ca341.info": "b67da638cc54be29dd6f42d8229674cf876f9c1976c1732ae9a5dbc03d96f10a",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_20a90020-c39c-11f0-84b1-6045bd7ca341.transcription": "c0d1de1bec508e265ca4a64eee5f400b07b7faa0004a101acf827e91d077a7ac",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_8dd13ff6-c39b-11f0-9442-7c1e52a58476.info": "600e34bb3706ed4b0ce0475eb8294ed43e49bc0f9dd12dc5b13170deed5fffd1",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_8dd13ff6-c39b-11f0-9442-7c1e52a58476.transcription": "2011b9b1642d9db0210c56da3e42bdb7f489e2755054bcab868a4dc6b0c89b4f",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_ba946b18-c39a-11f0-b1ca-7c1e52c29589.info": "6456213895644e97fadd3e87105ffa6793dec5f8d176ccb2ab5492506709dce7",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_ba946b18-c39a-11f0-b1ca-7c1e52c29589.transcription": "05864c943ce8bf8b1430e289935d04dfbff59a926a32984307f565f23d170a0a",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_b892b704-c393-11f0-94f9-7c1e52a053ea.info": "1625825d23b7e10ed3cc29676aeaa572ae9331bd1946fe7ad7ee9bebd4f5955a",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_b892b704-c393-11f0-94f9-7c1e52a053ea.transcription": "036ea86798e24bbf0a62c2e6009ee071cb84615630972aafdeccfaa9dbf9c33b",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_c279acb4-c393-11f0-82e2-7c1e52911d6c.info": "ee002f858fd35242e4eaf9efd77ab83071220af14e1bbfbd6d0e86d910fb084d",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_c279acb4-c393-11f0-82e2-7c1e52911d6c.transcription": "aba7f21b374de33e5c475ba004dcaca26a4b0fe3ce77f313f6b861ddf8dcf4b3",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_a9b227c6-c39b-11f0-b5ae-7c1e52ab0618.info": "514f8923cfb93a4b4b204ff67739911d1e560edeaa151c1e6fa68944c5698037",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_a9b227c6-c39b-11f0-b5ae-7c1e52ab0618.transcription": "8de5463fe0c8b53fc71e62a613cf71f70e8267b6f065c58910120df7056d98e9",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_3419e822-c392-11f0-922f-6045bd797aeb.info": "90546339ddcd3eb2868605950de0c336b44d307fba46d0f9041174a5b9f262a2",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_3419e822-c392-11f0-922f-6045bd797aeb.transcription": "54e9ccab46c3880da3be63e2199df7d1fa183da7e09504bba1c7295a59fdf52a",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_f4da3e34-c394-11f0-bb0a-7c1e52ee4ab4.info": "d134002f7bc33cdb7135a82aa39a3438ea3e5d464719fd2b3b73b6e138faff95",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_f4da3e34-c394-11f0-bb0a-7c1e52ee4ab4.transcription": "77b1b4fd871d99029a1fb40d363bda039e14de8dfcbc4c7a7f47d435e525302f",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_c39a5778-c38f-11f0-9057-0022484cbc2e.info": "8d3e07c281014fc8295a7398bceee4368c7808e3efb93c6d60e1638a52498532",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_c39a5778-c38f-11f0-9057-0022484cbc2e.transcription": "538a957a43fc312bf7050e2b40375696549ea45f7fe54e2fdc5f1b9221160c50",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_0a20551a-c39c-11f0-8d37-7c1e52a55c68.info": "f38197e0ee7a6541dd5dc4f80f8c9e06eadc38334f8d6482ab7c478e7e3afd21",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_0a20551a-c39c-11f0-8d37-7c1e52a55c68.transcription": "efcda75332c6fa404561f7c909ab772c5d442a33d20792f4415daf9573d9251d",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250602001_QingdaoDialectConversation/mandarin/chunk_adc4abdc-99c4-11f0-afa0-0022484e4c33.info": "3aea204338d3390356784076323d5197570ff5e30a459ce9fb6b10031edd8979",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250602001_QingdaoDialectConversation/mandarin/chunk_adc4abdc-99c4-11f0-afa0-0022484e4c33.transcription": "a45ac9e4388f6f7ab506ff1a304040be2153e5d75cc031840dde11d438cdf407",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_549783cc-c390-11f0-b291-6045bdba111f.info": "70ba0e7620fd9eadd63994507625e3e59881900c3c1ed473425925a3eaa32275",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_549783cc-c390-11f0-b291-6045bdba111f.transcription": "a74fa75e1ba3204179ac814efbd3f937f3b08194a1b9c8724a36e52d2cd392ff",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ406_16kHz_Dialect_Anhui_Spoken-Speech-paragraph/chunk_0d93e9b4-c392-11f0-9c2f-7c1e526d866a.info": "2d79ac3b5c064ecd1f3f4af38ac0497a0c8c34becc917cac1e04c85c65de5545",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ406_16kHz_Dialect_Anhui_Spoken-Speech-paragraph/chunk_0d93e9b4-c392-11f0-9c2f-7c1e526d866a.transcription": "5705cb1b2f1938d73239d05016e0a4a9b92a47fa0677e28fc269e71c3e90437d",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_2fb3ef96-c395-11f0-b814-0022484e4ac4.info": "6eed21b1dc62eb2c0c4f722a8f01e5579f418598d059cbb905160cd793b99a4a",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_2fb3ef96-c395-11f0-b814-0022484e4ac4.transcription": "b0cade7e96bbcc651cce1cf71732e3c1b8f81c28dbc2660cc47da8619a9a016b",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_621b0a5a-99c4-11f0-803e-6045bd7a42b7.info": "03bbe499818593750a61dfffa3f13bb08e872464290c0953ed61ec09fae46d44",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_621b0a5a-99c4-11f0-803e-6045bd7a42b7.transcription": "ec47da3a36955a12f243e43d9c61183f0695df12f51ef4c1a487ab8c618923a8",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_fbe03832-c394-11f0-8047-7c1e52c54669.info": "9abfc1a13d2a281a65fa66b0faa3180a3d55e377143a69f768b58936224c810c",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_fbe03832-c394-11f0-8047-7c1e52c54669.transcription": "8ad27513ed520a03bf12b76a6b711bcc0b9a9a44505079c06ffa9cc7a5c3c7a7",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_7cc54726-99c4-11f0-92e4-6045bd82b5f0.info": "eaa50ec07403462da81e587fd2dde6b885501edf1e5aefb8e37133e7e83f7b8c",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_7cc54726-99c4-11f0-92e4-6045bd82b5f0.transcription": "bbfc934f9e255aeae294c3c223b703a15edc55756e81f1e9416a8e1da1c5ba7d",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_97217022-99c4-11f0-aeab-6045bdb9ec7f.info": "1da0985b1f789cd5bd590e69b5d6737ef3e105fd131634adbf5a85a9cdf2f653",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_97217022-99c4-11f0-aeab-6045bdb9ec7f.transcription": "047c4715384a9c6792c933122de48782d925a6bb801b5bf785c01d63c620192b",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_343306ce-c395-11f0-9931-7c1e52a553cd.info": "e1df50b54f718a7b6283a9163b00989faf31a70ad95c7c044b5d9f724c9fd4f2",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_343306ce-c395-11f0-9931-7c1e52a553cd.transcription": "43e5774d75b01dede4ef4b30c67693cad2b03aef529e9605488f6c85e4dd708c",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_602562c2-c39a-11f0-b708-7c1e52d75b5d.info": "c1edde285f8583aad83e382844c9aa85cbd140bdc7d717afc0c43a02dbdf167f",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_602562c2-c39a-11f0-b708-7c1e52d75b5d.transcription": "1b29de52db71345bfa4a2d59abf4102ce5a69a31e6ae28ffe55cff08f948c260",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_fcacab7a-c393-11f0-bee3-7c1e526d8d37.info": "2f5c87952255f42d9db1dbdd685eaf4776639467e9496ff0c860439f9a92d18b",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_fcacab7a-c393-11f0-bee3-7c1e526d8d37.transcription": "34661a10fd06a02275e9217328a38e22e256f3ba6c1144938e07f3bd674b2440",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_def2d24a-c392-11f0-930c-7c1e526d866a.info": "ff389332e2d78c0ca034227d26bf36120e9e33488278ead6446d3ec9dcadcda7",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_def2d24a-c392-11f0-930c-7c1e526d866a.transcription": "abe91abb6307e491fbefed03d2d2f3369dc4af9ad7bd223c685fcb3858ca5e09",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_17129d48-c390-11f0-a237-7c1e529ef0fc.info": "201c00bd225c7c7e9178172e56cf87eb672788002583f43449bee7fce6fda5e2",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_17129d48-c390-11f0-a237-7c1e529ef0fc.transcription": "fae53f3313097171a1e70a72389f75e2b30302cd3744d4669737a5d5b9da003f",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250602001_QingdaoDialectConversation/mandarin/chunk_ab4ad598-99c4-11f0-9d53-000d3a7d897e.info": "7fcf42d1834317ecce5520bbd8610e65c91fc7a347110abbf34d30d9b3b18742",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250602001_QingdaoDialectConversation/mandarin/chunk_ab4ad598-99c4-11f0-9d53-000d3a7d897e.transcription": "06ea8112d297f58ab0d300b83cb460f982bb415d03965932f6ed9a08ea1d88b0",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_dd59509c-c38f-11f0-b168-6045bd795f84.info": "c226ef9c7376561b21b509c81c0a1752e1a6c639bde0fec4b7d23b2177201c6c",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_dd59509c-c38f-11f0-b168-6045bd795f84.transcription": "e8c79a7b09da715e1b3109b1dd8cb822355c133625fcad75f0a1290788bbfc0e",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_3b743f84-c390-11f0-b177-7c1e52ee4b85.info": "c18ddba6b945ede8c9f362aa024f175b1102d336debdf3307158c0dc75660169",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ407_16kHz_Dialect_Shaanxi_Spoken-Speech-paragraph/chunk_3b743f84-c390-11f0-b177-7c1e52ee4b85.transcription": "1a6a33fb10e6c9fe45917af967bf126e918eefda205a30aa1539bc66b7eb3cdf",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_ea4a7e06-c39a-11f0-b708-7c1e52d75b5d.info": "e1185448495703caaec023bf8c28668cbff54a86ec0f94f28dede0799a374097",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_ea4a7e06-c39a-11f0-b708-7c1e52d75b5d.transcription": "76b7c31ab0119e314cf5838604c586d334a72c909d4896a99db19e37ad6066c1",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_9b344cf6-c391-11f0-a253-6045bd77a945.info": "840c11e563fb06c886258090fac7df8b9cf4d45b9bf38b7d75b0b8464283b4a9",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_9b344cf6-c391-11f0-a253-6045bd77a945.transcription": "1876556d73c201c60611ebacacb75b9e5015e75f0bc40b32011f3f478d41c625",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ405_16kHz_Dialect_Tianjin_Spoken-Speech-paragraph/chunk_e3f71244-c38b-11f0-a9e4-7c1e52a05cf2.info": "4b7411df0ac215aed209d45b9494ca03f628898cfebdecd922e04ecd31e7d50a",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ405_16kHz_Dialect_Tianjin_Spoken-Speech-paragraph/chunk_e3f71244-c38b-11f0-a9e4-7c1e52a05cf2.transcription": "89bfcf1e5ef0620d38ff0bb5a8b5119f5ee6bac3b49fa0a0ae1817fbbacf6ebe",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_17d68a82-c390-11f0-9110-7c1e52d75ba3.info": "b5702dd78149289b15347e4e4c2b65fb6795d4fd95fb20c012f529bee0593d04",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_17d68a82-c390-11f0-9110-7c1e52d75ba3.transcription": "6ce746bfbf5cfe5e4c813fd137f101c42fe39e01e0aab03be04765b88c5459f2",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_12bca6da-99c4-11f0-ae56-000d3a7d87f5.info": "443efdfa67fb7c9314e249005e38b81e093cce2144309e85272a653ee7ced4ce",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_12bca6da-99c4-11f0-ae56-000d3a7d87f5.transcription": "96c4e1765f208f6490c046affd7390c75a44e27efd846635308c76c1e1b66bf0",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_bcff712e-c393-11f0-bcd4-7c1e52da7d8d.info": "f9644a86762b9d6930a84affd7da6a13d7f303a48cebb95957744aad2c7e3aa2",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ408_16kHz_Dialect_Shandong_Spoken-Speech-paragraph/chunk_bcff712e-c393-11f0-bcd4-7c1e52da7d8d.transcription": "d377d23c763a2b691bd1ad1d34aa3a66b1165393c26bb2f5603e1dfcd7914623",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_9895ca80-c38f-11f0-8a08-7c1e52ee4ab4.info": "10fc3a5d405eb6d41dd75af16a5d7174bbd84be1bc6516c0caa4bae6a86e1502",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_9895ca80-c38f-11f0-8a08-7c1e52ee4ab4.transcription": "138c4b4ad1d730fbd65734a3f17eb9db6a6fd74564bb499223b15c96475eaed1",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ405_16kHz_Dialect_Tianjin_Spoken-Speech-paragraph/chunk_9441ab06-c38b-11f0-8cd0-7c1e52b89ccf.info": "fe7a31bd2aaaa0a4256eeca1626867944b2bb1466a1aa6c5f2cd7f4b3ccc7805",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ405_16kHz_Dialect_Tianjin_Spoken-Speech-paragraph/chunk_9441ab06-c38b-11f0-8cd0-7c1e52b89ccf.transcription": "8acc5edc7798dd2fc9253dddbce95b29fd87ae86df175b48b8b85f9323aa9c31",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_9420a9a4-c392-11f0-bad3-7c1e52eb326a.info": "955d3ac04edb27a08893412b1e0764c769bbc97189f0b4196b93fef0a85db097",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ402_16kHz_Dialect_Henan_Spoken-Speech-paragraph/chunk_9420a9a4-c392-11f0-bad3-7c1e52eb326a.transcription": "ac45f16c69853a4fafc2387df91392389b9d12c46cf254bb64c5d62ab7c6ac40",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_7575b432-c39b-11f0-b708-7c1e52d75b5d.info": "01216c919616d13998068f639437680f8efb8a56f758776e9041d48acf886359",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ403_16kHz_Dialect_Hebei_Spoken-Speech-paragraph/chunk_7575b432-c39b-11f0-b708-7c1e52d75b5d.transcription": "9cf20ead105ac1bd1352cff1491d1e4a09409d41d93d42344f199138862ba58c",
+    "users/v-wanhu/TaskForRui/Word_ratio/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_cf7da554-c38f-11f0-b291-6045bdba111f.info": "d13cad2d60da33d20e5e0713be33d248424fe01c57eadfa96601b0da5ce56493",
+    "am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_cf7da554-c38f-11f0-b291-6045bdba111f.transcription": "12a34d1c20a490bc95fed920eaaa825b41e74e970232266acf0751bda692f814"
+  },
+  "indexed_loader_checks": [
+    {
+      "id": "a9d59e05c03055f6c873e61bc8d54197978b0811ecc318d6ac64516de232c095",
+      "audio_chunk": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_621b0a5a-99c4-11f0-803e-6045bd7a42b7.audio:1997:0",
+      "indexed_loader_ok": true
+    },
+    {
+      "id": "b303c97310488e19bfa0fddce5c0734751dfb904cf7fdef3ed1cb30389202ff3",
+      "audio_chunk": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_621b0a5a-99c4-11f0-803e-6045bd7a42b7.audio:1997:1996",
+      "indexed_loader_ok": true
+    },
+    {
+      "id": "b1e80482d20975e1d9edcb215afe69d9f337c28ca777858fe5639d14ad7bc9d5",
+      "audio_chunk": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_7cc54726-99c4-11f0-92e4-6045bd82b5f0.audio:1994:0",
+      "indexed_loader_ok": true
+    },
+    {
+      "id": "809d73a776c25e09b74c8eddee25f7c3066ca1143e7587414e4ccc413ae6279d",
+      "audio_chunk": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_7cc54726-99c4-11f0-92e4-6045bd82b5f0.audio:1994:1993",
+      "indexed_loader_ok": true
+    },
+    {
+      "id": "58bbfa045203391ee6b19e098c1d1504b8f36f7aa9e48decd4180436735821ed",
+      "audio_chunk": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_97217022-99c4-11f0-aeab-6045bdb9ec7f.audio:1998:0",
+      "indexed_loader_ok": true
+    },
+    {
+      "id": "c79beea3b646e440404c577941b284dc508adf66454299b72d37385a849b1fad",
+      "audio_chunk": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch2/mandarin/Clean_Chunk_sanity_check_16k/APY250630007_ZhengzhouDialectConversation/mandarin/chunk_97217022-99c4-11f0-aeab-6045bdb9ec7f.audio:1998:1997",
+      "indexed_loader_ok": true
+    },
+    {
+      "id": "b6219f773066f717e1a990346e9c51cc954bcd8cd515382ecf8aacbfcbcabcdf",
+      "audio_chunk": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_cf7da554-c38f-11f0-b291-6045bdba111f.audio:2000:1617",
+      "indexed_loader_ok": true
+    },
+    {
+      "id": "a61e4ebd2746cc5b886bb9f971827b58fb2aaa3e035647d8f5c01760190281c9",
+      "audio_chunk": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_cf7da554-c38f-11f0-b291-6045bdba111f.audio:2000:1015",
+      "indexed_loader_ok": true
+    },
+    {
+      "id": "30a3cd66effc8779d73e6ab615ff471eaaa1a488af263ef64706cce002794219",
+      "audio_chunk": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_cf7da554-c38f-11f0-b291-6045bdba111f.audio:2000:1006",
+      "indexed_loader_ok": true
+    },
+    {
+      "id": "9ffc4786dafdd02c0dd01c6c25f995cb01bfe09bdda9febbabda3fa837c1834b",
+      "audio_chunk": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_cf7da554-c38f-11f0-b291-6045bdba111f.audio:2000:336",
+      "indexed_loader_ok": true
+    },
+    {
+      "id": "bfb2b927c89a329392517783dcdbd1eff4823fad3d5d436e8d645046502fbb8a",
+      "audio_chunk": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_cf7da554-c38f-11f0-b291-6045bdba111f.audio:2000:1022",
+      "indexed_loader_ok": true
+    },
+    {
+      "id": "7e5ef7449dcfcf530b5557f9171ee4f80bacbbdc200779b92d07a6a6a9b7b8af",
+      "audio_chunk": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_cf7da554-c38f-11f0-b291-6045bdba111f.audio:2000:516",
+      "indexed_loader_ok": true
+    },
+    {
+      "id": "6a6c987f4ee9340b20e0bd3bd2d5e3ed46d02307e2456047ec5e0217f0a04824",
+      "audio_chunk": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_cf7da554-c38f-11f0-b291-6045bdba111f.audio:2000:1450",
+      "indexed_loader_ok": true
+    },
+    {
+      "id": "ebb4aa176a45c8e690f01e8d177b2c6162af3e1487437003fe9693b225a26244",
+      "audio_chunk": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_cf7da554-c38f-11f0-b291-6045bdba111f.audio:2000:548",
+      "indexed_loader_ok": true
+    },
+    {
+      "id": "cea59d8d56fb93693ae0f8ca29d6c9445c144142026fd9ad2c0a1a50db206750",
+      "audio_chunk": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_cf7da554-c38f-11f0-b291-6045bdba111f.audio:2000:534",
+      "indexed_loader_ok": true
+    },
+    {
+      "id": "da61ecba81d2f39c8044ba9058ef3e818e38875ec722e286c0ee1fc267f8e0db",
+      "audio_chunk": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_cf7da554-c38f-11f0-b291-6045bdba111f.audio:2000:814",
+      "indexed_loader_ok": true
+    },
+    {
+      "id": "a2d0fb4324b95f09a56f4a78d3b2e905fdd343a6bbba40c8923d55a15bbb588d",
+      "audio_chunk": "az://orngwus2cresco/data/speech/am_data/zh/zh-CN/2025Q3/CHS_Accent/Batch3/mandarin/2_Clean_Chunk_sanity_check/CHINSHU-MDT-AJ450_16kHz_Dialect_Sichuan_Spoken-Speech-paragraph/chunk_cf7da554-c38f-11f0-b291-6045bdba111f.audio:2000:1602",
+      "indexed_loader_ok": true
+    }
+  ],
+  "sampling": "Preserve original rows/order/targets except absent tail records; deterministically append eligible unused records from existing chunks using original quality filters and SHA256 rank. Correct count to actual contiguous records.",
+  "active_training_modified": false
+}

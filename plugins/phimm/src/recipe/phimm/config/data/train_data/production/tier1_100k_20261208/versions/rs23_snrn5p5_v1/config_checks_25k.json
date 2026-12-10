@@ -1,0 +1,18 @@
+{
+  "status": "passed",
+  "config": "v2611_dev/ctx_display/remax_2611s3a_tier1_25k_rs23_snrn5p5_meetings",
+  "recipe_sha256": "31dc7dd686ac572fe23180bf88d71cdb78b6f144e1c99adeacb3d7fed456feac",
+  "training_yaml_sha256": "10dd04162418bdeb0a7377cb2c39ec3588bc5f45121eea33a2032d14c468bd72",
+  "samples_per_locale": 25000,
+  "training_locales": 8,
+  "training_parent_rows": 200000,
+  "batch_size": 128,
+  "training_steps": 1562,
+  "drop_last_parent_rows": 64,
+  "validation_locales": 14,
+  "validation_datasets": 16,
+  "audio_transforms_context_and_validation_preserved": true,
+  "existing_source_rows_per_locale": 100000,
+  "hydra_compose": "passed",
+  "training_launched": false
+}

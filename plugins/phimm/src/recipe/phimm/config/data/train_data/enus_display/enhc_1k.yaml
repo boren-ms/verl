@@ -1,0 +1,20 @@
+# HumanCaption release 2026-09-29, English; deterministic 1,000-chunk subset.
+# 499,473 records / 3,529.040923 hours from the source chunk index.
+# First 1,000 lexicographically sorted available audio/transcription pairs
+# also present in the original file_set.json; selection.json records the set.
+# References retain exact original .transcription text, without normalization.
+# Bitbank audio_path uses chunk.audio!byte_offset:byte_length for each recording.
+# Use data.max_audio_dur=null to allow every full recording in this source.
+# Chunk inventory, preparation, and verification receipts accompany the JSONL.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/speech/am_data/human_caption/hc_release_2026-09-29/en/training/subset_1000_v1/enhc_1k.jsonl.gz
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: enhc_1k
+    verl_format:
+      prompt_key: prompt

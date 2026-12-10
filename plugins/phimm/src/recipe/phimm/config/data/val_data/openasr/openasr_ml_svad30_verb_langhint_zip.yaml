@@ -1,0 +1,414 @@
+# @package data.val_data
+# Canonical OpenML: 17 datasets, 7 languages; SVAD on recordings longer than 30s.
+# One original full-reference parent per row; ordered audio_path time selectors.
+# Reuses the original ZIP audio; no new audio files. Score joined parent outputs.
+# Release provenance and fingerprints: OpenML_svad30_20261130_v1/preparation.json.
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenML_svad30_20261130_v1/de_fleurs.jsonl
+  add_task_info:
+    style: verb
+    language: German
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: de_fleurs
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - n_segments
+      - svad_bounds
+      - svad_source
+      - svad_parent_duration
+      - svad_method
+      - reference_scope
+      - chunking_method
+      - chunk_length_seconds
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenML_svad30_20261130_v1/fr_fleurs.jsonl
+  add_task_info:
+    style: verb
+    language: French
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fr_fleurs
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - n_segments
+      - svad_bounds
+      - svad_source
+      - svad_parent_duration
+      - svad_method
+      - reference_scope
+      - chunking_method
+      - chunk_length_seconds
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenML_svad30_20261130_v1/it_fleurs.jsonl
+  add_task_info:
+    style: verb
+    language: Italian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: it_fleurs
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - n_segments
+      - svad_bounds
+      - svad_source
+      - svad_parent_duration
+      - svad_method
+      - reference_scope
+      - chunking_method
+      - chunk_length_seconds
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenML_svad30_20261130_v1/es_fleurs.jsonl
+  add_task_info:
+    style: verb
+    language: Spanish
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: es_fleurs
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - n_segments
+      - svad_bounds
+      - svad_source
+      - svad_parent_duration
+      - svad_method
+      - reference_scope
+      - chunking_method
+      - chunk_length_seconds
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenML_svad30_20261130_v1/pt_fleurs.jsonl
+  add_task_info:
+    style: verb
+    language: Portuguese
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: pt_fleurs
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - n_segments
+      - svad_bounds
+      - svad_source
+      - svad_parent_duration
+      - svad_method
+      - reference_scope
+      - chunking_method
+      - chunk_length_seconds
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenML_svad30_20261130_v1/de_mcv.jsonl
+  add_task_info:
+    style: verb
+    language: German
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: de_mcv
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - n_segments
+      - svad_bounds
+      - svad_source
+      - svad_parent_duration
+      - svad_method
+      - reference_scope
+      - chunking_method
+      - chunk_length_seconds
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenML_svad30_20261130_v1/fr_mcv.jsonl
+  add_task_info:
+    style: verb
+    language: French
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fr_mcv
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - n_segments
+      - svad_bounds
+      - svad_source
+      - svad_parent_duration
+      - svad_method
+      - reference_scope
+      - chunking_method
+      - chunk_length_seconds
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenML_svad30_20261130_v1/it_mcv.jsonl
+  add_task_info:
+    style: verb
+    language: Italian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: it_mcv
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - n_segments
+      - svad_bounds
+      - svad_source
+      - svad_parent_duration
+      - svad_method
+      - reference_scope
+      - chunking_method
+      - chunk_length_seconds
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenML_svad30_20261130_v1/es_mcv.jsonl
+  add_task_info:
+    style: verb
+    language: Spanish
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: es_mcv
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - n_segments
+      - svad_bounds
+      - svad_source
+      - svad_parent_duration
+      - svad_method
+      - reference_scope
+      - chunking_method
+      - chunk_length_seconds
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenML_svad30_20261130_v1/fr_mls.jsonl
+  add_task_info:
+    style: verb
+    language: French
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fr_mls
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - n_segments
+      - svad_bounds
+      - svad_source
+      - svad_parent_duration
+      - svad_method
+      - reference_scope
+      - chunking_method
+      - chunk_length_seconds
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenML_svad30_20261130_v1/it_mls.jsonl
+  add_task_info:
+    style: verb
+    language: Italian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: it_mls
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - n_segments
+      - svad_bounds
+      - svad_source
+      - svad_parent_duration
+      - svad_method
+      - reference_scope
+      - chunking_method
+      - chunk_length_seconds
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenML_svad30_20261130_v1/es_mls.jsonl
+  add_task_info:
+    style: verb
+    language: Spanish
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: es_mls
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - n_segments
+      - svad_bounds
+      - svad_source
+      - svad_parent_duration
+      - svad_method
+      - reference_scope
+      - chunking_method
+      - chunk_length_seconds
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenML_svad30_20261130_v1/pt_mls.jsonl
+  add_task_info:
+    style: verb
+    language: Portuguese
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: pt_mls
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - n_segments
+      - svad_bounds
+      - svad_source
+      - svad_parent_duration
+      - svad_method
+      - reference_scope
+      - chunking_method
+      - chunk_length_seconds
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenML_svad30_20261130_v1/nl_fleurs.jsonl
+  add_task_info:
+    style: verb
+    language: Dutch
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: nl_fleurs
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - n_segments
+      - svad_bounds
+      - svad_source
+      - svad_parent_duration
+      - svad_method
+      - reference_scope
+      - chunking_method
+      - chunk_length_seconds
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenML_svad30_20261130_v1/nl_mcv.jsonl
+  add_task_info:
+    style: verb
+    language: Dutch
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: nl_mcv
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - n_segments
+      - svad_bounds
+      - svad_source
+      - svad_parent_duration
+      - svad_method
+      - reference_scope
+      - chunking_method
+      - chunk_length_seconds
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenML_svad30_20261130_v1/nl_mls.jsonl
+  add_task_info:
+    style: verb
+    language: Dutch
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: nl_mls
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_path
+      - parent_audio_path
+      - n_segments
+      - svad_bounds
+      - svad_source
+      - svad_parent_duration
+      - svad_method
+      - reference_scope
+      - chunking_method
+      - chunk_length_seconds
+
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenML_svad30_20261130_v1/monsoon_hi_in.jsonl
+  add_task_info:
+    style: verb
+    language: Hindi
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: monsoon_hi_in
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - lattice
+      - audio_path
+      - parent_audio_path
+      - n_segments
+      - svad_bounds
+      - svad_source
+      - svad_parent_duration
+      - svad_method
+      - reference_scope
+      - chunking_method
+      - chunk_length_seconds
