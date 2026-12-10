@@ -22,6 +22,6 @@ data:
     - ${_eur_full_quartr_sc23_train}
 
 trainer:
-  experiment_name: remax_2611s3a_org_sc23_v2d_eur_full
+  experiment_name: remax_2611s3a_org_sc23_v2d_eurs
   test_freq: 200
   resume_mode: auto
