@@ -31,17 +31,19 @@ def test_clean_continuation_matches_upstream_cases():
     assert lr.clean_continuation("}]") == "}]"
 
 
-class CharTokenizer:
-    """One token per character; token 0 is a special token decoded to ''."""
+class MergedTokenizer:
+    """Token 0 is special (''); token 1 is the merged string '"},{'; others are chars."""
 
     def decode(self, ids, skip_special_tokens=True):
-        return "".join("" if i == 0 else chr(i) for i in ids)
+        return "".join("" if i == 0 else '"},{' if i == 1 else chr(i) for i in ids)
 
 
-def test_prefix_token_ids_keeps_special_tokens():
-    tok = CharTokenizer()
-    ids = [0] + [ord(c) for c in "assistant\n[{},{"]
-    target = "assistant\n[{},"
-    got = lr.prefix_token_ids(tok, ids, target)
-    assert got[0] == 0 and tok.decode(got) == target
-    assert lr.prefix_token_ids(tok, ids, "nope") is None
+def test_prefix_token_ids_backs_off_to_clean_token_boundary():
+    tok = MergedTokenizer()
+    ids = [0] + [ord(c) for c in '[{"C":"a'] + [1] + [ord(c) for c in '"C":"b']
+    text = tok.decode(ids)
+    target = text[: text.index("},") + 2]  # safe boundary falls inside the merged '"},{' token
+    got, kept = lr.prefix_token_ids(tok, ids, target)
+    assert got[0] == 0 and kept == '[{"C":"a' and target.startswith(kept)
+    full, kept = lr.prefix_token_ids(tok, ids, text)
+    assert full == ids and kept == text

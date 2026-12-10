@@ -127,23 +127,27 @@ class LoopState:
 
 
 def prefix_token_ids(tokenizer, ids, target_text):
-    """Shortest generated-token prefix whose decoded text equals ``target_text``.
+    """Longest token prefix whose decoded text is a prefix of ``target_text``.
 
-    Continuing from the model's own tokens keeps special tokens such as the
-    emitted ``<|im_start|>`` role line. Falls back to ``None`` when no token
-    boundary decodes to exactly the target (caller then re-encodes the text).
+    Upstream continues from text; with HF we continue from the model's own
+    tokens so the continuation is token-exact. The safe ``},`` boundary can fall
+    inside a merged token such as ``"},`` (or inside a multi-byte character), so
+    the cut moves back to the nearest clean token boundary at or before it;
+    re-encoding the text there makes the model re-emit ``"},``.
+    Returns ``(token_prefix, decoded_text)``.
     """
     lo, hi = 0, len(ids)
-    while lo < hi:
-        mid = (lo + hi) // 2
-        if len(tokenizer.decode(ids[:mid], skip_special_tokens=True)) < len(target_text):
-            lo = mid + 1
+    while lo < hi:  # largest k with decoded length <= target length
+        mid = (lo + hi + 1) // 2
+        if len(tokenizer.decode(ids[:mid], skip_special_tokens=True)) <= len(target_text):
+            lo = mid
         else:
-            hi = mid
-    for k in (lo, lo + 1):
-        if k <= len(ids) and tokenizer.decode(ids[:k], skip_special_tokens=True) == target_text:
-            return ids[:k]
-    return None
+            hi = mid - 1
+    for k in range(lo, -1, -1):
+        text = tokenizer.decode(ids[:k], skip_special_tokens=True)
+        if target_text.startswith(text):
+            return ids[:k], text
+    return [], ""
 
 
 def generate_with_recovery(model, tokenizer, batch, *, max_new_tokens, eos_token_id, pad_token_id, check_every=8):
@@ -205,12 +209,9 @@ def generate_with_recovery(model, tokenizer, batch, *, max_new_tokens, eos_token
             log.append({**entry, "loop": False, "truncated": truncated})
             return full, truncated, total_tokens, log
         target = full[: state.safe_len]
-        ids = prefix_token_ids(tokenizer, acc_ids + tokens, target)
-        if ids is None:
-            ids = tokenizer.encode(target, add_special_tokens=False)
-            entry["prefix_reencoded"] = True
-        log.append({**entry, "loop": True, "kept_chars": len(target)})
-        acc_ids, accumulated = ids, target
+        ids, kept = prefix_token_ids(tokenizer, acc_ids + tokens, target)
+        log.append({**entry, "loop": True, "safe_chars": len(target), "kept_chars": len(kept)})
+        acc_ids, accumulated = ids, kept
         recovery = True
         retry += 1
     # Upstream reports failure here. Keep the last safe prefix (all emitted
