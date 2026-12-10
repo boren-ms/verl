@@ -181,3 +181,26 @@ def test_m1_mode_has_no_prefix():
     mem.next_input()
     mem.consume("[1.00][S01]a[6.00]")
     assert len(mem.next_input()) == 90 * SR
+
+
+def test_convert_row_m3_uses_replayed_global_speakers():
+    import json
+
+    from vibevoice_asr.moss.convert import convert_row
+
+    wav = np.random.default_rng(1).standard_normal(100 * SR).astype(np.float32)
+    mem = SessionMemory(wav, SR, [(0.0, 90.0), (90.0, 10.0)])
+    mem.next_input()
+    mem.consume("[1.00][S01]a[6.00]", generated_tokens=5, truncated=False)
+    mem.next_input()
+    mem.consume("[0.10][S01]b[4.90][6.20][S02]c[8.00][9.00][S01]d[10.00]", generated_tokens=7, truncated=False)
+    row = {"id": "s", "mode": "m3", "window_seconds": 90.0, "windows": mem.windows, "generate_s": 1.0, "duration": 100.0}
+    out = convert_row(row)
+    segs = json.loads(out["raw_response"])
+    # prefix: 5 s clip + 1 s gap = 6 s; "b" is in the prefix and dropped
+    assert [(s["Start"], s["End"], s["Speaker"], s["Content"]) for s in segs] == [
+        (1.0, 6.0, "S01", "a"), (90.2, 92.0, "S02", "c"), (93.0, 94.0, "S01", "d")]
+    assert out["n_speakers"] == 2 and out["generated_tokens"] == 12
+    row["windows"][1]["local_to_global"] = {"S01": "S09"}
+    with pytest.raises(ValueError):
+        convert_row(row)
