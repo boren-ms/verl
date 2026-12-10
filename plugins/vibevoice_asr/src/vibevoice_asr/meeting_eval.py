@@ -22,6 +22,7 @@ import hashlib
 import importlib
 import json
 import math
+import re
 import sys
 from importlib.metadata import version
 from pathlib import Path
@@ -38,7 +39,7 @@ DER_SETTINGS = ((0.0, "all"), (0.25, "all"), (0.0, "nooverlap"), (0.25, "nooverl
 class QwenNormalizer:
     """Qwen2-Audio ``compute_wer`` text path, applied per segment."""
 
-    def __init__(self, qwen_eval_dir, language, char_level):
+    def __init__(self, qwen_eval_dir, language, char_level, zh_normalizer="cn_tn"):
         qwen_eval_dir = str(Path(qwen_eval_dir).resolve())
         if qwen_eval_dir not in sys.path:
             sys.path.insert(0, qwen_eval_dir)
@@ -61,7 +62,7 @@ class QwenNormalizer:
                 remove_space=False,
                 cc_mode="",
             )
-            if language == "zh"
+            if language == "zh" and zh_normalizer == "cn_tn"
             else None
         )
         self.tokenizer = tokenizer.EvaluationTokenizer(
@@ -80,8 +81,48 @@ class QwenNormalizer:
         return items
 
 
+SEGMENT_RE = re.compile(
+    r'\{"Start":\s*(-?[\d.]+)\s*,\s*"End":\s*(-?[\d.]+)\s*,'
+    r'(?:\s*"Speaker":\s*("?)(\w+)\3\s*,)?\s*"Content":\s*"((?:[^"\\]|\\.)*)"\s*\}'
+)
+
+
+def lenient_segments(raw):
+    """Recover every well-formed segment object from malformed JSON output.
+
+    Used only after strict parsing (including truncation recovery) failed.
+    Each object must be individually complete; corrupted objects are skipped
+    and their count is reported, nothing is synthesized.
+    """
+    segments, skipped = [], 0
+    for match in SEGMENT_RE.finditer(raw):
+        start, end, _, speaker, content = match.groups()
+        try:
+            start, end, text = float(start), float(end), json.loads(f'"{content}"')
+        except ValueError:
+            skipped += 1
+            continue
+        if not (math.isfinite(start) and math.isfinite(end) and 0 <= start <= end):
+            skipped += 1
+            continue
+        segments.append({"start_s": start, "end_s": end, "speaker": speaker, "text": text})
+    return segments, skipped
+
+
+LENIENT = False
+
+
 def parse_row(row, *, allow_truncated=True):
     """Return ``(segments, failure)``; never raise for a single bad generation."""
+    segments, failure = _strict_parse_row(row, allow_truncated=allow_truncated)
+    if failure and failure != "dropped incomplete trailing object" and LENIENT and row.get("raw_response"):
+        recovered, skipped = lenient_segments(row["raw_response"])
+        if recovered:
+            return recovered, f"lenient: {len(recovered)} segments recovered, {skipped} skipped after {failure[:80]}"
+    return segments, failure
+
+
+def _strict_parse_row(row, *, allow_truncated=True):
     raw = row.get("raw_response")
     if raw is None:
         return [], "missing raw_response"
@@ -135,7 +176,7 @@ def hypothesis_seglst(details, normalize):
                     "words": " ".join(words),
                 }
             )
-        recovered = failure == "dropped incomplete trailing object"
+        recovered = failure is not None and (failure == "dropped incomplete trailing object" or failure.startswith("lenient:"))
         audit[row["id"]] = {
             "truncated": bool(row.get("truncated")),
             "parse_failure": None if recovered else failure,
@@ -270,9 +311,22 @@ def main(argv=None):
     parser.add_argument("--qwen-eval-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--skip-der", action="store_true")
+    parser.add_argument(
+        "--zh-normalizer",
+        choices=("cn_tn", "basic"),
+        default="cn_tn",
+        help="Chinese text path: Qwen2-Audio cn_tn TextNorm (default) or Whisper basic normalizer only",
+    )
+    parser.add_argument(
+        "--lenient-parse",
+        action="store_true",
+        help="After strict parsing fails, recover individually well-formed segment objects",
+    )
     args = parser.parse_args(argv)
+    global LENIENT
+    LENIENT = args.lenient_parse
     char_level = args.language in DEFAULT_CHAR_LEVEL if args.char_level is None else args.char_level
-    normalize = QwenNormalizer(args.qwen_eval_dir, args.language, char_level)
+    normalize = QwenNormalizer(args.qwen_eval_dir, args.language, char_level, args.zh_normalizer)
 
     details = [json.loads(line) for line in args.details.read_text().splitlines() if line.strip()]
     reference = json.loads(args.reference_seglst.read_text())
@@ -289,6 +343,8 @@ def main(argv=None):
     wer = score_wer(ref_norm, hyp_norm, sessions)
     result = {
         "sessions": sessions,
+        "lenient_parse": args.lenient_parse,
+        "zh_normalizer": args.zh_normalizer,
         "language": args.language,
         "char_level": char_level,
         "meeteval_version": version("meeteval"),

@@ -164,3 +164,19 @@ def test_der_session_without_hypothesis_speech_is_full_miss(tmp_path, monkeypatc
     der = me.score_der(ref, hyp, uem, ["m1", "m2"])["collar0_all"]
     assert der["per_session"]["m2"]["missed_speaker_time"] == der["per_session"]["m2"]["scored_speaker_time"] == 3
     assert abs(der["aggregate"]["error_rate"] - 3 / 5) < 1e-9
+
+
+def test_lenient_parse_recovers_only_complete_objects(monkeypatch):
+    raw = (
+        'assistant\n[{"Start":0,"End":1,"Speaker":0,"Content":"hello there"},'
+        '{"Start":1,"End":2,"Speaker":1,"Content":"general"{"Start":2,"End":3,"Speaker":1,"Content":"kenobi"},'
+        '{"Start":3,","End":4,"Speaker":0,"Content":"bad"},{"Start":4,"End":5,"Content":"[Silence]"}]'
+    )
+    row = {"id": "m1", "raw_response": raw}
+    monkeypatch.setattr(me, "LENIENT", False)
+    assert me.parse_row(row)[0] == []
+    monkeypatch.setattr(me, "LENIENT", True)
+    segments, note = me.parse_row(row)
+    assert [s["text"] for s in segments] == ["hello there", "kenobi", "[Silence]"]
+    assert segments[0]["speaker"] == "0" and segments[2]["speaker"] is None
+    assert note.startswith("lenient: 3 segments")
