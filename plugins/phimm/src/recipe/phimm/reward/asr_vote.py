@@ -204,18 +204,28 @@ def compute_score(solution_str: str | list[str], ground_truth, **kwargs):
     if unknown:
         raise ValueError(f"Unsupported ASR vote measures: {', '.join(sorted(unknown))}.")
     parsed = _parse_response(solution_str, ground_truth=ground_truth, requested=set(measures), **kwargs)
+    raw_scores = select_measure_scores(parsed, measures)
+    extra_info = kwargs.get("extra_info") or {}
+    baseline = extra_info.get("greedy_reward")
+    if not baseline:
+        return {"score": 0.0, **raw_scores}
+    return vote_score(raw_scores, baseline, **kwargs)
 
+
+def select_measure_scores(parsed, measures):
+    """Return each configured measure in its selected ``acc``/``err`` representation."""
     raw_scores = {}
     for name, cfg in measures.items():
         score_type = (cfg or {}).get("score", "acc")
         if score_type not in ("acc", "err"):
             raise ValueError(f"Unsupported ASR vote score type for {name!r}: {score_type!r}. Expected 'acc' or 'err'.")
         raw_scores[name] = parsed[name] - 1.0 if score_type == "err" else parsed[name]
-    extra_info = kwargs.get("extra_info") or {}
-    baseline = extra_info.get("greedy_reward")
-    if not baseline:
-        return {"score": 0.0, **raw_scores}
+    return raw_scores
 
+
+def vote_score(raw_scores, baseline, **kwargs):
+    """Vote configured measures against a nonempty greedy baseline and reduce them."""
+    measures = kwargs.get("measures") or {}
     missing = set(measures) - baseline.keys()
     if missing:
         raise ValueError(f"Missing greedy baseline ASR vote measures: {', '.join(sorted(missing))}.")

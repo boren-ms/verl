@@ -1,0 +1,25 @@
+# @package _global_
+# V2D EUR identity recipe plus per-segment local credit on SC23 rows, for one epoch.
+# Only three changes from remax_2611s3a_org_sc23_v2d_eurs:
+#   1. SC23 manifests carry Qwen3-ForcedAligner segment references (same rows/order);
+#   2. each SC23 segment reward is R + 0.5 * local_i (asr.segment_credit);
+#   3. one epoch: floor(175,056 / 128) = 1,367 updates.
+# Unsupported languages and failed alignments have no segment references and keep R.
+defaults:
+  - remax_2611s3a_org_sc23_v2d_eurs@_global_
+  - /data/train_data/offline_audio/segcredit/train_sc23_euros_v1@_eur_full_sc23_train
+  - /data/train_data/offline_audio/segcredit/fl_org_sc23@_split_fl_train
+  - /data/train_data/offline_audio/segcredit/ml1k_sc23@_ml1k_sc23_train
+  - /data/train_data/offline_audio/segcredit/quartr_b2_1st74_sc23_euros_v1@_eur_full_quartr_sc23_train
+  - _self_
+
+asr:
+  segment_credit:
+    enable: true
+    beta: 0.5
+  expected_training_steps: 1367
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v2d_eurs_segcredit
+  total_epochs: 1
+  total_training_steps: 1367
