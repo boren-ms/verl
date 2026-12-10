@@ -266,14 +266,14 @@ def _add_vllm_audio_metadata(
 
 class MossTranscribeDiarizeWhisperEncoder(WhisperEncoder):
     packed_modules_mapping = {"qkv_proj": ["q_proj", "k_proj", "v_proj"]}
-    hf_to_vllm_mapper = WeightsMapper(
-        orig_to_new_substr={".fc1.": ".mlp.fc1.", ".fc2.": ".mlp.fc2."},
-        orig_to_new_stacked={
-            ".self_attn.q_proj": (".self_attn.qkv_proj", "q"),
-            ".self_attn.k_proj": (".self_attn.qkv_proj", "k"),
-            ".self_attn.v_proj": (".self_attn.qkv_proj", "v"),
-        },
-    )
+    # vLLM 0.24 ``WeightsMapper`` has no ``orig_to_new_stacked`` (upstream uses it
+    # here), so the q/k/v -> qkv_proj stacking is done by hand, as in vLLM 0.24
+    # ``WhisperForConditionalGeneration.load_weights``.
+    stacked_params_mapping = [
+        (".self_attn.qkv_proj", ".self_attn.q_proj", "q"),
+        (".self_attn.qkv_proj", ".self_attn.k_proj", "k"),
+        (".self_attn.qkv_proj", ".self_attn.v_proj", "v"),
+    ]
 
     def __init__(
         self,
@@ -291,9 +291,24 @@ class MossTranscribeDiarizeWhisperEncoder(WhisperEncoder):
         self.max_encoder_batch: int | None = None
 
     def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]) -> set[str]:
-        weights = _create_fake_bias_for_k_proj(weights, ".k_proj.weight")
-        loader = AutoWeightsLoader(self)
-        return loader.load_weights(weights, mapper=self.hf_to_vllm_mapper)
+        from vllm.model_executor.model_loader.weight_utils import default_weight_loader
+
+        params = dict(self.named_parameters())
+        loaded: set[str] = set()
+        for name, weight in _create_fake_bias_for_k_proj(weights, ".k_proj.weight"):
+            name = name.replace(".fc1.", ".mlp.fc1.").replace(".fc2.", ".mlp.fc2.")
+            for param_name, shard_name, shard_id in self.stacked_params_mapping:
+                if shard_name not in name:
+                    continue
+                name = name.replace(shard_name, param_name)
+                param = params[name]
+                param.weight_loader(param, weight, shard_id)
+                break
+            else:
+                param = params[name]
+                getattr(param, "weight_loader", default_weight_loader)(param, weight)
+            loaded.add(name)
+        return loaded
 
     def forward(
         self,
