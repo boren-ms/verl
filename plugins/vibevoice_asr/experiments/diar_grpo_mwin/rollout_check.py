@@ -19,11 +19,10 @@ import uuid
 
 import numpy as np
 
-HF_RUN, DS, N, OUT = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
 MODEL = "/root/data/bmc/models/moss-10304d92"
 
 
-async def main():
+async def main(HF_RUN, DS, N, OUT):
     import moss_transcribe_diarize.inference_utils as iu
     from transformers import AutoProcessor
     from vllm import SamplingParams
@@ -75,4 +74,5 @@ async def main():
     json.dump({"summary": summary, "windows": res}, open(OUT, "w"), indent=1)
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main(sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]))
