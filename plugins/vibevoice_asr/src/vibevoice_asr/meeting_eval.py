@@ -1,0 +1,301 @@
+"""Score full-recording VibeVoice transcriptions with MeetEval: DER, cpWER, tcpWER and WER.
+
+Inputs are the decoder's ``details.jsonl``, a SegLST reference (one segment per
+reference utterance with its speaker, times and raw words), and an RTTM/UEM pair
+for DER. Every reference session is scored. Saved raw responses are re-parsed;
+truncated outputs keep every emitted interval, unparsable outputs become empty
+hypotheses (counted as full deletions/misses), and speech emitted without a
+speaker label is kept as text under one explicit ``<unassigned>`` stream for the
+WER metrics and is an abstention for DER. Nothing is invented or dropped.
+
+Text normalization follows the Qwen2-Audio ASR evaluation (``eval_audio`` at a
+pinned commit, loaded from ``--qwen-eval-dir``): Whisper English normalizer for
+English, SpeechIO ``cn_tn`` TextNorm for Chinese, Whisper basic normalizer for
+all other text, then sacreBLEU ``none`` tokenization with lowercasing and
+punctuation removal. Character-level languages split into characters after
+normalization, as Qwen2-Audio does for Chinese.
+"""
+
+import argparse
+import dataclasses
+import hashlib
+import importlib
+import json
+import math
+import sys
+from importlib.metadata import version
+from pathlib import Path
+
+from vibevoice_asr.transcription import NON_SPEECH_TAGS, close_truncated_json, parse_transcription
+
+UNASSIGNED_SPEAKER = "<unassigned>"
+DER_SPEECH_EXCLUDED = NON_SPEECH_TAGS - {"[unintelligible speech]"}
+DEFAULT_CHAR_LEVEL = ("zh", "ja", "th")
+TCP_COLLARS = (5.0, 2.0)
+DER_SETTINGS = ((0.0, "all"), (0.25, "all"), (0.0, "nooverlap"), (0.25, "nooverlap"))
+
+
+class QwenNormalizer:
+    """Qwen2-Audio ``compute_wer`` text path, applied per segment."""
+
+    def __init__(self, qwen_eval_dir, language, char_level):
+        qwen_eval_dir = str(Path(qwen_eval_dir).resolve())
+        if qwen_eval_dir not in sys.path:
+            sys.path.insert(0, qwen_eval_dir)
+        english = importlib.import_module("whisper_normalizer.english")
+        basic = importlib.import_module("whisper_normalizer.basic")
+        cn_tn = importlib.import_module("cn_tn")
+        tokenizer = importlib.import_module("evaluate_tokenizer")
+        self.language = language
+        self.char_level = char_level
+        self.english = english.EnglishTextNormalizer() if language == "en" else None
+        self.basic = basic.BasicTextNormalizer()
+        self.chinese = (
+            cn_tn.TextNorm(
+                to_banjiao=False,
+                to_upper=False,
+                to_lower=False,
+                remove_fillers=False,
+                remove_erhua=False,
+                check_chars=False,
+                remove_space=False,
+                cc_mode="",
+            )
+            if language == "zh"
+            else None
+        )
+        self.tokenizer = tokenizer.EvaluationTokenizer(
+            tokenizer_type="none", lowercase=True, punctuation_removal=True, character_tokenization=False
+        )
+
+    def __call__(self, text):
+        # Same branch structure as Qwen2-Audio: English text also passes the
+        # basic normalizer because its Chinese check is an if/else.
+        if self.english is not None:
+            text = self.english(text)
+        text = self.chinese(text) if self.chinese is not None else self.basic(text)
+        items = self.tokenizer.tokenize(text).split()
+        if self.char_level:
+            items = list("".join(items))
+        return items
+
+
+def parse_row(row, *, allow_truncated=True):
+    """Return ``(segments, failure)``; never raise for a single bad generation."""
+    raw = row.get("raw_response")
+    if raw is None:
+        return [], "missing raw_response"
+    try:
+        if row.get("truncated") and allow_truncated:
+            raw = close_truncated_json(raw)
+        return parse_transcription(raw, allow_invalid_event_times=True, allow_unassigned_speech=True), None
+    except (ValueError, json.JSONDecodeError) as error:
+        return [], f"{type(error).__name__}: {error}"
+
+
+def is_spoken(segment):
+    return segment["text"].strip().lower() not in NON_SPEECH_TAGS
+
+
+def hypothesis_seglst(details, normalize):
+    """SegLST hypothesis segments with normalized words, plus per-session audit."""
+    segments, audit = [], {}
+    for row in details:
+        parsed, failure = parse_row(row)
+        unassigned = 0
+        for segment in parsed:
+            if not is_spoken(segment):
+                continue
+            words = normalize(segment["text"])
+            if not words:
+                continue
+            speaker = segment["speaker"]
+            if speaker is None or not str(speaker).strip():
+                speaker = UNASSIGNED_SPEAKER
+                unassigned += 1
+            segments.append(
+                {
+                    "session_id": row["id"],
+                    "speaker": str(speaker),
+                    "start_time": float(segment["start_s"]),
+                    "end_time": float(segment["end_s"]),
+                    "words": " ".join(words),
+                }
+            )
+        audit[row["id"]] = {
+            "truncated": bool(row.get("truncated")),
+            "parse_failure": failure,
+            "unassigned_speech_segments": unassigned,
+        }
+    return segments, audit
+
+
+def hypothesis_rttm_lines(details):
+    """DER hypothesis: spoken and unintelligible intervals with model-emitted speakers only."""
+    lines = []
+    for row in details:
+        parsed, _ = parse_row(row)
+        for segment in parsed:
+            if segment["text"].strip().lower() in DER_SPEECH_EXCLUDED or segment["speaker"] is None:
+                continue
+            speaker = str(segment["speaker"]).strip()
+            start, end = segment["start_s"], segment["end_s"]
+            if not speaker or any(c.isspace() for c in speaker):
+                raise ValueError(f"Invalid speaker label {speaker!r} in {row['id']}")
+            if math.isfinite(start) and math.isfinite(end) and 0 <= start < end:
+                lines.append(f"SPEAKER {row['id']} 1 {start:.6f} {end - start:.6f} <NA> <NA> {speaker} <NA> <NA>\n")
+    return lines
+
+
+def normalize_reference(reference, normalize):
+    out = []
+    for segment in reference:
+        words = normalize(segment["words"])
+        if words:
+            out.append({**segment, "speaker": str(segment["speaker"]), "words": " ".join(words)})
+    return out
+
+
+def _error_rate_dict(error_rate):
+    data = {}
+    for key, value in dataclasses.asdict(error_rate).items():
+        if isinstance(value, (int, float)) or value is None:
+            data[key] = value
+    data["error_rate"] = error_rate.error_rate
+    return data
+
+
+def _aggregate(per_session):
+    from meeteval.wer import combine_error_rates
+
+    return combine_error_rates(*per_session.values())
+
+
+def concatenated_wer(reference, hypothesis, sessions):
+    """Speaker- and time-agnostic WER: start-time ordered words, one stream per session."""
+    from meeteval.io import SegLST
+    from meeteval.wer import siso_word_error_rate
+
+    def stream(segments, session):
+        rows = sorted((s for s in segments if s["session_id"] == session), key=lambda s: (s["start_time"], s["end_time"]))
+        words = " ".join(s["words"] for s in rows)
+        return SegLST([{"session_id": session, "speaker": "all", "words": words}])
+
+    return {session: siso_word_error_rate(stream(reference, session), stream(hypothesis, session)) for session in sessions}
+
+
+def score_wer(reference, hypothesis, sessions):
+    from meeteval.io import SegLST
+    from meeteval.wer import cpwer, tcpwer
+
+    ref, hyp = SegLST(reference), SegLST(hypothesis)
+    # MeetEval drops sessions missing from one side; give empty hypotheses an
+    # explicit placeholder-free path by scoring per session.
+    results = {"wer": concatenated_wer(reference, hypothesis, sessions), "cpwer": {}}
+    for collar in TCP_COLLARS:
+        results[f"tcpwer_collar{collar:g}"] = {}
+    for session in sessions:
+        r = ref.filter(lambda s, session=session: s["session_id"] == session)
+        h = hyp.filter(lambda s, session=session: s["session_id"] == session)
+        if len(h) == 0:
+            h = SegLST([{"session_id": session, "speaker": UNASSIGNED_SPEAKER, "start_time": 0.0, "end_time": 0.0, "words": ""}])
+        results["cpwer"][session] = cpwer(r, h)[session]
+        for collar in TCP_COLLARS:
+            results[f"tcpwer_collar{collar:g}"][session] = tcpwer(r, h, collar=collar)[session]
+    return results
+
+
+def score_der(reference_rttm, hypothesis_rttm, uem, sessions):
+    import meeteval.der
+
+    out = {}
+    for collar, regions in DER_SETTINGS:
+        scores = meeteval.der.md_eval_22(reference_rttm, hypothesis_rttm, collar=collar, regions=regions, uem=uem)
+        if set(scores) != set(sessions):
+            raise ValueError(f"MeetEval DER covered {sorted(scores)} instead of {sorted(sessions)}")
+        total = sum(scores.values())
+        out[f"collar{collar:g}_{regions}"] = {
+            "collar_s": collar,
+            "regions": regions,
+            "aggregate": {k: float(v) for k, v in dataclasses.asdict(total).items()},
+            "per_session": {k: {kk: float(vv) for kk, vv in dataclasses.asdict(v).items()} for k, v in sorted(scores.items())},
+        }
+    return out
+
+
+def sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--details", type=Path, required=True)
+    parser.add_argument("--reference-seglst", type=Path, required=True)
+    parser.add_argument("--reference-rttm", type=Path, required=True)
+    parser.add_argument("--uem", type=Path, required=True)
+    parser.add_argument("--language", required=True)
+    parser.add_argument("--char-level", action=argparse.BooleanOptionalAction, default=None)
+    parser.add_argument("--qwen-eval-dir", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--skip-der", action="store_true")
+    args = parser.parse_args(argv)
+    char_level = args.language in DEFAULT_CHAR_LEVEL if args.char_level is None else args.char_level
+    normalize = QwenNormalizer(args.qwen_eval_dir, args.language, char_level)
+
+    details = [json.loads(line) for line in args.details.read_text().splitlines() if line.strip()]
+    reference = json.loads(args.reference_seglst.read_text())
+    sessions = sorted({s["session_id"] for s in reference})
+    ids = [row["id"] for row in details]
+    if len(ids) != len(set(ids)) or set(ids) != set(sessions):
+        raise ValueError(f"Predictions must cover every reference session exactly once: {sorted(set(sessions) ^ set(ids))}")
+
+    ref_norm = normalize_reference(reference, normalize)
+    hyp_norm, audit = hypothesis_seglst(details, normalize)
+    args.output_dir.mkdir(parents=True, exist_ok=False)
+    (args.output_dir / "reference.normalized.seglst.json").write_text(json.dumps(ref_norm, ensure_ascii=False))
+    (args.output_dir / "hypothesis.normalized.seglst.json").write_text(json.dumps(hyp_norm, ensure_ascii=False))
+    wer = score_wer(ref_norm, hyp_norm, sessions)
+    result = {
+        "sessions": sessions,
+        "language": args.language,
+        "char_level": char_level,
+        "meeteval_version": version("meeteval"),
+        "normalizer": "Qwen2-Audio eval_audio compute_wer text path + punctuation removal",
+        "wer_definition": "siso WER over start-time ordered words per session (speaker/time ignored)",
+        "tcpwer_pseudo_word_timing": {"hypothesis": "character_based_points", "reference": "character_based"},
+        "audit": audit,
+        "inputs": {
+            name: {"path": str(path), "sha256": sha256(path)}
+            for name, path in {
+                "details": args.details,
+                "reference_seglst": args.reference_seglst,
+                "reference_rttm": args.reference_rttm,
+                "uem": args.uem,
+            }.items()
+        },
+        "qwen_eval_sha256": {
+            str(p.relative_to(args.qwen_eval_dir)): sha256(p)
+            for p in sorted(args.qwen_eval_dir.rglob("*"))
+            if p.is_file() and p.suffix in (".py", ".json")
+        },
+        "metrics": {},
+    }
+    for name, per_session in wer.items():
+        result["metrics"][name] = {
+            "aggregate": _error_rate_dict(_aggregate(per_session)),
+            "per_session": {k: _error_rate_dict(v) for k, v in sorted(per_session.items())},
+        }
+    if not args.skip_der:
+        hyp_rttm = args.output_dir / "hypothesis.rttm"
+        hyp_rttm.write_text("".join(hypothesis_rttm_lines(details)))
+        result["der"] = score_der(args.reference_rttm, hyp_rttm, args.uem, sessions)
+    (args.output_dir / "scores.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
+    summary = {k: round(100 * v["aggregate"]["error_rate"], 2) for k, v in result["metrics"].items()}
+    if "der" in result:
+        summary.update({f"der_{k}": round(100 * v["aggregate"]["error_rate"], 2) for k, v in result["der"].items()})
+    (args.output_dir / "summary.json").write_text(json.dumps(summary, indent=2))
+    print(json.dumps(summary, indent=2))
+
+
+if __name__ == "__main__":
+    main()
