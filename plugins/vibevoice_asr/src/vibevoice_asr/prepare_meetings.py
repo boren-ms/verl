@@ -119,6 +119,8 @@ def prepare_textgrid(args):
         words = []
         for speaker, intervals in tiers.items():
             for start, end, text in intervals:
+                if args.strip_angle_tags:
+                    text = " ".join(re.sub(r"<[^<>]*>", " ", text).split())
                 if not text.strip():
                     continue
                 if not 0 <= start < end:
@@ -155,7 +157,7 @@ def prepare_textgrid(args):
             "speakers": sorted(tiers),
         }
     return write_outputs(
-        Path(args.output_dir), rows, seglst, rttm, uem, {"dataset": args.condition, "kind": "textgrid", "audio": audio}
+        Path(args.output_dir), rows, seglst, rttm, uem, {"dataset": args.condition, "kind": "textgrid", "strip_angle_tags": args.strip_angle_tags, "audio": audio}
     )
 
 
@@ -224,6 +226,7 @@ def main(argv=None):
     tg.add_argument("--audio-dir", required=True)
     tg.add_argument("--channel", type=int, default=0)
     tg.add_argument("--remote-audio-root", required=True)
+    tg.add_argument("--strip-angle-tags", action="store_true", help="Remove <...> annotation markers (AISHELL-4)")
     for p in (tg, sub.add_parser("ami")):
         p.add_argument("--condition", required=True)
         p.add_argument("--output-dir", required=True)

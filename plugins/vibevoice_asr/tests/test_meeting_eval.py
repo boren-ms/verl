@@ -53,6 +53,7 @@ def test_speaker_swap_hurts_cpwer_not_wer():
     hyp, _ = me.hypothesis_seglst(details, simple_normalize)
     scores = me.score_wer(me.normalize_reference(REFERENCE, simple_normalize), hyp, ["m1", "m2"])
     assert me._aggregate(scores["wer"]).error_rate == 0
+    assert me._aggregate(scores["orcwer_greedy"]).error_rate == 0
     cp = me._aggregate(scores["cpwer"])
     assert cp.errors == 4 and cp.length == 6  # B deleted, its words inserted on A
 
@@ -136,3 +137,30 @@ def test_qwen_chinese_normalizer_is_character_level():
     assert normalize("你好，世界！") == list("你好世界")
     en = me.QwenNormalizer(Path(qwen_dir), "en", False)
     assert en("Hello, Mr. Smith! It's 20 percent.") == en("hello mister smith it is 20%")
+
+
+def test_truncation_inside_final_object_drops_only_that_object():
+    raw = json.dumps([seg(0.0, 2.0, 1, "hello there")])[:-1] + ', {"Start": 2.5, "End": 4'
+    hyp, audit = me.hypothesis_seglst([{"id": "m1", "raw_response": raw, "truncated": True}], simple_normalize)
+    assert audit["m1"]["parse_failure"] is None and audit["m1"]["parse_recovery"]
+    assert [s["words"] for s in hyp] == ["hello there"]
+
+
+def test_der_session_without_hypothesis_speech_is_full_miss(tmp_path, monkeypatch):
+    pytest.importorskip("meeteval.der")
+    import logging
+
+    # MeetEval 0.4.3 logs the RTTM ID mismatch with a malformed format call.
+    monkeypatch.setattr(logging, "raiseExceptions", False)
+    ref = tmp_path / "ref.rttm"
+    ref.write_text(
+        "SPEAKER m1 1 0.000 2.000 <NA> <NA> A <NA> <NA>\n"
+        "SPEAKER m2 1 0.000 3.000 <NA> <NA> B <NA> <NA>\n"
+    )
+    hyp = tmp_path / "hyp.rttm"
+    hyp.write_text("SPEAKER m1 1 0.000 2.000 <NA> <NA> x <NA> <NA>\n")
+    uem = tmp_path / "ref.uem"
+    uem.write_text("m1 1 0.000 5.000\nm2 1 0.000 5.000\n")
+    der = me.score_der(ref, hyp, uem, ["m1", "m2"])["collar0_all"]
+    assert der["per_session"]["m2"]["missed_speaker_time"] == der["per_session"]["m2"]["scored_speaker_time"] == 3
+    assert abs(der["aggregate"]["error_rate"] - 3 / 5) < 1e-9

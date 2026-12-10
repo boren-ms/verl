@@ -185,6 +185,19 @@ class Decoder:
             for key, value in batch.items()
         }
         prompt_length = batch["input_ids"].shape[1]
+        if self.args.loop_recovery:
+            from vibevoice_asr.loop_recovery import generate_with_recovery
+
+            text, truncated, count, log = generate_with_recovery(
+                self.model,
+                self.processor.tokenizer,
+                batch,
+                max_new_tokens=self.args.max_new_tokens,
+                eos_token_id=self.processor.tokenizer.eos_token_id,
+                pad_token_id=self.processor.pad_id,
+            )
+            self.recovery_logs = [log]
+            return [(text, truncated, count)]
         with torch.inference_mode():
             output = self.model.generate(
                 **batch,
@@ -225,7 +238,14 @@ def main():
     parser.add_argument("--max-num-batched-tokens", type=int, help="vLLM encoder/prefill scheduling budget")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--enforce-eager", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument(
+        "--loop-recovery",
+        action="store_true",
+        help="HF batch 1 only: official long-audio repetition recovery (vllm_plugin/tests/test_api_auto_recover.py)",
+    )
     args = parser.parse_args()
+    if args.loop_recovery and (args.backend != "hf" or args.batch_size != 1):
+        parser.error("--loop-recovery requires --backend hf --batch-size 1")
     if args.batch_size < 1 or args.num_shards < 1 or not 0 <= args.shard_index < args.num_shards:
         parser.error("Invalid batch size or shard selection")
     if args.max_audio_seconds <= 0 or args.max_new_tokens < 1 or (args.limit is not None and args.limit < 1):
@@ -303,6 +323,7 @@ def main():
                 ]
             for sample, (raw, truncated, token_count) in zip(samples, predictions, strict=True):
                 truncated_rows += int(truncated)
+                recovery_log = getattr(decoder, "recovery_logs", [None])[0] if decoder is not None else None
                 detail = dict(
                     id=sample["id"],
                     recording_id=sample.get("recording_id"),
@@ -312,6 +333,8 @@ def main():
                     truncated=truncated,
                     generated_tokens=token_count,
                 )
+                if args.loop_recovery and recovery_log is not None:
+                    detail["loop_recovery"] = recovery_log
                 try:
                     try:
                         segments = parse_transcription(raw, allow_invalid_event_times=True)

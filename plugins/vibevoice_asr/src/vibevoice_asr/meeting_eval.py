@@ -85,10 +85,23 @@ def parse_row(row, *, allow_truncated=True):
     raw = row.get("raw_response")
     if raw is None:
         return [], "missing raw_response"
+    def parse(text):
+        return parse_transcription(text, allow_invalid_event_times=True, allow_unassigned_speech=True)
+
     try:
         if row.get("truncated") and allow_truncated:
-            raw = close_truncated_json(raw)
-        return parse_transcription(raw, allow_invalid_event_times=True, allow_unassigned_speech=True), None
+            try:
+                return parse(close_truncated_json(raw)), None
+            except (ValueError, json.JSONDecodeError):
+                # The cut can fall inside the final object (e.g. in its End
+                # value, before any Content). Drop only that incomplete
+                # trailing object; every earlier emitted segment is kept.
+                body = raw.rstrip()
+                cut = body.rfind("},")
+                if cut < 0:
+                    raise
+                return parse(close_truncated_json(body[: cut + 1])), "dropped incomplete trailing object"
+        return parse(raw), None
     except (ValueError, json.JSONDecodeError) as error:
         return [], f"{type(error).__name__}: {error}"
 
@@ -122,9 +135,11 @@ def hypothesis_seglst(details, normalize):
                     "words": " ".join(words),
                 }
             )
+        recovered = failure == "dropped incomplete trailing object"
         audit[row["id"]] = {
             "truncated": bool(row.get("truncated")),
-            "parse_failure": failure,
+            "parse_failure": None if recovered else failure,
+            "parse_recovery": failure if recovered else None,
             "unassigned_speech_segments": unassigned,
         }
     return segments, audit
@@ -186,12 +201,15 @@ def concatenated_wer(reference, hypothesis, sessions):
 
 def score_wer(reference, hypothesis, sessions):
     from meeteval.io import SegLST
-    from meeteval.wer import cpwer, tcpwer
+    from meeteval.wer import cpwer, greedy_orcwer, tcpwer
 
     ref, hyp = SegLST(reference), SegLST(hypothesis)
     # MeetEval drops sessions missing from one side; give empty hypotheses an
     # explicit placeholder-free path by scoring per session.
-    results = {"wer": concatenated_wer(reference, hypothesis, sessions), "cpwer": {}}
+    # "wer": one start-time ordered stream per side. "orcwer_greedy": speaker
+    # labels ignored but reference utterances may go to any hypothesis stream
+    # (MeetEval greedy ORC; exact ORC is infeasible for full meetings).
+    results = {"wer": concatenated_wer(reference, hypothesis, sessions), "orcwer_greedy": {}, "cpwer": {}}
     for collar in TCP_COLLARS:
         results[f"tcpwer_collar{collar:g}"] = {}
     for session in sessions:
@@ -200,6 +218,7 @@ def score_wer(reference, hypothesis, sessions):
         if len(h) == 0:
             h = SegLST([{"session_id": session, "speaker": UNASSIGNED_SPEAKER, "start_time": 0.0, "end_time": 0.0, "words": ""}])
         results["cpwer"][session] = cpwer(r, h)[session]
+        results["orcwer_greedy"][session] = greedy_orcwer(r, h)[session]
         for collar in TCP_COLLARS:
             results[f"tcpwer_collar{collar:g}"][session] = tcpwer(r, h, collar=collar)[session]
     return results
@@ -208,9 +227,22 @@ def score_wer(reference, hypothesis, sessions):
 def score_der(reference_rttm, hypothesis_rttm, uem, sessions):
     import meeteval.der
 
+    from meeteval.der.md_eval import DiaErrorRate
+
     out = {}
     for collar, regions in DER_SETTINGS:
         scores = meeteval.der.md_eval_22(reference_rttm, hypothesis_rttm, collar=collar, regions=regions, uem=uem)
+        missing = set(sessions) - set(scores)
+        if missing:
+            # MeetEval intersects RTTM IDs, so a session without any
+            # hypothesis speech would vanish. Score it as all-miss: the
+            # scored speaker time comes from reference-vs-reference md-eval
+            # under the same collar/regions/UEM.
+            oracle = meeteval.der.md_eval_22(reference_rttm, reference_rttm, collar=collar, regions=regions, uem=uem)
+            for session in missing:
+                t = oracle[session].scored_speaker_time
+                scores[session] = DiaErrorRate(error_rate=None, scored_speaker_time=t, missed_speaker_time=t,
+                                               falarm_speaker_time=0, speaker_error_time=0)
         if set(scores) != set(sessions):
             raise ValueError(f"MeetEval DER covered {sorted(scores)} instead of {sorted(sessions)}")
         total = sum(scores.values())
