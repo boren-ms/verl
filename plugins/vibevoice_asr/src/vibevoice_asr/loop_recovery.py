@@ -150,8 +150,15 @@ def prefix_token_ids(tokenizer, ids, target_text):
     return [], ""
 
 
-def generate_with_recovery(model, tokenizer, batch, *, max_new_tokens, eos_token_id, pad_token_id, check_every=8):
+def generate_with_recovery(
+    model, tokenizer, batch, *, max_new_tokens, eos_token_id, pad_token_id, check_every=8, progress_reset=False, max_attempts=32
+):
     """Run the upstream recovery loop with an HF model on one recording.
+
+    With ``progress_reset`` (not upstream), a retry whose safe prefix grows past
+    the previous one resets the retry budget, so at most ``MAX_RETRIES``
+    consecutive retries without progress are allowed, and ``max_attempts``
+    bounds the total. Temperatures stay 0.2/0.3/0.4.
 
     Returns ``(text, truncated, total_generated_tokens, recovery_log)``.
     """
@@ -165,7 +172,9 @@ def generate_with_recovery(model, tokenizer, batch, *, max_new_tokens, eos_token
     recovery = False
     total_tokens = 0
     log = []
-    while retry <= MAX_RETRIES:
+    attempts = 0
+    while retry <= MAX_RETRIES and attempts < max_attempts:
+        attempts += 1
         extra = torch.tensor([acc_ids], dtype=prompt_ids.dtype, device=prompt_ids.device).reshape(1, -1)
         inputs = dict(batch)
         inputs["input_ids"] = torch.cat([prompt_ids, extra], dim=1)
@@ -203,7 +212,7 @@ def generate_with_recovery(model, tokenizer, batch, *, max_new_tokens, eos_token
             tokens = tokens[: tokens.index(eos_token_id) + 1]
         total_tokens += len(tokens)
         full, looping = state.update(tokenizer.decode(tokens, skip_special_tokens=True))
-        entry = {"attempt": retry, "recovery": recovery, "prefix_chars": len(accumulated), "tokens": len(tokens)}
+        entry = {"n": attempts, "attempt": retry, "recovery": recovery, "prefix_chars": len(accumulated), "tokens": len(tokens)}
         if not looping:
             truncated = len(tokens) >= max_new_tokens and eos_token_id not in tokens
             log.append({**entry, "loop": False, "truncated": truncated})
@@ -211,9 +220,10 @@ def generate_with_recovery(model, tokenizer, batch, *, max_new_tokens, eos_token
         target = full[: state.safe_len]
         ids, kept = prefix_token_ids(tokenizer, acc_ids + tokens, target)
         log.append({**entry, "loop": True, "safe_chars": len(target), "kept_chars": len(kept)})
+        progressed = len(kept) > len(accumulated)
         acc_ids, accumulated = ids, kept
         recovery = True
-        retry += 1
+        retry = 1 if progress_reset and progressed else retry + 1
     # Upstream reports failure here. Keep the last safe prefix (all emitted
     # complete segments) so the recording is still scored, and flag it.
     log.append({"exhausted": True, "kept_chars": len(accumulated)})

@@ -202,6 +202,7 @@ class Decoder:
                 max_new_tokens=self.args.max_new_tokens,
                 eos_token_id=self.processor.tokenizer.eos_token_id,
                 pad_token_id=self.processor.pad_id,
+                progress_reset=self.args.loop_progress_reset,
             )
             self.recovery_logs = [log]
             return [(text, truncated, count)]
@@ -249,6 +250,11 @@ def main():
         "--loop-recovery",
         action="store_true",
         help="HF batch 1 only: official long-audio repetition recovery (vllm_plugin/tests/test_api_auto_recover.py)",
+    )
+    parser.add_argument(
+        "--loop-progress-reset",
+        action="store_true",
+        help="Not upstream: reset the loop-recovery retry budget when a retry advances the safe prefix",
     )
     parser.add_argument(
         "--acoustic-mean",
