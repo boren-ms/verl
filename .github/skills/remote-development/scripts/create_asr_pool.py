@@ -27,6 +27,7 @@ def workload(args):
         "name": args.name,
         "namespace": args.namespace,
         "cluster": args.cluster,
+        "git": {"spec": {"project_root": "/root/code"}},
         "pool": {
             "spec": {
                 "required_pods": 1,
@@ -34,6 +35,14 @@ def workload(args):
                 "image": args.image,
                 "quota": args.quota,
                 "priority": args.priority,
+                "git": args.name,
+                "annotations": {
+                    "brix.openai.com/azure": "enabled",
+                    "brix.openai.com/azure-login": "disabled",
+                    "brix.openai.com/ca": "enabled",
+                    "brix.openai.com/git": "enabled",
+                    "brix.openai.com/git-alternates": "enabled",
+                },
                 "entrypoint": ["/bin/bash", "-lc", "set -e\nexec " + shlex.join(ray_command)],
                 "ports": {"ray": 6379, "dashboard": 8265},
                 "volumes": [{"name": "shared-memory", "mount_path": "/dev/shm", "memory": {}}],
