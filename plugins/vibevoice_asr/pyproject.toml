@@ -13,6 +13,7 @@ dependencies = [
 
 [project.entry-points."vllm.general_plugins"]
 vibevoice_asr = "vllm_vibevoice_asr:register"
+moss_td = "vllm_moss_td:register"
 
 [project.scripts]
 vibevoice-asr-decode = "vibevoice_asr.decode:main"
