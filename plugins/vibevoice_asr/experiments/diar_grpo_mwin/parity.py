@@ -5,6 +5,7 @@ Per dataset: windows compared, identical raw text, identical prompt length, word
 edit rate between the two outputs (event tags removed; zh by character), speaker-sequence
 agreement and mean |start| difference of segments matched in order.
 """
+
 import argparse
 import glob
 import json
@@ -55,7 +56,7 @@ for ds in a.datasets.split(","):
     dstart, nstart = 0.0, 0
     tok_h = tok_v = 0
     for sid in sorted(hf):
-        for wh, wv in zip(hf[sid]["windows"], vl[sid]["windows"]):
+        for wh, wv in zip(hf[sid]["windows"], vl[sid]["windows"], strict=False):
             assert wh["offset"] == wv["offset"]
             n += 1
             same += wh["raw"] == wv["raw"]
@@ -66,16 +67,22 @@ for ds in a.datasets.split(","):
             uh, uv = units(sh, zh), units(sv, zh)
             err += edits(uh, uv)
             ref += len(uh)
-            for x, y in zip(sh, sv):
+            for x, y in zip(sh, sv, strict=False):
                 spk_total += 1
                 spk_agree += x.speaker == y.speaker
                 dstart += abs(x.start - y.start)
                 nstart += 1
-    report[ds] = {"windows": n, "identical_raw_pct": 100 * same / n, "identical_prompt_len_pct": 100 * plen / n,
-                  "text_edit_rate_pct": 100 * err / max(ref, 1), "unit": "char" if zh else "word",
-                  "speaker_seq_agree_pct": 100 * spk_agree / max(spk_total, 1),
-                  "mean_abs_start_diff_s": dstart / max(nstart, 1),
-                  "generated_tokens_hf": tok_h, "generated_tokens_vllm": tok_v}
+    report[ds] = {
+        "windows": n,
+        "identical_raw_pct": 100 * same / n,
+        "identical_prompt_len_pct": 100 * plen / n,
+        "text_edit_rate_pct": 100 * err / max(ref, 1),
+        "unit": "char" if zh else "word",
+        "speaker_seq_agree_pct": 100 * spk_agree / max(spk_total, 1),
+        "mean_abs_start_diff_s": dstart / max(nstart, 1),
+        "generated_tokens_hf": tok_h,
+        "generated_tokens_vllm": tok_v,
+    }
     print(ds, json.dumps({k: round(v, 3) if isinstance(v, float) else v for k, v in report[ds].items()}), flush=True)
 if a.json:
     a.json.write_text(json.dumps(report, indent=2))

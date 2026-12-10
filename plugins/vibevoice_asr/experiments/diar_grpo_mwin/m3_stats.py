@@ -11,6 +11,7 @@ usage: python m3_stats.py M3_RUN_DIR DATASET[,DATASET...] [--json OUT]
 * prefix: mean/max number of exemplars and prefix length, dropped prefix segments;
 * first-window-of-session excluded (no prefix).
 """
+
 import argparse
 import glob
 import json
@@ -20,14 +21,32 @@ from pathlib import Path
 def load(run_dir, ds):
     rows = []
     for p in sorted(glob.glob(f"{run_dir}/{ds}/w*/details.raw.jsonl")):
-        rows += [json.loads(l) for l in open(p) if l.strip()]
+        rows += [json.loads(ln) for ln in open(p) if ln.strip()]
     return rows
 
 
 def stats(rows):
-    c = {k: 0 for k in ["sessions", "windows", "prefixed_windows", "exemplars", "followed", "literal", "multi", "empty",
-                        "collision", "short", "skipped", "dropped_over_max", "dropped_prefix_segments", "clipped_straddle",
-                        "windows_all_followed", "truncated_windows"]}
+    c = {
+        k: 0
+        for k in [
+            "sessions",
+            "windows",
+            "prefixed_windows",
+            "exemplars",
+            "followed",
+            "literal",
+            "multi",
+            "empty",
+            "collision",
+            "short",
+            "skipped",
+            "dropped_over_max",
+            "dropped_prefix_segments",
+            "clipped_straddle",
+            "windows_all_followed",
+            "truncated_windows",
+        ]
+    }
     plen, nex = [], []
     per_session = {}
     for r in rows:
@@ -52,15 +71,25 @@ def stats(rows):
                 c[key] += w["select_stats"].get(key, 0)
             plen.append(w["prefix_len"])
             nex.append(k)
-        per_session[r["id"]] = {"exemplars": se, "followed_pct": 100 * sf / se if se else None,
-                                "n_global_speakers": len({g for w in r["windows"] for g in w["local_to_global"].values()})}
+        per_session[r["id"]] = {
+            "exemplars": se,
+            "followed_pct": 100 * sf / se if se else None,
+            "n_global_speakers": len({g for w in r["windows"] for g in w["local_to_global"].values()}),
+        }
     e = max(c["exemplars"], 1)
-    out = {**c,
-           "adherence_pct": 100 * c["followed"] / e, "literal_adherence_pct": 100 * c["literal"] / e,
-           "multi_pct": 100 * c["multi"] / e, "empty_pct": 100 * c["empty"] / e, "collision_pct": 100 * c["collision"] / e,
-           "windows_all_followed_pct": 100 * c["windows_all_followed"] / max(c["prefixed_windows"], 1),
-           "mean_exemplars": sum(nex) / max(len(nex), 1), "max_exemplars": max(nex, default=0),
-           "mean_prefix_s": sum(plen) / max(len(plen), 1), "max_prefix_s": max(plen, default=0.0)}
+    out = {
+        **c,
+        "adherence_pct": 100 * c["followed"] / e,
+        "literal_adherence_pct": 100 * c["literal"] / e,
+        "multi_pct": 100 * c["multi"] / e,
+        "empty_pct": 100 * c["empty"] / e,
+        "collision_pct": 100 * c["collision"] / e,
+        "windows_all_followed_pct": 100 * c["windows_all_followed"] / max(c["prefixed_windows"], 1),
+        "mean_exemplars": sum(nex) / max(len(nex), 1),
+        "max_exemplars": max(nex, default=0),
+        "mean_prefix_s": sum(plen) / max(len(plen), 1),
+        "max_prefix_s": max(plen, default=0.0),
+    }
     return out, per_session
 
 

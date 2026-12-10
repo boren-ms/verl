@@ -55,12 +55,14 @@ class VllmBackend:
         res = []
         for o in outs:
             c = o.outputs[0]
-            res.append({
-                "raw": c.text.strip(),
-                "prompt_len": len(o.prompt_token_ids),
-                "generated_tokens": len(c.token_ids),
-                "finish_reason": c.finish_reason,
-            })
+            res.append(
+                {
+                    "raw": c.text.strip(),
+                    "prompt_len": len(o.prompt_token_ids),
+                    "generated_tokens": len(c.token_ids),
+                    "finish_reason": c.finish_reason,
+                }
+            )
         return res
 
 
@@ -98,8 +100,13 @@ def main(argv=None):
         iu.build_transcription_messages("window"), tokenize=False, add_generation_prompt=True
     )
     t_load = time.monotonic()
-    backend = VllmBackend(args.model, max_model_len=args.max_model_len, gpu_memory_utilization=args.gpu_memory_utilization,
-                          max_new_tokens=args.max_new_tokens, seed=args.seed)
+    backend = VllmBackend(
+        args.model,
+        max_model_len=args.max_model_len,
+        gpu_memory_utilization=args.gpu_memory_utilization,
+        max_new_tokens=args.max_new_tokens,
+        seed=args.seed,
+    )
     import vllm
 
     config = {
@@ -144,7 +151,7 @@ def main(argv=None):
             stats["generated_tokens"] += total_tok
             stats["input_audio_s"] += sum(len(a) for a in inputs) / sr
             stats["wall_s"] += elapsed
-            for sid, audio, res in zip(active, inputs, results):
+            for sid, audio, res in zip(active, inputs, results, strict=False):
                 s = sessions[sid]
                 share = elapsed * res["generated_tokens"] / total_tok
                 s["gen_s"] += share
@@ -173,11 +180,24 @@ def main(argv=None):
                     }
                     out.write(json.dumps(detail, ensure_ascii=False) + "\n")
                     out.flush()
-                    print("DONE", sid, len(s["mem"].windows), sum(w["generated_tokens"] for w in s["mem"].windows), flush=True)
+                    print(
+                        "DONE",
+                        sid,
+                        len(s["mem"].windows),
+                        sum(w["generated_tokens"] for w in s["mem"].windows),
+                        flush=True,
+                    )
             print("STEP", stats["steps"], len(active), total_tok, round(elapsed, 1), flush=True)
-    (args.output_dir / f"throughput.{os.getpid()}.json").write_text(json.dumps(
-        {**stats, "tok_per_s": stats["generated_tokens"] / max(stats["wall_s"], 1e-9),
-         "rtf_input": stats["wall_s"] / max(stats["input_audio_s"], 1e-9)}, indent=2))
+    (args.output_dir / f"throughput.{os.getpid()}.json").write_text(
+        json.dumps(
+            {
+                **stats,
+                "tok_per_s": stats["generated_tokens"] / max(stats["wall_s"], 1e-9),
+                "rtf_input": stats["wall_s"] / max(stats["input_audio_s"], 1e-9),
+            },
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":

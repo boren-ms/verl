@@ -1,6 +1,5 @@
 import numpy as np
 import pytest
-
 from vibevoice_asr.moss.format import Segment
 from vibevoice_asr.moss.memory import (
     GAP_S,
@@ -144,7 +143,9 @@ def test_map_window_straddling_segment_is_clipped():
 
 
 def test_first_window_without_prefix_numbers_by_appearance():
-    m = map_window("[1.00][S02]a[2.00][3.00][S01]b[4.00]", exemplars=[], prefix_len=0.0, window_offset=0.0, next_global=1)
+    m = map_window(
+        "[1.00][S02]a[2.00][3.00][S01]b[4.00]", exemplars=[], prefix_len=0.0, window_offset=0.0, next_global=1
+    )
     assert m.local_to_global == {"S02": "S01", "S01": "S02"}
     assert m.followed == [] and m.next_global == 3
 
@@ -194,12 +195,22 @@ def test_convert_row_m3_uses_replayed_global_speakers():
     mem.consume("[1.00][S01]a[6.00]", generated_tokens=5, truncated=False)
     mem.next_input()
     mem.consume("[0.10][S01]b[4.90][6.20][S02]c[8.00][9.00][S01]d[10.00]", generated_tokens=7, truncated=False)
-    row = {"id": "s", "mode": "m3", "window_seconds": 90.0, "windows": mem.windows, "generate_s": 1.0, "duration": 100.0}
+    row = {
+        "id": "s",
+        "mode": "m3",
+        "window_seconds": 90.0,
+        "windows": mem.windows,
+        "generate_s": 1.0,
+        "duration": 100.0,
+    }
     out = convert_row(row)
     segs = json.loads(out["raw_response"])
     # prefix: 5 s clip + 1 s gap = 6 s; "b" is in the prefix and dropped
     assert [(s["Start"], s["End"], s["Speaker"], s["Content"]) for s in segs] == [
-        (1.0, 6.0, "S01", "a"), (90.2, 92.0, "S02", "c"), (93.0, 94.0, "S01", "d")]
+        (1.0, 6.0, "S01", "a"),
+        (90.2, 92.0, "S02", "c"),
+        (93.0, 94.0, "S01", "d"),
+    ]
     assert out["n_speakers"] == 2 and out["generated_tokens"] == 12
     row["windows"][1]["local_to_global"] = {"S01": "S09"}
     with pytest.raises(ValueError):

@@ -420,3 +420,38 @@ HF/vLLM token logprob differences: finite loss alone can hide a reinitialized
 head or unequal audio inputs. One DavidAI recording is a functional check,
 not a full-test WER/DER or evidence of training improvement. Formal training
 must be launched separately after reviewing the smoke results.
+
+## MOSS-Transcribe-Diarize on vLLM and M3 speaker-memory decoding (diar-grpo P3-E0)
+
+vLLM 0.24.0 has no MOSS-Transcribe-Diarize model. `src/vllm_moss_td/model.py`
+is the upstream vLLM implementation (vllm-project/vllm @ `33ef67e9fb`, the
+revision pinned by the official MOSS README plus the long-audio fix) with two
+local changes: Whisper q/k/v stacking done by hand (0.24's `WeightsMapper` has
+no `orig_to_new_stacked`) and `MOSS_TD_MAX_AUDIO_S` to bound the profiling
+dummy (upstream: 90 min). It registers through the `vllm.general_plugins`
+entry point `moss_td`, so verl's vLLM rollout replicas pick it up once the
+plugin is installed:
+
+```bash
+pip install --no-deps -e plugins/vibevoice_asr
+export VLLM_PLUGINS=moss_td VLLM_WORKER_MULTIPROC_METHOD=spawn MOSS_TD_MAX_AUDIO_S=200
+```
+
+Windowed decoding (`vibevoice_asr.moss.window_decode`, greedy, all sessions of
+a shard batched per window position):
+
+```bash
+python -m vibevoice_asr.moss.window_decode --model MOSS_DIR --manifest M.jsonl \
+  --output-dir OUT --mode m1   # independent 90 s windows (M1; M2 = + moss.speaker_link)
+python -m vibevoice_asr.moss.window_decode ... --mode m3   # speaker-memory prefix (M3)
+python -m vibevoice_asr.moss.convert 'OUT/details.raw.jsonl' details.jsonl   # scorer input
+```
+
+M3 (`vibevoice_asr.moss.memory`): from the second window on, one clean 3–6 s
+clip per global speaker (taken from the model's own earlier output, at most 8)
+is prepended in global order with 0.5 s silence between clips and 1 s before
+the window; prefix output is dropped, the local speaker that covers clip `i`
+the longest becomes global `i`, new local speakers get new global ids, and
+times are shifted by `window_offset - prefix_len`. Tests:
+`tests/test_moss_memory.py`. Pod scripts and analysis:
+`experiments/diar_grpo_mwin/`.

@@ -119,7 +119,10 @@ def select_exemplars(history: list[Segment], *, max_speakers: int = MAX_SPEAKERS
 
 
 def build_prefix(wav: np.ndarray, sr: int, exemplars: list[Exemplar]) -> tuple[np.ndarray, list[Exemplar], float]:
-    """Concatenate exemplar clips (0.5 s apart) and a 1 s gap; return (prefix audio, placed exemplars, prefix length s)."""
+    """Concatenate exemplar clips (0.5 s apart) and a 1 s gap.
+
+    Returns (prefix audio, exemplars with their prefix positions, prefix length in seconds).
+    """
     if not exemplars:
         return np.zeros(0, dtype=np.float32), [], 0.0
     parts, placed, cursor = [], [], 0
@@ -190,7 +193,7 @@ def map_window(
         exemplar_local.append(label)
         best_overlap.append(cover[label])
     local_to_global = {}
-    for k, (ex, label) in enumerate(zip(exemplars, exemplar_local)):
+    for k, (ex, label) in enumerate(zip(exemplars, exemplar_local, strict=False)):
         if label is None:
             continue
         rivals = [j for j, other in enumerate(exemplar_local) if other == label]
@@ -201,7 +204,9 @@ def map_window(
             if k != winner:
                 continue
         local_to_global[label] = ex.speaker
-    followed = [label is not None and label in order and order.index(label) == k for k, label in enumerate(exemplar_local)]
+    followed = [
+        label is not None and label in order and order.index(label) == k for k, label in enumerate(exemplar_local)
+    ]
     literal = [label == global_label(k + 1) for k, label in enumerate(exemplar_local)]
     out = []
     for s in segs:
@@ -255,14 +260,24 @@ class SessionMemory:
         window = self.wav[int(round(offset * self.sr)) : int(round((offset + length) * self.sr))].astype(np.float32)
         exemplars, stats = ([], {}) if not (self.use_memory and self.history) else select_exemplars(self.history)
         prefix, placed, prefix_len = build_prefix(self.wav, self.sr, exemplars)
-        self._pending = {"offset": offset, "length": len(window) / self.sr, "exemplars": placed, "prefix_len": prefix_len,
-                         "select_stats": stats}
+        self._pending = {
+            "offset": offset,
+            "length": len(window) / self.sr,
+            "exemplars": placed,
+            "prefix_len": prefix_len,
+            "select_stats": stats,
+        }
         return np.concatenate([prefix, window]) if len(prefix) else window
 
     def consume(self, raw: str, **extra) -> dict:
         p = self._pending
-        m = map_window(raw, exemplars=p["exemplars"], prefix_len=p["prefix_len"], window_offset=p["offset"],
-                       next_global=self.next_global)
+        m = map_window(
+            raw,
+            exemplars=p["exemplars"],
+            prefix_len=p["prefix_len"],
+            window_offset=p["offset"],
+            next_global=self.next_global,
+        )
         self.next_global = m.next_global
         self.segments.extend(m.segments)
         self.history.extend(clip_to_window(m.segments, p["offset"], p["offset"] + p["length"]))
@@ -292,8 +307,13 @@ def replay(windows: list[dict]) -> list[Segment]:
     out, next_global = [], 1
     for w in sorted(windows, key=lambda w: w["index"]):
         exemplars = [Exemplar(**e) for e in w["exemplars"]]
-        m = map_window(w["raw"], exemplars=exemplars, prefix_len=w["prefix_len"], window_offset=w["offset"],
-                       next_global=next_global)
+        m = map_window(
+            w["raw"],
+            exemplars=exemplars,
+            prefix_len=w["prefix_len"],
+            window_offset=w["offset"],
+            next_global=next_global,
+        )
         if m.local_to_global != w["local_to_global"]:
             raise ValueError(f"replay mismatch in window {w['index']}: {m.local_to_global} != {w['local_to_global']}")
         next_global = m.next_global

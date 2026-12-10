@@ -26,7 +26,6 @@ from typing import Annotated, Any, Literal, TypeAlias
 import torch
 from torch import nn
 from transformers import BatchFeature
-
 from vllm.config import ModelConfig, SpeechToTextConfig, VllmConfig
 from vllm.config.multimodal import BaseDummyOptions
 from vllm.config.speech_to_text import SpeechToTextParams
@@ -128,9 +127,7 @@ class MossTranscribeDiarizeEmbeddingInputs(TensorSchema):
     ]
 
 
-MossTranscribeDiarizeInputs: TypeAlias = (
-    MossTranscribeDiarizeAudioInputs | MossTranscribeDiarizeEmbeddingInputs
-)
+MossTranscribeDiarizeInputs: TypeAlias = MossTranscribeDiarizeAudioInputs | MossTranscribeDiarizeEmbeddingInputs
 
 
 def _compute_total_audio_tokens(
@@ -142,11 +139,7 @@ def _compute_total_audio_tokens(
         return 0
 
     n_samples = int(feature_extractor.n_samples)
-    stride = (
-        int(feature_extractor.hop_length)
-        * WHISPER_ENCODER_STRIDE
-        * int(audio_merge_size)
-    )
+    stride = int(feature_extractor.hop_length) * WHISPER_ENCODER_STRIDE * int(audio_merge_size)
     total = 0
     for start in range(0, num_samples, n_samples):
         chunk_samples = min(n_samples, num_samples - start)
@@ -164,18 +157,15 @@ def _as_audio_embedding_list(audio_embeds: object) -> list[torch.Tensor]:
             return [audio_embeds]
         if audio_embeds.ndim == 3:
             return list(audio_embeds.unbind(dim=0))
-        raise ValueError(
-            f"`audio_embeds` must be a 2D or 3D tensor, got {audio_embeds.ndim}D."
-        )
+        raise ValueError(f"`audio_embeds` must be a 2D or 3D tensor, got {audio_embeds.ndim}D.")
 
-    if isinstance(audio_embeds, (list, tuple)) and all(
+    if isinstance(audio_embeds, list | tuple) and all(
         isinstance(audio_embed, torch.Tensor) for audio_embed in audio_embeds
     ):
         return list(audio_embeds)
 
     raise TypeError(
-        "`audio_embeds` must be a torch.Tensor or a list of torch.Tensor "
-        f"objects, got {type(audio_embeds)!r}."
+        f"`audio_embeds` must be a torch.Tensor or a list of torch.Tensor objects, got {type(audio_embeds)!r}."
     )
 
 
@@ -191,9 +181,7 @@ def _get_audios_from_mm_data(mm_data: Mapping[str, object]) -> list[Any]:
     audio_data = mm_data_dict.pop("audios", mm_data_dict.pop("audio", []))
     if isinstance(audio_data, list):
         audios = audio_data
-    elif isinstance(audio_data, tuple) and not (
-        len(audio_data) == 2 and isinstance(audio_data[1], (int, float))
-    ):
+    elif isinstance(audio_data, tuple) and not (len(audio_data) == 2 and isinstance(audio_data[1], int | float)):
         audios = list(audio_data)
     elif audio_data is None:
         audios = []
@@ -202,7 +190,7 @@ def _get_audios_from_mm_data(mm_data: Mapping[str, object]) -> list[Any]:
 
     audio_arrays: list[Any] = []
     for audio in audios:
-        if isinstance(audio, (tuple, list)) and len(audio) == 2:
+        if isinstance(audio, tuple | list) and len(audio) == 2:
             audio = audio[0]
         audio_arrays.append(audio)
     return audio_arrays
@@ -238,8 +226,7 @@ def _add_vllm_audio_metadata(
             f"{audio_feature_lengths.numel()} chunks."
         )
     if audio_chunk_mapping.numel() > 0 and (
-        audio_chunk_mapping.min().item() < 0
-        or audio_chunk_mapping.max().item() >= num_audios
+        audio_chunk_mapping.min().item() < 0 or audio_chunk_mapping.max().item() >= num_audios
     ):
         raise ValueError("`audio_chunk_mapping` contains an out-of-range audio index.")
 
@@ -282,9 +269,7 @@ class MossTranscribeDiarizeWhisperEncoder(WhisperEncoder):
         prefix: str = "",
     ) -> None:
         super().__init__(
-            vllm_config=vllm_config.with_hf_config(
-                vllm_config.model_config.hf_config.audio_config
-            ),
+            vllm_config=vllm_config.with_hf_config(vllm_config.model_config.hf_config.audio_config),
             prefix=prefix,
         )
         self.audio_merge_size = int(vllm_config.model_config.hf_config.audio_merge_size)
@@ -325,9 +310,7 @@ class MossTranscribeDiarizeWhisperEncoder(WhisperEncoder):
         encoded_parts: list[torch.Tensor] = []
 
         for start in range(0, input_features.shape[0], batch_size):
-            encoded_parts.append(
-                super().forward([input_features[start : start + batch_size]])
-            )
+            encoded_parts.append(super().forward([input_features[start : start + batch_size]]))
 
         hidden = torch.cat(encoded_parts, dim=0)
         chunks = [
@@ -426,9 +409,7 @@ class MossTranscribeDiarizeProcessingInfo(BaseProcessingInfo):
         return {"audio": min(seq_len, max_audio_tokens)}
 
 
-class MossTranscribeDiarizeDummyInputsBuilder(
-    BaseDummyInputsBuilder[MossTranscribeDiarizeProcessingInfo]
-):
+class MossTranscribeDiarizeDummyInputsBuilder(BaseDummyInputsBuilder[MossTranscribeDiarizeProcessingInfo]):
     def get_dummy_text(self, mm_counts: Mapping[str, int]) -> str:
         return AUDIO_PLACEHOLDER * mm_counts.get("audio", 0)
 
@@ -471,9 +452,7 @@ class MossTranscribeDiarizeDummyInputsBuilder(
         return ProcessorInputs(prompt=prompt, mm_data_items=dummy_mm_items)
 
 
-class MossTranscribeDiarizeMultiModalProcessor(
-    BaseMultiModalProcessor[MossTranscribeDiarizeProcessingInfo]
-):
+class MossTranscribeDiarizeMultiModalProcessor(BaseMultiModalProcessor[MossTranscribeDiarizeProcessingInfo]):
     def _call_hf_processor(
         self,
         prompt: str,
@@ -527,18 +506,14 @@ class MossTranscribeDiarizeMultiModalProcessor(
                 audio_token_lengths: list[int] = []
             else:
                 audio_token_lengths = [
-                    int(audio_embed.shape[0])
-                    for audio_embed in _as_audio_embedding_list(audio_embeds)
+                    int(audio_embed.shape[0]) for audio_embed in _as_audio_embedding_list(audio_embeds)
                 ]
         else:
             if not isinstance(audio_token_lengths_tensor, torch.Tensor):
                 raise TypeError(
-                    "`audio_token_lengths` must be a torch.Tensor, got "
-                    f"{type(audio_token_lengths_tensor)!r}."
+                    f"`audio_token_lengths` must be a torch.Tensor, got {type(audio_token_lengths_tensor)!r}."
                 )
-            audio_token_lengths = [
-                int(length) for length in audio_token_lengths_tensor.tolist()
-            ]
+            audio_token_lengths = [int(length) for length in audio_token_lengths_tensor.tolist()]
         processor = self.info.get_hf_processor(**hf_processor_mm_kwargs)
         tokenizer = self.info.get_tokenizer()
         audio_start_id = _get_required_token_id(tokenizer, processor.audio_start_token)
@@ -547,10 +522,7 @@ class MossTranscribeDiarizeMultiModalProcessor(
 
         def get_num_tokens(item_idx: int) -> int:
             if item_idx >= len(audio_token_lengths):
-                raise ValueError(
-                    "Cannot determine the number of audio tokens for audio item "
-                    f"{item_idx}."
-                )
+                raise ValueError(f"Cannot determine the number of audio tokens for audio item {item_idx}.")
             num_tokens = audio_token_lengths[item_idx]
             if num_tokens <= 0:
                 raise ValueError("Audio input is too short to produce any tokens.")
@@ -679,9 +651,7 @@ class MossTranscribeDiarizeForConditionalGeneration(
                 architectures=["Qwen3ForCausalLM"],
             )
 
-        self.make_empty_intermediate_tensors = (
-            self.language_model.make_empty_intermediate_tensors
-        )
+        self.make_empty_intermediate_tensors = self.language_model.make_empty_intermediate_tensors
 
     def _time_merge(self, features: torch.Tensor) -> torch.Tensor:
         batch, seq_len, dim = features.shape
@@ -715,9 +685,7 @@ class MossTranscribeDiarizeForConditionalGeneration(
             audio_chunk_counts=audio_chunk_counts,
         )
 
-    def _process_audio_input(
-        self, audio_input: MossTranscribeDiarizeInputs
-    ) -> list[torch.Tensor]:
+    def _process_audio_input(self, audio_input: MossTranscribeDiarizeInputs) -> list[torch.Tensor]:
         if audio_input["type"] == "audio_embeds":
             return list(audio_input["audio_embeds"])
 
@@ -726,8 +694,7 @@ class MossTranscribeDiarizeForConditionalGeneration(
         audio_chunk_counts = audio_input["audio_chunk_counts"]
         if input_features is None or audio_feature_lengths is None:
             raise ValueError(
-                "MOSS-Transcribe-Diarize audio inputs require both "
-                "`input_features` and `audio_feature_lengths`."
+                "MOSS-Transcribe-Diarize audio inputs require both `input_features` and `audio_feature_lengths`."
             )
         if audio_feature_lengths.numel() != input_features.shape[0]:
             raise ValueError(
@@ -760,14 +727,13 @@ class MossTranscribeDiarizeForConditionalGeneration(
         projected = self.vq_adaptor(merged).squeeze(0)
 
         audio_chunk_offsets = torch.cumsum(audio_chunk_counts, dim=0)
-        audio_chunk_offsets = torch.cat(
-            [audio_chunk_offsets.new_zeros(1), audio_chunk_offsets]
-        )
+        audio_chunk_offsets = torch.cat([audio_chunk_offsets.new_zeros(1), audio_chunk_offsets])
         tokens_per_item = [
             int(audio_feature_lengths[start:end].sum().item())
             for start, end in zip(
                 audio_chunk_offsets[:-1].tolist(),
                 audio_chunk_offsets[1:].tolist(),
+                strict=False,
             )
         ]
         if any(num_tokens <= 0 for num_tokens in tokens_per_item):
