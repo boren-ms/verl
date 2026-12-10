@@ -1,0 +1,22 @@
+# @package _global_
+# Long-form diagnostics for remax_2611s3a_org_sc23_v2d_eurs (merged HF export).
+# H0 (no generated history) on the canonical 30 s presegments, with the
+# producer's validation decoding: greedy, prompt 4096, validation response 512,
+# no-repeat-ngram 15/512, HF English normalizer (openasr_en_eval). One 8-GPU node.
+
+defaults:
+  - eval_openlong_zip
+  - _self_
+
+asr:
+  context_aware:
+    enable: false
+    validation_source: null
+
+data:
+  max_prompt_length: 4096
+  max_response_length: 768
+
+trainer:
+  nnodes: 1
+  n_gpus_per_node: 8

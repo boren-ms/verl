@@ -1,0 +1,12 @@
+# @package _global_
+# eval_longform_v2d_eurs_h0_zip on openlong_seg_overlap5s_verb_langhint_zip; everything
+# except the segment windows matches the H0 30 s evaluation.
+
+defaults:
+  - eval_longform_v2d_eurs_h0_zip
+  - /data/val_data/openasr/openlong_seg_overlap5s_verb_langhint_zip@_openlong_overlap5s
+  - _self_
+
+data:
+  val_data:
+    - ${_openlong_overlap5s}
