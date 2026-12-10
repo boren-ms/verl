@@ -1,0 +1,40 @@
+# Diagnostic validation set: 4,030 aligned SC23 rows (4,000 random, seed 2026, plus
+# 30 spot-check rows) with Qwen3-ForcedAligner segment references. One row per parent;
+# parent_audio_path keeps every row in its own validation group.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/verl/segcredit_20261210/qc/val/segqc_en.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: segqc_en
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path
+      - segqc_uid
+      - segqc_source
+      - segment_reference_texts
+      - boundary_word_mask
+      - segment_cut_crossing
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/verl/segcredit_20261210/qc/val/segqc_ml1k.jsonl
+  add_task_info:
+    style: verb
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: segqc_ml1k
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - parent_audio_path
+      - segqc_uid
+      - segqc_source
+      - segment_reference_texts
+      - boundary_word_mask
+      - segment_cut_crossing

@@ -1,0 +1,23 @@
+# @package _global_
+# Validation-only greedy decode of a remax_2611s3a_org_sc23_v2d_eurs checkpoint on the
+# segment-credit diagnostic set (per-segment WER against aligned segment references).
+# Decoding and generated H2 history are the baseline's validation settings.
+# Launch with trainer.resume_mode=resume_path trainer.resume_from_path=<global_step_N>.
+defaults:
+  - remax_2611s3a_org_sc23_v2d_eurs@_global_
+  - /data/val_data/segcredit/sc23_segqc@_segqc_val
+  - _self_
+
+data:
+  val_data:
+    - ${_segqc_val}
+
+reward_map:
+  segqc_en: train_librispeech
+  segqc_ml1k: train_librispeech
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v2d_eurs_segqc
+  val_only: true
+  val_before_train: true
+  resume_mode: resume_path
