@@ -143,3 +143,15 @@ def test_lift_meeteval_speaker_guards_keeps_results():
     assert greedy_orcwer(ref, hyp_many)["s"].errors >= 0
     # A "a b c" vs one "a": 2 del; B "d e" vs one "a": 1 sub + 1 del; 23 unmatched streams: 23 ins
     assert cpwer(ref, hyp_many)["s"].errors == 27
+
+
+def test_lift_meeteval_handles_more_than_52_unmatched_speakers():
+    pytest.importorskip("meeteval")
+    from meeteval.io import SegLST
+    from meeteval.wer import cpwer, tcpwer
+
+    meeting_eval.lift_meeteval_speaker_guards()
+    ref = SegLST([{"session_id": "s", "speaker": "A", "start_time": 0, "end_time": 1, "words": "a"}])
+    hyp = SegLST([{"session_id": "s", "speaker": f"w{i}", "start_time": i, "end_time": i + 0.5, "words": "a"} for i in range(80)])
+    assert cpwer(ref, hyp)["s"].errors == 79
+    assert tcpwer(ref, hyp, collar=5)["s"].errors == 79

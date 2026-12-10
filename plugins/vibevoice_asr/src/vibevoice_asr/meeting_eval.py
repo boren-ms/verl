@@ -21,6 +21,7 @@ import dataclasses
 import hashlib
 import importlib
 import json
+import string
 import math
 import re
 import sys
@@ -312,11 +313,19 @@ def lift_meeteval_speaker_guards():
     from meeteval.wer.wer import cp, orc
 
     for module, name in ((cp, "_minimum_permutation_word_error_rate"), (orc, "_orc_error_rate")):
+        if getattr(module, "_speaker_guards_lifted", False):
+            continue
         source = inspect.getsource(getattr(module, name))
         patched, n = _re.subn(r"\) > (10|20):", ") > 10**9:", source)
         if n != 1:
             raise RuntimeError(f"unexpected MeetEval source for {name}: {n} guards")
         exec(compile(patched, inspect.getsourcefile(module), "exec"), module.__dict__)
+        module._speaker_guards_lifted = True
+    # Unmatched speakers are renamed with fallback keys (52 letters by default);
+    # only the names change, so provide enough unique names for 100+ labels.
+    style, keys, missing = cp.apply_cp_assignment.__defaults__
+    if keys == string.ascii_letters:
+        cp.apply_cp_assignment.__defaults__ = (style, keys + "".join(chr(0x4E00 + i) for i in range(20000)), missing)
 
 
 def sha256(path):
