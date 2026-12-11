@@ -202,6 +202,24 @@ def test_boundary_words_and_edge_fragments_are_excluded():
     assert measures["word"] == pytest.approx(0.5)
 
 
+def test_long_replacement_at_boundary_word_keeps_the_edge_budget():
+    # A long hallucination replacing the masked final word must not be dropped wholesale:
+    # only crossing + 1 = 2 trailing unaligned tokens are forgiven.
+    targets = segment_targets(
+        info(["good morning everyone", "welcome to the call"], [[False, False, True], [False] * 4], [1]), 2
+    )
+    hyp, ref, dropped = core_texts("good morning every this is an arbitrarily long hallucination", targets[0])
+    assert ref == "good morning"
+    assert dropped == 3  # "every" (aligned to the boundary word) + 2 edge tokens
+    assert hyp == "good morning this is an arbitrarily"
+
+
+def test_composite_measures_are_rejected():
+    targets = segment_targets(info(["a b", "c d"], [[False] * 2, [False] * 2], [0]), 2)
+    with pytest.raises(ValueError, match="composite"):
+        segment_measures(response("a b"), targets[0], {**KWARGS, "measures": {"word_lang": {}}}, {})
+
+
 def test_three_segments_score_each_segment_against_its_own_reference():
     targets = segment_targets(info(["a b", "c d", "e f"], [[False] * 2, [False] * 2, [False] * 2], [0, 0]), 3)
     perfect = [

@@ -28,6 +28,9 @@ from recipe.phimm.reward.asr_vote import select_measure_scores, vote_score
 
 CHARACTER_LANGUAGE_KEYS = frozenset({"zh", "chinese", "yue", "cantonese", "ja", "japanese"})
 RESPONSE_MEASURES = frozenset({"lang", "fmt"})
+# Composite measures mix lexical accuracy with response-header checks; scoring them on
+# boundary-filtered core text would drop the headers, so per-segment credit rejects them.
+COMPOSITE_MEASURES = frozenset({"char_lang", "word_lang", "word_fmt"})
 SUPPORTED_SCORER = "recipe/phimm/reward/asr_vote.py"
 
 
@@ -126,8 +129,10 @@ def core_texts(hyp_text: str, target) -> tuple[str, str, int]:
     aligned = [None] * len(hyp_units)
     for tag, i1, i2, j1, j2 in SequenceMatcher(a=ref_units, b=hyp_units, autojunk=False).get_opcodes():
         if tag in ("equal", "replace"):
-            for k in range(j2 - j1):
-                aligned[j1 + k] = i1 + min(k, i2 - i1 - 1)
+            # Pair units one-to-one; excess hypothesis units in a longer replace block stay
+            # unaligned, so only the bounded open-edge allowance below can forgive them.
+            for k in range(min(j2 - j1, i2 - i1)):
+                aligned[j1 + k] = i1 + k
     drop = [index is not None and mask[index] for index in aligned]
     core = [j for j, index in enumerate(aligned) if index is not None and not mask[index]]
     if target["lead"]:
@@ -157,6 +162,9 @@ def segment_measures(response: str, target, reward_kwargs, extra_info) -> dict:
     unknown = set(measures) - ALL_MEASURES
     if unknown:
         raise ValueError(f"Unsupported ASR vote measures: {', '.join(sorted(unknown))}.")
+    composite = set(measures) & COMPOSITE_MEASURES
+    if composite:
+        raise ValueError(f"Segment credit does not support composite measures: {', '.join(sorted(composite))}.")
     kwargs = {**reward_kwargs, "extra_info": dict(extra_info or {})}
     lexical = set(measures) - RESPONSE_MEASURES
     core_hyp, core_ref, dropped = core_texts(get_hyp_text(response, version=kwargs.get("version")), target)
