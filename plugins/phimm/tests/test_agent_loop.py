@@ -144,6 +144,77 @@ def test_actor_inputs_without_multimodal_data(agent_loop):
     assert worker._compute_multi_modal_inputs(SimpleNamespace(multi_modal_data=None), torch.tensor([1])) is None
 
 
+@pytest.mark.parametrize("chain_size", [-1, 1, 2])
+def test_rollout_masks_match_eight_samples_and_greedy_but_skip_validation(agent_loop, chain_size):
+    import numpy as np
+
+    loop = agent_loop["ASRAgentLoop"]()
+    loop.config = OmegaConf.create(
+        {
+            "data": {"max_audio_dur": None, "prompt_key": "prompt", "version": 2609},
+            "asr": {
+                "rollout_augment": {"enable": True, "prob": 1},
+                "context_aware": {"enable": True, "chain_size": chain_size},
+            },
+        }
+    )
+    loop.rollout_config = SimpleNamespace(prompt_length=1024)
+    waveform = np.random.default_rng(42).normal(size=16000 * 10).astype(np.float32)
+    audio = waveform, 16000
+    row = {
+        "prompt": [{"role": "user", "content": "task<audio>"}],
+        "extra_info": {"id": "parent"},
+        "data_source": "earnings_sc23",
+        "global_steps": 200,
+        "asr_segments": [{}, {}, {}],
+    }
+    loop.generate_row.__globals__["load_audio"] = Mock(return_value=audio)
+    loop.generate_row.__globals__["sampling_params_for_row"] = Mock(return_value={})
+    loop.generate_row.__globals__["score_response"] = Mock(return_value={"score": 0.0})
+    loop.processor = Mock(
+        side_effect=lambda **kwargs: {
+            "input_ids": torch.tensor([[10, 11]]),
+            "input_audio_embeds": kwargs["audios"][0][0],
+        }
+    )
+    loop.processor.apply_chat_template.return_value = "task<audio>"
+    loop.tokenizer = Mock()
+    loop.tokenizer.encode.return_value = [10, 11]
+    loop.tokenizer.decode.return_value = "transcript"
+    loop.server_manager = SimpleNamespace(
+        generate=AsyncMock(
+            return_value=SimpleNamespace(
+                token_ids=[20],
+                log_probs=None,
+                extra_fields={},
+            )
+        )
+    )
+
+    async def run():
+        await loop.greedy_baseline(row)
+        for _ in range(8):
+            await loop.run({}, **row, asr_validate=False)
+        await loop.run({}, **row, asr_validate=True)
+
+    asyncio.run(run())
+    requests = loop.server_manager.generate.call_args_list
+    processor_calls = loop.processor.call_args_list
+    assert len(requests) == 30
+    expected = sorted(request.kwargs["audio_data"][0][0].tobytes() for request in requests[:3])
+    for start in range(3, 27, 3):
+        assert (
+            sorted(request.kwargs["audio_data"][0][0].tobytes() for request in requests[start : start + 3]) == expected
+        )
+    for i, request in enumerate(requests):
+        received = request.kwargs["audio_data"][0]
+        assert any(received is processed.kwargs["audios"][0] for processed in processor_calls)
+        if i < 27:
+            assert not np.array_equal(received[0], waveform)
+        else:
+            assert received is audio
+
+
 def test_hard_chunk_debug_compaction_preserves_raw_scoring(agent_loop):
     import json
 
@@ -1140,7 +1211,7 @@ def test_generated_context_parallel_chains_preserve_order_and_isolate_history(ag
         all_heads_started, other_chains_finished = asyncio.Event(), asyncio.Event()
         started = set()
 
-        async def generate(row, sampling_params, *, validate, previous_context):
+        async def generate(row, sampling_params, *, validate, previous_context, **kwargs):
             i = row["index"]
             assert validate == (trajectory != "sampled")
             # Every prior segment in this chain must have completed first.
@@ -1246,7 +1317,7 @@ def test_u2_validation_decodes_with_history_and_scores_full_reference_once(agent
     ]
     calls = []
 
-    async def generate(row, params, *, validate, previous_context=""):
+    async def generate(row, params, *, validate, previous_context="", **kwargs):
         calls.append(previous_context)
         output = outputs[len(calls) - 1]
         output.extra_fields["asr_previous_context"] = previous_context

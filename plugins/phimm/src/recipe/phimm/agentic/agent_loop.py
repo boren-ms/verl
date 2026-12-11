@@ -16,6 +16,7 @@ from recipe.phimm.agentic.context_prompt import (
     context_source,
 )
 from recipe.phimm.agentic.details import expand_segments, validation_detail
+from recipe.phimm.agentic.rollout_augment import augment_audio
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
 from recipe.phimm.reward.asr_response import get_hyp_text
@@ -27,9 +28,28 @@ from verl.utils.profiler import simple_timer
 
 @register("asr")
 class ASRAgentLoop(AgentLoopBase):
-    async def generate_row(self, row, sampling_params, *, validate, previous_context=""):
+    async def generate_row(
+        self,
+        row,
+        sampling_params,
+        *,
+        validate,
+        previous_context="",
+        training_context=None,
+        segment_index=0,
+        global_steps=None,
+    ):
         """Preserve the source recipe's chat template and audio processor."""
         audio = await asyncio.to_thread(load_audio, row, self.config.data.max_audio_dur)
+        audio = await asyncio.to_thread(
+            augment_audio,
+            audio,
+            getattr(self.config, "asr", {}).get("rollout_augment", {}),
+            training=not validate if training_context is None else training_context,
+            parent_id=(row.get("extra_info") or {}).get("id"),
+            segment_index=segment_index,
+            global_step=global_steps,
+        )
         chat = self.processor if getattr(self.processor, "chat_template", None) else self.tokenizer
         messages = row[self.config.data.prompt_key]
         if previous_context:
@@ -97,12 +117,18 @@ class ASRAgentLoop(AgentLoopBase):
             if not isinstance(chain_size, int) or isinstance(chain_size, bool) or (chain_size != -1 and chain_size < 1):
                 raise ValueError("asr.context_aware.chain_size must be -1 or a positive integer")
 
-            async def decode_chain(chain):
+            async def decode_chain(chain, offset=0):
                 outputs, texts = [], []
                 context = self._context_prompt(config)
-                for row in chain:
+                for index, row in enumerate(chain, start=offset):
                     output = await self.generate_row(
-                        row, sampling_params, validate=validate, previous_context=context.prompt
+                        row,
+                        sampling_params,
+                        validate=validate,
+                        previous_context=context.prompt,
+                        training_context=training,
+                        segment_index=index,
+                        global_steps=global_steps,
                     )
                     text = self.tokenizer.decode(output.response_ids, skip_special_tokens=True)
                     outputs.append(output)
@@ -115,7 +141,7 @@ class ASRAgentLoop(AgentLoopBase):
             # Each chain owns its history. Gather preserves source order even
             # when later chains finish first, keeping scoring and actor rows aligned.
             tasks = [
-                asyncio.create_task(decode_chain(rows[i : i + chain_size])) for i in range(0, len(rows), chain_size)
+                asyncio.create_task(decode_chain(rows[i : i + chain_size], i)) for i in range(0, len(rows), chain_size)
             ]
             try:
                 chains = await asyncio.gather(*tasks)
@@ -134,8 +160,16 @@ class ASRAgentLoop(AgentLoopBase):
             prompts = [""] * len(rows)
         outputs = await asyncio.gather(
             *[
-                self.generate_row(row, sampling_params, validate=validate, previous_context=prompt)
-                for row, prompt in zip(rows, prompts, strict=True)
+                self.generate_row(
+                    row,
+                    sampling_params,
+                    validate=validate,
+                    previous_context=prompt,
+                    training_context=training,
+                    segment_index=index,
+                    global_steps=global_steps,
+                )
+                for index, (row, prompt) in enumerate(zip(rows, prompts, strict=True))
             ]
         )
         texts = [self.tokenizer.decode(output.response_ids, skip_special_tokens=True) for output in outputs]

@@ -24,6 +24,22 @@ def compose_recipe():
     return load
 
 
+def test_l1_preserves_v0d_recipe_and_resource_budget(compose_recipe):
+    base = compose_recipe(kind="earnings/prompt_ctx", name="remax_2611s3a_sc23_v0d")
+    candidate = compose_recipe(kind="earnings/prompt_ctx", name="remax_2611s3a_sc23_v0d_specaug")
+    assert candidate.trainer.total_training_steps == 600
+    assert candidate.trainer.test_freq == 200
+    assert candidate.asr.expected_training_steps == 600
+    assert candidate.trainer.nnodes == 2 and candidate.trainer.n_gpus_per_node == 8
+    assert candidate.actor_rollout_ref.rollout.n == 8
+    assert candidate.asr.rollout_augment.enable and not base.asr.rollout_augment.enable
+    candidate.asr.rollout_augment.enable = False
+    candidate.trainer.experiment_name = base.trainer.experiment_name
+    candidate.trainer.total_training_steps = base.trainer.total_training_steps
+    candidate.asr.expected_training_steps = base.asr.expected_training_steps
+    assert OmegaConf.to_container(candidate) == OmegaConf.to_container(base)
+
+
 @pytest.mark.parametrize("mode", ["text", "bias"])
 @pytest.mark.parametrize("window", [1, 3, 1000])
 def test_context_response_window_supports_native_overrides(compose_recipe, mode, window):

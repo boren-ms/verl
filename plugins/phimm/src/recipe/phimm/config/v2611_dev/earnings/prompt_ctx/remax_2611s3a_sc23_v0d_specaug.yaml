@@ -1,0 +1,21 @@
+# @package _global_
+# L1: V0D with deterministic, training-only waveform masking.
+defaults:
+  - remax_2611s3a_sc23_v0d
+  - _self_
+
+asr:
+  # V0D's guard is validation-only; match the approved first-stage cap.
+  expected_training_steps: ${trainer.total_training_steps}
+  rollout_augment:
+    enable: true
+    prob: 0.5
+    time_mask_per_sec: 0.2
+    time_mask_max_s: 0.4
+    freq_masks: 2
+    freq_mask_max_hz: 400
+
+trainer:
+  experiment_name: remax_2611s3a_sc23_v0d_specaug
+  total_training_steps: 600
+  test_freq: 200

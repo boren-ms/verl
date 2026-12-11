@@ -236,6 +236,13 @@ reward_map:
   hiin_dictation_dtest_l_d_fy23q2_hi_in_dtest: val_inhouse_all
 
 asr:
+  rollout_augment:
+    enable: false
+    prob: 0.5
+    time_mask_per_sec: 0.2
+    time_mask_max_s: 0.4
+    freq_masks: 2
+    freq_mask_max_hz: 400
   context_aware:
     enable: false
     validation_source: null  # null | reference | generated, or training_source-style step phases.
