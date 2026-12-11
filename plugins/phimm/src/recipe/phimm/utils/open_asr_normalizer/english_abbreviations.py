@@ -1,4 +1,9 @@
+# english_spelling_normalizer synced from huggingface/open_asr_leaderboard
+# normalizer/english_abbreviations.py @ dfd99741ada137dabe3bdbf9d183e481f5066cda
 english_spelling_normalizer = {
+  "ok": "okay",
+  "kay": "okay",
+  "etcetera": "etc",
   "accessorise": "accessorize",
   "accessorised": "accessorized",
   "accessorises": "accessorizes",
@@ -604,7 +609,7 @@ english_spelling_normalizer = {
   "flavourless": "flavorless",
   "flavours": "flavors",
   "flavoursome": "flavorsome",
-  "flyer / flier": "flier / flyer",
+  "flyer": "flier",
   "foetal": "fetal",
   "foetid": "fetid",
   "foetus": "fetus",
