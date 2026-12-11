@@ -195,6 +195,7 @@ class ASRAgentLoop(AgentLoopBase):
         return text, result
 
     async def run(self, sampling_params, **kwargs):
+        ctc_judge = kwargs.pop("ctc_judge", None)
         validate = kwargs["asr_validate"]
         rows = expand_segments(kwargs, kwargs["asr_segments"])
         outputs, texts = await self.generate_segments(
@@ -213,7 +214,7 @@ class ASRAgentLoop(AgentLoopBase):
         # the parent reference, preserving boundaries for language/format checks.
         result = await asyncio.to_thread(score_response, self.config, score_row, texts, extra_info=info)
         if not validate and judge_enabled(self.config, score_row):
-            acoustic = await self.ctc_judge.score.remote(kwargs["uid"], rows, texts)
+            acoustic = await ctc_judge.score.remote(kwargs["uid"], rows, texts)
             options = self.config.asr.ctc_judge
             kappa = 1.0 if options.get("calibration_only", False) else options.kappa
             result = add_acoustic_reward(
@@ -277,6 +278,13 @@ class ASRWorker(AgentLoopWorkerTQBase):
 
     def configure_ctc_judge(self, actors: dict) -> None:
         self.ctc_judge = select_node_judge(actors, ray.get_runtime_context().get_node_id())
+
+    async def _run_agent_loop(self, sampling_params, trajectory, *, agent_name, trace=True, **kwargs):
+        # The base worker constructs sampled loops through Hydra, bypassing make_agent().
+        # Pass the actor explicitly with the trajectory rather than relying on loop attributes.
+        if not trajectory["validate"] and judge_enabled(self.config, kwargs):
+            kwargs["ctc_judge"] = self.ctc_judge
+        return await super()._run_agent_loop(sampling_params, trajectory, agent_name=agent_name, trace=trace, **kwargs)
 
     async def _run_prompt(self, prompt, sampling_params, trajectory, trace=False):
         try:

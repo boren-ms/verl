@@ -1,10 +1,11 @@
 """Check ASR feature reuse without starting Ray or importing the GPU runtime."""
 
+import ast
 import asyncio
 import re
 import runpy
 import sys
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -31,17 +32,42 @@ def agent_loop(monkeypatch):
         yield
         metrics[name] = 0.0
 
+    class LoopBase:
+        def __init__(self, trainer_config=None, **kwargs):
+            self.config = trainer_config
+            self.__dict__.update(kwargs)
+
+    # Execute the real worker construction method with only runtime boundaries stubbed.
+    import hydra
+
+    source = Path(__file__).resolve().parents[3] / "verl/experimental/agent_loop/agent_loop.py"
+    tree = ast.parse(source.read_text())
+    worker_node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "AgentLoopWorker")
+    method = next(n for n in worker_node.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "_run_agent_loop")
+    runtime = {
+        "Any": object,
+        "_InternalAgentLoopOutput": object,
+        "AgentLoopOutput": object,
+        "hydra": hydra,
+        "DictConfigWrap": lambda config: config,
+        "ToolListWrap": lambda tools: tools,
+        "rollout_trace_attr": lambda **kw: nullcontext(),
+        "_agent_loop_registry": {},
+    }
+    exec(compile(ast.Module(body=[method], type_ignores=[]), str(source), "exec"), runtime)
+    WorkerBase = type("WorkerBase", (), {"_run_agent_loop": runtime["_run_agent_loop"]})
+
     # Isolate only the runtime boundaries; execute the production ASR methods.
     dependencies = {
         "verl.experimental.agent_loop.agent_loop": {
-            "AgentLoopBase": object,
+            "AgentLoopBase": LoopBase,
             "AgentLoopOutput": Output,
             "DictConfigWrap": lambda config: config,
             "register": lambda name: lambda cls: cls,
         },
         "verl.trainer.ppo.v1.agent_loop_tq": {
             "AgentLoopManagerTQ": object,
-            "AgentLoopWorkerTQBase": object,
+            "AgentLoopWorkerTQBase": WorkerBase,
         },
         "verl.utils.profiler": {"simple_timer": timer},
     }
@@ -51,7 +77,12 @@ def agent_loop(monkeypatch):
             module = ModuleType(name)
             module.__dict__.update(attributes)
             context.setitem(sys.modules, name, module)
-        return runpy.run_path(str(Path(recipe.phimm.__file__).parent / "agentic/agent_loop.py"))
+        result = runpy.run_path(str(Path(recipe.phimm.__file__).parent / "agentic/agent_loop.py"))
+    module = ModuleType("ctc_hydra_test_target")
+    module.ASRAgentLoop = result["ASRAgentLoop"]
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    runtime["_agent_loop_registry"]["asr"] = {"_target_": "ctc_hydra_test_target.ASRAgentLoop"}
+    return result
 
 
 @pytest.mark.parametrize("validate", [False, True])
@@ -772,7 +803,7 @@ def test_ctc_reward_reaches_greedy_baseline_and_sample_once(multi_turn_loop):
     sample = {**rows[0], "uid": "parent", "asr_segments": rows}
     _, greedy = asyncio.run(loop.greedy_baseline(sample))
     sample["extra_info"] = {"greedy_reward": greedy}
-    result = asyncio.run(loop.run({}, asr_validate=False, **sample))
+    result = asyncio.run(loop.run({}, asr_validate=False, ctc_judge=loop.ctc_judge, **sample))
     assert greedy["score"] == pytest.approx(0.46)
     assert result[0].reward_score == pytest.approx(0.68)
     assert result[0].reward_score - greedy["score"] == pytest.approx(0.22)
@@ -1343,3 +1374,39 @@ def test_random_merge_audio_list_enters_context_decode_in_order(multi_turn_loop,
     assert sample["reward_model"]["ground_truth"] == " ".join(
         "reference a" if path == "a.wav" else "reference b" for path in sample["audio_path"]
     )
+
+
+@pytest.mark.parametrize(
+    "mu,validate,source,enabled",
+    [
+        (0.6, False, "noisy_ls", True),
+        (0, False, "noisy_ls", False),
+        (0.6, True, "noisy_ls", False),
+        (0.6, False, "aishell1_train_top10k", False),
+    ],
+)
+def test_sampled_hydra_loop_receives_judge(agent_loop, monkeypatch, mu, validate, source, enabled):
+    import hydra
+
+    worker = agent_loop["ASRWorker"]()
+    worker.config = OmegaConf.create(
+        {"data": {}, "asr": {"ctc_judge": {"enabled": True, "mu": mu, "sources": ["noisy_ls"]}}}
+    )
+    worker.ctc_judge = object()
+    worker.llm_client = worker.tokenizer = worker.processor = worker.dataset_cls = None
+    worker.hf_model_type, worker.tools = None, []
+    worker.make_agent = Mock(side_effect=AssertionError("sample construction must use Hydra"))
+    worker._agent_loop_postprocess = AsyncMock(side_effect=lambda output, *args, **kw: output)
+    sampled_run = AsyncMock(return_value="sampled output")
+    monkeypatch.setattr(agent_loop["ASRAgentLoop"], "run", sampled_run)
+    instantiate = Mock(wraps=hydra.utils.instantiate)
+    monkeypatch.setattr(hydra.utils, "instantiate", instantiate)
+    trajectory = {"step": 0, "sample_index": 0, "rollout_n": 8, "validate": validate}
+    result = asyncio.run(worker._run_agent_loop({}, trajectory, agent_name="asr", data_source=source))
+    assert result == "sampled output"
+    instantiate.assert_called_once()
+    worker.make_agent.assert_not_called()
+    if enabled:
+        assert sampled_run.call_args.kwargs["ctc_judge"] is worker.ctc_judge
+    else:
+        assert "ctc_judge" not in sampled_run.call_args.kwargs
