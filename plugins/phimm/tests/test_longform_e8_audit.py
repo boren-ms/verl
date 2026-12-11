@@ -58,3 +58,8 @@ def test_empty_hypothesis_remains_in_audit_denominator(audit):
     assert record["audit"]["segments"] == 1
     assert record["audit"]["empty_clean_output"] == 1
     assert record["audit"]["tail_audit_eligible"] == 0
+
+
+def test_empty_duration_bucket_preserves_zero_counts(audit):
+    row = audit["summarize"]([])
+    assert row == {"n_err": 0, "n_ref": 0, "n_ins": 0, "n_del": 0, "n_sub": 0, "recordings": 0, "wer": 0.0}

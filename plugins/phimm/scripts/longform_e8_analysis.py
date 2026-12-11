@@ -122,7 +122,7 @@ def analyze_recording(task):
 
 
 def summarize(records):
-    totals = Counter()
+    totals = Counter(n_err=0, n_ref=0, n_ins=0, n_del=0, n_sub=0)
     for record in records:
         totals.update(record["counts"])
     return {**totals, "recordings": len(records), "wer": totals["n_err"] / max(totals["n_ref"], 1)}
