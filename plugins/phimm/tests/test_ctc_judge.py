@@ -7,7 +7,15 @@ import pytest
 import torch
 
 from recipe.phimm.agentic.ctc_calibration import calibrate_kappa, run_calibration
-from recipe.phimm.agentic.ctc_judge import FrozenCTCJudge, add_acoustic_reward, judge_enabled
+from recipe.phimm.agentic.ctc_judge import FrozenCTCJudge, add_acoustic_reward, judge_enabled, select_node_judge
+
+
+def test_cpu_only_helper_routes_to_existing_gpu_judge():
+    actors = {"gpu-b": object(), "gpu-a": object()}
+    assert select_node_judge(actors, "gpu-b") is actors["gpu-b"]
+    assert select_node_judge(actors, "cpu-head") is actors["gpu-a"]
+    with pytest.raises(ValueError, match="No GPU-node"):
+        select_node_judge({}, "cpu-head")
 
 
 def test_zero_mu_returns_identical_reward_object():

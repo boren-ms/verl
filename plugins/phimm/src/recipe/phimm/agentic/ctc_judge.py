@@ -22,6 +22,13 @@ def judge_enabled(config: Any, row: dict[str, Any] | None = None) -> bool:
     return row is None or row["data_source"] in options["sources"]
 
 
+def select_node_judge(actors: dict[str, Any], node_id: str) -> Any:
+    """Use the local judge, or route CPU-only helper workers to a GPU node."""
+    if not actors:
+        raise ValueError("No GPU-node CTC judges are available")
+    return actors[node_id] if node_id in actors else actors[min(actors)]
+
+
 def add_acoustic_reward(
     result: dict[str, Any],
     acoustic_score: float,

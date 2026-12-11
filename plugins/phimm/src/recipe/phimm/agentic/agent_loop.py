@@ -15,7 +15,7 @@ from recipe.phimm.agentic.context_prompt import (
     context_options,
     context_source,
 )
-from recipe.phimm.agentic.ctc_judge import add_acoustic_reward, create_node_judges, judge_enabled
+from recipe.phimm.agentic.ctc_judge import add_acoustic_reward, create_node_judges, judge_enabled, select_node_judge
 from recipe.phimm.agentic.details import expand_segments, validation_detail
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
@@ -276,7 +276,7 @@ class ASRWorker(AgentLoopWorkerTQBase):
         return agent
 
     def configure_ctc_judge(self, actors: dict) -> None:
-        self.ctc_judge = actors[ray.get_runtime_context().get_node_id()]
+        self.ctc_judge = select_node_judge(actors, ray.get_runtime_context().get_node_id())
 
     async def _run_prompt(self, prompt, sampling_params, trajectory, trace=False):
         try:
