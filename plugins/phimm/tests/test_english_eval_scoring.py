@@ -40,10 +40,6 @@ def test_normalized_empty_reference_is_filtered_like_upstream(reference):
         "earnings21_u2",
         "coraal_u2",
         "coraal_atl",
-        "Earnings21-u2-new",
-        "CORAAL-reference-context",
-        "ls-clean-new",
-        "ami-clean-new",
     ],
 )
 def test_short_and_long_english_sources_share_registered_scorer(source):
@@ -51,8 +47,7 @@ def test_short_and_long_english_sources_share_registered_scorer(source):
     config = OmegaConf.merge(
         OmegaConf.load(config_dir / "reward/asr.yaml"), OmegaConf.load(config_dir / "v2611_dev/base.yaml")
     )
-    if source in config.reward_map:
-        assert config.reward_map[source] == "val_openasr_en"
+    assert config.reward_map[source] == "val_openasr_en"
     assert config.rewards.val_openasr_en.name == "openasr_en_eval"
     row = {"data_source": source, "reward_model": {"ground_truth": "okay cash flow"}, "extra_info": {"language": None}}
     result = score_response(config, row, ["ok cashflow"])
@@ -77,6 +72,69 @@ def test_explicit_training_mapping_wins_over_english_prefix(monkeypatch):
     row["data_source"] = "unknown"
     with pytest.raises(ValueError, match="No scorer"):
         score_response(config, row, "text")
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "Earnings21-u2-new",
+        "CORAAL-reference-context",
+        "ls-clean-new",
+        "ami-clean-new",
+        "earnings21_train",
+        "ls_clean_fr",
+        "monsoon_en_in_hi",
+    ],
+)
+def test_unmapped_sources_are_rejected(source):
+    from recipe.phimm.tools.openlong_rescore import scoring_config
+
+    row = {"data_source": source, "reward_model": {"ground_truth": "text"}}
+    with pytest.raises(ValueError, match="No scorer"):
+        score_response(scoring_config(), row, "text")
+
+
+def test_saved_rescoring_uses_registry_and_response_parsing(monkeypatch):
+    from recipe.phimm.tools import openlong_rescore as tool
+
+    calls = []
+    original = tool.score_response
+
+    def record(*args, **kwargs):
+        calls.append(args[1]["data_source"])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(tool, "score_response", record)
+    result = tool.score_saved_row(
+        (
+            "earnings21",
+            json.dumps(
+                {
+                    "output": "<src=en><tgt=en>\n<TXT>ok cashflow</TXT>",
+                    "gts": "okay cash flow",
+                    "asr_detail": {},
+                }
+            ),
+        )
+    )
+    assert calls == ["earnings21"]
+    assert result["n_err"] == 0
+    assert result["n_ref"] == 3
+
+
+@pytest.mark.parametrize("metric", ["p_err", "macro_p_err"])
+def test_baseline_compares_matching_aggregation_only(metric):
+    from recipe.phimm.agentic.scoring import baseline_error_rates
+
+    metrics = aggregate_error_rates(["coraal"] * 8, coraal_rows())
+    baseline = {"suites": {"suite": {"metric": metric, "rates": {"coraal": 0.2}}}}
+    result = baseline_error_rates(metrics, baseline)
+    expected = 1 / 701 if metric == "p_err" else 1 / 8
+    assert result[f"val-core/suite/{metric}/mean@1"] == expected
+    assert result[f"val-aux/coraal/{metric}_rr/mean@1"] == 1 - expected / 0.2
+    if metric == "macro_p_err":
+        del metrics["val-core/coraal/macro_p_err/mean@1"]
+        assert "val-core/suite/macro_p_err/mean@1" not in baseline_error_rates(metrics, baseline)
 
 
 def test_legacy_normalizer_and_reward_are_not_replaced():
@@ -120,20 +178,22 @@ def test_coraal_macro_and_openlong_mean_preserve_pooled():
     rows["n_ref"] += [10, 10]
     rows["asr_detail"] += [None, None]
     metrics = aggregate_error_rates(["coraal"] * 8 + ["earnings21", "earnings22"], rows)
-    assert metrics["val-core/coraal/p_err/mean@1"] == 1 / 8
+    assert metrics["val-core/coraal/macro_p_err/mean@1"] == 1 / 8
+    assert metrics["val-core/coraal/p_err/mean@1"] == 1 / 701
     assert metrics["val-aux/coraal/pooled_p_err/mean@1"] == 1 / 701
-    assert metrics["val-core/openlong/p_err/mean@1"] == pytest.approx((0.1 + 0.2 + 1 / 8) / 3)
+    assert metrics["val-core/openlong/macro_p_err/mean@1"] == pytest.approx((0.1 + 0.2 + 1 / 8) / 3)
+    assert metrics["val-core/openlong/p_err/mean@1"] == pytest.approx((0.1 + 0.2 + 1 / 701) / 3)
     assert metrics["val-aux/openlong/pooled_coraal_p_err/mean@1"] == pytest.approx((0.1 + 0.2 + 1 / 701) / 3)
 
 
 def test_incomplete_or_unknown_coraal_only_reports_pooled(caplog):
     rows = coraal_rows()
     metrics = aggregate_error_rates(["coraal"] * 7, {key: values[:7] for key, values in rows.items()})
-    assert "val-core/coraal/p_err/mean@1" not in metrics
+    assert "val-core/coraal/macro_p_err/mean@1" not in metrics
     assert metrics["val-aux/coraal/pooled_p_err/mean@1"] == 1 / 601
     rows["asr_detail"][0] = json.dumps({"extra_info": {"id": "coraal_UNKNOWN_test-file"}})
     metrics = aggregate_error_rates(["coraal"] * 8, rows)
-    assert "val-core/coraal/p_err/mean@1" not in metrics
+    assert "val-core/coraal/macro_p_err/mean@1" not in metrics
     assert metrics["val-aux/coraal/pooled_p_err/mean@1"] == 1 / 701
     assert "pooled CORAAL WER is still available" in caplog.text
 
@@ -158,7 +218,8 @@ def test_unrecognized_coraal_metadata_never_crashes_validation(caplog):
     )
     assert metrics["val-aux/coraal/pooled_p_err/mean@1"] == 0.1
     assert metrics["val-aux/openlong/pooled_coraal_p_err/mean@1"] == pytest.approx(0.1)
-    assert "val-core/openlong/p_err/mean@1" not in metrics
+    assert metrics["val-core/openlong/p_err/mean@1"] == pytest.approx(0.1)
+    assert "val-core/openlong/macro_p_err/mean@1" not in metrics
     assert "unknown rows" in caplog.text
 
 

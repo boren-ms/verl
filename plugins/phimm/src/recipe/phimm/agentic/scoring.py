@@ -27,17 +27,6 @@ def score_response(config, row, response, *, extra_info=None):
     source = row["data_source"]
     name = mapping.get(source, source)
     if name not in registrations:
-        normalized_source = source.casefold().replace("-", "_")
-        candidates = []
-        for prefix, target in mapping.items():
-            if registrations.get(target, {}).get("name") != "openasr_en_eval":
-                continue
-            prefix = prefix.casefold().replace("-", "_")
-            if normalized_source == prefix or normalized_source.startswith(prefix + "_"):
-                candidates.append((len(prefix), target))
-        if candidates:
-            name = max(candidates)[1]
-    if name not in registrations:
         raise ValueError(f"No scorer for {source!r}")
     spec = registrations[name]
     fn = load_score_function(spec["path"], spec["name"])
@@ -69,8 +58,6 @@ def aggregate_error_rates(data_sources, extra_infos):
                 if key.startswith(prefix) and key != prefix + "ref":
                     name = output_prefix + key[len(prefix) :]
                     section = "val-core" if name.endswith(("p_err", "pb_err")) else "val-aux"
-                    if source == "coraal" and name == "p_err":
-                        section, name = "val-aux", "pooled_p_err"
                     metrics[f"{section}/{source}/{name}/mean@1"] = value / denominator
     metrics.update(aggregate_openlong_rates(data_sources, extra_infos, metrics))
     return metrics
@@ -125,23 +112,24 @@ def aggregate_openlong_rates(data_sources, extra_infos, pooled_metrics):
                 sorted(subsets),
             )
         else:
-            metrics["val-core/coraal/p_err/mean@1"] = sum(errors / refs for errors, refs in subsets.values()) / len(
-                CORAAL_SUBSETS
-            )
-    combined = {**pooled_metrics, **metrics}
-    keys = [f"val-core/{source}/p_err/mean@1" for source in OPENLONG_SOURCES]
-    if all(key in combined for key in keys):
-        metrics["val-core/openlong/p_err/mean@1"] = sum(combined[key] for key in keys) / len(keys)
-    pooled_keys = keys[:2] + ["val-aux/coraal/pooled_p_err/mean@1"]
-    if all(key in pooled_metrics for key in pooled_keys):
-        metrics["val-aux/openlong/pooled_coraal_p_err/mean@1"] = sum(pooled_metrics[key] for key in pooled_keys) / len(
-            pooled_keys
-        )
+            metrics["val-core/coraal/macro_p_err/mean@1"] = sum(
+                errors / refs for errors, refs in subsets.values()
+            ) / len(CORAAL_SUBSETS)
+    pooled = pooled_metrics.get("val-core/coraal/p_err/mean@1")
+    if pooled is not None:
+        metrics["val-aux/coraal/pooled_p_err/mean@1"] = pooled
+    for metric in ("p_err", "macro_p_err"):
+        keys = [f"val-core/{source}/{metric if source == 'coraal' else 'p_err'}/mean@1" for source in OPENLONG_SOURCES]
+        combined = {**pooled_metrics, **metrics}
+        if all(key in combined for key in keys):
+            metrics[f"val-core/openlong/{metric}/mean@1"] = sum(combined[key] for key in keys) / len(keys)
+    if "val-core/openlong/p_err/mean@1" in metrics:
+        metrics["val-aux/openlong/pooled_coraal_p_err/mean@1"] = metrics["val-core/openlong/p_err/mean@1"]
     return metrics
 
 
 def baseline_error_rates(metrics, baseline):
-    """Compare corpus rates and complete equal-dataset suites to a saved baseline."""
+    """Compare like-named pooled or macro rates to a saved baseline."""
     result = {}
     for suite, spec in (baseline or {}).get("suites", {}).items():
         metric, rates = spec["metric"], spec["rates"]
@@ -150,7 +138,8 @@ def baseline_error_rates(metrics, baseline):
         targets = []
         for source, reference in rates.items():
             result[f"val-baseline/{source}/{metric}/mean@1"] = reference
-            target = metrics.get(f"val-core/{source}/{metric}/mean@1")
+            source_metric = "p_err" if metric == "macro_p_err" and source not in {"coraal", "openlong"} else metric
+            target = metrics.get(f"val-core/{source}/{source_metric}/mean@1")
             if target is None or not isfinite(target):
                 continue
             targets.append(target)

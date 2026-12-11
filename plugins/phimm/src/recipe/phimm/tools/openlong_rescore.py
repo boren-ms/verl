@@ -3,16 +3,39 @@
 import argparse
 import json
 from concurrent.futures import ProcessPoolExecutor
+from functools import cache
 from pathlib import Path
 
-from recipe.phimm.agentic.scoring import OPENLONG_SOURCES, aggregate_error_rates
-from recipe.phimm.reward.asr_eval import measure_openasr_en_wer
+from omegaconf import OmegaConf
+
+from recipe.phimm.agentic.scoring import OPENLONG_SOURCES, aggregate_error_rates, score_response
 
 
-def score_saved_row(line):
+@cache
+def scoring_config():
+    """Load the shared v2611_dev scorer registrations and explicit source map."""
+    config_dir = Path(__file__).parents[1] / "config"
+    return OmegaConf.merge(
+        OmegaConf.load(config_dir / "reward/asr.yaml"), OmegaConf.load(config_dir / "v2611_dev/base.yaml")
+    )
+
+
+def score_saved_row(source_line):
     """Score saved plain hypothesis text without rewriting the input record."""
+    source, line = source_line
     row = json.loads(line)
-    return {**measure_openasr_en_wer(row["output"] or "", row["gts"]), "asr_detail": row["asr_detail"]}
+    detail = row["asr_detail"]
+    info = json.loads(detail) if isinstance(detail, str) else detail
+    result = score_response(
+        scoring_config(),
+        {
+            "data_source": source,
+            "reward_model": {"ground_truth": row["gts"]},
+            "extra_info": (info or {}).get("extra_info", {}),
+        },
+        row["output"] or "",
+    )
+    return {**result, "asr_detail": detail}
 
 
 def rescore(directory, run, workers=8):
@@ -22,7 +45,7 @@ def rescore(directory, run, workers=8):
     with ProcessPoolExecutor(max_workers=workers) as pool:
         for source in OPENLONG_SOURCES:
             with (Path(directory) / f"{run}_{source}.jsonl").open() as stream:
-                for result in pool.map(score_saved_row, stream, chunksize=1):
+                for result in pool.map(score_saved_row, ((source, line) for line in stream), chunksize=1):
                     sources.append(source)
                     for key in extras:
                         extras[key].append(result[key])
