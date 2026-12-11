@@ -40,12 +40,22 @@ actor_rollout_ref:
       model_dtype: bf16
       param_offload: false
       optimizer_offload: false
+      # Wrap only the LLM layers. MOSS lists WhisperEncoderLayer in _no_split_modules; as separate FSDP
+      # units, a micro-batch without audio (verl's text-only batch-padding samples) skips their
+      # all-gathers while other ranks run them -> NCCL deadlock. In the root unit the frozen encoder
+      # is gathered with the root on every rank.
+      wrap_policy:
+        transformer_layer_cls_to_wrap:
+        - Qwen3DecoderLayer
   ref:
     log_prob_use_dynamic_bsz: true
     log_prob_max_token_len_per_gpu: 12288
     fsdp_config:
       model_dtype: bf16
       param_offload: false
+      wrap_policy:
+        transformer_layer_cls_to_wrap:
+        - Qwen3DecoderLayer
   rollout:
     n: 8
     temperature: 1.0
