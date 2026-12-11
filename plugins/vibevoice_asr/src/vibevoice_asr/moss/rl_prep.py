@@ -372,6 +372,30 @@ def trajectories(args):
         raise SystemExit("compact history does not reproduce the M3b exemplars")
 
 
+def concat(args):
+    """Merge per-dataset trajectory files into one training file (seeded shuffle, unique traj_id)."""
+    rows = []
+    for path in args.inputs:
+        rows.extend(json.loads(line) for line in Path(path).read_text().splitlines() if line.strip())
+    ids = [r["traj_id"] for r in rows]
+    if len(ids) != len(set(ids)):
+        raise ValueError("duplicate traj_id across inputs")
+    rows.sort(key=lambda r: r["traj_id"])
+    random.Random(f"p3v3|concat|{args.seed}").shuffle(rows)
+    out = Path(args.out)
+    out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+    stats = {
+        "trajectories": len(rows),
+        "by_source": {s: sum(r["data_source"] == s for r in rows) for s in sorted({r["data_source"] for r in rows})},
+        "k_hist": {k: sum(len(r["windows"]) == k for r in rows) for k in sorted({len(r["windows"]) for r in rows})},
+        "sessions": len({(r["data_source"], r["session"]) for r in rows}),
+        "inputs": {p: sha256_file(p) for p in args.inputs},
+        "sha256": sha256_file(out),
+    }
+    Path(str(out) + ".stats.json").write_text(json.dumps(stats, indent=1))
+    print(json.dumps(stats, indent=1))
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -386,6 +410,10 @@ def main(argv=None):
     i.add_argument("--eval", action="append", required=True, help="NAME=manifest.jsonl")
     i.add_argument("--hash-audio", action="store_true")
     i.add_argument("--out", required=True)
+    c = sub.add_parser("concat")
+    c.add_argument("inputs", nargs="+")
+    c.add_argument("--out", required=True)
+    c.add_argument("--seed", type=int, default=0)
     t = sub.add_parser("trajectories")
     t.add_argument("--dataset-dir", required=True)
     t.add_argument("--raw-glob", required=True)
@@ -399,7 +427,7 @@ def main(argv=None):
     t.add_argument("--threads", type=int, default=4, help="torch CPU threads per worker")
     t.add_argument("--path-map", action="append", default=[])
     args = p.parse_args(argv)
-    {"ami-moe": ami_moe, "isolation": isolation, "trajectories": trajectories}[args.cmd](args)
+    {"ami-moe": ami_moe, "isolation": isolation, "trajectories": trajectories, "concat": concat}[args.cmd](args)
 
 
 if __name__ == "__main__":
