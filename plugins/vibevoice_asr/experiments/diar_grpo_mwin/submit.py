@@ -1,5 +1,5 @@
 """usage: python submit.py RUN_ID MODE DATASETS [extra window_decode args]  (Ray job on the pod, 8 GPUs)
-SHARD_SEED in the environment is passed on to run_node.py (P3-E0d reruns)."""
+SHARD_SEED (P3-E0d reruns) and MOSS_MODEL (P3v3 checkpoints) in the environment are passed on to run_node.py."""
 
 import os
 import shlex
@@ -14,6 +14,7 @@ print(
     c.submit_job(
         submission_id=sys.argv[1],
         entrypoint=(f"SHARD_SEED={int(os.environ['SHARD_SEED'])} " if os.environ.get("SHARD_SEED") else "")
+        + (f"MOSS_MODEL={shlex.quote(os.environ['MOSS_MODEL'])} " if os.environ.get("MOSS_MODEL") else "")
         + shlex.join(
             ["python", "/root/code/verl/plugins/vibevoice_asr/experiments/diar_grpo_mwin/run_node.py", *sys.argv[1:]]
         ),

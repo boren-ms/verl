@@ -2,6 +2,7 @@
 
 usage: python run_node.py RUN_ID MODE(m1|m3|m3b|m3b-silence|m3b-foreign) DATASET[,DATASET...] [extra window_decode args]
 "{ds}" in an extra argument is replaced by the dataset name (P3-E0d: --prefix-plan .../{ds}.json).
+MOSS_MODEL=<dir> (P3v3): decode this HF model instead of the base checkpoint.
 SHARD_SEED=<int> (P3-E0d reruns): shuffle the sessions with this seed before the greedy
 duration balancing (instead of longest first) and shuffle each shard's order, so shard
 membership and vLLM batch composition differ from the unseeded run.
@@ -26,6 +27,7 @@ OUT = Path("/root/data/mwin/results") / RUN_ID
 BLOB = f"az://orngwus2cresco/data/boren/data/verl/vibevoice_asr/diar-grpo-mwin/results/{RUN_ID}/"
 GPUS = os.environ.get("CUDA_VISIBLE_DEVICES", ",".join(map(str, range(8)))).split(",")
 SHARD_SEED = os.environ.get("SHARD_SEED")
+MODEL = os.environ.get("MOSS_MODEL", str(BMC / "models/moss-10304d92"))  # P3v3: trained checkpoints
 OUT.mkdir(parents=True, exist_ok=True)
 status, lock = {}, threading.Lock()
 ENV = {
@@ -74,7 +76,7 @@ def worker(w):
             "-m",
             "vibevoice_asr.moss.window_decode",
             "--model",
-            str(BMC / "models/moss-10304d92"),
+            MODEL,
             "--manifest",
             str(wd / "manifest.jsonl"),
             "--output-dir",
@@ -111,6 +113,7 @@ print(
             "datasets": DATASETS,
             "extra": EXTRA,
             "shard_seed": SHARD_SEED,
+            "model": MODEL,
             "shards": {ds: {w: [r["id"] for r in rows] for w, rows in plan.items()} for ds, plan in plans.items()},
             "git": subprocess.run(
                 ["git", "-C", "/root/code/verl", "rev-parse", "HEAD"], capture_output=True, text=True

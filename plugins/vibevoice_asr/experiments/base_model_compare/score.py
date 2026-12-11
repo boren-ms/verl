@@ -19,7 +19,9 @@ VV = Path("/home/boren/orca/workspaces/verl/vibevoice-paper-repro/tmp/vvrepro")
 REPO = Path(__file__).resolve().parents[4]
 PY = str(VV / "scoring/.venv/bin/python")
 ENV = {**os.environ, "PYTHONPATH": f"{REPO}/plugins/vibevoice_asr/src:{REPO}/plugins/phimm/src:{REPO}"}
-LANG = {"ami-ihm": "en", "ami-sdm": "en", "aishell4-test": "zh", "alimeeting-test": "zh"}
+LANG = {"ami-ihm": "en", "ami-sdm": "en", "aishell4-test": "zh", "alimeeting-test": "zh", "ami-dev": "en"}
+# P3v3: AMI dev (protocol checkpoint-selection set) uses the B0 error-analysis references.
+REF = {"ami-dev": Path(os.environ.get("AMI_DEV_REF", "/home/boren/data/diar-grpo-e0/b0root/prepared/ami-dev"))}
 
 p = argparse.ArgumentParser()
 p.add_argument("system")
@@ -40,7 +42,7 @@ for ds in a.datasets.split(","):
                        check=True, env=ENV, stdout=open(out / "davidai.log", "w"), stderr=subprocess.STDOUT)
         continue
     base = ds.removesuffix("-mean8")
-    ref = VV / "prepared" / base
+    ref = REF.get(base, VV / "prepared" / base)
     eval_dir = out / "eval"
     if eval_dir.exists():
         subprocess.run(["rm", "-rf", str(eval_dir)], check=True)
