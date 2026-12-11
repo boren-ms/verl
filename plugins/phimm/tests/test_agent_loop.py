@@ -751,6 +751,147 @@ def test_training_scores_combined_responses_once_and_shares_reward(multi_turn_lo
         assert output.extra_fields["reward_extra_info"]["score"] == 0.5
 
 
+def _segment_reward_config(loop, enable, alpha=1.0):
+    mode = "aligned" if enable else "shared"
+    loop.config.asr = {"segment_reward": {"mode": mode, "alpha": alpha, "deletion": "adjacent"}}
+    loop.config.rewards = {
+        "test": {
+            "path": "recipe/phimm/reward/asr_vote.py",
+            "name": "compute_score",
+            "reward_kwargs": {
+                "version": 2609,
+                "reduce": {"mode": "average", "total": 2},
+                "measures": {
+                    "char": {"delta": "abs", "beta": 1.0, "vote": "delta", "clip": [-2, 2]},
+                    "word": {"delta": "abs", "beta": 1.0, "vote": "delta", "clip": [-2, 2]},
+                    "word_del": {"delta": "abs", "beta": 0.2, "vote": "delta", "clip": [-2, 2]},
+                    "word_ins": {"delta": "abs", "beta": 0.1, "vote": "delta", "clip": [-2, 2]},
+                },
+            },
+        }
+    }
+    loop.rollout_config.prompt_length = 512
+
+
+@pytest.mark.parametrize(("enable", "alpha"), [(False, 1.0), (True, 1.0), (True, 0.5)])
+def test_segment_reward_credits_each_segment_against_its_greedy_segment(multi_turn_loop, enable, alpha):
+    loop, rows, _ = multi_turn_loop
+    _segment_reward_config(loop, enable, alpha)
+    # The mock decodes "transcript-900" and "transcript-902"; the second segment
+    # misses two reference words. Greedy and sampled decodes are identical, so a
+    # worse greedy second segment makes only that segment's sample better.
+    reference = {"ground_truth": "transcript 900 transcript 902 extra words"}
+    sample = {**rows[0], "asr_segments": rows, "reward_model": reference}
+    _, greedy = asyncio.run(loop.greedy_baseline(sample))
+    assert greedy["score"] == 0
+    assert ("segment_measures" in greedy) is enable
+    if enable:
+        assert [m["n_ref"] for m in greedy["segment_measures"]] == [2, 4]
+        assert [m["word"] for m in greedy["segment_measures"]] == [1.0, 0.5]
+        greedy["segment_measures"][1] = {**greedy["segment_measures"][1], "word": 0.25}
+    outputs = asyncio.run(
+        loop.run(
+            {"logprobs": True},
+            asr_validate=False,
+            asr_segments=rows,
+            reward_model=reference,
+            extra_info={"greedy_reward": greedy},
+        )
+    )
+    parent = outputs[0].extra_fields["reward_extra_info"]["score"]
+    assert parent == 0.0
+    if not enable:
+        assert [o.reward_score for o in outputs] == [0.0, 0.0]
+        assert "seg_reward" not in outputs[0].extra_fields["reward_extra_info"]
+        return
+    segment = [0.0, alpha * (0.5 - 0.25) / 2]
+    assert [o.reward_score for o in outputs] == pytest.approx(segment)
+    for output, expected in zip(outputs, segment, strict=True):
+        info = output.extra_fields["reward_extra_info"]
+        assert info["seg_reward"] == pytest.approx(expected) and info["score"] == parent
+    assert [o.extra_fields["reward_extra_info"]["seg_n_ref"] for o in outputs] == [2, 4]
+
+
+def test_segment_reward_keeps_parent_reward_for_single_segment(multi_turn_loop):
+    loop, rows, _ = multi_turn_loop
+    _segment_reward_config(loop, True)
+    reference = {"ground_truth": "transcript 900 extra"}
+    _, greedy = asyncio.run(loop.greedy_baseline({**rows[0], "asr_segments": rows[:1], "reward_model": reference}))
+    assert "segment_measures" not in greedy
+    greedy = {**greedy, "word": 0.0}
+    output = asyncio.run(
+        loop.run(
+            {"logprobs": True},
+            asr_validate=False,
+            asr_segments=rows[:1],
+            reward_model=reference,
+            extra_info={"greedy_reward": greedy},
+        )
+    )
+    info = output.extra_fields["reward_extra_info"]
+    assert output.reward_score == info["score"] == info["seg_reward"] > 0
+
+
+def test_segment_reward_requires_vote_scorer_and_greedy_segments(multi_turn_loop):
+    loop, rows, _ = multi_turn_loop
+    _segment_reward_config(loop, True)
+    reference = {"ground_truth": "transcript 900 transcript 902"}
+    kwargs = dict(asr_validate=False, asr_segments=rows, reward_model=reference)
+    _, greedy = asyncio.run(loop.greedy_baseline({**rows[0], "asr_segments": rows, "reward_model": reference}))
+    greedy.pop("segment_measures")
+    with pytest.raises(ValueError, match="per-segment greedy measures"):
+        asyncio.run(loop.run({"logprobs": True}, **kwargs, extra_info={"greedy_reward": greedy}))
+    loop.config.rewards.test.path = "recipe/phimm/reward/asr_measure.py"
+    with pytest.raises(ValueError, match="asr_vote scorer"):
+        asyncio.run(loop.greedy_baseline({**rows[0], "asr_segments": rows, "reward_model": reference}))
+
+
+class _Frames(int):
+    """Mock frame count that also has the length of a 1 kHz-per-frame waveform."""
+
+    def __len__(self):
+        return int(self) * 1000
+
+
+@pytest.mark.parametrize("segments", [1, 2])
+def test_duration_weighted_reward_scales_parent_reward_by_audio_duration(multi_turn_loop, segments):
+    loop, rows, _ = multi_turn_loop
+    _segment_reward_config(loop, True)
+    loop.config.asr.segment_reward.mode = "duration_weighted"
+    loop.generate_segments.__globals__["load_audio"] = lambda row, duration: (_Frames(row["frames"]), 16000)
+    score = Mock(return_value={"score": 0.3})
+    loop.run.__globals__["score_response"] = score
+    reference = {"ground_truth": "transcript 900 transcript 902"}
+    result = asyncio.run(
+        loop.run(
+            {"logprobs": True},
+            asr_validate=False,
+            asr_segments=rows[:segments],
+            reward_model=reference,
+            extra_info={"greedy_reward": {"score": 0}},
+        )
+    )
+    outputs = result if segments > 1 else [result]
+    score.assert_called_once()
+    # Audio lasts 16 s and 8 s: weights k * d_i / sum(d) average one.
+    weights = [4 / 3, 2 / 3] if segments > 1 else [1.0]
+    assert [o.extra_fields["asr_audio_seconds"] for o in outputs] == [1.0, 0.5][:segments]
+    assert [o.reward_score for o in outputs] == pytest.approx([0.3 * w for w in weights])
+    if segments == 1:
+        assert outputs[0].reward_score == 0.3
+    infos = [o.extra_fields["reward_extra_info"] for o in outputs]
+    assert [info["seg_weight"] for info in infos] == pytest.approx(weights)
+    assert all(info["score"] == 0.3 for info in infos)
+
+
+def test_segment_reward_mode_is_validated(multi_turn_loop):
+    loop, rows, _ = multi_turn_loop
+    _segment_reward_config(loop, True)
+    loop.config.asr.segment_reward.mode = "length"
+    with pytest.raises(ValueError, match="segment_reward.mode"):
+        asyncio.run(loop.greedy_baseline({**rows[0], "asr_segments": rows, "reward_model": {"ground_truth": "x"}}))
+
+
 @pytest.mark.parametrize("context_enabled", [False, True])
 def test_greedy_baseline_uses_its_own_segment_context(multi_turn_loop, context_enabled):
     loop, rows, _ = multi_turn_loop

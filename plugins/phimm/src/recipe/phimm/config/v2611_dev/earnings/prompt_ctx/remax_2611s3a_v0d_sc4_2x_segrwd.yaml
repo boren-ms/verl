@@ -1,0 +1,17 @@
+# @package _global_
+# SC4 (remax_2611s3a_v0d_sc4_2x) with aligned segment-level rewards; nothing else changes.
+# Each segment is scored on its own errors from one parent alignment, against the
+# same segment of the greedy baseline, instead of sharing the parent asr_vote reward.
+defaults:
+  - remax_2611s3a_v0d_sc4_2x@_global_
+  - _self_
+
+asr:
+  segment_reward:
+    mode: aligned
+    alpha: 1.0  # Pure segment reward; 0 recovers the shared parent reward.
+    deletion: adjacent  # Boundary deletions count for both neighbours and any empty segments between.
+    acc_clip: [-1.0, 1.0]
+
+trainer:
+  experiment_name: remax_2611s3a_v0d_sc4_2x_segrwd

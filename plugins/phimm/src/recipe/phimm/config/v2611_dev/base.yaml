@@ -248,6 +248,15 @@ asr:
     filter_numbers: true  # Exclude numeric terms; keep mixed names such as 3M.
     filter_fillers: true  # Exclude hesitation sounds such as uh, um, and erm.
     common_words: []  # Additional words to exclude from bias lists.
+  segment_reward:
+    # Training reward of multi-segment rows (single-segment rows keep the parent reward).
+    # shared: every segment gets the parent reward. aligned: each segment is scored
+    # on its own errors from one parent alignment against its greedy segment
+    # (asr_vote + remax). duration_weighted: parent reward * k * d_i / sum(d).
+    mode: shared
+    alpha: 1.0  # aligned: r_i' = alpha * r_i + (1 - alpha) * R_parent.
+    deletion: adjacent  # aligned: adjacent | left owner of deletions at segment boundaries.
+    acc_clip: [-1.0, 1.0]  # aligned: clip each per-segment accuracy before the greedy delta.
   validation_remote_dir: ${trainer.default_hdfs_dir}/val_data_gen
 
 ray_kwargs:
