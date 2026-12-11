@@ -30,7 +30,7 @@ def main(argv=None):
 
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(
-            [sys.executable, "-m", "verl.model_merger", "merge", "--backend", "fsdp",
+            [sys.executable, "-m", "verl.model_merger", "merge", "--backend", "fsdp", "--trust-remote-code",
              "--local_dir", str(ckpt / "actor"), "--target_dir", tmp],
             check=True,
         )
