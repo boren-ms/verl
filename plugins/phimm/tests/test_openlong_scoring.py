@@ -1,5 +1,6 @@
 """Keep OpenLong upstream evaluation separate from legacy reward scoring."""
 
+import hashlib
 import json
 
 import pytest
@@ -74,6 +75,14 @@ def test_sft_audit_explicitly_selects_validation_scoring(monkeypatch):
     assert calls == [{"validation": True}]
 
 
+def test_sft_audit_snapshots_nested_upstream_normalizers():
+    from recipe.phimm.sft.full_eval_audit import scoring_snapshot
+
+    paths = scoring_snapshot()["scoring_module_sha256"]
+    for filename in ("normalizer.py", "english_abbreviations.py"):
+        assert any(path.endswith(f"/open_asr_normalizer/upstream/{filename}") for path in paths)
+
+
 def coraal_rows():
     return {
         "n_err": [1] + [0] * 7,
@@ -101,3 +110,63 @@ def test_incomplete_or_unknown_coraal_cannot_be_an_official_mean():
     rows["asr_detail"][0] = json.dumps({"extra_info": {"id": "coraal_UNKNOWN_test-file"}})
     with pytest.raises(ValueError, match="known subset"):
         aggregate_error_rates(["coraal"] * 8, rows)
+
+
+def test_coraal_audit_checks_pooled_diagnostic_not_macro(tmp_path, monkeypatch):
+    from recipe.phimm.sft import full_eval_audit as audit
+
+    extras = coraal_rows()
+    rows = [
+        {
+            "id": f"coraal_{subset}_test-file",
+            "data_source": "coraal",
+            "gts": "reference",
+            "output": "hypothesis",
+            "n_err": extras["n_err"][index],
+            "n_ref": extras["n_ref"][index],
+        }
+        for index, subset in enumerate(CORAAL_SUBSETS)
+    ]
+    baseline = tmp_path / "baseline.jsonl"
+    baseline.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    reference = {
+        "source": "coraal",
+        "uri": str(baseline),
+        "sha256": hashlib.sha256(baseline.read_bytes()).hexdigest(),
+        "segments": 8,
+        "inactive_child_rows": 0,
+        "n_err": 1,
+        "n_ref": 701,
+    }
+    candidate = tmp_path / "val_data_gen/coraal/0.jsonl"
+    candidate.parent.mkdir(parents=True)
+    candidate.write_text(
+        "".join(
+            json.dumps(
+                {
+                    **row,
+                    "step": 0,
+                    "asr_detail": {"extra_info": row, "asr_segments": [{}], "segment_outputs": ["hypothesis"]},
+                }
+            )
+            + "\n"
+            for row in rows
+        )
+    )
+    current = {
+        "coraal": {
+            "source": str(baseline),
+            "sha256": reference["sha256"],
+            "coverage_sha256": audit.coverage_hash(audit.Counter(audit.identity(row) for row in rows)),
+            "current_scorer": {"n_err": 1, "n_ref": 701, "value": 1 / 701, "groups": 8},
+        }
+    }
+    monkeypatch.setattr(audit, "rescore", lambda config, name, row, outputs, info: info)
+    settings = {"candidate": True, "rescore_baseline": False, "candidate_root": str(tmp_path)}
+    metrics = {"metrics": aggregate_error_rates(["coraal"] * 8, extras)}
+    result = audit.audit_one(reference, "OpenLong", settings, {}, metrics, current)
+    assert result["candidate_status"] == "AUDITED"
+    assert result["candidate"]["logged_metric_key"] == "val-aux/coraal/pooled_p_err/mean@1"
+    assert result["candidate"]["logged_value"] == 1 / 701
+    metrics["metrics"]["val-aux/coraal/pooled_p_err/mean@1"] = 1 / 8
+    assert audit.audit_one(reference, "OpenLong", settings, {}, metrics, current)["candidate_status"] == "MISMATCH"
