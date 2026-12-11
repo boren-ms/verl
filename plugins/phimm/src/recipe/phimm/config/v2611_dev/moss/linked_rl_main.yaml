@@ -1,0 +1,127 @@
+# @package _global_
+# diar-grpo P3 v3 (R-main): MOSS-Transcribe-Diarize 0.9B, K-window M3b-prefix trajectories,
+# reward = R_linked (CAM++-linked, trajectory span) + 0.5 * mean R_win; ReMax greedy baseline.
+# Inputs: MOSS_RL_MODEL (HF dir), MOSS_RL_DATA (trajectory jsonl), MOSS_RL_CAMPPLUS (CAM++ ckpt).
+defaults:
+- ../base@_global_
+- _self_
+actor_rollout_ref:
+  model:
+    path: ${oc.env:MOSS_RL_MODEL}
+    trust_remote_code: true
+    external_lib: null
+    use_remove_padding: false
+    use_fused_kernels: false
+    enable_gradient_checkpointing: true
+    lora_rank: 64
+    lora_alpha: 128
+    # LLM (Qwen3) projections only; Whisper encoder and VQ adaptor stay frozen.
+    target_modules: model.language_model.layers.\d+.(self_attn.(q_proj|k_proj|v_proj|o_proj)|mlp.(gate_proj|up_proj|down_proj))
+    exclude_modules: null
+    lora:
+      # The MOSS vLLM plugin has no LoRA support: sync merged weights.
+      merge: true
+    override_config:
+      attn_implementation: flash_attention_2
+  actor:
+    optim:
+      lr: 3.0e-06
+      lr_scheduler_type: constant
+      lr_warmup_steps: 0
+    use_kl_loss: true
+    kl_loss_coef: 0.001
+    kl_loss_type: low_var_kl
+    use_dynamic_bsz: false
+    ppo_micro_batch_size_per_gpu: 2
+    ppo_max_token_len_per_gpu: 12288
+    fsdp_config:
+      model_dtype: bf16
+      param_offload: false
+      optimizer_offload: false
+  ref:
+    log_prob_use_dynamic_bsz: false
+    log_prob_max_token_len_per_gpu: 12288
+    fsdp_config:
+      model_dtype: bf16
+      param_offload: false
+  rollout:
+    n: 8
+    temperature: 1.0
+    top_p: 1.0
+    top_k: -1
+    log_prob_micro_batch_size_per_gpu: 4
+    max_num_seqs: 64
+    max_model_len: 6144
+    max_num_batched_tokens: 32768
+    enforce_eager: false
+    gpu_memory_utilization: 0.5
+    enable_prefix_caching: false
+    engine_kwargs:
+      vllm:
+        hf_overrides: null
+        gdn_prefill_backend: null
+        lora_target_modules: []
+        logits_processors: []
+        limit_mm_per_prompt:
+          audio: 1
+    agent:
+      num_workers: 16
+    custom:
+      stop: []
+      stop_token_ids:
+      - 151645
+      no_repeat_ngram_size: 0
+      validation_no_repeat_ngram_size: 0
+      validation_response_length: 3072
+data:
+  train_files: ${oc.env:MOSS_RL_DATA}
+  val_files: ${oc.env:MOSS_RL_DATA}
+  custom_cls:
+    path: pkg://vibevoice_asr.moss.rl_agent
+    name: MossTrajectoryDataset
+  train_batch_size: 12
+  val_batch_size: 1
+  max_prompt_length: 2560
+  max_response_length: 3072
+  max_model_length: 5632
+  dataloader_num_workers: 0
+  shuffle: false
+algorithm:
+  adv_estimator: remax
+asr:
+  agent_loop_class: vibevoice_asr.moss.rl_agent.MossTrajectoryAgentLoop
+  expected_training_rows: null
+  expected_training_steps: null
+  validation_remote_dir: null
+  moss:
+    campplus: ${oc.env:MOSS_RL_CAMPPLUS}
+    campplus_threads: 2
+    reward_mode: main
+    win_weight: 0.5
+    link_threshold: 0.4
+    stop_token_ids:
+    - 151645
+trainer:
+  project_name: diar_grpo_p3v3
+  experiment_name: null
+  logger:
+  - console
+  nnodes: 2
+  n_gpus_per_node: 8
+  total_epochs: 1
+  save_freq: 25
+  test_freq: -1
+  val_before_train: false
+  max_actor_ckpt_to_keep: null
+  v1:
+    trainer_class: vibevoice_asr.moss.rl_agent.MossTrainerSync
+    trainer_mode: sync
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VERL_USE_EXTERNAL_MODULES: ''
+        VLLM_PLUGINS: moss_td
+        MOSS_TD_MAX_AUDIO_S: '200'
+        TOKENIZERS_PARALLELISM: 'false'
+        VERL_REMOTE_CACHE_NAMESPACE: diar-grpo-p3v3-linked-rl

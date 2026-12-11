@@ -51,7 +51,7 @@ def main(argv=None):
     }
     # These are explicit recipe inputs, needed by the Ray driver as well as
     # workers when OmegaConf resolves the environment interpolations.
-    for key in ("VIBEVOICE_RL_MODEL", "VIBEVOICE_RL_DATA_ROOT"):
+    for key in ("VIBEVOICE_RL_MODEL", "VIBEVOICE_RL_DATA_ROOT", "MOSS_RL_MODEL", "MOSS_RL_DATA", "MOSS_RL_CAMPPLUS"):
         if key in os.environ:
             runtime_env["env_vars"][key] = os.environ[key]
     ray.init(address="auto", log_to_driver=False)
