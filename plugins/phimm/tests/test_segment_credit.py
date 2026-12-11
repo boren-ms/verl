@@ -5,6 +5,8 @@ import json
 
 import pytest
 from omegaconf import OmegaConf
+from test_agent_loop import agent_loop, multi_turn_loop  # noqa: F401, F811
+
 from recipe.phimm.agentic.segment_credit import core_texts, credit_beta, segment_measures, segment_targets
 from recipe.phimm.reward.asr_vote import compute_score as vote_score
 from recipe.phimm.tools.align_segment_reference import (
@@ -16,7 +18,6 @@ from recipe.phimm.tools.align_segment_reference import (
     parse_segments,
     unit_char_spans,
 )
-from test_agent_loop import agent_loop, multi_turn_loop  # noqa: F401, F811
 
 REWARD = {
     "path": "recipe/phimm/reward/asr_vote.py",

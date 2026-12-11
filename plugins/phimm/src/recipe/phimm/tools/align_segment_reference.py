@@ -288,6 +288,7 @@ def align_worker(args):
 
     import torch
     from qwen_asr import Qwen3ForcedAligner
+
     from recipe.phimm.tools.align_mix4_reference import duration_bounded_align
 
     rows = [json.loads(line) for line in open(args.input, encoding="utf-8") if line.strip()]
