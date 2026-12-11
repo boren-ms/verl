@@ -31,7 +31,9 @@ actor_rollout_ref:
     use_kl_loss: true
     kl_loss_coef: 0.001
     kl_loss_type: low_var_kl
-    use_dynamic_bsz: false
+    # Window outputs per step vary with K (2-4 per trajectory): pack micro-batches by tokens
+    # instead of a fixed count (fixed counts need the per-GPU size to divide evenly).
+    use_dynamic_bsz: true
     ppo_micro_batch_size_per_gpu: 2
     ppo_max_token_len_per_gpu: 12288
     fsdp_config:
@@ -39,7 +41,7 @@ actor_rollout_ref:
       param_offload: false
       optimizer_offload: false
   ref:
-    log_prob_use_dynamic_bsz: false
+    log_prob_use_dynamic_bsz: true
     log_prob_max_token_len_per_gpu: 12288
     fsdp_config:
       model_dtype: bf16
@@ -50,6 +52,8 @@ actor_rollout_ref:
     top_p: 1.0
     top_k: -1
     log_prob_micro_batch_size_per_gpu: 4
+    log_prob_use_dynamic_bsz: true
+    log_prob_max_token_len_per_gpu: 12288
     max_num_seqs: 64
     max_model_len: 6144
     max_num_batched_tokens: 32768
