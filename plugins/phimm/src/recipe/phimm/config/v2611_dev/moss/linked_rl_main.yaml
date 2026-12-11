@@ -31,10 +31,12 @@ actor_rollout_ref:
     use_kl_loss: true
     kl_loss_coef: 0.001
     kl_loss_type: low_var_kl
-    # Window outputs per step vary with K (2-4 per trajectory): pack micro-batches by tokens
-    # instead of a fixed count (fixed counts need the per-GPU size to divide evenly).
-    use_dynamic_bsz: true
-    ppo_micro_batch_size_per_gpu: 2
+    # One sequence per micro-batch. Window outputs per step vary with K, so a fixed count must divide
+    # every per-GPU batch (1 always does). Token-packed (dynamic) micro-batches are unsafe here: without
+    # remove-padding, verl's 2-token batch-padding samples get packed next to a long sample and the
+    # padded logits (n x 5632 x 151936) OOM in entropy_from_logits.
+    use_dynamic_bsz: false
+    ppo_micro_batch_size_per_gpu: 1
     ppo_max_token_len_per_gpu: 12288
     fsdp_config:
       model_dtype: bf16
@@ -48,7 +50,8 @@ actor_rollout_ref:
         transformer_layer_cls_to_wrap:
         - Qwen3DecoderLayer
   ref:
-    log_prob_use_dynamic_bsz: true
+    log_prob_use_dynamic_bsz: false
+    log_prob_micro_batch_size_per_gpu: 1
     log_prob_max_token_len_per_gpu: 12288
     fsdp_config:
       model_dtype: bf16
@@ -61,8 +64,8 @@ actor_rollout_ref:
     temperature: 1.0
     top_p: 1.0
     top_k: -1
-    log_prob_micro_batch_size_per_gpu: 4
-    log_prob_use_dynamic_bsz: true
+    log_prob_micro_batch_size_per_gpu: 1
+    log_prob_use_dynamic_bsz: false
     log_prob_max_token_len_per_gpu: 12288
     max_num_seqs: 64
     max_model_len: 6144
