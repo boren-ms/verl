@@ -2,7 +2,7 @@
 
 usage (scoring venv with meeteval, for DavidAI):
   python p3v3_analyze.py OUT_DIR SPEC.json
-SPEC.json: {"systems": {"<group>": {"r1": [score_dir, run_id], "r2": [score_dir, run_id]}, ...},
+SPEC.json: {"systems": {"<group>": {"r1": [score_dir, run_id] | {"<dataset>"|"*": [score_dir, run_id]}, "r2": ...}, ...},
             "datasets": [...], "baseline_groups": ["PX", "M2-vLLM"], "px": "PX", "candidates": ["..."]}
 Metrics use the same definitions as P3-E0d (e0d_analyze.load_system): DER c0.25 excluding overlap,
 miss/FA/confusion, cpWER, speaker-count error; DavidAI raw (no P1).
@@ -35,8 +35,13 @@ def main(out_dir, spec_path):
     spec = json.loads(Path(spec_path).read_text())
     rows, runs = [], {}
     for group, reps in spec["systems"].items():
-        for rep, (score_dir, run_id) in reps.items():
+        for rep, src in reps.items():
             for ds in spec["datasets"]:
+                # src: [score_dir, run_id] for every dataset, or {dataset or "*": [score_dir, run_id]}
+                pick = src if isinstance(src, list) else src.get(ds, src.get("*"))
+                if pick is None:
+                    continue
+                score_dir, run_id = pick
                 try:
                     m, _ = load_system(score_dir, ds)
                 except FileNotFoundError:
