@@ -39,7 +39,18 @@ def parse_textgrid(path):
     lines = [line.strip() for line in text.splitlines()]
     xmax = None
     tiers, tier, interval = {}, None, None
+    pending = None  # text value whose closing quote is on a later line (some AISHELL-4 train files)
+
+    def closed(value):  # a quoted value ends at an unpaired closing quote (TextGrid escapes " as "")
+        body = value[1:]
+        return body.endswith('"') and (len(body) - len(body.rstrip('"'))) % 2 == 1
+
     for line in lines:
+        if pending is not None:
+            pending = f"{pending} {line}" if line else pending
+            if not closed(pending):
+                continue
+            line, pending = f"text = {pending}", None
         if xmax is None and line.startswith("xmax ="):
             xmax = float(line.split("=", 1)[1])
         if line.startswith("name ="):
@@ -55,11 +66,16 @@ def parse_textgrid(path):
             interval["end"] = float(line.split("=", 1)[1])
         elif interval is not None and line.startswith("text ="):
             value = line.split("=", 1)[1].strip()
-            if not (value.startswith('"') and value.endswith('"')):
+            if value.startswith('"') and not closed(value):
+                pending = value
+                continue
+            if not (value.startswith('"') and value.endswith('"') and len(value) >= 2):
                 raise ValueError(f"Multi-line or unquoted TextGrid text in {path}: {value[:40]}")
             interval["text"] = value[1:-1].replace('""', '"')
             tiers[tier].append((interval["start"], interval["end"], interval["text"]))
             interval = None
+    if pending is not None:
+        raise ValueError(f"Unterminated TextGrid text in {path}: {pending[:40]}")
     return xmax, tiers
 
 
