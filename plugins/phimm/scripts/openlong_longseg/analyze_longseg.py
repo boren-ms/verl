@@ -74,100 +74,119 @@ def attribute(ref_words, segment_words):
     return counts
 
 
-def analyze(runs, tokenizer_path, output_dir):
+_TOKENIZER = None
+
+
+def _init_worker(tokenizer_path):
+    global _TOKENIZER
     from tokenizers import Tokenizer
 
+    _TOKENIZER = Tokenizer.from_file(str(tokenizer_path))
+
+
+def score_parent(task):
+    """Score one parent row; returns (parent_row, segment_rows, result)."""
     from recipe.phimm.reward.asr_eval import _hf_english_normalizer, measure_openasr_en_wer
     from recipe.phimm.reward.asr_response import get_hyp_text
 
-    tokenizer = Tokenizer.from_file(str(tokenizer_path))
+    label, source, limit, line = task
+    row = json.loads(line)
+    detail = json.loads(row["asr_detail"])
+    outputs = detail["segment_outputs"]
+    segments = detail["asr_segments"]
+    if len(outputs) != len(segments):
+        raise ValueError(f"{label}/{source}: segment/output count mismatch")
+    reference = detail["reward_model"]["ground_truth"]
+    hyp = get_hyp_text(outputs, version=2609)
+    result = measure_openasr_en_wer(hyp, reference)
+    if result["n_err"] != row["n_err"] or result["n_ref"] != row["n_ref"]:
+        raise ValueError(f"{label}/{source}: recomputed counts differ from stored row")
+    parent = (detail.get("extra_info") or {}).get("parent_audio_path") or detail.get("parent_audio_path")
+    bounds = [segment_bounds(s) for s in segments]
+    durations = [e - s for s, e in bounds]
+    tokens = [len(_TOKENIZER.encode(text, add_special_tokens=False).ids) for text in outputs]
+    texts = [get_hyp_text([text], version=2609) for text in outputs]
+    truncated = [n >= limit - 2 for n in tokens]
+    empty = [not t.strip() for t in texts]
+    ref_words = result["normalized_ref"].split()
+    seg_words = [_hf_english_normalizer(t.strip()).split() for t in texts]
+    attributed = attribute(ref_words, seg_words)
+    segment_rows = []
+    for i, (duration, n_tok, trunc, emp, counts) in enumerate(
+        zip(durations, tokens, truncated, empty, attributed, strict=True)
+    ):
+        segment_rows.append(
+            {
+                "run": label,
+                "source": source,
+                "parent": parent,
+                "index": i,
+                "start": bounds[i][0],
+                "end": bounds[i][1],
+                "duration": round(duration, 3),
+                "tokens": n_tok,
+                "truncated": int(trunc),
+                "empty": int(emp),
+                "sub": counts[0],
+                "del": counts[1],
+                "ins": counts[2],
+                "ref": counts[3],
+            }
+        )
+    overlap = sum(max(0.0, bounds[i][1] - bounds[i + 1][0]) for i in range(len(bounds) - 1))
+    parent_row = {
+        "run": label,
+        "source": source,
+        "parent": parent,
+        "segments": len(bounds),
+        "mean_seg_s": round(sum(durations) / len(durations), 3),
+        "max_seg_s": round(max(durations), 3),
+        "overlap_s": round(overlap, 3),
+        "truncated_segments": sum(truncated),
+        "empty_segments": sum(empty),
+        "sub": result["n_sub"],
+        "del": result["n_del"],
+        "ins": result["n_ins"],
+        "err": result["n_err"],
+        "ref": result["n_ref"],
+        "wer": result["n_err"] / result["n_ref"],
+        "ins_rate": result["n_ins"] / result["n_ref"],
+        "hyp_words": len(result["normalized_hyp"].split()),
+    }
+    return parent_row, segment_rows
+
+
+def analyze(runs, tokenizer_path, output_dir, workers=1):
+    import multiprocessing as mp
+
     output_dir.mkdir(parents=True, exist_ok=True)
     summary, parent_rows, segment_rows = [], [], []
     bucket_totals = defaultdict(lambda: [0, 0, 0, 0, 0, 0])  # sub del ins ref segments seconds
+    pool = mp.get_context("spawn").Pool(workers, initializer=_init_worker, initargs=(tokenizer_path,))
     for label, (root, limit) in runs.items():
         for source in SOURCES:
             path = Path(root) / source / "0.jsonl"
             if not path.exists():
                 continue
             totals = defaultdict(int)
-            rows = [json.loads(line) for line in path.open() if line.strip()]
-            for row in rows:
-                detail = json.loads(row["asr_detail"])
-                outputs = detail["segment_outputs"]
-                segments = detail["asr_segments"]
-                if len(outputs) != len(segments):
-                    raise ValueError(f"{label}/{source}: segment/output count mismatch")
-                reference = detail["reward_model"]["ground_truth"]
-                hyp = get_hyp_text(outputs, version=2609)
-                result = measure_openasr_en_wer(hyp, reference)
-                if result["n_err"] != row["n_err"] or result["n_ref"] != row["n_ref"]:
-                    raise ValueError(f"{label}/{source}: recomputed counts differ from stored row")
-                parent = (detail.get("extra_info") or {}).get("parent_audio_path") or detail.get("parent_audio_path")
-                bounds = [segment_bounds(s) for s in segments]
-                durations = [e - s for s, e in bounds]
-                tokens = [len(tokenizer.encode(text, add_special_tokens=False).ids) for text in outputs]
-                texts = [get_hyp_text([text], version=2609) for text in outputs]
-                truncated = [n >= limit - 2 for n in tokens]
-                empty = [not t.strip() for t in texts]
-                ref_words = _hf_english_normalizer(reference.strip()).split()
-                seg_words = [_hf_english_normalizer(t.strip()).split() for t in texts]
-                attributed = attribute(ref_words, seg_words)
-                for i, (duration, n_tok, trunc, emp, counts) in enumerate(
-                    zip(durations, tokens, truncated, empty, attributed, strict=True)
-                ):
-                    segment_rows.append(
-                        {
-                            "run": label,
-                            "source": source,
-                            "parent": parent,
-                            "index": i,
-                            "start": bounds[i][0],
-                            "end": bounds[i][1],
-                            "duration": round(duration, 3),
-                            "tokens": n_tok,
-                            "truncated": int(trunc),
-                            "empty": int(emp),
-                            "sub": counts[0],
-                            "del": counts[1],
-                            "ins": counts[2],
-                            "ref": counts[3],
-                        }
-                    )
-                    bucket = bucket_totals[(label, bucket_name(duration))]
-                    for k in range(4):
-                        bucket[k] += counts[k]
+            tasks = [(label, source, limit, line) for line in path.open() if line.strip()]
+            for parent_row, rows in pool.imap(score_parent, tasks, chunksize=1):
+                parent_rows.append(parent_row)
+                segment_rows.extend(rows)
+                for seg in rows:
+                    bucket = bucket_totals[(label, bucket_name(seg["duration"]))]
+                    for k, key in enumerate(("sub", "del", "ins", "ref")):
+                        bucket[k] += seg[key]
                     bucket[4] += 1
-                    bucket[5] += duration
-                overlap = sum(max(0.0, bounds[i][1] - bounds[i + 1][0]) for i in range(len(bounds) - 1))
-                parent_rows.append(
-                    {
-                        "run": label,
-                        "source": source,
-                        "parent": parent,
-                        "segments": len(bounds),
-                        "mean_seg_s": round(sum(durations) / len(durations), 3),
-                        "max_seg_s": round(max(durations), 3),
-                        "overlap_s": round(overlap, 3),
-                        "truncated_segments": sum(truncated),
-                        "empty_segments": sum(empty),
-                        "sub": result["n_sub"],
-                        "del": result["n_del"],
-                        "ins": result["n_ins"],
-                        "err": result["n_err"],
-                        "ref": result["n_ref"],
-                        "wer": result["n_err"] / result["n_ref"],
-                        "ins_rate": result["n_ins"] / result["n_ref"],
-                        "hyp_words": len(result["normalized_hyp"].split()),
-                    }
-                )
-                for key in ("n_sub", "n_del", "n_ins", "n_err", "n_ref"):
-                    totals[key] += result[key]
+                    bucket[5] += seg["duration"]
+                for key in ("sub", "del", "ins", "err", "ref"):
+                    totals["n_" + key] += parent_row[key]
                 totals["parents"] += 1
-                totals["segments"] += len(bounds)
-                totals["truncated"] += sum(truncated)
-                totals["empty"] += sum(empty)
-                totals["seconds"] += sum(durations)
-                totals["max_seg_s"] = max(totals["max_seg_s"], max(durations))
+                totals["segments"] += parent_row["segments"]
+                totals["truncated"] += parent_row["truncated_segments"]
+                totals["empty"] += parent_row["empty_segments"]
+                totals["seconds"] += sum(seg["duration"] for seg in rows)
+                totals["max_seg_s"] = max(totals["max_seg_s"], parent_row["max_seg_s"])
             n_ref = totals["n_ref"]
             summary.append(
                 {
@@ -218,6 +237,8 @@ def analyze(runs, tokenizer_path, output_dir):
                 "ins": ins / ref if ref else None,
             }
         )
+    pool.close()
+    pool.join()
     (output_dir / "summary.json").write_text(json.dumps(summary, indent=2))
     for name, rows in (
         ("summary.csv", summary),
@@ -240,13 +261,14 @@ def main():
     parser.add_argument("--run", action="append", required=True, help="label=val_data_gen_dir:response_limit")
     parser.add_argument("--tokenizer", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--workers", default=8, type=int)
     args = parser.parse_args()
     runs = {}
     for spec in args.run:
         label, rest = spec.split("=", 1)
         root, limit = rest.rsplit(":", 1)
         runs[label] = (root, int(limit))
-    for row in analyze(runs, args.tokenizer, args.output_dir):
+    for row in analyze(runs, args.tokenizer, args.output_dir, args.workers):
         print(
             f"{row['run']:>12} {row['source']:>10} WER {100 * row['wer']:.3f} "
             f"(S {100 * row['sub']:.2f} D {100 * row['del']:.2f} I {100 * row['ins']:.2f}) "
