@@ -567,6 +567,9 @@ class MossTranscribeDiarizeForConditionalGeneration(
             "language_model.norm.": "language_model.model.norm.",
             "model.language_model.model.": "language_model.model.",
             "model.language_model.lm_head.": "language_model.lm_head.",
+            # HF state dicts (verl weight sync) carry the tied top-level lm_head; the Qwen3 loader
+            # skips language_model.lm_head.* when tie_word_embeddings is set.
+            "lm_head.": "language_model.lm_head.",
             "model.language_model.": "language_model.model.",
             "model.whisper_encoder.": "whisper_encoder.",
             "model.vq_adaptor.": "vq_adaptor.",
