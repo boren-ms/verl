@@ -240,16 +240,94 @@ def split_session(n_windows: int, ks: list[int], rng: random.Random) -> list[tup
     return out
 
 
-def trajectories(args):
+_TRAJ = {}
+
+
+def _traj_init(args, ref_segs, ref_words, threads):
     import torch
 
+    from .speaker_link import CamPP
+
+    torch.set_num_threads(threads)
+    torch.set_grad_enabled(False)
+    _TRAJ.update(args=args, ref_segs=ref_segs, ref_words=ref_words, model=CamPP(args.campplus, args.device))
+
+
+def _traj_session(job):
+    """Replay one session's M3b decode, snapshot the memory before every window and tile it into trajectories."""
     from .format import window_plan
     from .memory import MemoryConfig, SessionMemory, clip_to_window, replay_windows, select_exemplars
-    from .rl_traj import compact_history, snapshot
+    from .rl_traj import snapshot
     from .session_merge import map_path
-    from .speaker_link import CamPP, load_audio
+    from .speaker_link import load_audio
 
-    torch.set_grad_enabled(False)
+    sid, row, raw = job
+    args, model = _TRAJ["args"], _TRAJ["model"]
+    remap = [tuple(m.split("=", 1)) for m in args.path_map]
+    ks = [int(k) for k in args.k.split(",")]
+    rng = random.Random(f"p3v3|{args.data_source}|{args.seed}|{sid}")
+    st = {"windows": 0, "checked_states": 0, "exemplar_mismatch": 0, "invalid_m3b_windows": 0}
+    if raw.get("mode") != "m3b":
+        raise ValueError(f"{sid}: expected an m3b decode, got {raw.get('mode')}")
+    plan = window_plan(raw["duration"], raw["window_seconds"])
+    windows = sorted(raw["windows"], key=lambda w: w["index"])
+    if [(w["offset"], round(w["length"], 3)) for w in windows] != [(o, round(n, 3)) for o, n in plan]:
+        # lengths are recorded from the decoded audio; allow <= 2 ms
+        if any(abs(w["offset"] - o) > 1e-6 or abs(w["length"] - n) > 2e-3 for w, (o, n) in zip(windows, plan, strict=True)):
+            raise ValueError(f"{sid}: window plan differs from the M3b decode")
+    wav = load_audio(map_path(raw["audio_path"], remap))
+    if abs(len(wav) / SR - raw["duration"]) > 0.05:
+        raise ValueError(f"{sid}: audio {len(wav) / SR:.3f} s != M3b duration {raw['duration']}")
+    mem = SessionMemory(wav, SR, plan, use_memory=True, config=MemoryConfig.m3b(), embed=model.embed)
+    states = []
+    for w, m in zip(windows, replay_windows(windows), strict=True):
+        states.append(snapshot(mem))
+        if mem.history:
+            ex, _ = select_exemplars(
+                [type(mem.history[0])(a, b, s, "") for a, b, s in states[-1]["history"]], short_fallback=False
+            )
+            got = [(e.speaker, e.src_start, e.src_end) for e in ex]
+            want = [(e["speaker"], e["src_start"], e["src_end"]) for e in w["exemplars"]]
+            st["checked_states"] += 1
+            if got != want:
+                st["exemplar_mismatch"] += 1
+                print("EXEMPLAR_MISMATCH", sid, w["index"], got, want, flush=True)
+        lo, hi = w["offset"], w["offset"] + w["length"]
+        mem.next_global = m.next_global
+        mem.segments.extend(m.segments)
+        mem.history.extend(clip_to_window(m.segments, lo, hi))
+        mem.bank.update(m.segments, lo, hi)
+        st["invalid_m3b_windows"] += int(bool(w.get("truncated")))
+    rows = []
+    for start, k in split_session(len(plan), ks, rng):
+        span = (plan[start][0], plan[start + k - 1][0] + plan[start + k - 1][1])
+        segs = [
+            (round(max(a, span[0] - 1.0), 3), round(min(b, span[1] + 1.0), 3), s)
+            for a, b, s in _TRAJ["ref_segs"].get(sid, [])
+            if b > span[0] - 1.0 and a < span[1] + 1.0
+        ]
+        words = [x for x in _TRAJ["ref_words"].get(sid, []) if span[0] <= (x[0] + x[1]) / 2 < span[1]]
+        rows.append(
+            {
+                "traj_id": f"{args.data_source}:{sid}:w{start:03d}k{k}",
+                "data_source": args.data_source,
+                "session": sid,
+                "audio_path": row["audio_path"],
+                "start_window": start,
+                "windows": [list(plan[i]) for i in range(start, start + k)],
+                "state": states[start],
+                "ref_segments": segs,
+                "ref_words": words,
+            }
+        )
+    st["windows"] = len(plan)
+    print(sid, len(plan), "windows", flush=True)
+    return sid, rows, st
+
+
+def trajectories(args):
+    import multiprocessing as mp
+
     dataset_dir = Path(args.dataset_dir)
     manifest = {
         json.loads(line)["id"]: json.loads(line) for line in (dataset_dir / "manifest.jsonl").read_text().splitlines() if line
@@ -264,69 +342,21 @@ def trajectories(args):
     missing = sorted(set(manifest) - set(raws))
     if missing:
         raise ValueError(f"{len(missing)} sessions without M3b output, e.g. {missing[:3]}")
-    remap = [tuple(m.split("=", 1)) for m in args.path_map]
-    model = CamPP(args.campplus, args.device)
-    rng = random.Random(f"p3v3|{args.data_source}|{args.seed}")
     ks = [int(k) for k in args.k.split(",")]
+    jobs = [(sid, manifest[sid], raws[sid]) for sid in sorted(manifest)]
+    init = (args, ref_segs, ref_words, args.threads)
+    if args.workers <= 1:
+        _traj_init(*init)
+        results = [_traj_session(j) for j in jobs]
+    else:
+        with mp.get_context("spawn").Pool(args.workers, initializer=_traj_init, initargs=init) as pool:
+            results = pool.map(_traj_session, jobs, chunksize=1)
     rows, stats = [], {"sessions": 0, "windows": 0, "checked_states": 0, "exemplar_mismatch": 0, "invalid_m3b_windows": 0}
-    for sid in sorted(manifest):
-        row, raw = manifest[sid], raws[sid]
-        if raw.get("mode") != "m3b":
-            raise ValueError(f"{sid}: expected an m3b decode, got {raw.get('mode')}")
-        plan = window_plan(raw["duration"], raw["window_seconds"])
-        windows = sorted(raw["windows"], key=lambda w: w["index"])
-        if [(w["offset"], round(w["length"], 3)) for w in windows] != [(o, round(n, 3)) for o, n in plan]:
-            # lengths are recorded from the decoded audio; allow <= 2 ms
-            if any(abs(w["offset"] - o) > 1e-6 or abs(w["length"] - n) > 2e-3 for w, (o, n) in zip(windows, plan, strict=True)):
-                raise ValueError(f"{sid}: window plan differs from the M3b decode")
-        wav = load_audio(map_path(raw["audio_path"], remap))
-        if abs(len(wav) / SR - raw["duration"]) > 0.05:
-            raise ValueError(f"{sid}: audio {len(wav) / SR:.3f} s != M3b duration {raw['duration']}")
-        mem = SessionMemory(wav, SR, plan, use_memory=True, config=MemoryConfig.m3b(), embed=model.embed)
-        states = []
-        for w, m in zip(windows, replay_windows(windows), strict=True):
-            states.append(snapshot(mem))
-            if mem.history:
-                ex, _ = select_exemplars(
-                    [type(mem.history[0])(a, b, s, "") for a, b, s in states[-1]["history"]], short_fallback=False
-                )
-                got = [(e.speaker, e.src_start, e.src_end) for e in ex]
-                want = [(e["speaker"], e["src_start"], e["src_end"]) for e in w["exemplars"]]
-                stats["checked_states"] += 1
-                if got != want:
-                    stats["exemplar_mismatch"] += 1
-                    if stats["exemplar_mismatch"] <= 5:
-                        print("EXEMPLAR_MISMATCH", sid, w["index"], got, want, flush=True)
-            lo, hi = w["offset"], w["offset"] + w["length"]
-            mem.next_global = m.next_global
-            mem.segments.extend(m.segments)
-            mem.history.extend(clip_to_window(m.segments, lo, hi))
-            mem.bank.update(m.segments, lo, hi)
-            stats["invalid_m3b_windows"] += int(bool(w.get("truncated")))
-        for start, k in split_session(len(plan), ks, rng):
-            span = (plan[start][0], plan[start + k - 1][0] + plan[start + k - 1][1])
-            segs = [
-                (round(max(a, span[0] - 1.0), 3), round(min(b, span[1] + 1.0), 3), s)
-                for a, b, s in ref_segs.get(sid, [])
-                if b > span[0] - 1.0 and a < span[1] + 1.0
-            ]
-            words = [x for x in ref_words.get(sid, []) if span[0] <= (x[0] + x[1]) / 2 < span[1]]
-            rows.append(
-                {
-                    "traj_id": f"{args.data_source}:{sid}:w{start:03d}k{k}",
-                    "data_source": args.data_source,
-                    "session": sid,
-                    "audio_path": row["audio_path"],
-                    "start_window": start,
-                    "windows": [list(plan[i]) for i in range(start, start + k)],
-                    "state": states[start],
-                    "ref_segments": segs,
-                    "ref_words": words,
-                }
-            )
+    for _, r, st in sorted(results, key=lambda x: x[0]):
+        rows.extend(r)
         stats["sessions"] += 1
-        stats["windows"] += len(plan)
-        print(sid, len(plan), "windows", flush=True)
+        for key, v in st.items():
+            stats[key] += v
     random.Random(f"p3v3|order|{args.seed}").shuffle(rows)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -365,6 +395,8 @@ def main(argv=None):
     t.add_argument("--k", default="2,3,4")
     t.add_argument("--seed", type=int, default=0)
     t.add_argument("--device", default="cuda")
+    t.add_argument("--workers", type=int, default=1, help="parallel session workers (each loads its own CAM++)")
+    t.add_argument("--threads", type=int, default=4, help="torch CPU threads per worker")
     t.add_argument("--path-map", action="append", default=[])
     args = p.parse_args(argv)
     {"ami-moe": ami_moe, "isolation": isolation, "trajectories": trajectories}[args.cmd](args)
