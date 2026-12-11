@@ -1,6 +1,10 @@
 """Pod runner for P3-E0: duration-balanced shards, one vLLM ``moss.window_decode`` process per GPU.
 
-usage: python run_node.py RUN_ID MODE(m1|m3) DATASET[,DATASET...] [extra window_decode args]
+usage: python run_node.py RUN_ID MODE(m1|m3|m3b|m3b-silence|m3b-foreign) DATASET[,DATASET...] [extra window_decode args]
+"{ds}" in an extra argument is replaced by the dataset name (P3-E0d: --prefix-plan .../{ds}.json).
+SHARD_SEED=<int> (P3-E0d reruns): shuffle the sessions with this seed before the greedy
+duration balancing (instead of longest first) and shuffle each shard's order, so shard
+membership and vLLM batch composition differ from the unseeded run.
 Manifests: /root/data/bmc/manifests/<dataset>.jsonl (same as base-model-compare).
 Results: /root/data/mwin/results/<RUN_ID>/<dataset>/w<k>/, synced to Blob after each worker-dataset.
 Requires the plugin installed for the vLLM entry point: pip install --no-deps -e plugins/vibevoice_asr.
@@ -8,6 +12,7 @@ Requires the plugin installed for the vLLM entry point: pip install --no-deps -e
 
 import json
 import os
+import random
 import subprocess
 import sys
 import threading
@@ -20,6 +25,7 @@ BMC = Path("/root/data/bmc")
 OUT = Path("/root/data/mwin/results") / RUN_ID
 BLOB = f"az://orngwus2cresco/data/boren/data/verl/vibevoice_asr/diar-grpo-mwin/results/{RUN_ID}/"
 GPUS = os.environ.get("CUDA_VISIBLE_DEVICES", ",".join(map(str, range(8)))).split(",")
+SHARD_SEED = os.environ.get("SHARD_SEED")
 OUT.mkdir(parents=True, exist_ok=True)
 status, lock = {}, threading.Lock()
 ENV = {
@@ -37,10 +43,18 @@ def shards(ds):
     rows = [json.loads(ln) for ln in (BMC / "manifests" / f"{ds}.jsonl").read_text().splitlines() if ln.strip()]
     load = {w: 0.0 for w in range(len(GPUS))}
     out = {w: [] for w in load}
-    for r in sorted(rows, key=lambda r: -r["duration"]):
+    if SHARD_SEED is None:
+        order = sorted(rows, key=lambda r: -r["duration"])
+    else:
+        order = list(rows)
+        random.Random(f"{SHARD_SEED}|{ds}").shuffle(order)
+    for r in order:
         w = min(load, key=load.get)
         out[w].append(r)
         load[w] += r["duration"]
+    if SHARD_SEED is not None:
+        for w in out:
+            random.Random(f"{SHARD_SEED}|{ds}|{w}").shuffle(out[w])
     return out
 
 
@@ -67,7 +81,7 @@ def worker(w):
             str(wd),
             "--mode",
             MODE,
-            *EXTRA,
+            *[x.replace("{ds}", ds) for x in EXTRA],
         ]
         t = time.time()
         with open(wd / "decode.log", "a") as log:
@@ -96,6 +110,8 @@ print(
             "mode": MODE,
             "datasets": DATASETS,
             "extra": EXTRA,
+            "shard_seed": SHARD_SEED,
+            "shards": {ds: {w: [r["id"] for r in rows] for w, rows in plan.items()} for ds, plan in plans.items()},
             "git": subprocess.run(
                 ["git", "-C", "/root/code/verl", "rev-parse", "HEAD"], capture_output=True, text=True
             ).stdout.strip(),

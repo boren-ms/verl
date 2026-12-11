@@ -28,6 +28,7 @@ from pathlib import Path
 
 from .format import window_plan
 from .memory import MemoryConfig, SessionMemory
+from .prefix_control import CONTROL_MODES, ControlSession
 
 
 class VllmBackend:
@@ -73,7 +74,8 @@ def main(argv=None):
     p.add_argument("--model", required=True)
     p.add_argument("--manifest", type=Path, required=True)
     p.add_argument("--output-dir", type=Path, required=True)
-    p.add_argument("--mode", choices=["m1", "m3", "m3b"], required=True)
+    p.add_argument("--mode", choices=["m1", "m3", "m3b", *CONTROL_MODES], required=True)
+    p.add_argument("--prefix-plan", type=Path, help="P3-E0d control plan (prefix_control; m3b-silence/m3b-foreign)")
     p.add_argument("--campplus", help="CAM++ checkpoint (M3b fallback; same model/features as M2 speaker_link)")
     p.add_argument("--window-seconds", type=float, default=90.0)
     p.add_argument("--max-new-tokens", type=int, default=65536)
@@ -135,7 +137,20 @@ def main(argv=None):
         if sr != CAMPP_SR:
             raise ValueError(f"CAM++ expects {CAMPP_SR} Hz audio, got {sr}")
         embed = CamPP(args.campplus, "cuda").embed
-    config["memory_config"] = dataclasses.asdict(memory_config) if args.mode != "m1" else None
+    control_plan = None
+    if args.mode in CONTROL_MODES:
+        if args.prefix_plan is None:
+            raise ValueError(f"--mode {args.mode} needs --prefix-plan")
+        control_plan = json.loads(args.prefix_plan.read_text())["sessions"]
+        memory_config = None
+    donor_cache = {}
+
+    def load_donor(path):
+        if path not in donor_cache:
+            donor_cache[path] = iu.load_audio_item(path, sampling_rate=sr)
+        return donor_cache[path]
+
+    config["memory_config"] = dataclasses.asdict(memory_config) if args.mode not in ("m1", *CONTROL_MODES) else None
     (args.output_dir / f"config.{os.getpid()}.json").write_text(json.dumps(config, indent=2, ensure_ascii=False))
 
     sessions = {}
@@ -145,7 +160,11 @@ def main(argv=None):
         sessions[row["id"]] = {
             "row": row,
             "duration": duration,
-            "mem": SessionMemory(
+            "mem": ControlSession(
+                wav, sr, window_plan(duration, args.window_seconds), control_plan[row["id"]], args.mode, load_donor
+            )
+            if control_plan is not None
+            else SessionMemory(
                 wav,
                 sr,
                 window_plan(duration, args.window_seconds),

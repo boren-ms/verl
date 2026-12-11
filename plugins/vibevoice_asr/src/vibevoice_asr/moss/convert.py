@@ -15,6 +15,8 @@ recomputed by ``memory.replay`` (checked against the labels recorded online). A 
 for such rows (``moss.session_merge``) is either keyed by global labels ``Sxx`` (M3c: applied
 to the replayed global labels) or by ``w{index}_Sxx`` local labels (M2-on-M3b: every window's
 local output, prefix dropped, is relabelled as in M2); a label missing from the map is an error.
+P3-E0d prefix-control rows (``m3b-silence`` / ``m3b-foreign``, ``moss.prefix_control``) are M3b-shaped
+rows without exemplars and are converted the same way (M2 maps keyed by local labels).
 """
 
 from __future__ import annotations
@@ -26,11 +28,12 @@ from pathlib import Path
 
 from .format import Segment, has_loop, merge_windows, parse_moss, to_vibevoice_json, window_prefix
 from .memory import local_segments, replay, replay_windows
+from .prefix_control import CONTROL_MODES
 
 
 def convert_row(raw_row: dict, speaker_map: dict[str, str] | None = None) -> dict:
     windows = raw_row["windows"]
-    if raw_row.get("mode") in ("m3", "m3b"):
+    if raw_row.get("mode") in ("m3", "m3b", *CONTROL_MODES):
         if speaker_map is None:
             segments = replay(windows)
         elif all(k.startswith("w") for k in speaker_map):  # M2-on-M3b: local labels

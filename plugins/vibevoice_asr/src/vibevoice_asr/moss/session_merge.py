@@ -21,9 +21,11 @@ M2-on-M3b (control, ignores M3b global ids):
 * then exactly the M2 recipe (``speaker_link``): overlap-free speech when >= 1 s else all
   of it, CAM++, cannot-link within a window, average-linkage AHC, threshold 0.4.
   Map: ``{session: {"w000_S01": "spk00", ...}}``.
+  The same M2 path also runs on P3-E0d prefix-control rows (``m3b-silence`` / ``m3b-foreign``),
+  without ``--out-m3c``.
 
 usage:
-  python -m vibevoice_asr.moss.session_merge RAW_GLOB --campplus CKPT --out-m3c DIR --out-m2 DIR
+  python -m vibevoice_asr.moss.session_merge RAW_GLOB --campplus CKPT [--out-m3c DIR] --out-m2 DIR
       [--path-map /root/data/x=/local/x ...] [--thresholds 0.4,0.3,0.5] [--device cuda]
 Writes DIR/embeddings.npz, DIR/units.json, DIR/speaker_map.thr{t}.json and (M3c) DIR/merges.thr{t}.json.
 """
@@ -40,6 +42,7 @@ import numpy as np
 from .convert import read_raw
 from .format import Segment, window_prefix
 from .memory import clean_intervals, global_index, local_segments, replay_windows
+from .prefix_control import CONTROL_MODES
 from .speaker_link import SR, CamPP, constrained_ahc_sets, load_audio, speaker_intervals_from_segments
 
 MIN_UNIT_S = 1.0
@@ -138,7 +141,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("raw_glob")
     p.add_argument("--campplus", required=True)
-    p.add_argument("--out-m3c", type=Path, required=True)
+    p.add_argument("--out-m3c", type=Path, help="omit to run only the M2 path (required for m3b rows)")
     p.add_argument("--out-m2", type=Path, required=True)
     p.add_argument("--path-map", action="append", default=[], help="OLD=NEW; OLD starting with ^ is a regex")
     p.add_argument("--thresholds", default="0.4,0.3,0.5")
@@ -148,16 +151,19 @@ def main(argv=None):
     thresholds = [float(t) for t in args.thresholds.split(",")]
     model = CamPP(args.campplus, args.device)
     for d in (args.out_m3c, args.out_m2):
-        d.mkdir(parents=True, exist_ok=True)
+        if d is not None:
+            d.mkdir(parents=True, exist_ok=True)
     c_store, c_meta, m_store, m_meta = {}, {}, {}, {}
     for row in read_raw(args.raw_glob):
-        if row.get("mode") != "m3b":
-            raise ValueError(f"{row['id']}: expected an m3b row, got {row.get('mode')}")
+        if row.get("mode") not in ("m3b", *CONTROL_MODES):
+            raise ValueError(f"{row['id']}: expected an m3b or prefix-control row, got {row.get('mode')}")
+        if args.out_m3c is not None and row["mode"] != "m3b":
+            raise ValueError(f"{row['id']}: M3c needs m3b rows (use --out-m2 only for {row['mode']})")
         wav = load_audio(map_path(row["audio_path"], remap))
         if abs(len(wav) / SR - row["duration"]) > 0.05:
             raise ValueError(f"{row['id']}: audio {len(wav) / SR:.3f} s != row duration {row['duration']}")
         # M3c units
-        units, occurs = m3c_units(row["windows"])
+        units, occurs = m3c_units(row["windows"]) if args.out_m3c is not None else ([], {})
         embs = [model.embed(chunk(wav, u["intervals"])) if u["seconds"] >= MIN_UNIT_S else None for u in units]
         c_store[row["id"]] = (
             np.stack([e if e is not None else np.full(192, np.nan, np.float32) for e in embs])
@@ -181,8 +187,9 @@ def main(argv=None):
         m_store[row["id"]] = np.stack(membs) if membs else np.zeros((0, 192), np.float32)
         m_meta[row["id"]] = {"labels": labels, "groups": groups, "seconds": secs}
         print(row["id"], len(occurs), "global ids,", len(units), "units,", len(labels), "local speakers", flush=True)
-    np.savez(args.out_m3c / "embeddings.npz", **c_store)
-    (args.out_m3c / "units.json").write_text(json.dumps(c_meta, indent=1))
+    if args.out_m3c is not None:
+        np.savez(args.out_m3c / "embeddings.npz", **c_store)
+        (args.out_m3c / "units.json").write_text(json.dumps(c_meta, indent=1))
     np.savez(args.out_m2 / "embeddings.npz", **m_store)
     (args.out_m2 / "units.json").write_text(json.dumps(m_meta, indent=1))
     for thr in thresholds:
@@ -193,8 +200,9 @@ def main(argv=None):
             occurs = {g: set(v) for g, v in meta["occurs"].items()}
             maps[sid], merges[sid] = merge_globals(gemb, occurs, thr)
             merges[sid] = {"log": merges[sid], "no_embedding": sorted(set(occurs) - set(gemb), key=global_index)}
-        (args.out_m3c / f"speaker_map.thr{thr:g}.json").write_text(json.dumps(maps, indent=1))
-        (args.out_m3c / f"merges.thr{thr:g}.json").write_text(json.dumps(merges, indent=1))
+        if args.out_m3c is not None:
+            (args.out_m3c / f"speaker_map.thr{thr:g}.json").write_text(json.dumps(maps, indent=1))
+            (args.out_m3c / f"merges.thr{thr:g}.json").write_text(json.dumps(merges, indent=1))
         mmaps = {sid: m2_cluster(m["labels"], m["groups"], list(m_store[sid]), thr) for sid, m in m_meta.items()}
         (args.out_m2 / f"speaker_map.thr{thr:g}.json").write_text(json.dumps(mmaps, indent=1))
         print(
