@@ -243,7 +243,7 @@ def rescore(config, name, row, outputs, info=None):
         "data_source": name,
         "reward_model": {"ground_truth": row["gts"]},
         "extra_info": row if info is None else info,
-    }, outputs)
+    }, outputs, validation=True)
 
 
 def score_candidate_parent(config, name, ground_truth, outputs, parent_info, expected):

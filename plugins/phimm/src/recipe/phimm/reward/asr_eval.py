@@ -29,6 +29,15 @@ def measure_openasr_en_wer(hyp_text, ground_truth):
     }
 
 
+def openlong_eval(solution_str: str | list[str], ground_truth, **kwargs):
+    """Score OpenLong validation only, preserving all legacy training scorers."""
+    from recipe.phimm.utils.open_asr_normalizer.openlong import measure_openlong_wer
+
+    hyp_text = get_hyp_text(solution_str, version=kwargs.get("version"))
+    result = measure_openlong_wer(hyp_text, ground_truth)
+    return {"score": 1.0 - result["wer"], **result}
+
+
 def measure_openasr_oiwer(hyp_text, lattice, lang):
     """Measure Hindi lattice OIWER using the same counts as MoE's OIWerScorer."""
     if (
