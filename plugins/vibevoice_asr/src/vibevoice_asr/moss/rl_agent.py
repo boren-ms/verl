@@ -225,7 +225,10 @@ class MossTrajectoryDataset(Dataset):
                 self.rows.extend(json.loads(line) for line in f if line.strip())
         if max_samples > 0:
             self.rows = self.rows[:max_samples]
-        self.validate = data_files == config.get("val_files")
+        # Same rule as phimm's ASR dataset: the training set is the one built from train_files.
+        # (P3v3 sets val_files == train_files with test_freq=-1; validation is the offline PX pipeline.)
+        train = config.get("train_files")
+        self.validate = files != ([train] if isinstance(train, str) else list(train or []))
 
     def __len__(self):
         return len(self.rows)
