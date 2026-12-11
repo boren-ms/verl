@@ -18,10 +18,16 @@ for d in $DS; do
   bbb sync $P/data/$d/ $D/lrl/data/$d/ >/dev/null
   python - <<PY
 import hashlib, json, pathlib
-r = json.loads(pathlib.Path("$D/lrl/data/$d/receipt.json").read_text())
-items = r["audio"].items() if isinstance(r.get("audio"), dict) else []
-bad = [a["audio"] for _, a in items if "audio_sha256" in a and hashlib.file_digest(open("$D/lrl/data/$d/audio/" + a["audio"], "rb"), "sha256").hexdigest() != a["audio_sha256"]]
-print("DATA", "$d", len(r.get("audio", {})), "BAD", bad); assert not bad
+root = pathlib.Path("$D/lrl/data/$d")
+receipt = json.loads((root / "receipt.json").read_text())["audio"]
+rows = [json.loads(l) for l in (root / "manifest.jsonl").read_text().splitlines() if l.strip()]
+bad = []
+for r in rows:
+    p = pathlib.Path(r["audio_path"])
+    want = receipt.get(r["id"], {}).get("audio_sha256")
+    if not p.exists() or not want or hashlib.file_digest(open(p, "rb"), "sha256").hexdigest() != want:
+        bad.append(r["id"])
+print("DATA", "$d", len(rows), "BAD", bad); assert not bad
 PY
 done
 bbb sync $P/traj/ $D/lrl/traj/ >/dev/null
