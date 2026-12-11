@@ -1,7 +1,7 @@
 #!/bin/bash
 # P3v3 training-pod setup (run on every pod of a training pool): MOSS model (sha256-checked), CAM++,
 # official MOSS repo, plugin install, training audio and trajectory jsonl from Blob.
-# usage: p3v3_train_setup.sh [DATASET ...]   (default: ami-train alimeeting-train aishell4-train)
+# usage: p3v3_train_setup.sh [DATASET ...|none]   (default: ami-train alimeeting-train aishell4-train; none: eval pods)
 set -euo pipefail
 B=az://orngwus2cresco/data/boren/data/verl/vibevoice_asr
 M=$B/base-model-compare
@@ -15,6 +15,7 @@ bbb sync $M/models/campplus-zh-en/ $D/bmc/models/campplus-zh-en/ >/dev/null
 bbb cp $M/models/moss-repo-79c675f.tgz /tmp/ >/dev/null && tar -C $D/bmc -xzf /tmp/moss-repo-79c675f.tgz
 cd /root/code/verl && pip install -q --no-deps -e plugins/vibevoice_asr && python -c "import vllm_moss_td; print('PLUGIN_OK')"
 for d in $DS; do
+  [ "$d" = none ] && continue
   bbb sync $P/data/$d/ $D/lrl/data/$d/ >/dev/null
   python - <<PY
 import hashlib, json, pathlib
