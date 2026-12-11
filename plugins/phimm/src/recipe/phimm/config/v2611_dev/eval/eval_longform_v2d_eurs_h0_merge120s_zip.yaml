@@ -1,0 +1,7 @@
+# @package _global_
+
+defaults:
+  - eval_longform_v2d_eurs_h0_merge90s_zip
+  - _self_
+
+_longform_window_seconds: 120

@@ -161,7 +161,12 @@ def test_hard_chunk_debug_compaction_preserves_raw_scoring(agent_loop):
     ]
     texts = ["<verbatim>The exact</verbatim>", "<verbatim>full-parent</verbatim>", "<verbatim>reference.</verbatim>"]
     outputs = [
-        SimpleNamespace(response_ids=[i], extra_fields={}, metrics=SimpleNamespace(generate_sequences=1.0))
+        SimpleNamespace(
+            response_ids=list(range(i + 1)),
+            prompt_ids=list(range(i + 4)),
+            extra_fields={},
+            metrics=SimpleNamespace(generate_sequences=1.0),
+        )
         for i in range(3)
     ]
     loop = agent_loop["ASRAgentLoop"]()
@@ -184,6 +189,11 @@ def test_hard_chunk_debug_compaction_preserves_raw_scoring(agent_loop):
     assert detail["extra_info"] == info
     assert detail["segment_outputs"] == texts
     assert [row["audio_path"] for row in detail["asr_segments"]] == paths
+    assert detail["segment_token_counts"] == [
+        {"prompt_tokens": 4, "response_tokens": 1},
+        {"prompt_tokens": 5, "response_tokens": 2},
+        {"prompt_tokens": 6, "response_tokens": 3},
+    ]
 
 
 def test_grouped_validation_retains_first_segments_features(agent_loop):

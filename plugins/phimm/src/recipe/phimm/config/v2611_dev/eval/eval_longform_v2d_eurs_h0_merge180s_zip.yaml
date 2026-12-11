@@ -1,0 +1,16 @@
+# @package _global_
+
+defaults:
+  - eval_longform_v2d_eurs_h0_merge90s_zip
+  - _self_
+
+_longform_window_seconds: 180
+
+data:
+  max_response_length: 1536
+  max_model_length: 5632
+
+actor_rollout_ref:
+  rollout:
+    custom:
+      validation_response_length: 1536

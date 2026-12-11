@@ -205,17 +205,23 @@ class ASRAgentLoop(AgentLoopBase):
         # Train and validation both score raw newly generated responses against
         # the parent reference, preserving boundaries for language/format checks.
         result = await asyncio.to_thread(score_response, self.config, score_row, texts, extra_info=info)
+        detail = validation_detail(
+            kwargs,
+            texts,
+            [item.extra_fields.get("asr_previous_context", "") for item in outputs],
+        )
+        if validate:
+            detail["segment_token_counts"] = [
+                {
+                    "prompt_tokens": len(item.prompt_ids) if hasattr(item, "prompt_ids") else None,
+                    "response_tokens": len(item.response_ids),
+                }
+                for item in outputs
+            ]
         reward_info = {
             **result,
             "asr_data_source": rows[0]["data_source"],
-            "asr_detail": json.dumps(
-                validation_detail(
-                    kwargs,
-                    texts,
-                    [o.extra_fields.get("asr_previous_context", "") for o in outputs],
-                ),
-                ensure_ascii=False,
-            ),
+            "asr_detail": json.dumps(detail, ensure_ascii=False),
         }
         if validate:
             # Aggregate text is only for validation display, after raw scoring.
