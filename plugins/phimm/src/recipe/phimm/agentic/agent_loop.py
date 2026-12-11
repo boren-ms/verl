@@ -204,9 +204,7 @@ class ASRAgentLoop(AgentLoopBase):
             score_row["reward_model"] = kwargs["reward_model"]
         # Train and validation both score raw newly generated responses against
         # the parent reference, preserving boundaries for language/format checks.
-        result = await asyncio.to_thread(
-            score_response, self.config, score_row, texts, extra_info=info, validation=validate
-        )
+        result = await asyncio.to_thread(score_response, self.config, score_row, texts, extra_info=info)
         reward_info = {
             **result,
             "asr_data_source": rows[0]["data_source"],

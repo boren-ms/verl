@@ -6,13 +6,13 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from recipe.phimm.agentic.scoring import OPENLONG_SOURCES, aggregate_error_rates
-from recipe.phimm.utils.open_asr_normalizer.openlong import measure_openlong_wer
+from recipe.phimm.reward.asr_eval import measure_openasr_en_wer
 
 
 def score_saved_row(line):
     """Score saved plain hypothesis text without rewriting the input record."""
     row = json.loads(line)
-    return {**measure_openlong_wer(row["output"] or "", row["gts"]), "asr_detail": row["asr_detail"]}
+    return {**measure_openasr_en_wer(row["output"] or "", row["gts"]), "asr_detail": row["asr_detail"]}
 
 
 def rescore(directory, run, workers=8):
