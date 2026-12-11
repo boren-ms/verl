@@ -29,6 +29,19 @@ Output mapping:
   other local speakers get new global ids in order of first appearance;
 * times become ``t - prefix_len + window_offset``.
 
+M3b (``MemoryConfig.m3b()``) changes three rules and keeps everything else:
+
+* silences: 2 s between clips and 2 s between the prefix and the window;
+* no short fallback: a speaker without a clean piece of at least 3 s gets no
+  exemplar in this window (counted as ``skipped``) and is reconsidered in
+  later windows as its history grows;
+* CAM++ fallback for local speakers left unmapped by the prefix (``resolve``):
+  their non-overlapping speech inside the window (>= ``FALLBACK_SPEECH_S`` = 1 s)
+  is embedded and compared (cosine) with every existing global speaker's mean
+  embedding (all its speech assigned so far); the best one with similarity
+  >= ``LINK_THRESHOLD`` (0.4, as M2) that is not already used in this window
+  takes it, otherwise a new global id is created.
+
 Prefix-order adherence: exemplar ``i`` (1-based position in the prefix) is
 "followed" when its majority local speaker is the ``i``-th distinct local
 speaker in order of first appearance in the whole output.
@@ -48,6 +61,26 @@ FALLBACK_MIN_S = 1.0
 MAX_SPEAKERS = 8
 GAP_S = 0.5
 PREFIX_GAP_S = 1.0
+FALLBACK_SPEECH_S = 1.0  # M3b: minimum non-overlapping window speech for a CAM++ decision
+LINK_THRESHOLD = 0.4  # M3b: cosine threshold, same as M2 (3D-Speaker AHCluster default)
+
+
+@dataclass(frozen=True)
+class MemoryConfig:
+    gap_s: float = GAP_S
+    prefix_gap_s: float = PREFIX_GAP_S
+    short_fallback: bool = True  # M3: use a 1-3 s clip when no 3 s clip exists
+    campplus_fallback: bool = False  # M3b: CAM++ matching of unmapped local speakers
+    link_threshold: float = LINK_THRESHOLD
+    fallback_speech_s: float = FALLBACK_SPEECH_S
+
+    @classmethod
+    def m3(cls):
+        return cls()
+
+    @classmethod
+    def m3b(cls):
+        return cls(gap_s=2.0, prefix_gap_s=2.0, short_fallback=False, campplus_fallback=True)
 
 
 def global_label(index: int) -> str:
@@ -87,8 +120,14 @@ def subtract(intervals, holes):
     return result
 
 
-def select_exemplars(history: list[Segment], *, max_speakers: int = MAX_SPEAKERS) -> tuple[list[Exemplar], dict]:
-    """Pick one clean clip per global speaker from ``history`` (absolute times, global labels)."""
+def select_exemplars(
+    history: list[Segment], *, max_speakers: int = MAX_SPEAKERS, short_fallback: bool = True
+) -> tuple[list[Exemplar], dict]:
+    """Pick one clean clip per global speaker from ``history`` (absolute times, global labels).
+
+    With ``short_fallback=False`` (M3b) a speaker without a clean piece of at least
+    ``MIN_EXEMPLAR_S`` is skipped instead of getting a shorter clip.
+    """
     stats = {"short": 0, "skipped": 0, "dropped_over_max": 0}
     speakers = sorted({s.speaker for s in history}, key=global_index)
     last_active = {spk: max(s.end for s in history if s.speaker == spk) for spk in speakers}
@@ -102,7 +141,7 @@ def select_exemplars(history: list[Segment], *, max_speakers: int = MAX_SPEAKERS
             continue
         a, b = max(pieces, key=lambda p: (p[1] - p[0], -p[0]))
         length = b - a
-        if length < FALLBACK_MIN_S:
+        if length < (FALLBACK_MIN_S if short_fallback else MIN_EXEMPLAR_S):
             stats["skipped"] += 1
             continue
         short = length < MIN_EXEMPLAR_S
@@ -118,15 +157,17 @@ def select_exemplars(history: list[Segment], *, max_speakers: int = MAX_SPEAKERS
     return chosen, stats
 
 
-def build_prefix(wav: np.ndarray, sr: int, exemplars: list[Exemplar]) -> tuple[np.ndarray, list[Exemplar], float]:
-    """Concatenate exemplar clips (0.5 s apart) and a 1 s gap.
+def build_prefix(
+    wav: np.ndarray, sr: int, exemplars: list[Exemplar], *, gap_s: float = GAP_S, prefix_gap_s: float = PREFIX_GAP_S
+) -> tuple[np.ndarray, list[Exemplar], float]:
+    """Concatenate exemplar clips (``gap_s`` apart) and a ``prefix_gap_s`` gap before the window.
 
     Returns (prefix audio, exemplars with their prefix positions, prefix length in seconds).
     """
     if not exemplars:
         return np.zeros(0, dtype=np.float32), [], 0.0
     parts, placed, cursor = [], [], 0
-    gap = np.zeros(int(round(GAP_S * sr)), dtype=np.float32)
+    gap = np.zeros(int(round(gap_s * sr)), dtype=np.float32)
     for k, ex in enumerate(exemplars):
         if k:
             parts.append(gap)
@@ -135,7 +176,7 @@ def build_prefix(wav: np.ndarray, sr: int, exemplars: list[Exemplar]) -> tuple[n
         placed.append(Exemplar(ex.speaker, ex.src_start, ex.src_end, cursor / sr, (cursor + len(clip)) / sr, ex.short))
         parts.append(clip)
         cursor += len(clip)
-    parts.append(np.zeros(int(round(PREFIX_GAP_S * sr)), dtype=np.float32))
+    parts.append(np.zeros(int(round(prefix_gap_s * sr)), dtype=np.float32))
     cursor += len(parts[-1])
     return np.concatenate(parts), placed, cursor / sr
 
@@ -153,6 +194,7 @@ class WindowMapping:
     literal_followed: list[bool]  # majority local label == S{i:02d}
     counts: dict = field(default_factory=dict)
     next_global: int = 1
+    fallback: list[dict] = field(default_factory=list)  # M3b CAM++ decisions, one per unmapped local speaker
 
     def to_json(self):
         d = asdict(self)
@@ -167,8 +209,16 @@ def map_window(
     prefix_len: float,
     window_offset: float,
     next_global: int,
+    resolve=None,
 ) -> WindowMapping:
-    """Map one window's raw MOSS output (times relative to the prefixed input) to global speakers/times."""
+    """Map one window's raw MOSS output (times relative to the prefixed input) to global speakers/times.
+
+    ``resolve(unmapped, segments, occupied)`` (M3b) is called with the local speakers that the
+    prefix did not map (order of first appearance in the kept output), the kept segments
+    (absolute times, *local* labels) and the global ids already used in this window; it returns
+    one record per unmapped local speaker with ``assigned`` = an existing global id or ``None``
+    (new id).
+    """
     segs = parse_moss(raw)
     counts = {"multi": 0, "empty": 0, "collision": 0, "dropped_prefix_segments": 0, "clipped_straddle": 0}
     order = []
@@ -208,7 +258,7 @@ def map_window(
         label is not None and label in order and order.index(label) == k for k, label in enumerate(exemplar_local)
     ]
     literal = [label == global_label(k + 1) for k, label in enumerate(exemplar_local)]
-    out = []
+    kept = []  # absolute times, local labels
     for s in segs:
         if (s.start + s.end) / 2 < prefix_len:
             counts["dropped_prefix_segments"] += 1
@@ -217,18 +267,113 @@ def map_window(
         if start < prefix_len:
             counts["clipped_straddle"] += 1
             start = prefix_len
-        if s.speaker not in local_to_global:
-            local_to_global[s.speaker] = global_label(next_global)
-            next_global += 1
-        out.append(
+        kept.append(
             Segment(
                 round(start - prefix_len + window_offset, 3),
                 round(s.end - prefix_len + window_offset, 3),
-                local_to_global[s.speaker],
+                s.speaker,
                 s.text,
             )
         )
-    return WindowMapping(out, local_to_global, exemplar_local, followed, literal, counts, next_global)
+    unmapped = []
+    for s in kept:
+        if s.speaker not in local_to_global and s.speaker not in unmapped:
+            unmapped.append(s.speaker)
+    fallback = []
+    if resolve is not None and unmapped:
+        occupied = set(local_to_global.values())
+        fallback = resolve(list(unmapped), list(kept), set(occupied))
+        if [r["local"] for r in fallback] != unmapped:
+            raise ValueError(f"fallback records {[r['local'] for r in fallback]} != unmapped {unmapped}")
+        for r in fallback:
+            g = r["assigned"]
+            if g is None:
+                continue
+            if g in occupied or global_index(g) >= next_global:
+                raise ValueError(f"fallback assigns {r['local']} to unavailable global {g}")
+            occupied.add(g)
+            local_to_global[r["local"]] = g
+    out = []
+    for s in kept:
+        if s.speaker not in local_to_global:
+            local_to_global[s.speaker] = global_label(next_global)
+            next_global += 1
+        out.append(Segment(s.start, s.end, local_to_global[s.speaker], s.text))
+    return WindowMapping(out, local_to_global, exemplar_local, followed, literal, counts, next_global, fallback)
+
+
+def clean_intervals(segments: list[Segment], speaker: str, lo: float, hi: float) -> list[tuple[float, float]]:
+    """``speaker``'s speech inside [lo, hi] minus every other speaker's segments."""
+    own = [(max(lo, s.start), min(hi, s.end)) for s in segments if s.speaker == speaker]
+    own = [(a, b) for a, b in own if b > a]
+    others = [(s.start, s.end) for s in segments if s.speaker != speaker and s.end > s.start]
+    return subtract(own, others)
+
+
+class SpeakerBank:
+    """M3b: running mean CAM++ embedding per global speaker and the fallback decision rule.
+
+    ``embed(wav) -> unit vector``. A global speaker's embedding is the duration-weighted mean of
+    the embeddings of its non-overlapping speech in every window so far (windows contributing
+    at least ``min_speech_s``).
+    """
+
+    def __init__(self, embed, wav: np.ndarray, sr: int, *, threshold: float, min_speech_s: float):
+        self.embed, self.wav, self.sr = embed, wav, sr
+        self.threshold, self.min_speech_s = threshold, min_speech_s
+        self.sum: dict[str, np.ndarray] = {}
+        self.weight: dict[str, float] = {}
+
+    def _speech(self, ivs):
+        pieces = [self.wav[int(round(a * self.sr)) : int(round(b * self.sr))] for a, b in ivs]
+        chunk = np.concatenate(pieces).astype(np.float32) if pieces else np.zeros(0, np.float32)
+        return chunk, len(chunk) / self.sr
+
+    def mean(self, g: str) -> np.ndarray:
+        v = self.sum[g] / self.weight[g]
+        return v / (np.linalg.norm(v) + 1e-9)
+
+    def resolve(self, unmapped, segments, occupied, lo, hi) -> list[dict]:
+        used = set(occupied)
+        records = []
+        for local in unmapped:
+            chunk, speech = self._speech(clean_intervals(segments, local, lo, hi))
+            rec = {"local": local, "speech_s": round(speech, 3), "sims": {}, "best": None, "assigned": None}
+            if speech < self.min_speech_s:
+                rec["reason"] = "short"
+                records.append(rec)
+                continue
+            e = np.asarray(self.embed(chunk), dtype=np.float64)
+            e = e / (np.linalg.norm(e) + 1e-9)
+            sims = {g: float(self.mean(g) @ e) for g in sorted(self.sum, key=global_index)}
+            rec["sims"] = {g: round(v, 4) for g, v in sims.items()}
+            if sims:
+                top = max(sims, key=lambda g: (sims[g], -global_index(g)))
+                rec["best"], rec["best_occupied"] = top, top in used
+            cands = {g: v for g, v in sims.items() if g not in used}
+            if not sims:
+                rec["reason"] = "no_candidates"
+            elif not cands:
+                rec["reason"] = "all_occupied"
+            else:
+                best = max(cands, key=lambda g: (cands[g], -global_index(g)))
+                if cands[best] >= self.threshold:
+                    rec["assigned"], rec["reason"] = best, "merged"
+                    used.add(best)
+                else:
+                    rec["reason"] = "below_threshold"
+            records.append(rec)
+        return records
+
+    def update(self, segments: list[Segment], lo: float, hi: float) -> None:
+        for g in sorted({s.speaker for s in segments}, key=global_index):
+            chunk, speech = self._speech(clean_intervals(segments, g, lo, hi))
+            if speech < self.min_speech_s:
+                continue
+            e = np.asarray(self.embed(chunk), dtype=np.float64)
+            e = e / (np.linalg.norm(e) + 1e-9)
+            self.sum[g] = self.sum.get(g, 0.0) + speech * e
+            self.weight[g] = self.weight.get(g, 0.0) + speech
 
 
 def clip_to_window(segments: list[Segment], lo: float, hi: float) -> list[Segment]:
@@ -243,8 +388,25 @@ def clip_to_window(segments: list[Segment], lo: float, hi: float) -> list[Segmen
 class SessionMemory:
     """Sequential M3 state for one session (pure bookkeeping, no model)."""
 
-    def __init__(self, wav: np.ndarray, sr: int, plan: list[tuple[float, float]], *, use_memory: bool = True):
+    def __init__(
+        self,
+        wav: np.ndarray,
+        sr: int,
+        plan: list[tuple[float, float]],
+        *,
+        use_memory: bool = True,
+        config: MemoryConfig | None = None,
+        embed=None,
+    ):
         self.wav, self.sr, self.plan, self.use_memory = wav, sr, plan, use_memory
+        self.config = config or MemoryConfig.m3()
+        self.bank = None
+        if self.config.campplus_fallback:
+            if embed is None:
+                raise ValueError("M3b CAM++ fallback needs an embed function")
+            self.bank = SpeakerBank(
+                embed, wav, sr, threshold=self.config.link_threshold, min_speech_s=self.config.fallback_speech_s
+            )
         self.index = 0
         self.history: list[Segment] = []  # clipped to windows, for exemplar choice
         self.segments: list[Segment] = []  # all mapped output (scored)
@@ -258,8 +420,15 @@ class SessionMemory:
     def next_input(self) -> np.ndarray:
         offset, length = self.plan[self.index]
         window = self.wav[int(round(offset * self.sr)) : int(round((offset + length) * self.sr))].astype(np.float32)
-        exemplars, stats = ([], {}) if not (self.use_memory and self.history) else select_exemplars(self.history)
-        prefix, placed, prefix_len = build_prefix(self.wav, self.sr, exemplars)
+        cfg = self.config
+        exemplars, stats = (
+            ([], {})
+            if not (self.use_memory and self.history)
+            else select_exemplars(self.history, short_fallback=cfg.short_fallback)
+        )
+        prefix, placed, prefix_len = build_prefix(
+            self.wav, self.sr, exemplars, gap_s=cfg.gap_s, prefix_gap_s=cfg.prefix_gap_s
+        )
         self._pending = {
             "offset": offset,
             "length": len(window) / self.sr,
@@ -271,16 +440,26 @@ class SessionMemory:
 
     def consume(self, raw: str, **extra) -> dict:
         p = self._pending
+        lo, hi = p["offset"], p["offset"] + p["length"]
+        resolve = None
+        if self.bank is not None and self.next_global > 1:
+
+            def resolve(unmapped, segments, occupied):
+                return self.bank.resolve(unmapped, segments, occupied, lo, hi)
+
         m = map_window(
             raw,
             exemplars=p["exemplars"],
             prefix_len=p["prefix_len"],
             window_offset=p["offset"],
             next_global=self.next_global,
+            resolve=resolve,
         )
         self.next_global = m.next_global
         self.segments.extend(m.segments)
-        self.history.extend(clip_to_window(m.segments, p["offset"], p["offset"] + p["length"]))
+        self.history.extend(clip_to_window(m.segments, lo, hi))
+        if self.bank is not None:
+            self.bank.update(m.segments, lo, hi)
         rec = {
             "index": self.index,
             "offset": p["offset"],
@@ -294,6 +473,7 @@ class SessionMemory:
             "followed": m.followed,
             "literal_followed": m.literal_followed,
             "map_counts": m.counts,
+            "fallback": m.fallback,
             **extra,
         }
         self.windows.append(rec)
@@ -303,16 +483,22 @@ class SessionMemory:
 
 
 def replay(windows: list[dict]) -> list[Segment]:
-    """Recompute the global segments of a saved M3 session from its raw outputs and stored exemplars."""
+    """Recompute the global segments of a saved M3/M3b session from its raw outputs and stored exemplars.
+
+    M3b CAM++ fallback decisions are taken from the stored ``fallback`` records (the
+    unmapped local speakers must match them).
+    """
     out, next_global = [], 1
     for w in sorted(windows, key=lambda w: w["index"]):
         exemplars = [Exemplar(**e) for e in w["exemplars"]]
+        stored = w.get("fallback") or []
         m = map_window(
             w["raw"],
             exemplars=exemplars,
             prefix_len=w["prefix_len"],
             window_offset=w["offset"],
             next_global=next_global,
+            resolve=(lambda unmapped, segments, occupied, stored=stored: stored) if stored else None,
         )
         if m.local_to_global != w["local_to_global"]:
             raise ValueError(f"replay mismatch in window {w['index']}: {m.local_to_global} != {w['local_to_global']}")

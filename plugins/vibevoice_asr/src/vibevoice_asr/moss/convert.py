@@ -10,7 +10,7 @@ truncation is kept in ``moss_truncated``), plus diagnostics: ``moss_truncated``
 window), ``n_windows``, ``generated_tokens``, ``generate_s``, ``duration``.
 Whole-session rows (one window at offset 0) keep the model's ``Sxx`` labels.
 Windowed rows get ``w{index}_Sxx`` labels unless a speaker map is given.
-M3 rows (``mode == "m3"``, from ``moss.window_decode``) get the global labels
+M3/M3b rows (``mode`` ``m3``/``m3b``, from ``moss.window_decode``) get the global labels
 recomputed by ``memory.replay`` (checked against the labels recorded online).
 """
 
@@ -27,7 +27,7 @@ from .memory import replay
 
 def convert_row(raw_row: dict, speaker_map: dict[str, str] | None = None) -> dict:
     windows = raw_row["windows"]
-    if raw_row.get("mode") == "m3":
+    if raw_row.get("mode") in ("m3", "m3b"):
         if speaker_map is not None:
             raise ValueError("M3 rows carry their own global speakers; no speaker map")
         segments = replay(windows)

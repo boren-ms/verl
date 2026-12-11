@@ -13,19 +13,21 @@ session's next input depends on its previous outputs (``memory.SessionMemory``).
 
 Output ``details.raw.jsonl`` rows are compatible with ``moss.convert`` /
 ``moss.speaker_link`` (M1 -> M1/M2 scoring); M3 rows carry the extra per-window
-memory fields and are converted with ``moss.m3_convert``.
+memory fields (M3b: also the CAM++ fallback records) and are converted by
+``moss.convert`` through ``memory.replay``.
 """
 
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import os
 import time
 from pathlib import Path
 
 from .format import window_plan
-from .memory import SessionMemory
+from .memory import MemoryConfig, SessionMemory
 
 
 class VllmBackend:
@@ -71,7 +73,8 @@ def main(argv=None):
     p.add_argument("--model", required=True)
     p.add_argument("--manifest", type=Path, required=True)
     p.add_argument("--output-dir", type=Path, required=True)
-    p.add_argument("--mode", choices=["m1", "m3"], required=True)
+    p.add_argument("--mode", choices=["m1", "m3", "m3b"], required=True)
+    p.add_argument("--campplus", help="CAM++ checkpoint (M3b fallback; same model/features as M2 speaker_link)")
     p.add_argument("--window-seconds", type=float, default=90.0)
     p.add_argument("--max-new-tokens", type=int, default=65536)
     p.add_argument("--max-model-len", type=int, default=69632)
@@ -122,6 +125,17 @@ def main(argv=None):
         "prompt": iu.DEFAULT_PROMPT,
         "prompt_text": prompt_text,
     }
+
+    memory_config = MemoryConfig.m3b() if args.mode == "m3b" else MemoryConfig.m3()
+    embed = None
+    if args.mode == "m3b":
+        from .speaker_link import SR as CAMPP_SR
+        from .speaker_link import CamPP
+
+        if sr != CAMPP_SR:
+            raise ValueError(f"CAM++ expects {CAMPP_SR} Hz audio, got {sr}")
+        embed = CamPP(args.campplus, "cuda").embed
+    config["memory_config"] = dataclasses.asdict(memory_config) if args.mode != "m1" else None
     (args.output_dir / f"config.{os.getpid()}.json").write_text(json.dumps(config, indent=2, ensure_ascii=False))
 
     sessions = {}
@@ -131,7 +145,14 @@ def main(argv=None):
         sessions[row["id"]] = {
             "row": row,
             "duration": duration,
-            "mem": SessionMemory(wav, sr, window_plan(duration, args.window_seconds), use_memory=args.mode == "m3"),
+            "mem": SessionMemory(
+                wav,
+                sr,
+                window_plan(duration, args.window_seconds),
+                use_memory=args.mode != "m1",
+                config=memory_config,
+                embed=embed,
+            ),
             "t0": time.monotonic(),
             "gen_s": 0.0,
         }
@@ -173,6 +194,7 @@ def main(argv=None):
                         "duration": round(s["duration"], 3),
                         "window_seconds": args.window_seconds,
                         "mode": args.mode,
+                        "memory_config": config["memory_config"],
                         "seed": args.seed,
                         "windows": s["mem"].windows,
                         "elapsed_s": round(time.monotonic() - s["t0"], 2),
