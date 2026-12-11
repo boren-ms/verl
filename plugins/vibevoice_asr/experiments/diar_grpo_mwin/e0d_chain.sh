@@ -20,11 +20,12 @@ run() {  # RUN_ID MODE [SHARD_SEED] -- extra args
   local rid=$1 mode=$2 seed=$3; shift 3
   echo "SUBMIT $rid $(date -u +%H:%M:%S)" | tee -a $E/chain.log
   SHARD_SEED=$seed python $X/submit.py $rid $mode $DS "$@" >> $E/chain.log 2>&1
-  until ray job status $rid 2>/dev/null | grep -q -E "SUCCEEDED|FAILED|STOPPED"; do sleep 20; done
+  until ray job status $rid 2>&1 | grep -q -i -E "succeeded|failed|stopped"; do sleep 20; done  # status is on stderr
   echo "END $rid $(ray job status $rid 2>&1 | tail -1) $(date -u +%H:%M:%S)" | tee -a $E/chain.log
 }
 
-run mwin-moss-m1-vllm-20261210-r2 m1 2
+# SKIP_A=1: A already finished (first launch missed the job end, see the P3-E0d report)
+[ -z "${SKIP_A:-}" ] && run mwin-moss-m1-vllm-20261210-r2 m1 2
 run mwin-moss-m3b-vllm-20261210-r2 m3b 2 --campplus $CAMPP
 run mwin-moss-m3bsil-vllm-20261210-r1 m3b-silence "" --prefix-plan $E/plans/{ds}.json
 run mwin-moss-m3bfor-vllm-20261210-r1 m3b-foreign "" --prefix-plan $E/plans/{ds}.json
