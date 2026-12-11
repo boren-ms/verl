@@ -17,7 +17,12 @@ from recipe.phimm.agentic.context_prompt import (
 )
 from recipe.phimm.agentic.details import expand_segments, validation_detail
 from recipe.phimm.agentic.sampling import sampling_params_for_row
-from recipe.phimm.agentic.scoring import score_response
+from recipe.phimm.agentic.scoring import (
+    duration_weights,
+    score_response,
+    segment_reward_options,
+    segment_reward_scores,
+)
 from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutput, DictConfigWrap, register
@@ -68,6 +73,13 @@ class ASRAgentLoop(AgentLoopBase):
             )
         if not output.token_ids:
             raise ValueError("ASR generation returned an empty response")
+        options = segment_reward_options(self.config)
+        # Loaded (resampled, minimum-padded) audio length of this segment.
+        duration = (
+            {"asr_audio_seconds": len(audio[0]) / audio[1]}
+            if options and options["mode"] == "duration_weighted"
+            else {}
+        )
         if sampling_params.get("logprobs") and (
             output.log_probs is None or len(output.log_probs) != len(output.token_ids)
         ):
@@ -80,7 +92,7 @@ class ASRAgentLoop(AgentLoopBase):
             multi_modal_data={"multi_modal_inputs": dict(inputs)},
             metrics=metrics,
             num_turns=2,
-            extra_fields={**output.extra_fields, "asr_previous_context": previous_context},
+            extra_fields={**output.extra_fields, "asr_previous_context": previous_context, **duration},
         )
 
     async def generate_segments(self, rows, sampling_params, *, validate, training_context=None, global_steps=None):
@@ -185,6 +197,12 @@ class ASRAgentLoop(AgentLoopBase):
         info.pop("greedy_reward", None)
         info["greedy_hyp"] = text
         result = await asyncio.to_thread(score_response, self.config, row, texts, extra_info=info)
+        options = segment_reward_options(self.config)
+        if options and options["mode"] == "aligned" and len(texts) > 1:
+            # Per-segment greedy measures are each sampled segment's ReMax baseline.
+            result["segment_measures"] = await asyncio.to_thread(
+                segment_reward_scores, self.config, row, texts, info, options, greedy=True
+            )
         return text, result
 
     async def run(self, sampling_params, **kwargs):
@@ -233,10 +251,34 @@ class ASRAgentLoop(AgentLoopBase):
             output.metrics.generate_sequences = sum(o.metrics.generate_sequences for o in outputs)
             return output
         # Main's multi-output contract keeps independent prompts/features under
-        # uid_session_segment, and applies the same outcome reward to every segment.
+        # uid_session_segment. By default every segment shares the parent outcome
+        # reward; asr.segment_reward.mode can instead credit each segment with its
+        # own aligned errors, or scale the parent reward by audio duration.
+        # Single-segment rows always keep the parent reward.
+        scores = [float(result["score"])] * len(outputs)
+        infos = [reward_info] * len(outputs)
+        options = segment_reward_options(self.config)
+        if options:
+            extras = [{} for _ in outputs]
+            if options["mode"] == "aligned" and len(outputs) > 1:
+                segment_scores, measures = await asyncio.to_thread(
+                    segment_reward_scores, self.config, score_row, texts, info, options
+                )
+                alpha = options["alpha"]
+                scores = [alpha * score + (1.0 - alpha) * scores[0] for score in segment_scores]
+                extras = [{f"seg_{key}": value for key, value in measure.items()} for measure in measures]
+            elif options["mode"] == "duration_weighted":
+                # The parent asr_vote reward already subtracts its greedy baseline.
+                weights = duration_weights([o.extra_fields["asr_audio_seconds"] for o in outputs])
+                scores = [weight * score for weight, score in zip(weights, scores, strict=True)]
+                extras = [{"seg_weight": weight} for weight in weights]
+            infos = [
+                {**reward_info, "seg_reward": score, "seg_count": len(outputs), **extra}
+                for score, extra in zip(scores, extras, strict=True)
+            ]
         for index, output in enumerate(outputs):
-            output.reward_score = float(result["score"])
-            output.extra_fields["reward_extra_info"] = reward_info
+            output.reward_score = scores[index]
+            output.extra_fields["reward_extra_info"] = infos[index]
             output.extra_fields["asr_segment_index"] = index
             output.extra_fields["asr_num_segments"] = len(outputs)
         return outputs if len(outputs) > 1 else outputs[0]

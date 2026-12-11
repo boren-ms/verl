@@ -1,0 +1,13 @@
+# @package _global_
+# SC4 (remax_2611s3a_v0d_sc4_2x) with the parent reward split by segment audio
+# duration: r_i = k * d_i / sum(d) * R (weights average one); nothing else changes.
+defaults:
+  - remax_2611s3a_v0d_sc4_2x@_global_
+  - _self_
+
+asr:
+  segment_reward:
+    mode: duration_weighted
+
+trainer:
+  experiment_name: remax_2611s3a_v0d_sc4_2x_durw

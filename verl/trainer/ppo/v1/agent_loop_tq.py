@@ -173,9 +173,12 @@ class AgentLoopWorkerTQBase(AgentLoopWorker):
         )
 
         if final_output.reward_score is not None:
+            # Share the final reward only with outputs that have none of their own,
+            # so agent loops may assign per-output (e.g. per-segment) rewards.
             for output in outputs[:-1]:
-                output.reward_score = final_output.reward_score
-                output.extra_fields["reward_extra_info"] = final_output.extra_fields["reward_extra_info"]
+                if output.reward_score is None:
+                    output.reward_score = final_output.reward_score
+                    output.extra_fields["reward_extra_info"] = final_output.extra_fields["reward_extra_info"]
 
         # NOTE: agent loop may has multiple outputs, put each output into TransferQueue.
         # key format: {uid}_{session_id}_{index}

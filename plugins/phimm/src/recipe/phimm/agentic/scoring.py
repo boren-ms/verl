@@ -1,6 +1,7 @@
 """Keep the source recipe's scorer dispatch and corpus-count aggregation."""
 
 import importlib
+import math
 from collections import defaultdict
 from functools import cache
 from math import isfinite
@@ -30,6 +31,77 @@ def score_response(config, row, response, *, extra_info=None):
         extra_info=dict(extra_info if extra_info is not None else row.get("extra_info", {}) or {}),
         **dict(spec.get("reward_kwargs", {})),
     )
+
+
+SEGMENT_REWARD_SCORER = ("recipe/phimm/reward/asr_vote.py", "compute_score")
+
+
+SEGMENT_REWARD_MODES = ("shared", "aligned", "duration_weighted")
+
+
+def segment_reward_options(config):
+    """Return validated ``asr.segment_reward`` options, or None for the shared reward.
+
+    ``shared`` gives every segment the parent reward (the original behavior).
+    ``aligned`` credits each segment with its own errors from one parent
+    alignment. ``duration_weighted`` scales the parent reward by
+    ``k * d_i / sum(d)`` from the segments' audio durations.
+    """
+    asr = config.get("asr") if hasattr(config, "get") else getattr(config, "asr", None)
+    options = (asr or {}).get("segment_reward", {}) or {}
+    mode = options.get("mode", "shared")
+    if mode not in SEGMENT_REWARD_MODES:
+        raise ValueError(f"asr.segment_reward.mode must be one of {SEGMENT_REWARD_MODES}; got {mode!r}")
+    if mode == "shared":
+        return None
+    from recipe.phimm.reward.segment_credit import DELETION_MODES
+
+    alpha = float(options.get("alpha", 1.0))
+    if not 0.0 <= alpha <= 1.0:
+        raise ValueError("asr.segment_reward.alpha must be in [0, 1]")
+    deletion = options.get("deletion", "adjacent")
+    if deletion not in DELETION_MODES:
+        raise ValueError(f"asr.segment_reward.deletion must be one of {DELETION_MODES}; got {deletion!r}")
+    acc_clip = [float(value) for value in options.get("acc_clip", [-1.0, 1.0])]
+    if len(acc_clip) != 2 or acc_clip[0] > acc_clip[1]:
+        raise ValueError("asr.segment_reward.acc_clip must be [low, high] with low <= high")
+    return {"mode": mode, "alpha": alpha, "deletion": deletion, "acc_clip": acc_clip}
+
+
+def duration_weights(durations):
+    """Return ``k * d_i / sum(d)``: mean one, one for a single segment."""
+    durations = [float(duration) for duration in durations]
+    if not durations or any(not math.isfinite(d) or d <= 0 for d in durations):
+        raise ValueError(f"Duration-weighted segment reward requires positive durations; got {durations}")
+    total = sum(durations)
+    return [len(durations) * duration / total for duration in durations]
+
+
+def segment_reward_scores(config, row, texts, extra_info, options, *, greedy=False):
+    """Score segments against their greedy segments, or return greedy segment measures.
+
+    Only the delta-vote asr_vote scorer is supported: its greedy baseline scores
+    zero, so each segment's reward is already its advantage over its own greedy
+    segment and the shared ReMax baseline stays valid.
+    """
+    from recipe.phimm.reward.segment_credit import segment_measures, segment_vote_scores
+
+    source = row["data_source"]
+    name = config.get("reward_map", {}).get(source, source)
+    spec = config.get("rewards", {})[name]
+    if (spec["path"], spec["name"]) != SEGMENT_REWARD_SCORER:
+        raise ValueError(f"asr.segment_reward requires the asr_vote scorer; {source!r} uses {spec['path']}")
+    kwargs = dict(spec.get("reward_kwargs", {}))
+    kwargs["measures"] = {key: dict(value or {}) for key, value in (kwargs.get("measures") or {}).items()}
+    kwargs["extra_info"] = dict(extra_info or {})
+    ground_truth = row["reward_model"]["ground_truth"]
+    common = {"deletion": options["deletion"], "acc_clip": options["acc_clip"]}
+    if greedy:
+        return segment_measures(texts, ground_truth, **common, **kwargs)
+    baseline = (extra_info or {}).get("greedy_reward") or {}
+    if "segment_measures" not in baseline:
+        raise ValueError("asr.segment_reward requires per-segment greedy measures (adv_estimator=remax)")
+    return segment_vote_scores(texts, ground_truth, baseline["segment_measures"], **common, **kwargs)
 
 
 def aggregate_error_rates(data_sources, extra_infos):
