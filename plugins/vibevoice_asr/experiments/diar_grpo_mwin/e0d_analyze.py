@@ -102,7 +102,8 @@ def public_metrics(eval_dir):
     out.update(spk_stats(spk_counts_seglst(eval_dir)))
     per = {
         sid: {
-            "DER": 100 * (v["missed_speaker_time"] + v["falarm_speaker_time"] + v["speaker_error_time"])
+            "DER": 100
+            * (v["missed_speaker_time"] + v["falarm_speaker_time"] + v["speaker_error_time"])
             / v["scored_speaker_time"],
             "DER_miss": 100 * v["missed_speaker_time"] / v["scored_speaker_time"],
         }
@@ -172,9 +173,9 @@ def identity(run_a, run_b, ds):
         "windows": nw,
         "windows_identical": same_w,
         "window0_identical": sum(a[k][0] == b[k][0] for k in a),
-        "median_first_diff_window": float(np.median([f for f in first if f is not None])) if any(
-            f is not None for f in first
-        ) else None,
+        "median_first_diff_window": float(np.median([f for f in first if f is not None]))
+        if any(f is not None for f in first)
+        else None,
     }
 
 
@@ -382,7 +383,10 @@ def main():
     (out_dir / "main_table.md").write_text("\n".join(md) + "\n")
     checks = ["| 数据集 | 系统 | 指标 | P3-E0d（pod GPU） | 原数字 | 差 |", "|---|---|---|---:|---:|---:|"]
     for ds in DATASETS:
-        for new, old in (("M2-vLLM r1", "M2-vLLM r1 (P3-E0, pod GPU)"), ("M2-on-M3b r1", "M2-on-M3b r1 (P3-E0c, local CPU)")):
+        for new, old in (
+            ("M2-vLLM r1", "M2-vLLM r1 (P3-E0, pod GPU)"),
+            ("M2-on-M3b r1", "M2-on-M3b r1 (P3-E0c, local CPU)"),
+        ):
             for k in ("DER", "DER_conf", "cpWER"):
                 a, b = agg[new, ds][k], agg[old, ds][k]
                 checks.append(f"| {NAMES[ds]} | {new} | {k} | {a:.2f} | {b:.2f} | {a - b:+.2f} |")
