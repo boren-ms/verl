@@ -16,7 +16,7 @@ from recipe.phimm.agentic.context_prompt import (
     context_options,
 )
 from recipe.phimm.agentic.sampling import sampling_params_for_row
-from recipe.phimm.agentic.scoring import score_response
+from recipe.phimm.agentic.scoring import reward_scope, score_response, score_training_group, segment_advantages
 from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutput, DictConfigWrap, register
@@ -119,7 +119,7 @@ class ASRAgentLoop(AgentLoopBase):
         info = copy.deepcopy(row.get("extra_info") or {})
         info.pop("greedy_reward", None)
         info["greedy_hyp"] = text
-        result = await asyncio.to_thread(score_response, self.config, row, texts, extra_info=info)
+        result = await asyncio.to_thread(score_training_group, self.config, row, texts, extra_info=info)
         return text, result
 
     async def run(self, sampling_params, **kwargs):
@@ -135,9 +135,8 @@ class ASRAgentLoop(AgentLoopBase):
         score_row = dict(rows[0])
         if "reward_model" in kwargs:
             score_row["reward_model"] = kwargs["reward_model"]
-        # Train and validation both score raw newly generated responses against
-        # the parent reference, preserving boundaries for language/format checks.
-        result = await asyncio.to_thread(score_response, self.config, score_row, texts, extra_info=info)
+        scorer = score_response if validate else score_training_group
+        result = await asyncio.to_thread(scorer, self.config, score_row, texts, extra_info=info)
         reward_info = {
             **result,
             "asr_data_source": rows[0]["data_source"],
@@ -168,10 +167,26 @@ class ASRAgentLoop(AgentLoopBase):
             output.metrics.generate_sequences = sum(o.metrics.generate_sequences for o in outputs)
             return output
         # Main's multi-output contract keeps independent prompts/features under
-        # uid_session_segment, and applies the same outcome reward to every segment.
+        # uid_session_segment. Joint scope applies the same outcome reward to every
+        # segment. Local scope gives row j (segment j's own prompt and response
+        # tokens) only r_j - b_j; _run_prompt sets the ReMax baseline to zero.
+        if reward_scope(self.config) == "segment_local":
+            advantages = segment_advantages(result, info.get("greedy_reward"))
+            infos = [
+                {
+                    **{key: value for key, value in segment.items() if key != "segment_scores"},
+                    "asr_segment_advantage": advantage,
+                    "asr_data_source": reward_info["asr_data_source"],
+                    "asr_detail": reward_info["asr_detail"],
+                }
+                for segment, advantage in zip(result["segment_scores"], advantages, strict=True)
+            ]
+        else:
+            advantages = [float(result["score"])] * len(outputs)
+            infos = [reward_info] * len(outputs)
         for index, output in enumerate(outputs):
-            output.reward_score = float(result["score"])
-            output.extra_fields["reward_extra_info"] = reward_info
+            output.reward_score = advantages[index]
+            output.extra_fields["reward_extra_info"] = infos[index]
             output.extra_fields["asr_segment_index"] = index
             output.extra_fields["asr_num_segments"] = len(outputs)
         return outputs if len(outputs) > 1 else outputs[0]
@@ -200,7 +215,9 @@ class ASRWorker(AgentLoopWorkerTQBase):
                 prompt = dict(prompt)
                 prompt["extra_info"] = copy.deepcopy(prompt.get("extra_info") or {})
                 prompt["extra_info"].update(greedy_hyp=text, greedy_reward=result)
-                prompt["reward_baselines"] = torch.tensor(float(result["score"]), dtype=torch.float32)
+                # Local scope already subtracts greedy segment j from segment j's reward.
+                baseline = 0.0 if reward_scope(self.config) == "segment_local" else float(result["score"])
+                prompt["reward_baselines"] = torch.tensor(baseline, dtype=torch.float32)
             except Exception:
                 # Settle the prompt even if baseline generation fails before sampled tasks start.
                 import transfer_queue as tq

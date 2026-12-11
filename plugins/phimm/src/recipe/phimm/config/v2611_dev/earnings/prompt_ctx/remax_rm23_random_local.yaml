@@ -1,0 +1,11 @@
+# @package _global_
+defaults:
+  - remax_rm23_no_context
+  - _self_
+
+asr:
+  reward_scope: segment_local
+
+trainer:
+  experiment_name: g1-random-local-2026-12-11
+  nnodes: 1

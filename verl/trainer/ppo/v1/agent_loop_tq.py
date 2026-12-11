@@ -173,8 +173,10 @@ class AgentLoopWorkerTQBase(AgentLoopWorker):
 
         if final_output.reward_score is not None:
             for output in outputs[:-1]:
-                output.reward_score = final_output.reward_score
-                output.extra_fields["reward_extra_info"] = final_output.extra_fields["reward_extra_info"]
+                # Keep rewards an agent loop assigned to each output itself.
+                if output.reward_score is None:
+                    output.reward_score = final_output.reward_score
+                    output.extra_fields["reward_extra_info"] = final_output.extra_fields["reward_extra_info"]
 
         # NOTE: agent loop may has multiple outputs, put each output into TransferQueue.
         # key format: {uid}_{session_id}_{index}

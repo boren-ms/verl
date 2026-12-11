@@ -262,6 +262,8 @@ def verl_format_ds(ds, **kwargs):
             "extra_info": {key: _extra_info_value(egs, key) for key in extra_keys},
             "data_source": egs.get("data_source", "asr"),
         }
+        if egs.get("source_metadata_json") is not None:
+            result["reward_model"]["source_metadata_json"] = egs["source_metadata_json"]
         return result
 
     col_names = [x for x in ds.column_names if not x.startswith("audio")]

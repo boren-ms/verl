@@ -1,6 +1,8 @@
 """Keep the source recipe's scorer dispatch and corpus-count aggregation."""
 
 import importlib
+import json
+import math
 from collections import defaultdict
 from functools import cache
 
@@ -29,6 +31,59 @@ def score_response(config, row, response, *, extra_info=None):
         extra_info=dict(extra_info if extra_info is not None else row.get("extra_info", {}) or {}),
         **dict(spec.get("reward_kwargs", {})),
     )
+
+
+def reward_scope(config):
+    scope = config.get("asr", {}).get("reward_scope", "joint")
+    if scope not in {"joint", "segment_local"}:
+        raise ValueError(f"Unknown ASR reward scope: {scope!r}")
+    return scope
+
+
+def score_training_group(config, row, responses, *, extra_info=None):
+    """Score a training group jointly, or each segment against its own reference.
+
+    ``segment_local`` scores segment j only against source reference j and the
+    greedy trajectory's segment j. Its ``segment_scores`` are the per-segment
+    rewards; the group-level numeric keys are their mean and only serve logging.
+    """
+    if reward_scope(config) == "joint":
+        return score_response(config, row, responses, extra_info=extra_info)
+    metadata = row["reward_model"].get("source_metadata_json")
+    if not metadata or len(metadata) != len(responses):
+        raise ValueError("Local reward requires one source reference per response")
+    info = dict(extra_info if extra_info is not None else row.get("extra_info", {}) or {})
+    baseline = info.pop("greedy_reward", None)
+    info.pop("greedy_hyp", None)
+    baseline_segments = None if baseline is None else baseline.get("segment_scores")
+    if baseline is not None and (baseline_segments is None or len(baseline_segments) != len(responses)):
+        raise ValueError("Local reward requires aligned per-segment greedy baselines")
+    results = []
+    for index, (encoded, response) in enumerate(zip(metadata, responses, strict=True)):
+        source = json.loads(encoded)
+        reference = source.get("text")
+        if not isinstance(reference, str):
+            raise ValueError("Local reward source metadata requires a text reference")
+        local_info = {**info, **{key: source[key] for key in ("id", "language", "keywords") if key in source}}
+        if baseline_segments is not None:
+            local_info["greedy_reward"] = baseline_segments[index]
+        local_row = {**row, "reward_model": {"ground_truth": reference}}
+        results.append(score_response(config, local_row, [response], extra_info=local_info))
+    numeric_keys = {key for key in results[0] if all(isinstance(result.get(key), int | float) for result in results)}
+    result = {key: math.fsum(item[key] for item in results) / len(results) for key in sorted(numeric_keys)}
+    result["segment_scores"] = results
+    return result
+
+
+def segment_advantages(result, baseline):
+    """Return r_j - b_j: sampled segment j reward minus greedy segment j reward."""
+    segments = result["segment_scores"]
+    if baseline is None:
+        return [float(item["score"]) for item in segments]
+    greedy = baseline.get("segment_scores")
+    if greedy is None or len(greedy) != len(segments):
+        raise ValueError("Local reward requires aligned per-segment greedy baselines")
+    return [float(item["score"]) - float(base["score"]) for item, base in zip(segments, greedy, strict=True)]
 
 
 def aggregate_error_rates(data_sources, extra_infos):
