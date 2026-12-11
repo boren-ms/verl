@@ -146,6 +146,13 @@ class ASRTrainerMixin:
 class ASRTrainerSync(ASRTrainerMixin, PPOTrainerSync):
     """ASR artifacts with synchronous V1 scheduling."""
 
+    def fit(self, agent_loop_manager):
+        if self.config.asr.get("ctc_judge", {}).get("calibration_only", False):
+            from recipe.phimm.agentic.ctc_calibration import run_calibration
+
+            return run_calibration(self, agent_loop_manager)
+        return super().fit(agent_loop_manager)
+
 
 class ASRTrainerColocateAsync(ASRTrainerMixin, PPOTrainerColocateAsync):
     """ASR artifacts with colocated async V1 scheduling and partial rollout."""

@@ -727,9 +727,13 @@ def test_context_counts_towards_prompt_limit(multi_turn_loop):
 
 
 @pytest.mark.parametrize("context_enabled", [False, True])
-def test_training_scores_combined_responses_once_and_shares_reward(multi_turn_loop, context_enabled):
+@pytest.mark.parametrize("zero_mu_judge", [False, True])
+def test_training_scores_combined_responses_once_and_shares_reward(multi_turn_loop, context_enabled, zero_mu_judge):
     loop, rows, generated = multi_turn_loop
     loop.config.asr = {"context_aware": {"enable": context_enabled}}
+    if zero_mu_judge:
+        loop.config.asr["ctc_judge"] = {"enabled": True, "mu": 0}
+        loop.ctc_judge = Mock()  # Any accidental judge use must fail this CPU-only test.
     loop.rollout_config.prompt_length = 512
     score = Mock(return_value={"score": 0.5})
     loop.run.__globals__["score_response"] = score
@@ -749,6 +753,30 @@ def test_training_scores_combined_responses_once_and_shares_reward(multi_turn_lo
         assert output.extra_fields["asr_segment_index"] == index
         assert output.extra_fields["asr_num_segments"] == 2
         assert output.extra_fields["reward_extra_info"]["score"] == 0.5
+
+
+def test_ctc_reward_reaches_greedy_baseline_and_sample_once(multi_turn_loop):
+    loop, rows, _ = multi_turn_loop
+    loop.config.asr = OmegaConf.create(
+        {"ctc_judge": {"enabled": True, "mu": 0.6, "kappa": 0.2, "sources": [rows[0]["data_source"]]}}
+    )
+    outputs = [
+        SimpleNamespace(extra_fields={}, reward_score=None),
+        SimpleNamespace(extra_fields={}, reward_score=None),
+    ]
+    loop.generate_segments = AsyncMock(return_value=(outputs, ["a", "b"]))
+    loop.ctc_judge = SimpleNamespace(
+        score=SimpleNamespace(remote=AsyncMock(side_effect=[{"ctc_score": -2.0}, {"ctc_score": -1.0}]))
+    )
+    loop.run.__globals__["score_response"] = Mock(side_effect=[{"score": 0.7}, {"score": 0.8}])
+    sample = {**rows[0], "uid": "parent", "asr_segments": rows}
+    _, greedy = asyncio.run(loop.greedy_baseline(sample))
+    sample["extra_info"] = {"greedy_reward": greedy}
+    result = asyncio.run(loop.run({}, asr_validate=False, **sample))
+    assert greedy["score"] == pytest.approx(0.46)
+    assert result[0].reward_score == pytest.approx(0.68)
+    assert result[0].reward_score - greedy["score"] == pytest.approx(0.22)
+    assert [c.args[0] for c in loop.ctc_judge.score.remote.call_args_list] == ["parent", "parent"]
 
 
 @pytest.mark.parametrize("context_enabled", [False, True])

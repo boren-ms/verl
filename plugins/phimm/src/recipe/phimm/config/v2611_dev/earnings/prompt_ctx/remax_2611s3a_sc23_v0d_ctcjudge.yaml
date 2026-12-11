@@ -1,0 +1,22 @@
+# @package _global_
+# L2: V0D with a frozen acoustic judge. No changes to official scoring.
+defaults:
+  - remax_2611s3a_sc23_v0d
+  - _self_
+
+asr:
+  # Used only by preflight/trainer assertions, never by a schedule.
+  expected_training_steps: ${trainer.total_training_steps}
+  ctc_judge:
+    enabled: true
+    mu: 0.6
+    # Fill from the English rows of one step-0 batch before production launch.
+    kappa: null
+    calibration_only: false
+    model_path: az://orngwus2cresco/data/boren/data/verl/l2_ctcjudge/judge_54074b1/
+    sources: [earnings_sc23, fisher_sc23, fl_sc23, noisy_ls]
+
+trainer:
+  experiment_name: remax_2611s3a_sc23_v0d_ctcjudge
+  total_training_steps: 600
+  test_freq: 200

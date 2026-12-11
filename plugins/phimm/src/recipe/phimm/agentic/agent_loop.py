@@ -15,6 +15,7 @@ from recipe.phimm.agentic.context_prompt import (
     context_options,
     context_source,
 )
+from recipe.phimm.agentic.ctc_judge import add_acoustic_reward, create_node_judges, judge_enabled
 from recipe.phimm.agentic.details import expand_segments, validation_detail
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
@@ -185,6 +186,12 @@ class ASRAgentLoop(AgentLoopBase):
         info.pop("greedy_reward", None)
         info["greedy_hyp"] = text
         result = await asyncio.to_thread(score_response, self.config, row, texts, extra_info=info)
+        if judge_enabled(self.config, row):
+            acoustic = await self.ctc_judge.score.remote(row["uid"], rows, texts)
+            options = self.config.asr.ctc_judge
+            kappa = 1.0 if options.get("calibration_only", False) else options.kappa
+            result = add_acoustic_reward(result, acoustic["ctc_score"], mu=options.mu, kappa=kappa)
+            result.update(acoustic)
         return text, result
 
     async def run(self, sampling_params, **kwargs):
@@ -205,6 +212,14 @@ class ASRAgentLoop(AgentLoopBase):
         # Train and validation both score raw newly generated responses against
         # the parent reference, preserving boundaries for language/format checks.
         result = await asyncio.to_thread(score_response, self.config, score_row, texts, extra_info=info)
+        if not validate and judge_enabled(self.config, score_row):
+            acoustic = await self.ctc_judge.score.remote(kwargs["uid"], rows, texts)
+            options = self.config.asr.ctc_judge
+            kappa = 1.0 if options.get("calibration_only", False) else options.kappa
+            result = add_acoustic_reward(
+                result, acoustic["ctc_score"], mu=options.mu, kappa=kappa, greedy=info["greedy_reward"]
+            )
+            result.update(acoustic)
         reward_info = {
             **result,
             "asr_data_source": rows[0]["data_source"],
@@ -248,7 +263,7 @@ class ASRWorker(AgentLoopWorkerTQBase):
         return (output.multi_modal_data or {}).get("multi_modal_inputs")
 
     def make_agent(self):
-        return ASRAgentLoop(
+        agent = ASRAgentLoop(
             trainer_config=DictConfigWrap(self.config),
             server_manager=self.llm_client,
             tokenizer=self.tokenizer,
@@ -257,8 +272,20 @@ class ASRWorker(AgentLoopWorkerTQBase):
             data_config=DictConfigWrap(self.config.data),
             hf_model_type=self.hf_model_type,
         )
+        agent.ctc_judge = getattr(self, "ctc_judge", None)
+        return agent
+
+    def configure_ctc_judge(self, actors):
+        self.ctc_judge = actors[ray.get_runtime_context().get_node_id()]
 
     async def _run_prompt(self, prompt, sampling_params, trajectory, trace=False):
+        try:
+            return await self._run_prompt_with_baseline(prompt, sampling_params, trajectory, trace)
+        finally:
+            if not trajectory["validate"] and judge_enabled(self.config, prompt):
+                await self.ctc_judge.release.remote(prompt["uid"])
+
+    async def _run_prompt_with_baseline(self, prompt, sampling_params, trajectory, trace=False):
         if not trajectory["validate"] and self.config.algorithm.adv_estimator == "remax":
             try:
                 text, result = await self.make_agent().greedy_baseline(prompt)
@@ -279,3 +306,12 @@ class ASRManager(AgentLoopManagerTQ):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.agent_loop_workers_class = ASRWorker
+
+    async def _init_agent_loop_workers(self):
+        await super()._init_agent_loop_workers()
+        self.ctc_judges = create_node_judges(self.config) if judge_enabled(self.config) else {}
+        if self.ctc_judges:
+            await asyncio.gather(*(actor.ready.remote() for actor in self.ctc_judges.values()))
+            await asyncio.gather(
+                *(worker.configure_ctc_judge.remote(self.ctc_judges) for worker in self.agent_loop_workers)
+            )
