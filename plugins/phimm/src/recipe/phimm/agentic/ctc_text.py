@@ -10,7 +10,7 @@ import unicodedata
 def spoken_ctc_text(text: str) -> str:
     from num2words import num2words
 
-    def number(value, *, year=False):
+    def number(value: str, *, year: bool = False) -> str:
         value = value.replace(",", "")
         sign = "minus " if value.startswith("-") else ""
         value = value.lstrip("+-")

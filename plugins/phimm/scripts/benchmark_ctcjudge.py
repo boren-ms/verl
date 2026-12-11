@@ -9,6 +9,7 @@ import gc
 import json
 import time
 from pathlib import Path
+from typing import Any, Callable
 
 import numpy as np
 import ray
@@ -17,14 +18,14 @@ from transformers import Wav2Vec2ForCTC
 
 
 class JudgeProbe:
-    def __init__(self, model):
+    def __init__(self, model: str) -> None:
         torch.set_num_threads(4)
         self.model = Wav2Vec2ForCTC.from_pretrained(model, torch_dtype=torch.float16).cuda().eval()
         self.model.requires_grad_(False)
         self.blank = self.model.config.pad_token_id
 
     @torch.inference_mode()
-    def score(self, audio, candidates=9):
+    def score(self, audio: np.ndarray, candidates: int = 9) -> dict[str, Any]:
         torch.cuda.synchronize()
         start = time.perf_counter()
         x = torch.as_tensor(audio, device="cuda", dtype=torch.float16)
@@ -58,7 +59,7 @@ class JudgeProbe:
         }
 
 
-def measure(call, seconds, batch, repeats):
+def measure(call: Callable[[np.ndarray], dict[str, Any]], seconds: float, batch: int, repeats: int) -> dict[str, Any]:
     audio = np.random.default_rng(42).normal(0, 0.1, (batch, int(seconds * 16000))).astype(np.float32)
     for _ in range(3):
         call(audio)
@@ -84,7 +85,7 @@ def measure(call, seconds, batch, repeats):
     }
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default="facebook/wav2vec2-large-960h-lv60-self")
     parser.add_argument("--output", required=True)

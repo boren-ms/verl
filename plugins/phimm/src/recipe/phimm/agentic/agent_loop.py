@@ -262,7 +262,7 @@ class ASRWorker(AgentLoopWorkerTQBase):
     def _compute_multi_modal_inputs(self, output, input_ids):
         return (output.multi_modal_data or {}).get("multi_modal_inputs")
 
-    def make_agent(self):
+    def make_agent(self) -> ASRAgentLoop:
         agent = ASRAgentLoop(
             trainer_config=DictConfigWrap(self.config),
             server_manager=self.llm_client,
@@ -275,7 +275,7 @@ class ASRWorker(AgentLoopWorkerTQBase):
         agent.ctc_judge = getattr(self, "ctc_judge", None)
         return agent
 
-    def configure_ctc_judge(self, actors):
+    def configure_ctc_judge(self, actors: dict) -> None:
         self.ctc_judge = actors[ray.get_runtime_context().get_node_id()]
 
     async def _run_prompt(self, prompt, sampling_params, trajectory, trace=False):

@@ -6,6 +6,7 @@ trajectories settle. No LRU eviction may cause a second forward for that parent.
 
 import math
 import time
+from typing import Any
 
 import torch
 
@@ -13,7 +14,7 @@ from recipe.phimm.agentic.ctc_text import spoken_ctc_text
 from recipe.phimm.reward.asr_response import get_hyp_text
 
 
-def judge_enabled(config, row=None):
+def judge_enabled(config: Any, row: dict[str, Any] | None = None) -> bool:
     asr = config.get("asr", {}) if hasattr(config, "get") else getattr(config, "asr", {})
     options = asr.get("ctc_judge", {})
     if not options.get("enabled", False) or options.get("mu", 0) == 0:
@@ -21,7 +22,14 @@ def judge_enabled(config, row=None):
     return row is None or row["data_source"] in options["sources"]
 
 
-def add_acoustic_reward(result, acoustic_score, *, mu, kappa, greedy=None):
+def add_acoustic_reward(
+    result: dict[str, Any],
+    acoustic_score: float,
+    *,
+    mu: float,
+    kappa: float | None,
+    greedy: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     # Do not even reconstruct the result when disabled: exact baseline behavior.
     if mu == 0:
         return result
@@ -48,7 +56,7 @@ def add_acoustic_reward(result, acoustic_score, *, mu, kappa, greedy=None):
 class FrozenCTCJudge:
     """One synchronous actor serializes GPU calls and owns all parent caches."""
 
-    def __init__(self, model_path, max_audio_dur=None, version=2609):
+    def __init__(self, model_path: str, max_audio_dur: float | None = None, version: int = 2609) -> None:
         from transformers import AutoProcessor, Wav2Vec2ForCTC
 
         from recipe.phimm.utils.audio import load_audio
@@ -64,14 +72,14 @@ class FrozenCTCJudge:
         self.parents = {}
         self.forward_count = 0
 
-    def ready(self):
+    def ready(self) -> dict[str, Any]:
         return {
             "device": torch.cuda.get_device_name(),
             "frozen": not any(p.requires_grad for p in self.model.parameters()),
         }
 
     @torch.inference_mode()
-    def _encode(self, rows):
+    def _encode(self, rows: list[dict[str, Any]]) -> list[tuple[torch.Tensor, float]]:
         frames = []
         for row in rows:
             audio, sr = self.load_audio(row, self.max_audio_dur)
@@ -84,7 +92,7 @@ class FrozenCTCJudge:
         return frames
 
     @torch.inference_mode()
-    def score(self, uid, rows, texts):
+    def score(self, uid: str, rows: list[dict[str, Any]], texts: list[str]) -> dict[str, float]:
         torch.cuda.synchronize()
         start = time.perf_counter()
         cache_hit = uid in self.parents
@@ -123,11 +131,11 @@ class FrozenCTCJudge:
             "ctc_peak_allocated_mib": torch.cuda.max_memory_allocated() / 2**20,
         }
 
-    def release(self, uid):
+    def release(self, uid: str) -> None:
         self.parents.pop(uid, None)
 
 
-def create_node_judges(config):
+def create_node_judges(config: Any) -> dict[str, Any]:
     import ray
     from ray.util.scheduling_strategies import NodeAffinitySchedulingStrategy
 

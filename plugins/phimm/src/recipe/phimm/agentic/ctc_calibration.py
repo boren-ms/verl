@@ -2,9 +2,10 @@
 
 import math
 import statistics
+from typing import Any
 
 
-def calibrate_kappa(records):
+def calibrate_kappa(records: list[dict[str, Any]]) -> dict[str, float | int]:
     # Callers retain exactly one row per sampled trajectory, not per segment.
     wer = [r["wer_delta"] for r in records]
     ctc = [r["ctc_delta"] for r in records]
@@ -16,7 +17,7 @@ def calibrate_kappa(records):
     return {"kappa": wer_std / ctc_std, "wer_delta_std": wer_std, "ctc_delta_std": ctc_std, "n": len(wer)}
 
 
-def run_calibration(trainer, agent_loop_manager):
+def run_calibration(trainer: Any, agent_loop_manager: Any) -> dict[str, float | int]:
     import json
     import time
     from pathlib import Path
