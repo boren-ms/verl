@@ -1,0 +1,43 @@
+# @package _global_
+# V4 step3291 on complete OpenLong re-cut by SVAD with a 30s cap (canonical
+# presegment SVAD settings otherwise). Matches the v4 full33 OpenLong decode:
+# generated-text context with two previous outputs, Verb + language-hint prompt,
+# greedy decoding and full-parent openasr_en_eval scoring.
+# Audio is 12.5 tokens/s, so a 30s segment uses about 375 audio tokens; the
+# limits equal the baseline full33 run (prompt 1024, response 768/512), so a
+# 30s run reproduces that decode when the segmentation is identical.
+# Pilot one corpus with data.val_data='[${_openlong_svad30s.0}]'.
+
+defaults:
+  - eval_openlong_zip
+  - /data/val_data/openasr/openlong_svad30s_verb_langhint_zip@_openlong_svad30s
+  - _self_
+
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/boren/outputs/v2611/remax_2611s3a_org_sc23_v4/global_step_3291/hf_export
+    lora_rank: 0
+  rollout:
+    custom:
+      validation_response_length: 512
+
+asr:
+  context_aware:
+    enable: true
+    validation_source: generated
+    mode: text
+    max_history: 2
+
+data:
+  max_audio_dur: null
+  max_prompt_length: 1024
+  max_response_length: 768
+  val_data:
+    - ${_openlong_svad30s}
+
+trainer:
+  experiment_name: openlong_svad30s_v4_s3291_h2
+  nnodes: 1
+  n_gpus_per_node: 8
+  resume_mode: disable
+  val_only: true
