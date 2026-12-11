@@ -117,6 +117,8 @@ def window_pauses(runs, start, end, min_pause):
 
 def choose_cuts(candidates, duration, k, min_seg, rng, tries=64):
     """Randomly choose up to k-1 cut times with every segment >= min_seg."""
+    if k <= 1:
+        return []
     valid = [c for c in candidates if min_seg <= c[0] <= duration - min_seg]
     best = []
     for _ in range(tries):
