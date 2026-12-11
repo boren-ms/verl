@@ -34,6 +34,15 @@ SYSTEMS = {  # label: (score dir, run id, raw path)
     "M3": ("m3-vllm", M3_RUN, f"{BLOB}/results/{M3_RUN}/"),
     "M3b": ("m3b-vllm", M3B_RUN, f"{BLOB}/results/{M3B_RUN}/"),
 }
+# P3-E0c: session-level CAM++ merging of the M3b outputs (local CPU, no decoding)
+for _thr in ("0.4", "0.3", "0.5"):
+    _sfx = "" if _thr == "0.4" else f"@{_thr}"
+    SYSTEMS[f"M3c{_sfx}"] = (f"m3c-thr{_thr}", M3B_RUN, f"{BLOB}/results/{M3B_RUN}/ + {MWIN}/link-m3c/{M3B_RUN}/")
+    SYSTEMS[f"M2-on-M3b{_sfx}"] = (
+        f"m2onm3b-thr{_thr}",
+        M3B_RUN,
+        f"{BLOB}/results/{M3B_RUN}/ + {MWIN}/link-m2onm3b/{M3B_RUN}/",
+    )
 
 
 def spk_stats(counts):

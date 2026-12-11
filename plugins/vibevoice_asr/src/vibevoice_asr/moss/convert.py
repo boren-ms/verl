@@ -11,7 +11,10 @@ window), ``n_windows``, ``generated_tokens``, ``generate_s``, ``duration``.
 Whole-session rows (one window at offset 0) keep the model's ``Sxx`` labels.
 Windowed rows get ``w{index}_Sxx`` labels unless a speaker map is given.
 M3/M3b rows (``mode`` ``m3``/``m3b``, from ``moss.window_decode``) get the global labels
-recomputed by ``memory.replay`` (checked against the labels recorded online).
+recomputed by ``memory.replay`` (checked against the labels recorded online). A speaker map
+for such rows (``moss.session_merge``) is either keyed by global labels ``Sxx`` (M3c: applied
+to the replayed global labels) or by ``w{index}_Sxx`` local labels (M2-on-M3b: every window's
+local output, prefix dropped, is relabelled as in M2); a label missing from the map is an error.
 """
 
 from __future__ import annotations
@@ -21,16 +24,24 @@ import glob
 import json
 from pathlib import Path
 
-from .format import has_loop, merge_windows, parse_moss, to_vibevoice_json
-from .memory import replay
+from .format import Segment, has_loop, merge_windows, parse_moss, to_vibevoice_json, window_prefix
+from .memory import local_segments, replay, replay_windows
 
 
 def convert_row(raw_row: dict, speaker_map: dict[str, str] | None = None) -> dict:
     windows = raw_row["windows"]
     if raw_row.get("mode") in ("m3", "m3b"):
-        if speaker_map is not None:
-            raise ValueError("M3 rows carry their own global speakers; no speaker map")
-        segments = replay(windows)
+        if speaker_map is None:
+            segments = replay(windows)
+        elif all(k.startswith("w") for k in speaker_map):  # M2-on-M3b: local labels
+            segments = []
+            for w, m in zip(sorted(windows, key=lambda w: w["index"]), replay_windows(windows), strict=True):
+                pre = window_prefix(w["index"])
+                segments += [Segment(s.start, s.end, speaker_map[pre + s.speaker], s.text) for s in local_segments(m)]
+        elif all(k.startswith("S") for k in speaker_map):  # M3c: global labels
+            segments = [Segment(s.start, s.end, speaker_map[s.speaker], s.text) for s in replay(windows)]
+        else:
+            raise ValueError(f"speaker map mixes local and global labels: {sorted(speaker_map)[:4]}")
     elif raw_row.get("window_seconds", 0) == 0:
         assert len(windows) == 1 and windows[0]["offset"] == 0
         segments = parse_moss(windows[0]["raw"])

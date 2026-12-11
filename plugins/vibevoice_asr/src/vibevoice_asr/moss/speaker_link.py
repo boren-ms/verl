@@ -35,19 +35,31 @@ MIN_CLEAN_S = 1.0
 
 def speaker_intervals(windows):
     """{label: (window_index, [(start, end), ...])} with overlap-free intervals when long enough."""
+    return speaker_intervals_from_segments(
+        (
+            w["index"],
+            w["offset"],
+            w["offset"] + w["length"],
+            parse_moss(w["raw"], offset=w["offset"], speaker_prefix=window_prefix(w["index"])),
+        )
+        for w in windows
+    )
+
+
+def speaker_intervals_from_segments(windows):
+    """Same as ``speaker_intervals`` for already parsed windows ``(index, lo, hi, segments)``
+    (absolute times, labels unique per window)."""
     out = {}
-    for w in windows:
-        lo, hi = w["offset"], w["offset"] + w["length"]
-        segs = [s for s in parse_moss(w["raw"], offset=w["offset"], speaker_prefix=window_prefix(w["index"]))]
-        segs = [(max(lo, s.start), min(hi, s.end), s.speaker) for s in segs]
+    for index, lo, hi, parsed in windows:
+        segs = [(max(lo, s.start), min(hi, s.end), s.speaker) for s in parsed]
         segs = [s for s in segs if s[1] > s[0]]
-        labels = {s.speaker for s in parse_moss(w["raw"], offset=w["offset"], speaker_prefix=window_prefix(w["index"]))}
+        labels = {s.speaker for s in parsed}
         for label in labels:
             own = [(a, b) for a, b, k in segs if k == label]
             others = [(a, b) for a, b, k in segs if k != label]
             clean = subtract(own, others)
             use = clean if sum(b - a for a, b in clean) >= MIN_CLEAN_S else own
-            out[label] = (w["index"], use)
+            out[label] = (index, use)
     return out
 
 
@@ -72,16 +84,27 @@ def subtract(intervals, holes):
 
 def constrained_ahc(sim: np.ndarray, groups: list[int], threshold: float) -> list[int]:
     """Average-linkage AHC; clusters containing the same group (window) never merge."""
+    return constrained_ahc_sets(sim, [{g} for g in groups], threshold)[0]
+
+
+def constrained_ahc_sets(sim: np.ndarray, groups: list[set], threshold: float) -> tuple[list[int], list[dict]]:
+    """Average-linkage AHC where item ``i`` belongs to every group in ``groups[i]``; two clusters
+    sharing any group never merge (cannot-link). Stops when the best allowed average similarity
+    is below ``threshold``. Returns (labels numbered by smallest member, merge log
+    ``[{"a": members, "b": members, "sim": average}, ...]`` in merge order)."""
     n = len(groups)
     if n == 0:
-        return []
-    uniq = {g: k for k, g in enumerate(sorted(set(groups)))}
-    member = np.zeros((n, len(uniq)), bool)
-    member[np.arange(n), [uniq[g] for g in groups]] = True
+        return [], []
+    uniq = {g: k for k, g in enumerate(sorted({g for gs in groups for g in gs}))}
+    member = np.zeros((n, max(len(uniq), 1)), bool)
+    for i, gs in enumerate(groups):
+        for g in gs:
+            member[i, uniq[g]] = True
     total = sim.astype(np.float64).copy()  # sum of pairwise similarities between clusters
     size = np.ones(n)
     alive = np.ones(n, bool)
     clusters = {i: [i] for i in range(n)}
+    log = []
     while alive.sum() > 1:
         avg = total / np.outer(size, size)
         conflict = (member.astype(int) @ member.T.astype(int)) > 0
@@ -91,6 +114,7 @@ def constrained_ahc(sim: np.ndarray, groups: list[int], threshold: float) -> lis
         if not np.isfinite(avg[i, j]) or avg[i, j] < threshold:
             break
         i, j = min(i, j), max(i, j)
+        log.append({"a": sorted(clusters[i]), "b": sorted(clusters[j]), "sim": float(avg[i, j])})
         total[i, :] += total[j, :]
         total[:, i] += total[:, j]
         size[i] += size[j]
@@ -102,7 +126,7 @@ def constrained_ahc(sim: np.ndarray, groups: list[int], threshold: float) -> lis
     for c, members in enumerate(sorted(clusters.values(), key=min)):
         for m in members:
             labels[m] = c
-    return labels
+    return labels, log
 
 
 class CamPP:
@@ -184,7 +208,7 @@ def main(argv=None):
             valid = ~np.isnan(e).any(axis=1)
             sim = np.where(np.outer(valid, valid), np.nan_to_num(e) @ np.nan_to_num(e).T, -1.0)
             lab = constrained_ahc(sim, m["groups"], thr)
-            maps[sid] = {label: f"spk{c:02d}" for label, c in zip(m["labels"], lab)}
+            maps[sid] = {label: f"spk{c:02d}" for label, c in zip(m["labels"], lab, strict=False)}
         (args.out_dir / f"speaker_map.thr{thr:g}.json").write_text(json.dumps(maps, indent=1))
         print("threshold", thr, "mean global speakers", np.mean([len(set(v.values())) for v in maps.values()]))
 

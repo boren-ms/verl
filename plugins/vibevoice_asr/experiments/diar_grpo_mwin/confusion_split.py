@@ -8,7 +8,9 @@ under the best one-to-one hyp->ref mapping over the whole session (Hungarian). `
 the same mapping chosen separately inside every 90 s window, i.e. what is left if every window
 were linked perfectly. ``cross_window`` = global - window_oracle. ``split`` = reference time not
 on the hypothesis speaker that holds most of that reference speaker (one person spread over
-several global ids); ``ids_per_ref`` = hypothesis ids holding >= 5 % of a reference speaker's time.
+several global ids); ``impure`` = hypothesis time not on the reference speaker that holds most of
+that hypothesis id (several people merged into one id; a merge-only post-process cannot lower it);
+``ids_per_ref`` = hypothesis ids holding >= 5 % of a reference speaker's time.
 Rates are % of the reference single-speaker time.
 """
 
@@ -54,6 +56,7 @@ def session(ref_segs, hyp_segs):
     cnt = np.zeros((R.shape[1], H.shape[1]))
     np.add.at(cnt, (R[ok].argmax(1), H[ok].argmax(1)), 1)
     split = (cnt.sum(1) - cnt.max(1)).sum()
+    impure = (cnt.sum(0) - cnt.max(0)).sum()
     tot_r = np.maximum(cnt.sum(1, keepdims=True), 1)
     ids = ((cnt / tot_r) >= 0.05).sum(1)[cnt.sum(1) > 0]
     w = 0
@@ -62,7 +65,7 @@ def session(ref_segs, hyp_segs):
         sl = slice(s, s + per)
         k = ok[sl]
         w += confusion(R[sl][k], H[sl][k])
-    return g, w, total, split, list(ids)
+    return g, w, total, split, list(ids), impure
 
 
 if __name__ == "__main__":
@@ -78,21 +81,22 @@ if __name__ == "__main__":
     for ds in a.datasets.split(","):
         ref = load_rttm(rttms[ds])
         for sysname in a.systems.split(","):
-            G = W = T = S = 0
+            G = W = T = S = P = 0
             ids = []
             for line in open(a.scores_root / sysname / ds / "details.jsonl"):
                 d = json.loads(line)
                 hyp = [
                     (s["Start"], s["End"], s["Speaker"]) for s in json.loads(d["raw_response"]) if s["End"] > s["Start"]
                 ]
-                g, w, t, sp, i = session(ref[d["id"]], hyp)
-                G, W, T, S = G + g, W + w, T + t, S + sp
+                g, w, t, sp, i, im = session(ref[d["id"]], hyp)
+                G, W, T, S, P = G + g, W + w, T + t, S + sp, P + im
                 ids += i
             report[ds][sysname] = {
                 "global_conf_pct": 100 * G / T,
                 "window_oracle_conf_pct": 100 * W / T,
                 "cross_window_conf_pct": 100 * (G - W) / T,
                 "split_pct": 100 * S / T,
+                "impure_pct": 100 * P / T,
                 "ids_per_ref": float(np.mean(ids)),
             }
             print(ds, sysname, {k: round(v, 2) for k, v in report[ds][sysname].items()}, flush=True)

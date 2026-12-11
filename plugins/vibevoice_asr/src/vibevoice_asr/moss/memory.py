@@ -482,11 +482,11 @@ class SessionMemory:
         return rec
 
 
-def replay(windows: list[dict]) -> list[Segment]:
-    """Recompute the global segments of a saved M3/M3b session from its raw outputs and stored exemplars.
+def replay_windows(windows: list[dict]) -> list[WindowMapping]:
+    """Recompute every window's mapping of a saved M3/M3b session from its raw outputs and stored exemplars.
 
     M3b CAM++ fallback decisions are taken from the stored ``fallback`` records (the
-    unmapped local speakers must match them).
+    unmapped local speakers must match them). Returned in window order.
     """
     out, next_global = [], 1
     for w in sorted(windows, key=lambda w: w["index"]):
@@ -503,5 +503,18 @@ def replay(windows: list[dict]) -> list[Segment]:
         if m.local_to_global != w["local_to_global"]:
             raise ValueError(f"replay mismatch in window {w['index']}: {m.local_to_global} != {w['local_to_global']}")
         next_global = m.next_global
-        out.extend(m.segments)
+        out.append(m)
     return out
+
+
+def replay(windows: list[dict]) -> list[Segment]:
+    """Global segments of a saved M3/M3b session (``replay_windows`` concatenated)."""
+    return [s for m in replay_windows(windows) for s in m.segments]
+
+
+def local_segments(m: WindowMapping) -> list[Segment]:
+    """The window's kept output with the model's *local* labels (prefix segments dropped, absolute times)."""
+    inv = {g: k for k, g in m.local_to_global.items()}
+    if len(inv) != len(m.local_to_global):
+        raise ValueError(f"local->global mapping is not one-to-one: {m.local_to_global}")
+    return [Segment(s.start, s.end, inv[s.speaker], s.text) for s in m.segments]
