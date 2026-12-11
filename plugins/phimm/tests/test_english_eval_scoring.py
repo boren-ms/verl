@@ -84,6 +84,9 @@ def test_explicit_training_mapping_wins_over_english_prefix(monkeypatch):
         "earnings21_train",
         "ls_clean_fr",
         "monsoon_en_in_hi",
+        "ami_de",
+        "earning_ja",
+        "ls_clean_train",
     ],
 )
 def test_unmapped_sources_are_rejected(source):
