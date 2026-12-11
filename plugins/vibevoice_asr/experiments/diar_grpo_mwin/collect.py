@@ -1,6 +1,6 @@
 """Collect P3-E0 numbers: M0/M2 (HF, base-model-compare) + M1/M2/M3 (vLLM) into one CSV and a markdown table.
 
-usage: python collect.py OUT_DIR
+usage: python collect.py OUT_DIR [SYSTEM,SYSTEM,...]   (table order; default M0-HF,M2-HF,M1-vLLM,M2-vLLM,M3)
 Reads base-model-compare rows from its data/all_runs.csv (M0, M2 = m2-thr0.4) and scores
 produced by ../base_model_compare/score.py under $MWIN/scores/<system>/<dataset>/.
 """
@@ -27,10 +27,12 @@ NAMES = {
 }
 M1_RUN = "mwin-moss-m1-vllm-20261210-r1"
 M3_RUN = "mwin-moss-m3-vllm-20261210-r1"
+M3B_RUN = "mwin-moss-m3b-vllm-20261210-r1"
 SYSTEMS = {  # label: (score dir, run id, raw path)
     "M1-vLLM": ("m1-vllm", M1_RUN, f"{BLOB}/results/{M1_RUN}/"),
     "M2-vLLM": ("m2-vllm-thr0.4", M1_RUN, f"{BLOB}/results/{M1_RUN}/ + {BLOB}/link/{M1_RUN}/"),
     "M3": ("m3-vllm", M3_RUN, f"{BLOB}/results/{M3_RUN}/"),
+    "M3b": ("m3b-vllm", M3B_RUN, f"{BLOB}/results/{M3B_RUN}/"),
 }
 
 
@@ -155,7 +157,7 @@ with open(out / "all_runs.csv", "w", newline="") as f:
     w.writeheader()
     for r in rows:
         w.writerow({k: round(v, 4) if isinstance(v, float) else v for k, v in r.items()})
-order = ["M0-HF", "M2-HF", "M1-vLLM", "M2-vLLM", "M3"]
+order = sys.argv[2].split(",") if len(sys.argv) > 2 else ["M0-HF", "M2-HF", "M1-vLLM", "M2-vLLM", "M3"]
 lines = [
     "| 数据集 | 系统 | DER | 漏检 | 误检 | 混淆 | cpWER | ORC-WER | 说话人数误差（有符号/绝对） | Run ID |",
     "|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
