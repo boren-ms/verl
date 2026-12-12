@@ -8,7 +8,7 @@ from pathlib import Path
 
 from omegaconf import OmegaConf
 
-from recipe.phimm.agentic.scoring import OPENLONG_SOURCES, aggregate_error_rates, score_response
+from recipe.phimm.agentic.scoring import aggregate_error_rates, score_response
 
 
 @cache
@@ -43,7 +43,7 @@ def rescore(directory, run, workers=8):
     sources = []
     extras = {"n_err": [], "n_ref": [], "asr_detail": []}
     with ProcessPoolExecutor(max_workers=workers) as pool:
-        for source in OPENLONG_SOURCES:
+        for source in ("earnings21", "earnings22", "coraal"):
             with (Path(directory) / f"{run}_{source}.jsonl").open() as stream:
                 for result in pool.map(score_saved_row, ((source, line) for line in stream), chunksize=1):
                     sources.append(source)
@@ -61,9 +61,18 @@ def main():
     args = parser.parse_args()
     for run in args.runs:
         metrics = rescore(args.directory, run, args.workers)
+        earnings = sum(metrics[f"val-core/earnings{year}/p_err/mean@1"] for year in (21, 22))
+        means = {"p_err": (earnings + metrics["val-core/coraal/p_err/mean@1"]) / 3 * 100}
+        if "val-core/openlong/macro_p_err/mean@1" in metrics:
+            means["macro_p_err"] = metrics["val-core/openlong/macro_p_err/mean@1"] * 100
         print(
             json.dumps(
-                {"run": run, "wer_percent": {key: value * 100 for key, value in metrics.items()}}, sort_keys=True
+                {
+                    "run": run,
+                    "wer_percent": {key: value * 100 for key, value in metrics.items()},
+                    "three_corpus_mean_percent": means,
+                },
+                sort_keys=True,
             ),
             flush=True,
         )
