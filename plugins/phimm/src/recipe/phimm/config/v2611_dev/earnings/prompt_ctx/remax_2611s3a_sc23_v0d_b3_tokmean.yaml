@@ -1,0 +1,18 @@
+# @package _global_
+# V0D control: only policy-gradient/KL aggregation changes to token mean.
+defaults:
+  - remax_2611s3a_sc23_v0d@_global_
+  - _self_
+
+actor_rollout_ref:
+  actor:
+    policy_loss:
+      loss_mode: gspo_tokmean
+    loss_agg_mode: token-mean
+
+asr:
+  expected_training_steps: ${trainer.total_training_steps}
+
+trainer:
+  experiment_name: v0d-b3-tokmean-600-20261212
+  total_training_steps: 600
