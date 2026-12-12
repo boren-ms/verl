@@ -19,15 +19,18 @@ def load_score_function(path, name):
     return getattr(module, name)
 
 
-def score_response(config, row, response, *, extra_info=None):
-    """Dispatch through the shared reward map and registry in both modes."""
+def reward_spec(config, source):
+    """Return the registered reward spec selected for a data source."""
     registrations = config.get("rewards", {})
-    mapping = config.get("reward_map", {})
-    source = row["data_source"]
-    name = mapping.get(source, source)
+    name = config.get("reward_map", {}).get(source, source)
     if name not in registrations:
         raise ValueError(f"No scorer for {source!r}")
-    spec = registrations[name]
+    return registrations[name]
+
+
+def score_response(config, row, response, *, extra_info=None):
+    """Dispatch through the shared reward map and registry in both modes."""
+    spec = reward_spec(config, row["data_source"])
     fn = load_score_function(spec["path"], spec["name"])
     info = dict(extra_info if extra_info is not None else row.get("extra_info", {}) or {})
     return fn(

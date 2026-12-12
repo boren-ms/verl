@@ -1,0 +1,21 @@
+# SC23 rows with Qwen3-ForcedAligner segment references for per-segment local credit.
+# Same rows and order as the source manifest; only segcredit fields are added.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/segcredit_sc23_qwenfa_20261210_v1/quartr_b2_1st74_sc23.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: quartr_b2_1st74_sc23
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
+      - segment_reference_texts
+      - boundary_word_mask
+      - segment_cut_crossing
+      - segcredit_status

@@ -17,7 +17,14 @@ from recipe.phimm.agentic.context_prompt import (
 )
 from recipe.phimm.agentic.details import expand_segments, validation_detail
 from recipe.phimm.agentic.sampling import sampling_params_for_row
-from recipe.phimm.agentic.scoring import score_response
+from recipe.phimm.agentic.scoring import reward_spec, score_response
+from recipe.phimm.agentic.segment_credit import (
+    SUPPORTED_SCORER,
+    credit_beta,
+    local_credit,
+    segment_measures,
+    segment_targets,
+)
 from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutput, DictConfigWrap, register
@@ -185,7 +192,46 @@ class ASRAgentLoop(AgentLoopBase):
         info.pop("greedy_reward", None)
         info["greedy_hyp"] = text
         result = await asyncio.to_thread(score_response, self.config, row, texts, extra_info=info)
+        segments = await asyncio.to_thread(self._segment_measures, row, texts, info)
+        if segments is not None:
+            # Per-segment greedy measures g_i for local credit; asr_vote ignores this key.
+            result = {**result, "segment_credit_greedy": segments}
         return text, result
+
+    def _segment_measures(self, row, texts, extra_info):
+        """Per-segment measures against stored segment references, or None without local credit."""
+        if not credit_beta(self.config):
+            return None
+        targets = segment_targets(row.get("extra_info"), len(texts))
+        if targets is None:
+            return None
+        spec = reward_spec(self.config, row["data_source"])
+        if spec["path"] != SUPPORTED_SCORER:
+            return None
+        kwargs = dict(spec.get("reward_kwargs", {}))
+        return [segment_measures(text, target, kwargs, extra_info) for text, target in zip(texts, targets, strict=True)]
+
+    def _segment_credit(self, row, texts, extra_info):
+        """Return per-segment local credits and their diagnostics, or None."""
+        greedy = (extra_info.get("greedy_reward") or {}).get("segment_credit_greedy")
+        if greedy is None or len(greedy) != len(texts):
+            return None
+        sampled = self._segment_measures(row, texts, extra_info)
+        if sampled is None:
+            return None
+        kwargs = dict(reward_spec(self.config, row["data_source"]).get("reward_kwargs", {}))
+        targets = segment_targets(row.get("extra_info"), len(texts))
+        credits = []
+        for r, g, target in zip(sampled, greedy, targets, strict=True):
+            credits.append(
+                {
+                    "sc_local": local_credit(r, g, kwargs),
+                    "sc_boundary_words": sum(target["mask"]),
+                    **{f"sc_r_{name}": value for name, value in r.items()},
+                    **{f"sc_g_{name}": value for name, value in g.items()},
+                }
+            )
+        return credits
 
     async def run(self, sampling_params, **kwargs):
         validate = kwargs["asr_validate"]
@@ -233,10 +279,22 @@ class ASRAgentLoop(AgentLoopBase):
             output.metrics.generate_sequences = sum(o.metrics.generate_sequences for o in outputs)
             return output
         # Main's multi-output contract keeps independent prompts/features under
-        # uid_session_segment, and applies the same outcome reward to every segment.
+        # uid_session_segment, and applies the same outcome reward R to every segment.
+        # With segment credit, segment i instead receives R + beta * local_i.
+        beta = credit_beta(self.config)
+        credits = None
+        if beta and len(outputs) > 1:
+            credits = await asyncio.to_thread(self._segment_credit, rows[0], texts, info)
         for index, output in enumerate(outputs):
             output.reward_score = float(result["score"])
             output.extra_fields["reward_extra_info"] = reward_info
+            if credits is not None:
+                output.reward_score += beta * credits[index]["sc_local"]
+                output.extra_fields["reward_extra_info"] = {
+                    **reward_info,
+                    **credits[index],
+                    "sc_reward": output.reward_score,
+                }
             output.extra_fields["asr_segment_index"] = index
             output.extra_fields["asr_num_segments"] = len(outputs)
         return outputs if len(outputs) > 1 else outputs[0]
