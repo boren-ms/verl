@@ -90,7 +90,14 @@ Formatting:
    {"ami_clean": "az://storage/container/results/ami/0.jsonl", "de_fleurs": "az://storage/container/results/de_fleurs/0.jsonl"}
    ```
 4. Run [scripts/build_openasr_xlsx.py](./scripts/build_openasr_xlsx.py). Output defaults to `tmp/openasr_report/<label>.xlsx`.
-5. Reopen the workbook and verify every eligible dataset has a WERR formula and every eligible average has a numeric WERR. Verify all three sheets, the model identity/path, and each supplied dataset result filepath; when extending, verify the earlier models' metadata is unchanged. Do not post-process delta cells into blanks. Refresh an existing report if its deltas were previously withheld.
+5. Optional significance: pass `--bootstrap-csv <bootstrap.csv>` (output of
+   `python -m recipe.phimm.analysis.bootstrap --out-csv`, see [asr-analysis](../asr-analysis/SKILL.md))
+   and, if the CSV names the model differently, `--bootstrap-target <name>`. The builder adds a
+   `bootstrap_ci` sheet (`Model, Bootstrap baseline, Scope, Baseline WER (%), Model WER (%),
+   Delta WER (pp), 95% CI low/high (pp), Significant, Source`); the `openasr` sheet layout is
+   unchanged and extending a workbook keeps earlier CI rows. The bootstrap baseline is the run
+   named in the CSV (paired per recording), which may differ from column `A`.
+6. Reopen the workbook and verify every eligible dataset has a WERR formula and every eligible average has a numeric WERR. Verify all three sheets, the model identity/path, and each supplied dataset result filepath; when extending, verify the earlier models' metadata is unchanged. Do not post-process delta cells into blanks. Refresh an existing report if its deltas were previously withheld.
 
 ### English dataset names
 

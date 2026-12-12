@@ -806,3 +806,56 @@ def test_openext_extension_preserves_metrics_metadata_and_missing_baseline(repor
     assert sheet["F52"].value is None
     assert sheet["D52"].value == pytest.approx(0.02)
     workbook.close()
+
+
+def _bootstrap_csv(path, target="B"):
+    rows = [
+        "baseline,target,corpus,n_units,baseline_wer,target_wer,delta_pp,ci95_lo_pp,ci95_hi_pp,relative_werr,"
+        "werr_ci95_lo,werr_ci95_hi,significant",
+        f"base,{target},earnings21,44,9.1,7.0,-2.1,-2.5,-1.7,23.0,19.0,27.0,True",
+        f"base,{target},coraal,271,14.7,14.0,-0.7,-0.9,0.1,4.8,-0.5,6.1,False",
+        f"base,{target},mean,,10.0,9.0,-1.0,-1.2,-0.8,10.0,8.0,12.0,True",
+        "base,other,earnings21,44,9.1,9.2,0.1,-0.1,0.3,-1.0,-3.0,1.0,False",
+    ]
+    path.write_text("\n".join(rows) + "\n")
+    return path
+
+
+def test_optional_bootstrap_ci_sheet(report, tmp_path, monkeypatch):
+    candidate = tmp_path / "candidate.json"
+    candidate.write_text(json.dumps({"earnings21": 0.07, "coraal": 0.14}))
+    ci = _bootstrap_csv(tmp_path / "bootstrap.csv")
+    output = tmp_path / "report.xlsx"
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "B", "--metrics", str(candidate), "--bootstrap-csv", str(ci),
+                                      "--out", str(output)])
+    assert report.main() == 0
+    workbook = load_workbook(output)
+    assert workbook.sheetnames == ["openasr", "model_info", "dataset_results", "bootstrap_ci"]
+    sheet = workbook["bootstrap_ci"]
+    assert [c.value for c in sheet[1]] == report.BOOTSTRAP_CI_HEADER
+    rows = list(sheet.iter_rows(min_row=2, values_only=True))
+    assert [r[2] for r in rows] == ["earnings21", "coraal", "mean"]
+    assert rows[0][:9] == ("B", "base", "earnings21", 9.1, 7.0, -2.1, -2.5, -1.7, "yes")
+    assert rows[1][8] == "no"
+    workbook.close()
+
+    # Extending keeps earlier CI rows; a model without a bootstrap CSV adds none.
+    extended = tmp_path / "extended.xlsx"
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "C", "--metrics", str(candidate), "--extend-xlsx", str(output),
+                                      "--out", str(extended)])
+    assert report.main() == 0
+    workbook = load_workbook(extended)
+    rows = list(workbook["bootstrap_ci"].iter_rows(min_row=2, values_only=True))
+    assert len(rows) == 3 and {r[0] for r in rows} == {"B"}
+    workbook.close()
+
+
+def test_bootstrap_ci_rejects_wrong_target_or_file(report, tmp_path):
+    ci = _bootstrap_csv(tmp_path / "bootstrap.csv")
+    assert len(report.load_bootstrap_ci(ci, "other")) == 1
+    with pytest.raises(ValueError, match="no bootstrap rows"):
+        report.load_bootstrap_ci(ci, "missing")
+    bad = tmp_path / "bad.csv"
+    bad.write_text("a,b\n1,2\n")
+    with pytest.raises(ValueError, match="not a bootstrap CSV"):
+        report.load_bootstrap_ci(bad, "B")

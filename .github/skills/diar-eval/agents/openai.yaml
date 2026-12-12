@@ -1,0 +1,4 @@
+interface:
+  display_name: "Diarization Eval"
+  short_description: "Protocol diarization evaluation: checks, decode, MeetEval scoring"
+  default_prompt: "Use $diar-eval to evaluate a diarization checkpoint under the asr-exp-results protocol."

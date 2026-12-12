@@ -1,6 +1,6 @@
 ---
 name: report-experiment
-description: 'Build a compact, evidence-backed PDF comparison report for verl ASR experiments focused on configuration differences, validation, and reward-core, with reproducible data and optional Obsidian updates. Use asr-detail-compare for utterance-level error review. Does not create slide decks or launch or modify experiments.'
+description: 'Write verl ASR experiment reports: the research-line `report.md` / `runs/<exp>-<date>/README.md` in asr-exp-results (purpose, config differences, main table with bootstrap CI, conclusions, GPU hours, run IDs and result paths), or a compact evidence-backed PDF comparison of configuration differences, validation and reward-core. Obsidian updates are optional and only on request. Use asr-analysis for CIs / error breakdowns and asr-detail-compare for utterance-level review. Does not create slide decks or launch or modify experiments.'
 ---
 
 # Report Experiment — Evidence Report
@@ -13,14 +13,38 @@ evidence-backed **report package** centered on three questions:
 3. **How do comparable `reward-core/*` components change over optimizer steps?**
 
 Keep experiment access read-only: do not edit recipes, launch jobs, or stop
-runs. The default deliverable is a verified, compact `report.pdf` containing
+runs.
+
+## Research-line reports (asr-exp-results) — default for research lines
+
+When the work belongs to a research line in `asr-exp-results/<line>/` (anything
+dispatched with a line name, or results written under `runs/`), write
+`runs/<exp>-<YYYYMMDD>/README.md`, update `<line>/report.md` and the `INDEX.md`
+row, following [research-line report template](references/research-line-report.md):
+
+1. Purpose and baseline (run + step), with the continue / stop condition.
+2. Difference-only config table (effective keys).
+3. Main table with paired-bootstrap 95% CI per dataset and for the macro mean
+   (`python -m recipe.phimm.analysis.bootstrap`, see [asr-analysis](../asr-analysis/SKILL.md)),
+   plus the scorer / normalizer version (numbers before `de22ea9a` / `ab6d6ee9`
+   are not comparable with later ones).
+4. Conclusions tied to numbers; gaps named, never filled.
+5. GPU hours and pool state; run IDs, checkpoint, exact result paths, code commit.
+
+Write these in Chinese; keep code, paths and metric names unchanged. The PDF
+package below is only produced when the user asks for a PDF or a
+multi-run W&B trajectory comparison.
+
+## PDF comparison package
+
+The PDF deliverable is a verified, compact `report.pdf` containing
 only configuration differences, validation, and `reward-core`, plus the full
 evidence package, key figures, and non-redundant comparison tables. Read
 [compact PDF layout](references/compact-pdf-layout.md) before rendering the
-PDF. This skill does not generate PPTX or depend on a presentation workflow. Use
-[obsidian-research-notes](../obsidian-research-notes/SKILL.md) to update the
-research note and affected daily homepage automatically, unless the user opts
-out of vault updates or requests report artifacts only. These handoffs do not
+PDF. This skill does not generate PPTX or depend on a presentation workflow.
+Updating an Obsidian research note via
+[obsidian-research-notes](../obsidian-research-notes/SKILL.md) is optional: do
+it only when the user asks for a vault update. These handoffs do not
 authorize Git commit/push or other remote publication; those require separate
 user authorization. When asked only to edit this skill, change its instructions
 without generating reports or editing the vault.
@@ -71,8 +95,8 @@ numeric and figure checks. If validation coverage is unchanged, return a recorde
 result and the existing verified paths without repeating successful rendering,
 vault edits or chat presentation; retry incomplete stages even if inputs have
 not changed. A newly delivered package still requires the inline
-Validation/config presentation and the normal Obsidian handoff unless opted out;
-refresh the same note rather than creating one per pass.
+Validation/config presentation; when a vault note was requested, refresh the
+same note rather than creating one per pass.
 
 Return the input fingerprint, evidence coverage, artifact paths, verification,
 delivery and vault status to the monitor. Preserve partial failures for retry;
@@ -430,9 +454,10 @@ After PDF verification, perform the in-chat presentation before delivery:
 - cross-check the inline values and image paths against `evidence.json` and
   the saved figure/data files, and still return the normal artifact links.
 
-## 5. Update the research note and daily homepage
+## 5. Optional: update the research note and daily homepage
 
-After `report.pdf`, the evidence package, and key figures pass verification, invoke
+Only when the user asks for a vault update: after `report.pdf`, the evidence
+package, and key figures pass verification, invoke
 [obsidian-research-notes](../obsidian-research-notes/SKILL.md). Keep vault
 organization and publication rules in that skill rather than duplicating them
 here. Supply:
@@ -459,6 +484,6 @@ Before delivery, verify the note links and copied report dependencies resolve,
 the note metrics agree with the verified PDF/evidence, and the affected daily
 entry points to the refreshed report. Include both note links with the report
 artifacts and state whether vault changes are local, committed, or pushed.
-If the user opted out, skip the handoff; if the vault is unavailable, deliver
+Without a vault request, skip the handoff; if the vault is unavailable, deliver
 the verified report and explicitly record the incomplete note handoff rather
 than claiming it succeeded.

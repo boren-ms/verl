@@ -16,12 +16,14 @@ Metrics layout (`openasr` sheet):
   Row 46-51 : expansion datasets with per-language avg rows (zh, vi)
   Row 52 : avg (OpenExt numeric mean of available language means)
   Column(s) after the last model column: WERR = 1 - <model>/Baseline for each model column.
-Additional sheets: `model_info` and `dataset_results`.
+Additional sheets: `model_info` and `dataset_results`; optional `bootstrap_ci` with paired-bootstrap
+WER differences and 95% CIs read from `python -m recipe.phimm.analysis.bootstrap --out-csv`.
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import math
 import re
@@ -234,6 +236,10 @@ MODEL_INFO_FIELDS = [
 ]
 MODEL_INFO_HEADER = ["Model", *[title for _, title in MODEL_INFO_FIELDS]]
 DATASET_RESULTS_HEADER = ["Model", "Dataset", "Result filepath"]
+BOOTSTRAP_CI_HEADER = [
+    "Model", "Bootstrap baseline", "Scope", "Baseline WER (%)", "Model WER (%)", "Delta WER (pp)",
+    "95% CI low (pp)", "95% CI high (pp)", "Significant", "Source",
+]
 
 
 def _load_string_mapping(path: Path) -> Dict[str, str]:
@@ -304,6 +310,69 @@ def read_existing_metadata(path: Path) -> Tuple[Dict[str, Dict[str, str]], Dict[
     return info, results
 
 
+def load_bootstrap_ci(path: Path, target: str) -> List[Dict[str, object]]:
+    """Rows for ``target`` from a ``recipe.phimm.analysis.bootstrap`` CSV (delta = target - baseline)."""
+    with Path(path).open(newline="") as stream:
+        reader = csv.DictReader(stream)
+        required = {"baseline", "target", "corpus", "delta_pp", "ci95_lo_pp", "ci95_hi_pp"}
+        missing = required - set(reader.fieldnames or [])
+        if missing:
+            raise ValueError(f"{path}: not a bootstrap CSV, missing columns {sorted(missing)}")
+        rows = [r for r in reader if r["target"] == target]
+    if not rows:
+        raise ValueError(f"{path}: no bootstrap rows with target {target!r}")
+    out = []
+    for r in rows:
+        lo, hi = float(r["ci95_lo_pp"]), float(r["ci95_hi_pp"])
+        out.append({
+            "baseline": r["baseline"], "scope": dataset_key(r["corpus"]),
+            "baseline_wer": float(r["baseline_wer"]) if r.get("baseline_wer") else None,
+            "target_wer": float(r["target_wer"]) if r.get("target_wer") else None,
+            "delta_pp": float(r["delta_pp"]), "lo": lo, "hi": hi,
+            "significant": "yes" if lo > 0 or hi < 0 else "no", "source": str(path),
+        })
+    return out
+
+
+def _write_bootstrap_sheet(wb, columns, bootstrap_ci) -> None:
+    unknown = set(bootstrap_ci) - {label for label, _ in columns}
+    if unknown:
+        raise ValueError(f"Bootstrap CI references unknown models: {sorted(unknown)}")
+    sheet = wb.create_sheet("bootstrap_ci")
+    sheet.append(BOOTSTRAP_CI_HEADER)
+    for label, _ in columns:
+        for r in bootstrap_ci.get(label, []):
+            sheet.append([label, r["baseline"], r["scope"], r["baseline_wer"], r["target_wer"], r["delta_pp"],
+                          r["lo"], r["hi"], r["significant"], r["source"]])
+    sheet.freeze_panes = "A2"
+    for cell in sheet[1]:
+        cell.font = Font(bold=True)
+        cell.fill = HEADER_FILL
+    for row in sheet.iter_rows(min_row=2):
+        for cell in row[3:8]:
+            cell.number_format = "0.000"
+    for column in sheet.columns:
+        width = min(90, max(14, max(len(str(cell.value or "")) for cell in column) + 2))
+        sheet.column_dimensions[get_column_letter(column[0].column)].width = width
+
+
+def read_existing_bootstrap(path: Path) -> Dict[str, List[Dict[str, object]]]:
+    wb = load_workbook(path, data_only=True)
+    try:
+        if "bootstrap_ci" not in wb.sheetnames:
+            return {}
+        sheet = wb["bootstrap_ci"]
+        if [cell.value for cell in sheet[1]] != BOOTSTRAP_CI_HEADER:
+            raise ValueError(f"{path}: incompatible bootstrap_ci header")
+        out: Dict[str, List[Dict[str, object]]] = {}
+        keys = ["baseline", "scope", "baseline_wer", "target_wer", "delta_pp", "lo", "hi", "significant", "source"]
+        for label, *values in sheet.iter_rows(min_row=2, values_only=True):
+            out.setdefault(label, []).append(dict(zip(keys, values)))
+        return out
+    finally:
+        wb.close()
+
+
 def _ml_layout() -> Tuple[List[Tuple[str, str]], int]:
     """Return ((row_kind, label), ...) starting at row ML_START and the ml-avg row.
 
@@ -350,8 +419,13 @@ def build_workbook(
     out_path: Path,
     model_info: Optional[Dict[str, Dict[str, str]]] = None,
     dataset_results: Optional[Dict[str, Dict[str, str]]] = None,
+    bootstrap_ci: Optional[Dict[str, List[Dict[str, object]]]] = None,
 ) -> None:
-    """``columns`` is a list of (label, metrics_dict). The first is the baseline (column B)."""
+    """``columns`` is a list of (label, metrics_dict). The first is the baseline (column B).
+
+    ``bootstrap_ci`` (optional) maps a model label to rows from :func:`load_bootstrap_ci`;
+    when any row is present, a ``bootstrap_ci`` sheet is added. The ``openasr`` sheet is unchanged.
+    """
 
     # Retired dataset rows are excluded from report metrics and result-path metadata.
     columns = [(label, {ds: value for ds, value in metrics.items()
@@ -576,6 +650,8 @@ def build_workbook(
         ws.conditional_formatting.add(rng, rule)
 
     _write_metadata_sheets(wb, columns, model_info or {}, dataset_results or {})
+    if bootstrap_ci and any(bootstrap_ci.values()):
+        _write_bootstrap_sheet(wb, columns, bootstrap_ci)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(out_path)
 
@@ -597,6 +673,11 @@ def parse_args() -> argparse.Namespace:
             "The sheet layout must match the template."
         ),
     )
+    p.add_argument(
+        "--bootstrap-csv",
+        help="Optional paired-bootstrap CSV (recipe.phimm.analysis.bootstrap --out-csv); adds a bootstrap_ci sheet.",
+    )
+    p.add_argument("--bootstrap-target", help="Target name in the bootstrap CSV (default: the model label).")
     p.add_argument("--out", help="Output xlsx path (default: tmp/openasr_report/<label>.xlsx).")
     return p.parse_args()
 
@@ -671,11 +752,12 @@ def main() -> int:
     if args.extend_xlsx:
         columns = read_existing_xlsx(Path(args.extend_xlsx))
         model_info, dataset_results = read_existing_metadata(Path(args.extend_xlsx))
+        bootstrap_ci = read_existing_bootstrap(Path(args.extend_xlsx))
         if not columns:
             print(f"[warn] could not parse {args.extend_xlsx}; using baseline only.", file=sys.stderr)
     else:
         columns = []
-        model_info, dataset_results = {}, {}
+        model_info, dataset_results, bootstrap_ci = {}, {}, {}
 
     if not columns:
         baseline_metrics = BASELINE_METRICS
@@ -693,11 +775,15 @@ def main() -> int:
             _load_string_mapping(Path(args.dataset_results))
         )
 
+    if args.bootstrap_csv:
+        bootstrap_ci[args.label] = load_bootstrap_ci(Path(args.bootstrap_csv), args.bootstrap_target or args.label)
+
     out_path = Path(
         args.out
         or f"tmp/openasr_report/{args.label.replace('/', '_').replace('@', '_')}.xlsx"
     )
-    build_workbook(columns, out_path, model_info=model_info, dataset_results=dataset_results)
+    build_workbook(columns, out_path, model_info=model_info, dataset_results=dataset_results,
+                   bootstrap_ci=bootstrap_ci)
     print(out_path)
     return 0
 

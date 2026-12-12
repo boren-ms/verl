@@ -1,0 +1,4 @@
+interface:
+  display_name: "ASR Analysis"
+  short_description: "Bootstrap CIs, D/S/I, cut bins, long-form and diarization scoring"
+  default_prompt: "Use $asr-analysis to add paired-bootstrap CIs and error breakdowns from existing evaluation outputs."
