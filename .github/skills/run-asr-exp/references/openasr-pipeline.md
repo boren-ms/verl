@@ -5,18 +5,18 @@ in [SKILL.md](../SKILL.md). Training includes final export, full evaluation and
 Excel comparison by default unless explicitly disabled; other requests retain
 their stated stages:
 
-`optional training -> requested or final complete checkpoint -> verified HF export -> full evaluation -> Excel comparison/table image -> report-experiment report package`.
+`optional training -> requested or final complete checkpoint -> verified HF export -> full evaluation -> Excel comparison -> requested report package`.
 
 For an evaluation-only request recover producer config, base model, rank/alpha,
 topology and output root from checkpoint provenance. Default eval config is
 `recipe/phimm/config/v2611_dev/eval/eval_openfull_zip.yaml`, covering OpenEN,
 OpenML, OpenLong and Chinese/Vietnamese OpenExt. Set its required model path to
 the verified export, experiment name to a unique candidate identity and topology
-to the producer's verified node/GPU counts. Preserve explicitly narrower suites;
+to 1x8 for inference evaluation. Preserve explicitly narrower suites;
 do not treat the English/ML-only `eval_2609r2_openall_zip.yaml` as full coverage.
 Default
-report root is `tmp/experiment_reports/<train-stem>_step<step>/`, with timestamped
-refresh directories. Never
+report root is `/home/boren/code/asr-exp-results/<线名>/runs/<实验>-<日期>/`,
+with timestamped refresh directories. Never
 stop or change source training to evaluate a complete checkpoint.
 
 ## State and checkpoint selection
@@ -101,10 +101,9 @@ audio: inspect manifest rows and verify a byte-range read for new ZIP manifests.
 
 ## Evaluation and reporting
 
-Default evaluation topology is the producer's effective `trainer.nnodes`, not
-the eval YAML default, pool-name count or currently idle node count; changing it
-requires authorization. Require the selected evaluation pool and required GPU
-Ray nodes to be available. Source training on separate capacity may continue.
+Inference evaluation uses 1x8. Require the selected evaluation pool and all
+requested GPU Ray nodes to be available. Source training on separate capacity
+may continue. Run preflight before submission and wait_job.py afterward.
 Submit the exact eval YAML and verified HF export with candidate-specific name,
 `trainer.resume_mode=disable`, verified topology, and
 `actor_rollout_ref.model.lora_rank=0` for a merged model. Reconcile but do not
@@ -112,36 +111,19 @@ await prefetch. Verify runtime topology and require final `p_err` metrics and
 exact detail artifacts for every configured dataset, with Ray `SUCCEEDED`.
 Preserve explicitly requested extra datasets separately from canonical rows.
 
-For reporting, preserve these state-directory inputs:
+For reporting, preserve metrics, exact detail-result paths, producer/evaluation
+configs, source/snapshot revisions, checkpoint step and run/submission identities
+under the result directory. Update the research line README.md and INDEX.md.
+Every number needs its run ID and source path. Record scorer/normalization
+versions; use `asr-analysis` for paired bootstrap CI before claiming improvement.
 
-- `metrics.json`: candidate `val-aux/<source>/p_err/mean@1` fractions.
-- `model_info.json`: export URI, eval config, pool, Ray ID, W&B URL and revision.
-- `dataset_results.json`: canonical dataset key to exact detail-result file.
-- Effective producer/evaluation configs, exact comparison/reference run
-  identities, full validation and `reward-core` histories, and collection time.
+Use [openasr-report](../../openasr-report/SKILL.md) for the enabled final Excel
+comparison, preserving the user's reference, missing values and coverage limits.
+Use [report-experiment](../../report-experiment/SKILL.md) for requested report
+packages. Screenshots, curves, PDF and Obsidian handoff are optional unless
+requested; apply the research line's report template. Do not invent a baseline
+or launch extra evaluations just to fill a comparison.
 
-Resolve canonical identities from composed manifests; do not alias cleaned and
-uncleaned or short and long datasets by name. Use
-[openasr-report](../../openasr-report/SKILL.md) for the canonical Excel workbook
-and verified full table image, with the user's reference or its documented
-supplied baseline when none was identified. Preserve missing reference values
-and provenance limits; candidate coverage must still be complete. Deliver the
-workbook, include the full table figure in the final report PDF and embed it in
-the final chat response beside the `.xlsx` link and verified validation trajectory
-figures, including all canonical dataset and summary rows. Display both the
-Excel table and validation figures inline. Split the table across readable
-images/pages when necessary. Use
-[report-experiment](../../report-experiment/SKILL.md) for the verified PDF,
-Markdown, evidence, figures and data package, inline validation/config
-presentation, and Obsidian handoff unless opted out. Use only identified
-comparison/reference runs; if the comparison input is missing, record it as
-pending and continue monitoring rather than inventing a baseline. Preserve
-standalone evaluation metrics and details even when comparison is pending.
-Invoke reporting when any new or corrected completed validation is ready under
-[monitor-recover.md](monitor-recover.md), rather than on every 30-minute health
-check. Before completion, ensure final validation is covered by the delivered
-report; reuse it if coverage is already current. Verify report artifacts and
-model/result metadata.
 Complete the requested pipeline
 only when every requested stage is verified, including training reaching `T`
 under the shared completion rule when training was requested. Evaluation and

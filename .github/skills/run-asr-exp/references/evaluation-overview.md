@@ -1,10 +1,8 @@
 # Evaluation overview on status updates
 
-For ASR experiment monitoring, lead each delivered update with a compact table
-figure comparing the identified experiments and baseline, then show the validation
-trajectory figures. Honor an explicit different presentation or figure opt-out.
-This requirement formats existing evidence; editing the skill does not launch
-jobs, create timers, rerun evaluation or change evaluation scope.
+Use this optional view when a visual status comparison is requested.
+Routine updates may use concise text or Markdown tables. Editing this skill
+does not launch jobs, create timers, rerun evaluation or change scope.
 
 ## Columns and rows
 
@@ -95,14 +93,10 @@ training progress, evidence times, generation time and caveats. Persist the poli
 and output paths in monitor state and its execution prompt so later turns retain
 the requirement. Reuse an existing renderer when it satisfies this contract.
 
-Regenerate after collecting current evidence on every monitor pass, even when
-scores remain pending or unchanged. Check values against the saved evidence and
-inspect the image for clipping and legibility. Embed the overview PNG first in
-the same-chat reply using its absolute path, followed by both the per-dataset and
-macro WER figures. Record delivery separately from full-report cursors. If the
-source or renderer fails, explain the concrete failure and label any retained
-figure with its last verified evidence time; keep authorized health/recovery work
-moving.
+When this view is requested, regenerate after collecting current evidence,
+check values and image legibility, and retain exact source timestamps.
+Include figures at the requested cadence; unchanged scores do not require new
+screenshots. Rendering failure must not stop health checks or cleanup.
 
 This status table does not trigger a workbook/PDF report refresh by itself or
 replace the canonical full evaluation workbook/table and the

@@ -181,13 +181,22 @@ submitter sets source paths for its driver and workers, but editable registratio
 is still needed for Hydra plugin discovery. Do not replace Ray in a running
 cluster. Verify an import, targeted test or generated artifact as appropriate.
 
-Native pools also do not inherit W&B credentials from local rcall config.
-For W&B-enabled training, set `WANDB_BASE_URL`, `WANDB_ENTITY` and the intended
-project, with `WANDB_API_KEY` supplied through an existing namespace Secret
-reference in the workload environment. Never put the key in saved JSON or logs.
-Verify the effective `trainer.project_name` because the tracker passes it to
-`wandb.init`; `WANDB_PROJECT` alone does not override it. Check credential
-presence without printing its value.
+Native pools do not inherit W&B credentials from local rcall config. Use
+`WANDB_BASE_URL=https://msaip.wandb.io` and `WANDB_ENTITY=genai`; the public
+endpoint can be unreachable and the default entity can be read-only.
+Supply `WANDB_API_KEY` through an existing namespace Secret reference, never
+literal saved JSON or logs. See [job-tools.md](references/job-tools.md) for
+the environment example and console fallback `trainer.logger=[console]`.
+Verify `trainer.project_name`; `WANDB_PROJECT` alone does not override it.
+
+Before **every submission**, run `scripts/preflight.py --pool <POOL>
+--snapshot <BPUSH_SNAPSHOT_SHA> --nnodes <N> --gpus <GPUS_PER_NODE>` locally.
+It checks every pool pod, editable source, snapshot, Ray GPUs and W&B presence;
+`--fix` repairs editable registration after resume. After submission, use
+`scripts/wait_job.py --pool <POOL> --submission-id <ID>`. For final jobs on
+exclusively assigned pools named in the worker spec, add `--then-pause <POOL>`.
+Read [job-tools.md](references/job-tools.md) for exact commands, exit codes,
+mock-only verification and occupancy limits. Use `run-asr-exp` for submission.
 
 ## Validate the image when requested
 

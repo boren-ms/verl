@@ -9,6 +9,9 @@ Compute a compact delta between a verl RL checkpoint and a baseline checkpoint o
 
 This avoids downloading the full ~18GB checkpoint over the WAN — only the delta (~600MB for ~40 changed LoRA-target tensors) needs to cross the network.
 
+The dependency `scripts/ckpt_delta.py` is restored from Git commit
+`2c1091424` (identical script blob also present at `267b1f501`).
+
 ## When to Use
 
 - A new verl RL checkpoint exists on orng blob and you need it locally.
@@ -44,17 +47,17 @@ This avoids downloading the full ~18GB checkpoint over the WAN — only the delt
 
 ```bash
 bpush <NODE>
-brix ls '<NODE>' 2>&1
+picker brix pools -a -c prod-westus2-cw-6 -n boren '<NODE>' 2>&1
 ```
 
-Confirm node is Ready. If paused, `brix resume <NODE>` and poll until Ready.
+Confirm node is Ready. If an explicitly authorized pool is paused, use `picker brix resume -c prod-westus2-cw-6 -n boren <NODE>` and poll until Ready; follow `remote-development` for ownership checks.
 
 #### Step 2 — Download both checkpoints + run diff on remote
 
-Run this as a single `brix ssh` command. All blob operations use `az storage blob --auth-mode login` (brix nodes have no `bbb` credentials or IMDS).
+Run this as a single `picker brix ssh -c prod-westus2-cw-6 -n boren` command. All blob operations use `az storage blob --auth-mode login` (brix nodes have no `bbb` credentials or IMDS).
 
 ```bash
-brix ssh <NODE> -- 'bash -l -c "
+picker brix ssh -c prod-westus2-cw-6 -n boren <NODE> -- 'bash -l -c "
 set -euo pipefail
 WORK=/tmp/ckpt_delta
 ACCT=orngwus2cresco
@@ -89,7 +92,7 @@ ls -lh \$WORK/<DELTA_NAME>
 #### Step 3 — Upload delta to blob
 
 ```bash
-brix ssh <NODE> -- 'bash -l -c "
+picker brix ssh -c prod-westus2-cw-6 -n boren <NODE> -- 'bash -l -c "
 az storage blob upload --auth-mode login --account-name orngwus2cresco --container-name data \
   --name \"<new_blob_path_under_container>/<DELTA_NAME>\" \
   --file /tmp/ckpt_delta/<DELTA_NAME> --overwrite -o none
@@ -104,7 +107,7 @@ echo UPLOAD_DONE
 On the same remote node, split the delta into ≤48MB parts and upload to blob:
 
 ```bash
-brix ssh <NODE> -- 'bash -l -c "
+picker brix ssh -c prod-westus2-cw-6 -n boren <NODE> -- 'bash -l -c "
 set -euo pipefail
 WORK=/tmp/ckpt_delta
 ACCT=orngwus2cresco
@@ -248,7 +251,7 @@ print(f'OK: all {len(a_sd)} tensors match')
 
 ```bash
 # Remote: remove tmp files
-brix ssh <NODE> -- 'rm -rf /tmp/ckpt_delta'
+picker brix ssh -c prod-westus2-cw-6 -n boren <NODE> -- 'rm -rf /tmp/ckpt_delta'
 
 # Blob: optionally remove split directory
 # bbb rmtree az://orngwus2cresco/data/<new_blob_path_under_container>/<DELTA_NAME_no_ext>_split/

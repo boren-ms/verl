@@ -1,6 +1,6 @@
 ---
 name: inhouse-tiers-eval
-description: Evaluate the multilingual inhouse dtest TER/EER suites for one Tier, a selected subset, or all four Tiers; monitor or recover that scope and report verified saved results as locale-average RER tables, Excel and PDF. Use enus-dtest-eval for the separate EN-US five-dataset suites.
+description: Evaluate the multilingual inhouse dtest TER/EER suites for one Tier, a selected subset, or all four Tiers; monitor or recover that scope and report verified saved results as locale-average RER tables, Excel and PDF.
 ---
 
 # Inhouse Tier TER/EER evaluation and report

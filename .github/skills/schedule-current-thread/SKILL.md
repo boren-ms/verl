@@ -1,6 +1,6 @@
 ---
 name: schedule-current-thread
-description: 默认使用本地 cron 和 codex queue，在当前 chat/session/thread 内创建或更新定时跟进任务，结合会话目标生成执行 prompt，并在触发时按最新实际状态回复同一 thread。适用于定时检查、提醒、监控和继续当前工作；仅要求编写或 review skill/prompt 时不激活任务。
+description: 仅用于 Codex 桌面线程，Orca bot/worker 不用。默认使用本地 cron 和 codex queue，在当前 chat/session/thread 内创建或更新定时跟进任务；Orca 由 worker 用 wait_job.py 等待，派活 bot 用 Orca automation 定时回报。仅编写或 review skill/prompt 时不激活任务。
 ---
 
 # 当前 thread 定时任务

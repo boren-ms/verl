@@ -25,20 +25,20 @@ Do NOT use this for many small files — plain `bbb sync --concurrency N` is alr
 ### 0. Pick an in-region remote node
 
 ```bash
-brix pools --all 2>&1 | grep Ready | head
+picker brix pools --all -c prod-westus2-cw-6 -n boren 2>&1 | grep Ready | head
 ```
 
 Pick any Ready `verl-n1-*` node in `prod-westus2-*` (same region as orng). Confirm tools:
 
 ```bash
-brix ssh <NODE> -- 'which azcopy az; az account show -o tsv --query name'
+picker brix ssh -c prod-westus2-cw-6 -n boren <NODE> -- 'which azcopy az; az account show -o tsv --query name'
 ```
 
 Remote auth: `az` CLI is logged in as a service principal on the node. `azcopy login --login-type=MSI` does NOT work (IMDS blocked), and `blobfile`/`bbb` on the node have no credentials. Use `az storage blob ... --auth-mode login`, which uses the SP token.
 
 ### 1. Remote: download, split, upload parts
 
-Write this script and run via `brix ssh <NODE> -- 'bash /tmp/remote_split.sh'`:
+Write this script and run via `picker brix ssh -c prod-westus2-cw-6 -n boren <NODE> -- 'bash /tmp/remote_split.sh'`:
 
 ```bash
 #!/usr/bin/env bash
@@ -131,7 +131,7 @@ mv /tmp/delta_dl/delta.md5 ~/data/ckp/<run>/<step>/delta.md5
 
 ```bash
 # remote tmp
-brix ssh <NODE> -- 'rm -rf /tmp/delta_xfer /tmp/remote_split.sh'
+picker brix ssh -c prod-westus2-cw-6 -n boren <NODE> -- 'rm -rf /tmp/delta_xfer /tmp/remote_split.sh'
 # blob splits (optional — keep if you'll re-pull again)
 bbb rmtree az://orngwus2cresco/.../delta_split/
 ```
