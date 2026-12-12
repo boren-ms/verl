@@ -3,7 +3,7 @@
 #   1. export global_step_STEP of p3v3-<TAG>-20261211-<REV> (gather shards via Blob, merge LoRA)  [training pool]
 #   2. PX decoding x2 (SHARD_SEED 1,2) + M2 linking on the eval pool (serialized with flock)          [eval pool]
 #   3. local scoring (score.py) of both runs on DATASETS
-# usage: [SCORE_ONLY=1] p3v3_ckpt_eval.sh TAG(rmain|rwin) STEP DATASETS [REV]
+# usage: [SCORE_ONLY=1] [SKIP_EXPORT=1] p3v3_ckpt_eval.sh TAG(rmain|rwin) STEP DATASETS [REV]
 set -euo pipefail
 TAG=$1 STEP=$2 DS=$3 REV=${4:-r3}
 RUN=p3v3-$TAG-20261211-$REV
@@ -14,8 +14,10 @@ BL=az://orngwus2cresco/data/boren/data/verl/vibevoice_asr/diar-grpo-mwin
 M=/home/boren/data/mwin
 PREFIX=p3v3-$TAG-s$STEP
 if [ -z "${SCORE_ONLY:-}" ]; then
+if [ -z "${SKIP_EXPORT:-}" ]; then  # SKIP_EXPORT: export already on Blob (training pool may be paused)
 echo "EXPORT $RUN s$STEP $(date -u +%H:%M:%S)"
 "$X/p3v3_export_ckpt.sh" p3v3-$TAG-n2-critical $RUN $STEP | tail -2
+fi
 echo "DECODE $PREFIX $(date -u +%H:%M:%S)"
 $C $EVAL_POD -- "bash -lc 'bbb sync $BL/p3v3/export/$RUN-s$STEP/ /root/data/lrl/export/$RUN-s$STEP/ > /dev/null 2>&1; \
   flock /root/data/lrl/eval.lock bash /root/code/verl/plugins/vibevoice_asr/experiments/diar_grpo_mwin/p3v3_eval.sh \
