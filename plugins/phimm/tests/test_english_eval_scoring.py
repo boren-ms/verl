@@ -304,3 +304,23 @@ def test_coraal_audit_checks_pooled_not_macro(tmp_path, monkeypatch):
     assert result["candidate"]["logged_value"] == 1 / 701
     metrics["metrics"]["val-core/coraal/p_err/mean@1"] = 1 / 8
     assert audit.audit_one(reference, "OpenLong", settings, {}, metrics, current)["candidate_status"] == "MISMATCH"
+
+
+def test_rescore_cli_preserves_pooled_results_without_macro(monkeypatch, capsys):
+    import sys
+
+    from recipe.phimm.tools import openlong_rescore as tool
+
+    metrics = aggregate_error_rates(
+        ["earnings21", "earnings22", "coraal"],
+        {"n_err": [1, 2, 3], "n_ref": [10, 10, 10]},
+    )
+    monkeypatch.setattr(tool, "rescore", lambda *args: metrics)
+    monkeypatch.setattr(sys, "argv", ["openlong_rescore", "unused", "first", "second"])
+    tool.main()
+    results = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [row["run"] for row in results] == ["first", "second"]
+    for row in results:
+        assert row["three_corpus_mean_percent"] == {"p_err": pytest.approx(20)}
+        assert row["wer_percent"]["val-core/coraal/p_err/mean@1"] == 30
+        assert_removed_metrics_absent(row["wer_percent"])

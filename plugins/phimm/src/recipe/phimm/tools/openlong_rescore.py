@@ -65,6 +65,7 @@ def main():
         means = {
             metric: (earnings + metrics[f"val-core/coraal/{metric}/mean@1"]) / 3 * 100
             for metric in ("p_err", "macro_p_err")
+            if f"val-core/coraal/{metric}/mean@1" in metrics
         }
         print(
             json.dumps(
