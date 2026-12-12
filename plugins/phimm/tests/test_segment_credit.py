@@ -288,7 +288,8 @@ def test_beta_zero_matches_existing_shared_reward(credit_loop):
     ]
 
 
-def test_positive_beta_adds_each_segments_own_credit(credit_loop):
+@pytest.mark.parametrize("beta", [0.5, 1.0])
+def test_positive_beta_adds_each_segments_own_credit(credit_loop, beta):
     loop, rows, hyps = credit_loop
     _, shared_outputs = run_training(loop, rows, None)
     # Greedy and sampled decodes share the mocked tokens: make greedy differ.
@@ -303,13 +304,13 @@ def test_positive_beta_adds_each_segments_own_credit(credit_loop):
         return original(tokens, **kwargs)
 
     loop.tokenizer.decode = decode
-    greedy, outputs = run_training(loop, rows, 0.5)
+    greedy, outputs = run_training(loop, rows, beta)
     assert len(greedy["segment_credit_greedy"]) == 2
     first, second = (o.extra_fields["reward_extra_info"] for o in outputs)
     assert first["sc_local"] == pytest.approx(0.05)  # identical words; only absolute lang/fmt terms remain
     assert second["sc_local"] < 0  # sampled "on a mat" is worse than greedy "on the mat"
     shared = first["score"]
     for output, extra in zip(outputs, (first, second), strict=True):
-        assert output.reward_score == pytest.approx(shared + 0.5 * extra["sc_local"])
+        assert output.reward_score == pytest.approx(shared + beta * extra["sc_local"])
         assert extra["sc_reward"] == output.reward_score
         assert json.dumps(extra["sc_g_word"]) == "1.0"

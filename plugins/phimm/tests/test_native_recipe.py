@@ -109,6 +109,38 @@ def test_two_response_presets_preserve_contiguous23_training(compose_recipe, mod
     assert config.trainer.experiment_name == name
 
 
+@pytest.mark.parametrize("nnodes", [1, 2])
+def test_segment_credit_beta_one_only_changes_beta_and_identity(compose_recipe, nnodes):
+    original_name = "remax_2611s3a_org_sc23_v2d_eurs_segcredit"
+    overrides = [f"trainer.nnodes={nnodes}"]
+    original = compose_recipe(kind="earnings", name=f"prompt_ctx/{original_name}", overrides=overrides)
+    variant = compose_recipe(kind="earnings", name=f"prompt_ctx/{original_name}_b10", overrides=overrides)
+    OmegaConf.resolve(original)
+    OmegaConf.resolve(variant)
+    assert original.asr.segment_credit.beta == 0.5
+    assert variant.asr.segment_credit.beta == 1.0
+    assert variant.trainer.experiment_name == f"{original_name}_b10"
+    assert variant.data.train_batch_size == variant.actor_rollout_ref.actor.ppo_mini_batch_size == 128
+    assert variant.actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu == 4
+    assert variant.actor_rollout_ref.actor.use_dynamic_bsz
+    assert variant.trainer.nnodes == nnodes
+    assert variant.trainer.n_gpus_per_node == 8
+    assert variant.actor_rollout_ref.rollout.n == 8
+    assert variant.trainer.total_epochs == 1
+    assert variant.trainer.total_training_steps == variant.asr.expected_training_steps == 1367
+    assert variant.trainer.test_freq == 200
+    original_values = OmegaConf.to_container(original)
+    variant_values = OmegaConf.to_container(variant)
+    original_values["asr"]["segment_credit"]["beta"] = 1.0
+    for key in ("experiment_name", "default_local_dir", "default_hdfs_dir", "validation_data_dir"):
+        original_values["trainer"][key] = variant_values["trainer"][key]
+    original_values["asr"]["validation_remote_dir"] = variant_values["asr"]["validation_remote_dir"]
+    original_values["actor_rollout_ref"]["rollout"]["trace"]["experiment_name"] = variant_values["actor_rollout_ref"][
+        "rollout"
+    ]["trace"]["experiment_name"]
+    assert original_values == variant_values
+
+
 def test_five_segment_text_preset_matches_unique_window_budget(compose_recipe):
     name = "remax_earnings_short_contiguous5_text_history4"
     config = compose_recipe(kind="earnings", name=f"prompt_ctx/{name}")

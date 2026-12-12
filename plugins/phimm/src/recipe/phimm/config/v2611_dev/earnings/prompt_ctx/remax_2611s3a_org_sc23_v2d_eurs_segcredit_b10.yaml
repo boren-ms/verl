@@ -1,0 +1,11 @@
+# @package _global_
+defaults:
+  - remax_2611s3a_org_sc23_v2d_eurs_segcredit@_global_
+  - _self_
+
+asr:
+  segment_credit:
+    beta: 1.0
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v2d_eurs_segcredit_b10
