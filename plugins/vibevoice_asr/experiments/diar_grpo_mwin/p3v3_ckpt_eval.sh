@@ -3,7 +3,8 @@
 #   1. export global_step_STEP of p3v3-<TAG>-20261211-<REV> (gather shards via Blob, merge LoRA)  [training pool]
 #   2. PX decoding x2 (SHARD_SEED 1,2) + M2 linking on the eval pool (serialized with flock)          [eval pool]
 #   3. local scoring (score.py) of both runs on DATASETS
-# usage: [SCORE_ONLY=1] [SKIP_EXPORT=1] p3v3_ckpt_eval.sh TAG(rmain|rwin) STEP DATASETS [REV]
+# SUF: run-ID suffix for extra decodes of an already-evaluated checkpoint (Ray submission IDs must be unique)
+# usage: [SCORE_ONLY=1] [SKIP_EXPORT=1] [SUF=t] p3v3_ckpt_eval.sh TAG(rmain|rwin) STEP DATASETS [REV]
 set -euo pipefail
 TAG=$1 STEP=$2 DS=$3 REV=${4:-r3}
 RUN=p3v3-$TAG-20261211-$REV
@@ -12,7 +13,7 @@ EVAL_POD=vibevoice-paper-repro-n1-critical
 C="picker brix ssh -c prod-westus2-cw-6 -n boren"
 BL=az://orngwus2cresco/data/boren/data/verl/vibevoice_asr/diar-grpo-mwin
 M=/home/boren/data/mwin
-PREFIX=p3v3-$TAG-s$STEP
+PREFIX=p3v3-$TAG-s$STEP${SUF:-}
 if [ -z "${SCORE_ONLY:-}" ]; then
 if [ -z "${SKIP_EXPORT:-}" ]; then  # SKIP_EXPORT: export already on Blob (training pool may be paused)
 echo "EXPORT $RUN s$STEP $(date -u +%H:%M:%S)"

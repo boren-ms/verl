@@ -27,7 +27,9 @@ echo "GIT $(git rev-parse HEAD) MODEL $MODEL KIND $KIND DS $DS" | tee -a $LOG
 for seed in ${SEEDS//,/ }; do
   rid=$PREFIX-$KIND-r$seed
   echo "SUBMIT $rid $(date -u +%H:%M:%S)" | tee -a $LOG
-  MOSS_MODEL=$MODEL SHARD_SEED=$seed python $X/submit.py $rid $MODE $DS "${EXTRA[@]}" >> $LOG 2>&1
+  if ! MOSS_MODEL=$MODEL SHARD_SEED=$seed python $X/submit.py $rid $MODE $DS "${EXTRA[@]}" >> $LOG 2>&1; then
+    echo "SUBMIT_FAIL $rid (see $LOG)" | tee -a $LOG; exit 1
+  fi
   until ray job status $rid 2>&1 | grep -q -i -E "succeeded|failed|stopped"; do sleep 20; done  # status is on stderr
   echo "END $rid $(ray job status $rid 2>&1 | tail -1) $(date -u +%H:%M:%S)" | tee -a $LOG
 done
