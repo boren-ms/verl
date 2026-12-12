@@ -10,6 +10,27 @@ from recipe.phimm.agentic.ctc_calibration import calibrate_kappa, run_calibratio
 from recipe.phimm.agentic.ctc_judge import FrozenCTCJudge, add_acoustic_reward, judge_enabled, select_node_judge
 
 
+def calibration_records(parents=2, samples=1):
+    return [
+        {
+            "session": f"p{parent}_{sample}",
+            "wer_delta": (parent % 3 - 1) * 0.1,
+            "ctc_delta": parent % 3 - 1,
+            "ctc_score": -2.0 + parent % 3 - 1,
+            "greedy_ctc_score": -2.0,
+            "ctc_clipped": 0,
+            "greedy_ctc_clipped": 0,
+            "ctc_impossible_segments": 0,
+        }
+        for parent in range(parents)
+        for sample in range(samples)
+    ]
+
+
+def calibrate(records):
+    return calibrate_kappa(records, expected_sessions={r["session"] for r in records})
+
+
 def test_cpu_only_helper_routes_to_existing_gpu_judge():
     actors = {"gpu-b": object(), "gpu-a": object()}
     assert select_node_judge(actors, "gpu-b") is actors["gpu-b"]
@@ -26,6 +47,7 @@ def test_zero_mu_returns_identical_reward_object():
 
 def test_remax_subtracts_acoustic_baseline_exactly_once():
     greedy = add_acoustic_reward({"score": 0.7}, -2.0, mu=0.6, kappa=0.2)
+    greedy.update(ctc_clipped=1, ctc_clipped_segments=2, ctc_impossible_segments=1)
     sample = add_acoustic_reward({"score": 0.8}, -1.0, mu=0.6, kappa=0.2, greedy=greedy)
     assert sample["score"] - greedy["score"] == pytest.approx((0.8 - 0.7) + 0.6 * 0.2 * (-1 - -2))
     assert sample["wer_reward"] == 0.8
@@ -33,6 +55,9 @@ def test_remax_subtracts_acoustic_baseline_exactly_once():
     assert sample["ctc_reward"] == -0.12
     assert sample["greedy_ctc_reward"] == -0.24
     assert sample["d_score"] == sample["score"] - greedy["score"]
+    assert sample["greedy_ctc_clipped"] == 1
+    assert sample["greedy_ctc_clipped_segments"] == 2
+    assert sample["greedy_ctc_impossible_segments"] == 1
 
 
 def test_language_routing_completely_skips_aishell():
@@ -42,23 +67,82 @@ def test_language_routing_completely_skips_aishell():
 
 
 def test_calibration_uses_population_std_of_differences():
-    result = calibrate_kappa([{"wer_delta": -0.1, "ctc_delta": -1}, {"wer_delta": 0.1, "ctc_delta": 1}])
+    result = calibrate(calibration_records())
     assert result["kappa"] == pytest.approx(0.1)
-    with pytest.raises(ValueError, match="zero-variance"):
-        calibrate_kappa([{"wer_delta": 0.1, "ctc_delta": 1}] * 2)
+    assert result["accepted"]
+    constant = calibrate([{**r, "wer_delta": 0.1, "ctc_delta": 1} for r in calibration_records()])
+    assert not constant["accepted"]
+    assert constant["kappa"] is None
+
+
+def test_calibration_keeps_all_992_but_excludes_both_sides_of_clipped_pairs():
+    records = calibration_records(124, 8)
+    records[0].update(ctc_clipped=1, ctc_score=-50, ctc_delta=-48, wer_delta=-9, ctc_impossible_segments=1)
+    for record in records[8:16]:
+        record.update(greedy_ctc_clipped=1, greedy_ctc_score=-50, ctc_delta=48, wer_delta=9)
+    result = calibrate(records)
+    assert result["accepted"]
+    assert result["n"] == 992
+    assert result["std_n"] == 983
+    assert result["sample_clipped_count"] == 1
+    assert result["sample_clipped_fraction"] == 1 / 992
+    assert result["greedy_clipped_count"] == 1
+    assert result["greedy_count"] == 124
+    assert result["greedy_clipped_fraction"] == 1 / 124
+    assert result["kappa"] == pytest.approx(0.1)
+    assert result["dispersion_all"]["ctc_delta_std"] > result["ctc_delta_std"]
+    assert result["dispersion_all"]["ctc_delta_scaled_mad"] > 0
+    assert result["sample_score_quantiles"]["0"] == -50
+    assert result["greedy_score_quantiles"]["0"] == -50
+
+
+@pytest.mark.parametrize("side", ["sample", "greedy"])
+def test_clipping_above_one_percent_rejects_kappa(side):
+    records = calibration_records(124, 8)
+    if side == "sample":
+        for record in records[:10]:
+            record.update(ctc_clipped=1, ctc_score=-50)
+    else:
+        for record in records[:16]:
+            record.update(greedy_ctc_clipped=1, greedy_ctc_score=-50)
+    result = calibrate(records)
+    assert not result["accepted"]
+    assert result["kappa"] is None
+    assert result[f"{side}_clipped_fraction"] > 0.01
+
+
+def test_missing_or_duplicate_trajectories_cannot_silently_change_calibration():
+    records = calibration_records(124, 8)
+    expected = {r["session"] for r in records}
+    for bad in (records[:-5], records[:-1] + [records[0]]):
+        with pytest.raises(ValueError, match="Incomplete CTC calibration"):
+            calibrate_kappa(bad, expected_sessions=expected)
+
+
+def test_inconsistent_greedy_baseline_is_rejected():
+    records = calibration_records(2, 8)
+    records[0]["greedy_ctc_score"] = -3
+    with pytest.raises(ValueError, match="Inconsistent greedy"):
+        calibrate(records)
+
+
+def test_fully_clipped_batch_still_reports_clipping_and_quantiles():
+    records = [{**r, "ctc_clipped": 1, "ctc_score": -50} for r in calibration_records()]
+    result = calibrate(records)
+    assert not result["accepted"]
+    assert result["kappa"] is None
+    assert result["sample_clipped_fraction"] == 1
+    assert result["std_n"] == 0
+    assert result["sample_score_quantiles"]["0.5"] == -50
 
 
 def test_offline_calibration_deduplicates_segments_skips_chinese_and_never_updates(monkeypatch, tmp_path):
     import json
     import sys
 
-    batch = SimpleNamespace(keys=["p_0_0", "p_0_1", "p_1_0", "zh_0_0"], partition_id="train")
-    records = [
-        {"wer_delta": -0.1, "ctc_delta": -1},
-        {"wer_delta": -0.1, "ctc_delta": -1},
-        {"wer_delta": 0.1, "ctc_delta": 1},
-        {"score": 1.0},
-    ]
+    batch = SimpleNamespace(keys=["p0_0_0", "p0_0_1", "p1_0_0", "zh_0_0"], partition_id="train")
+    records = calibration_records()
+    records = [records[0], records[0], records[1], {"score": 1.0}]
     monkeypatch.setitem(
         sys.modules,
         "transfer_queue",
@@ -69,13 +153,25 @@ def test_offline_calibration_deduplicates_segments_skips_chinese_and_never_updat
         config=SimpleNamespace(
             trainer=SimpleNamespace(resume_mode="disable", default_local_dir=str(tmp_path)),
             data=SimpleNamespace(train_batch_size=3),
+            asr=SimpleNamespace(
+                ctc_judge=SimpleNamespace(sources=["en"], calibration_expected_samples=2, score_floor=-50)
+            ),
+            actor_rollout_ref=SimpleNamespace(rollout=SimpleNamespace(n=1)),
         ),
-        _next_train_batch=Mock(return_value="first batch"),
+        _next_train_batch=Mock(),
         _submit_batch_to_rollout=Mock(),
         replay_buffer=SimpleNamespace(sample=Mock(return_value=(batch, {}))),
         _shutdown_dump_executor=Mock(),
         _update_actor=Mock(),
     )
+    from tensordict import NonTensorStack, TensorDict
+
+    prompts = TensorDict(
+        uid=NonTensorStack.from_list(["p0", "p1", "zh"]),
+        data_source=NonTensorStack.from_list(["en", "en", "zh"]),
+        batch_size=[3],
+    )
+    trainer._next_train_batch.return_value = prompts
     result = run_calibration(trainer, "manager")
     assert result["n"] == 2
     assert result["kappa"] == pytest.approx(0.1)
@@ -83,6 +179,21 @@ def test_offline_calibration_deduplicates_segments_skips_chinese_and_never_updat
     assert len((tmp_path / "ctc_calibration_rows.jsonl").read_text().splitlines()) == 2
     trainer._update_actor.assert_not_called()
     assert trainer.global_steps == 0
+    # A missing trajectory leaves durable evidence but cannot produce kappa.
+    batch.keys = ["p0_0_0", "p0_0_1", "zh_0_0"]
+    monkeypatch.setitem(
+        sys.modules,
+        "transfer_queue",
+        SimpleNamespace(
+            kv_batch_get=lambda **kw: {"extra_fields": [{"reward_extra_info": r} for r in records[:2] + records[3:]]}
+        ),
+    )
+    with pytest.raises(ValueError, match="CTC calibration rejected"):
+        run_calibration(trainer, "manager")
+    rejected = json.loads((tmp_path / "ctc_calibration.json").read_text())
+    assert rejected["kappa"] is None
+    assert not rejected["accepted"]
+    assert "Incomplete" in rejected["error"]
 
 
 def test_audio_forward_cached_for_all_nine_candidates_and_duration_weighted(monkeypatch):
@@ -99,6 +210,7 @@ def test_audio_forward_cached_for_all_nine_candidates_and_duration_weighted(monk
     monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda: 1024)
     judge = FrozenCTCJudge.__new__(FrozenCTCJudge)
     judge.parents, judge.version = {}, 2609
+    judge.score_floor = -50.0
     judge.model = SimpleNamespace(config=SimpleNamespace(pad_token_id=0))
     tokenizer = Mock(return_value=SimpleNamespace(input_ids=[1]))
     judge.processor = SimpleNamespace(tokenizer=tokenizer)
@@ -119,10 +231,8 @@ def test_audio_forward_cached_for_all_nine_candidates_and_duration_weighted(monk
     assert judge.parents == {}
 
 
-@pytest.mark.parametrize(
-    "tokens,frame_count,finite,minimum", [([1, 2, 1], 2, True, 3), ([1, 1], 2, True, 3), ([1], 4, False, 1)]
-)
-def test_nonfinite_diagnostic_distinguishes_alignment_from_numerics(monkeypatch, tokens, frame_count, finite, minimum):
+@pytest.mark.parametrize("tokens,frame_count", [([1], 4), ([1, 1], 2)])
+def test_nonfinite_logits_are_errors_even_for_impossible_targets(monkeypatch, tokens, frame_count):
     import json
 
     tensor = torch.tensor
@@ -134,11 +244,11 @@ def test_nonfinite_diagnostic_distinguishes_alignment_from_numerics(monkeypatch,
     monkeypatch.setattr(torch, "tensor", cpu_tensor)
     monkeypatch.setattr(torch.cuda, "synchronize", lambda: None)
     logp = torch.full((frame_count, 1, 3), 1 / 3).log()
-    if not finite:
-        logp.fill_(float("nan"))
+    logp.fill_(float("nan"))
     judge = FrozenCTCJudge.__new__(FrozenCTCJudge)
-    judge.parents = {"parent": [(logp, frame_count * 0.02, finite)]}
+    judge.parents = {"parent": [(logp, frame_count * 0.02, False)]}
     judge.version = 2609
+    judge.score_floor = -50.0
     judge.model = SimpleNamespace(config=SimpleNamespace(pad_token_id=0))
     judge.processor = SimpleNamespace(tokenizer=Mock(return_value=SimpleNamespace(input_ids=tokens)))
     with pytest.raises(ValueError, match="CTC_NONFINITE_DIAGNOSTIC=") as caught:
@@ -146,8 +256,72 @@ def test_nonfinite_diagnostic_distinguishes_alignment_from_numerics(monkeypatch,
     diagnostic = json.loads(str(caught.value).split("=", 1)[1])
     assert diagnostic["ctc_frames"] == frame_count
     assert diagnostic["target_tokens"] == len(tokens)
+    minimum = len(tokens) + int(tokens == [1, 1])
     assert diagnostic["min_required_frames"] == minimum
-    assert diagnostic["adjacent_repeat_count"] == minimum - len(tokens)
     assert diagnostic["impossible_alignment"] == (minimum > frame_count)
-    assert diagnostic["logits_finite"] is finite
-    assert diagnostic["log_probs_finite"] is finite
+    assert not diagnostic["logits_finite"]
+    assert not diagnostic["log_probs_finite"]
+
+
+@pytest.mark.parametrize("tokens,frame_count", [([1, 2, 1], 2), ([1, 1], 2), ([1, 2, 1, 2, 1, 2], 12)])
+def test_clipping_retains_impossible_and_low_probability_targets(monkeypatch, tokens, frame_count):
+    tensor = torch.tensor
+
+    def cpu_tensor(*args, **kwargs):
+        kwargs.pop("device", None)
+        return tensor(*args, **kwargs)
+
+    monkeypatch.setattr(torch, "tensor", cpu_tensor)
+    monkeypatch.setattr(torch.cuda, "synchronize", lambda: None)
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda: (1024, 2048))
+    monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda: 1024)
+    judge = FrozenCTCJudge.__new__(FrozenCTCJudge)
+    judge.version, judge.score_floor = 2609, -50.0
+    judge.model = SimpleNamespace(config=SimpleNamespace(pad_token_id=0))
+    judge.processor = SimpleNamespace(tokenizer=Mock(return_value=SimpleNamespace(input_ids=tokens)))
+    logits = torch.full((frame_count, 1, 3), -1000.0)
+    logits[:, :, 0] = 0
+    judge.parents = {"parent": [(logits.log_softmax(-1), 1.0, True)]}
+    result = judge.score("parent", [{}], ["hypothesis"])
+    assert result["ctc_score"] == -50.0
+    assert result["ctc_clipped"] == 1
+    assert result["ctc_clipped_segments"] == 1
+    assert result["ctc_impossible_segments"] == int(frame_count == 2)
+    # Clip before duration weighting, and keep the flag even if the parent's
+    # weighted score is above the floor (so calibration still excludes it).
+    good = torch.full((20, 1, 3), 1 / 3).log()
+    judge.parents["mixed"] = [(logits.log_softmax(-1), 1.0, True), (good, 3.0, True)]
+    loss = torch.nn.functional.ctc_loss(good, tensor(tokens), tensor([20]), tensor([len(tokens)]), reduction="sum")
+    expected_good = -float(loss) / max(len(tokens), 5)
+    mixed = judge.score("mixed", [{}, {}], ["hypothesis", "hypothesis"])
+    assert mixed["ctc_score"] == pytest.approx((-50 + 3 * expected_good) / 4)
+    assert mixed["ctc_score"] > -50
+    assert mixed["ctc_clipped"] == 1
+
+
+def test_ctc_target_length_normalization_above_five_is_preserved(monkeypatch):
+    tensor = torch.tensor
+
+    def cpu_tensor(*args, **kwargs):
+        kwargs.pop("device", None)
+        return tensor(*args, **kwargs)
+
+    monkeypatch.setattr(torch, "tensor", cpu_tensor)
+    monkeypatch.setattr(torch.cuda, "synchronize", lambda: None)
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda: (1024, 2048))
+    monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda: 1024)
+    tokens = [1, 2, 1, 2, 1, 2, 1]
+    logp = torch.full((20, 1, 3), 1 / 3).log()
+    judge = FrozenCTCJudge.__new__(FrozenCTCJudge)
+    judge.version, judge.score_floor = 2609, -50.0
+    judge.model = SimpleNamespace(config=SimpleNamespace(pad_token_id=0))
+    judge.processor = SimpleNamespace(tokenizer=Mock(return_value=SimpleNamespace(input_ids=tokens)))
+    judge.parents = {"parent": [(logp, 1.0, True)]}
+    loss = torch.nn.functional.ctc_loss(logp, tensor(tokens), tensor([20]), tensor([len(tokens)]), reduction="sum")
+    result = judge.score("parent", [{}], ["hypothesis"])
+    assert result["ctc_score"] == pytest.approx(-float(loss) / 7)
+    assert result["ctc_clipped"] == 0
+    # Feasible alignments with numerical failure remain errors, never floors.
+    monkeypatch.setattr(torch.nn.functional, "ctc_loss", lambda *a, **kw: tensor(float("inf")))
+    with pytest.raises(ValueError, match="CTC_NONFINITE_DIAGNOSTIC="):
+        judge.score("parent", [{}], ["hypothesis"])

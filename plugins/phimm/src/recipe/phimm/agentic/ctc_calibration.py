@@ -5,19 +5,81 @@ import statistics
 from typing import Any
 
 
-def calibrate_kappa(records: list[dict[str, Any]]) -> dict[str, float | int]:
+def _dispersion(records: list[dict[str, Any]]) -> dict[str, float]:
+    result = {}
+    for key in ("wer_delta", "ctc_delta"):
+        values = [r[key] for r in records]
+        center = statistics.median(values)
+        result[f"{key}_std"] = statistics.pstdev(values)
+        result[f"{key}_scaled_mad"] = 1.4826 * statistics.median(abs(x - center) for x in values)
+    return result
+
+
+def _quantiles(values: list[float]) -> dict[str, float]:
+    values = sorted(values)
+    result = {}
+    for probability in (0, 0.001, 0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99, 0.999, 1):
+        position = (len(values) - 1) * probability
+        low, high = math.floor(position), math.ceil(position)
+        result[str(probability)] = values[low] + (values[high] - values[low]) * (position - low)
+    return result
+
+
+def calibrate_kappa(records: list[dict[str, Any]], *, expected_sessions: set[str]) -> dict[str, Any]:
+    """Use paired population std after excluding any clipped sample/baseline."""
     # Callers retain exactly one row per sampled trajectory, not per segment.
-    wer = [r["wer_delta"] for r in records]
-    ctc = [r["ctc_delta"] for r in records]
-    if len(wer) < 2 or not all(math.isfinite(x) for x in wer + ctc):
+    sessions = [r["session"] for r in records]
+    if len(sessions) != len(set(sessions)) or set(sessions) != expected_sessions:
+        raise ValueError(
+            f"Incomplete CTC calibration: expected {len(expected_sessions)} English trajectories, got {len(sessions)}; "
+            f"missing={sorted(expected_sessions - set(sessions))}; "
+            f"unexpected={sorted(set(sessions) - expected_sessions)}"
+        )
+    numeric = (r[key] for r in records for key in ("wer_delta", "ctc_delta", "ctc_score", "greedy_ctc_score"))
+    if len(records) < 2 or not all(math.isfinite(x) for x in numeric):
         raise ValueError("Calibration requires at least two finite English sampled trajectories")
-    wer_std, ctc_std = statistics.pstdev(wer), statistics.pstdev(ctc)
-    if wer_std <= 0 or ctc_std <= 0:
-        raise ValueError("Cannot calibrate kappa from a zero-variance reward component")
-    return {"kappa": wer_std / ctc_std, "wer_delta_std": wer_std, "ctc_delta_std": ctc_std, "n": len(wer)}
+    greedy = {}
+    for record in records:
+        parent = record["session"].rsplit("_", 1)[0]
+        value = (record["greedy_ctc_score"], record["greedy_ctc_clipped"])
+        if parent in greedy and greedy[parent] != value:
+            raise ValueError(f"Inconsistent greedy CTC baseline for {parent}")
+        greedy[parent] = value
+    unclipped = [r for r in records if not r["ctc_clipped"] and not r["greedy_ctc_clipped"]]
+    dispersion = (
+        _dispersion(unclipped)
+        if unclipped
+        else dict.fromkeys(("wer_delta_std", "ctc_delta_std", "wer_delta_scaled_mad", "ctc_delta_scaled_mad"))
+    )
+    wer_std, ctc_std = dispersion["wer_delta_std"], dispersion["ctc_delta_std"]
+    sample_clipped = sum(bool(r["ctc_clipped"]) for r in records)
+    greedy_clipped = sum(bool(value[1]) for value in greedy.values())
+    sample_fraction, greedy_fraction = sample_clipped / len(records), greedy_clipped / len(greedy)
+    valid_scale = wer_std is not None and ctc_std is not None and wer_std > 0 and ctc_std > 0
+    accepted = sample_fraction <= 0.01 and greedy_fraction <= 0.01 and len(unclipped) >= 2 and valid_scale
+    return {
+        "accepted": accepted,
+        "kappa": wer_std / ctc_std if accepted else None,
+        "std_method": "population_std_excluding_sample_or_greedy_clipped",
+        "wer_delta_std": wer_std,
+        "ctc_delta_std": ctc_std,
+        "n": len(records),
+        "std_n": len(unclipped),
+        "std_excluded_n": len(records) - len(unclipped),
+        "sample_clipped_count": sample_clipped,
+        "sample_clipped_fraction": sample_fraction,
+        "greedy_count": len(greedy),
+        "greedy_clipped_count": greedy_clipped,
+        "greedy_clipped_fraction": greedy_fraction,
+        "sample_impossible_segments": sum(r["ctc_impossible_segments"] for r in records),
+        "dispersion_all": _dispersion(records),
+        "dispersion_unclipped": dispersion,
+        "sample_score_quantiles": _quantiles([r["ctc_score"] for r in records]),
+        "greedy_score_quantiles": _quantiles([value[0] for value in greedy.values()]),
+    }
 
 
-def run_calibration(trainer: Any, agent_loop_manager: Any) -> dict[str, float | int]:
+def run_calibration(trainer: Any, agent_loop_manager: Any) -> dict[str, Any]:
     import json
     import time
     from pathlib import Path
@@ -28,7 +90,20 @@ def run_calibration(trainer: Any, agent_loop_manager: Any) -> dict[str, float | 
         raise ValueError("CTC calibration requires fresh base weights at step 0 with resume disabled")
     trainer.agent_loop_manager = agent_loop_manager
     start = time.perf_counter()
-    trainer._submit_batch_to_rollout(trainer._next_train_batch())
+    options = trainer.config.asr.ctc_judge
+    prompts = trainer._next_train_batch()
+    expected_sessions = {
+        f"{uid}_{sample}"
+        for uid, source in zip(list(prompts["uid"]), list(prompts["data_source"]), strict=True)
+        if source in options.sources
+        for sample in range(trainer.config.actor_rollout_ref.rollout.n)
+    }
+    if len(expected_sessions) != options.calibration_expected_samples:
+        raise ValueError(
+            f"CTC step-0 batch changed: expected {options.calibration_expected_samples} English trajectories, "
+            f"found {len(expected_sessions)}"
+        )
+    trainer._submit_batch_to_rollout(prompts)
     batch, _ = trainer.replay_buffer.sample(
         global_steps=0, partition_id="train", batch_size=trainer.config.data.train_batch_size
     )
@@ -41,11 +116,18 @@ def run_calibration(trainer: Any, agent_loop_manager: Any) -> dict[str, float | 
             continue
         seen.add(session)
         records.append({"session": session, **info})
-    result = {"step": 0, "rollout_seconds": time.perf_counter() - start, **calibrate_kappa(records)}
     root = Path(trainer.config.trainer.default_local_dir)
     root.mkdir(parents=True, exist_ok=True)
-    (root / "ctc_calibration.json").write_text(json.dumps(result, indent=2) + "\n")
+    # Persist every row before applying gates, including an incomplete batch.
     (root / "ctc_calibration_rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+    result = {"step": 0, "rollout_seconds": time.perf_counter() - start, "score_floor": options.score_floor}
+    try:
+        result.update(calibrate_kappa(records, expected_sessions=expected_sessions))
+    except ValueError as error:
+        result.update(accepted=False, kappa=None, n=len(records), error=str(error))
+    (root / "ctc_calibration.json").write_text(json.dumps(result, indent=2) + "\n")
     print("CTC_STEP0_CALIBRATION=" + json.dumps(result), flush=True)
     trainer._shutdown_dump_executor()
+    if not result["accepted"]:
+        raise ValueError(f"CTC calibration rejected (incomplete/invalid data or clipping exceeds 1%): {result}")
     return result

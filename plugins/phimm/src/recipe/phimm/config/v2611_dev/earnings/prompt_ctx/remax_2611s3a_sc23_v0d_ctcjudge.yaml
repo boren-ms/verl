@@ -13,6 +13,8 @@ asr:
     # Fill from the English rows of one step-0 batch before production launch.
     kappa: null
     calibration_only: false
+    score_floor: -50.0
+    calibration_expected_samples: 992
     model_path: az://orngwus2cresco/data/boren/data/verl/l2_ctcjudge/judge_54074b1/
     sources: [earnings_sc23, fisher_sc23, fl_sc23, noisy_ls]
 

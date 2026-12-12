@@ -53,6 +53,9 @@ def add_acoustic_reward(
             greedy_wer_reward=greedy["wer_reward"],
             greedy_ctc_score=greedy["ctc_score"],
             greedy_ctc_reward=greedy["ctc_reward"],
+            greedy_ctc_clipped=greedy.get("ctc_clipped", 0),
+            greedy_ctc_clipped_segments=greedy.get("ctc_clipped_segments", 0),
+            greedy_ctc_impossible_segments=greedy.get("ctc_impossible_segments", 0),
             greedy_ctc_judge_seconds=greedy.get("ctc_judge_seconds", 0.0),
             wer_delta=result["score"] - greedy["wer_reward"],
             ctc_delta=acoustic_score - greedy["ctc_score"],
@@ -64,13 +67,18 @@ def add_acoustic_reward(
 class FrozenCTCJudge:
     """One synchronous actor serializes GPU calls and owns all parent caches."""
 
-    def __init__(self, model_path: str, max_audio_dur: float | None = None, version: int = 2609) -> None:
+    def __init__(
+        self, model_path: str, max_audio_dur: float | None = None, version: int = 2609, score_floor: float = -50.0
+    ) -> None:
         from transformers import AutoProcessor, Wav2Vec2ForCTC
 
         from recipe.phimm.utils.audio import load_audio
         from verl.utils.fs import copy_to_local
 
         torch.set_num_threads(4)
+        if not math.isfinite(score_floor) or score_floor >= 0:
+            raise ValueError("CTC score floor must be finite and negative")
+        self.score_floor = score_floor
         model_path = copy_to_local(model_path)
         self.processor = AutoProcessor.from_pretrained(model_path)
         self.model = Wav2Vec2ForCTC.from_pretrained(model_path, torch_dtype=torch.float16).cuda().eval()
@@ -116,23 +124,31 @@ class FrozenCTCJudge:
         if len(frames) != len(texts):
             raise ValueError("CTC judge requires one hypothesis per audio segment")
         scores, durations = [], []
+        clipped_segments = impossible_segments = 0
         for segment_index, ((logp, duration, logits_finite), text) in enumerate(zip(frames, texts, strict=True)):
             text = spoken_ctc_text(get_hyp_text(text, version=self.version))
             target = torch.tensor(
                 self.processor.tokenizer(text, add_special_tokens=False).input_ids, dtype=torch.long, device="cuda"
             )
-            loss = torch.nn.functional.ctc_loss(
-                logp,
-                target,
-                torch.tensor([logp.shape[0]], dtype=torch.long),
-                torch.tensor([target.numel()], dtype=torch.long),
-                blank=self.model.config.pad_token_id,
-                reduction="sum",
-                zero_infinity=False,
-            )
-            score = -float(loss) / max(target.numel(), 5)
-            if not math.isfinite(score):
-                repeated_tokens = int((target[1:] == target[:-1]).sum())
+            repeated_tokens = int((target[1:] == target[:-1]).sum())
+            impossible = target.numel() + repeated_tokens > logp.shape[0]
+            # An impossible target has no CTC path. Retain the trajectory at
+            # the same lower bound used for finite scores, never at zero loss.
+            loss = None
+            score = self.score_floor
+            if not impossible:
+                loss = torch.nn.functional.ctc_loss(
+                    logp,
+                    target,
+                    torch.tensor([logp.shape[0]], dtype=torch.long),
+                    torch.tensor([target.numel()], dtype=torch.long),
+                    blank=self.model.config.pad_token_id,
+                    reduction="sum",
+                    zero_infinity=False,
+                )
+                score = -float(loss) / max(target.numel(), 5)
+            log_probs_finite = bool(torch.isfinite(logp).all())
+            if not logits_finite or not log_probs_finite or not math.isfinite(score):
                 diagnostic = {
                     "parent": uid,
                     "segment_index": segment_index,
@@ -141,18 +157,24 @@ class FrozenCTCJudge:
                     "target_tokens": target.numel(),
                     "adjacent_repeat_count": repeated_tokens,
                     "min_required_frames": target.numel() + repeated_tokens,
-                    "impossible_alignment": target.numel() + repeated_tokens > logp.shape[0],
+                    "impossible_alignment": impossible,
                     "logits_finite": logits_finite,
-                    "log_probs_finite": bool(torch.isfinite(logp).all()),
-                    "ctc_loss": str(float(loss)),
+                    "log_probs_finite": log_probs_finite,
+                    "ctc_loss": str(float(loss)) if loss is not None else None,
                 }
                 raise ValueError("CTC_NONFINITE_DIAGNOSTIC=" + json.dumps(diagnostic, sort_keys=True))
-            scores.append(score)
+            clipped_segments += int(impossible or score < self.score_floor)
+            impossible_segments += int(impossible)
+            scores.append(max(score, self.score_floor))
             durations.append(duration)
         torch.cuda.synchronize()
         free, total = torch.cuda.mem_get_info()
         return {
             "ctc_score": sum(s * d for s, d in zip(scores, durations, strict=True)) / sum(durations),
+            "ctc_clipped": int(clipped_segments > 0),
+            "ctc_clipped_segments": clipped_segments,
+            "ctc_impossible_segments": impossible_segments,
+            "ctc_score_floor": self.score_floor,
             "ctc_judge_seconds": time.perf_counter() - start,
             "ctc_forward_cache_hit": int(cache_hit),
             "ctc_gpu_used_mib": (total - free) / 2**20,
@@ -181,7 +203,7 @@ def create_node_judges(config: Any) -> dict[str, Any]:
                     scheduling_strategy=NodeAffinitySchedulingStrategy(node["NodeID"], soft=False),
                     runtime_env={"env_vars": {"RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO": "0", "CUDA_VISIBLE_DEVICES": "0"}},
                 )
-                .remote(options.model_path, config.data.max_audio_dur, config.data.version)
+                .remote(options.model_path, config.data.max_audio_dur, config.data.version, options.score_floor)
             )
     if len(actors) != config.trainer.nnodes:
         raise ValueError(f"Expected {config.trainer.nnodes} GPU nodes for CTC judge, got {len(actors)}")
