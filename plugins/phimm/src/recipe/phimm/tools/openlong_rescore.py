@@ -62,11 +62,9 @@ def main():
     for run in args.runs:
         metrics = rescore(args.directory, run, args.workers)
         earnings = sum(metrics[f"val-core/earnings{year}/p_err/mean@1"] for year in (21, 22))
-        means = {
-            metric: (earnings + metrics[f"val-core/coraal/{metric}/mean@1"]) / 3 * 100
-            for metric in ("p_err", "macro_p_err")
-            if f"val-core/coraal/{metric}/mean@1" in metrics
-        }
+        means = {"p_err": (earnings + metrics["val-core/coraal/p_err/mean@1"]) / 3 * 100}
+        if "val-core/openlong/macro_p_err/mean@1" in metrics:
+            means["macro_p_err"] = metrics["val-core/openlong/macro_p_err/mean@1"] * 100
         print(
             json.dumps(
                 {

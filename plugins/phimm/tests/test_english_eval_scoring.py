@@ -185,13 +185,13 @@ def test_coraal_macro_and_subsets_preserve_pooled():
     assert metrics["val-core/coraal/p_err/mean@1"] == 1 / 701
     for subset, expected in zip(CORAAL_SUBSETS, [1] + [0] * 7, strict=True):
         assert metrics[f"val-aux/coraal_{subset}/p_err/mean@1"] == expected
+    assert metrics["val-core/openlong/macro_p_err/mean@1"] == pytest.approx((0.1 + 0.2 + 1 / 8) / 3)
     assert_removed_metrics_absent(metrics)
 
 
 def assert_removed_metrics_absent(metrics):
     removed = {
         "val-core/openlong/p_err/mean@1",
-        "val-core/openlong/macro_p_err/mean@1",
         "val-aux/coraal/pooled_p_err/mean@1",
         "val-aux/openlong/pooled_coraal_p_err/mean@1",
     }
@@ -324,3 +324,29 @@ def test_rescore_cli_preserves_pooled_results_without_macro(monkeypatch, capsys)
         assert row["three_corpus_mean_percent"] == {"p_err": pytest.approx(20)}
         assert row["wer_percent"]["val-core/coraal/p_err/mean@1"] == 30
         assert_removed_metrics_absent(row["wer_percent"])
+
+
+@pytest.mark.parametrize("missing", ["earnings21", "earnings22", "coraal"])
+def test_openlong_macro_requires_all_three_corpora(missing):
+    rows = coraal_rows()
+    sources = ["coraal"] * 8 + ["earnings21", "earnings22"]
+    rows["n_err"] += [1, 2]
+    rows["n_ref"] += [10, 10]
+    rows["asr_detail"] += [None, None]
+    indices = [index for index, source in enumerate(sources) if source != missing]
+    metrics = aggregate_error_rates(
+        [sources[index] for index in indices],
+        {key: [values[index] for index in indices] for key, values in rows.items()},
+    )
+    assert "val-core/openlong/macro_p_err/mean@1" not in metrics
+    assert_removed_metrics_absent(metrics)
+
+
+def test_openlong_macro_baseline_uses_matching_metric():
+    from recipe.phimm.agentic.scoring import baseline_error_rates
+
+    metrics = {"val-core/openlong/macro_p_err/mean@1": 0.1}
+    baseline = {"suites": {"suite": {"metric": "macro_p_err", "rates": {"openlong": 0.2}}}}
+    result = baseline_error_rates(metrics, baseline)
+    assert result["val-aux/openlong/macro_p_err_rr/mean@1"] == 0.5
+    assert result["val-core/suite/macro_p_err/mean@1"] == 0.1

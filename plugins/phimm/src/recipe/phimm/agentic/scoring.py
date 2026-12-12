@@ -59,6 +59,13 @@ def aggregate_error_rates(data_sources, extra_infos):
                     section = "val-core" if name.endswith(("p_err", "pb_err")) else "val-aux"
                     metrics[f"{section}/{source}/{name}/mean@1"] = value / denominator
     metrics.update(aggregate_coraal_subset_rates(data_sources, extra_infos))
+    keys = (
+        "val-core/earnings21/p_err/mean@1",
+        "val-core/earnings22/p_err/mean@1",
+        "val-core/coraal/macro_p_err/mean@1",
+    )
+    if all(key in metrics for key in keys):
+        metrics["val-core/openlong/macro_p_err/mean@1"] = sum(metrics[key] for key in keys) / len(keys)
     return metrics
 
 
@@ -122,7 +129,7 @@ def baseline_error_rates(metrics, baseline):
         targets = []
         for source, reference in rates.items():
             result[f"val-baseline/{source}/{metric}/mean@1"] = reference
-            source_metric = "p_err" if metric == "macro_p_err" and source != "coraal" else metric
+            source_metric = "p_err" if metric == "macro_p_err" and source not in {"coraal", "openlong"} else metric
             target = metrics.get(f"val-core/{source}/{source_metric}/mean@1")
             if target is None or not isfinite(target):
                 continue
