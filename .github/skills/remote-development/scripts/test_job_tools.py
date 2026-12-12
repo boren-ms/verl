@@ -104,6 +104,15 @@ class WaitTests(unittest.TestCase):
         brix.command.assert_not_called()
         brix.ssh.assert_not_called()
 
+    def test_missing_or_unready_pool_never_pauses(self):
+        for state in ("MISSING", "ASSIGNING", "PENDING", "FAILED"):
+            brix = Mock()
+            brix.pool_state.return_value = state
+            with self.assertRaisesRegex(RuntimeError, state):
+                wait_job.pause_idle(brix, "owned-pool", 2, 0)
+            brix.pods.assert_not_called()
+            brix.command.assert_not_called()
+
     def test_other_active_job_blocks_pause(self):
         for state in ("RUNNING", "PENDING", "UNKNOWN"):
             brix = self.idle_brix()

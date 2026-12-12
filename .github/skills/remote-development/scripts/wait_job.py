@@ -39,8 +39,11 @@ def job_status(result):
 
 
 def pause_idle(brix, pool, verify_attempts, interval):
-    if brix.pool_state(pool) == "PAUSED":
+    state = brix.pool_state(pool)
+    if state == "PAUSED":
         return "PAUSED"
+    if state not in {"READY", "RUNNING"}:
+        raise RuntimeError(f"Pool state is {state}; refusing pause")
     pods = brix.pods(pool)
     jobs = brix.jobs(pool)
     if jobs.returncode:
