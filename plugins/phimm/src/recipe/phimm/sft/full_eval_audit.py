@@ -206,7 +206,7 @@ def scoring_snapshot():
     repository = next(parent for parent in package.parents if (parent / ".git").exists())
     paths = (
         set((package / "reward").glob("*.py"))
-        | set((package / "utils/open_asr_normalizer").glob("*.py"))
+        | set((package / "utils/open_asr_normalizer").rglob("*.py"))
         | {package / "agentic/scoring.py", package / "utils/tn.py", package / "utils/languages.py"}
     )
     return {
@@ -427,6 +427,8 @@ def audit_one(reference, suite, settings, config, metrics, current_baseline, cov
     require(candidate_refs > 0 and math.isfinite(candidate_errors) and candidate_errors >= 0,
             f"Invalid candidate corpus counts: {name}")
     key = f"val-core/{name}/p_err/mean@1"
+    if name == "coraal":
+        key = "val-aux/coraal/pooled_p_err/mean@1"
     logged = metrics["metrics"].get(key)
     matches_metric = logged is not None and math.isclose(
         candidate_errors / candidate_refs, logged, rel_tol=0, abs_tol=1e-10,
@@ -436,7 +438,7 @@ def audit_one(reference, suite, settings, config, metrics, current_baseline, cov
         "bytes": candidate_stat.size, "mtime": candidate_stat.mtime,
         "groups": candidate_rows, "source_segments": len(identities), "decoded_acoustic_segments": acoustic_segments,
         "n_err": candidate_errors, "n_ref": candidate_refs, "value": candidate_errors / candidate_refs,
-        "logged_value": logged, "metric_matches": matches_metric,
+        "logged_value": logged, "logged_metric_key": key, "metric_matches": matches_metric,
         # Preserve observed historical nine-field semantics even for an
         # explicitly approved prompt-conditioning difference.
         "coverage_sha256": coverage_hash(candidate_coverage), "strict9_coverage_matches": not missing and not extra,

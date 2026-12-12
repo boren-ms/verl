@@ -1,11 +1,17 @@
 """Keep the source recipe's scorer dispatch and corpus-count aggregation."""
 
 import importlib
+import json
+import logging
+import re
 from collections import defaultdict
 from functools import cache
 from math import isfinite
 
 import numpy as np
+
+OPENLONG_SOURCES = ("earnings21", "earnings22", "coraal")
+CORAAL_SUBSETS = ("ATL", "DCA", "DCB", "DTA", "LES", "PRV", "ROC", "VLD")
 
 
 @cache
@@ -24,10 +30,11 @@ def score_response(config, row, response, *, extra_info=None):
         raise ValueError(f"No scorer for {source!r}")
     spec = registrations[name]
     fn = load_score_function(spec["path"], spec["name"])
+    info = dict(extra_info if extra_info is not None else row.get("extra_info", {}) or {})
     return fn(
         solution_str=response,
         ground_truth=row["reward_model"]["ground_truth"],
-        extra_info=dict(extra_info if extra_info is not None else row.get("extra_info", {}) or {}),
+        extra_info=info,
         **dict(spec.get("reward_kwargs", {})),
     )
 
@@ -52,11 +59,77 @@ def aggregate_error_rates(data_sources, extra_infos):
                     name = output_prefix + key[len(prefix) :]
                     section = "val-core" if name.endswith(("p_err", "pb_err")) else "val-aux"
                     metrics[f"{section}/{source}/{name}/mean@1"] = value / denominator
+    metrics.update(aggregate_openlong_rates(data_sources, extra_infos, metrics))
+    return metrics
+
+
+def coraal_subset(detail):
+    """Find CORAAL region in explicit metadata, parent IDs or ZIP audio paths."""
+    try:
+        detail = json.loads(detail) if isinstance(detail, str) else detail
+    except ValueError:
+        return None
+    info = detail.get("extra_info", {}) if isinstance(detail, dict) else {}
+    if not isinstance(info, dict):
+        return None
+    subset = info.get("subset")
+    if isinstance(subset, str) and subset.upper() in CORAAL_SUBSETS:
+        return subset.upper()
+    for key in ("id", "parent_audio_path", "audio_path"):
+        values = info.get(key, [])
+        for value in values if isinstance(values, list) else [values]:
+            if isinstance(value, str):
+                match = re.search(r"(?:^|[/_])coraal[/_]([A-Z]{3})(?:[/_]|$)", value, re.IGNORECASE)
+                if match and match[1].upper() in CORAAL_SUBSETS:
+                    return match[1].upper()
+    return None
+
+
+def aggregate_openlong_rates(data_sources, extra_infos, pooled_metrics):
+    """Report eight-subset CORAAL and three-corpus OpenLong means as fractions."""
+    metrics = {}
+    subsets = defaultdict(lambda: [0, 0])
+    unknown_rows = 0
+    for index, source in enumerate(data_sources):
+        if source != "coraal":
+            continue
+        detail = extra_infos.get("asr_detail", [None] * len(data_sources))[index]
+        subset = coraal_subset(detail)
+        if subset is None:
+            unknown_rows += 1
+            continue
+        subsets[subset][0] += extra_infos["n_err"][index]
+        subsets[subset][1] += extra_infos["n_ref"][index]
+    if "coraal" in data_sources:
+        for subset, (errors, references) in subsets.items():
+            if references > 0:
+                metrics[f"val-aux/coraal_{subset}/p_err/mean@1"] = errors / references
+        if unknown_rows or set(subsets) != set(CORAAL_SUBSETS) or any(refs <= 0 for _, refs in subsets.values()):
+            logging.getLogger(__name__).warning(
+                "Omitting CORAAL/OpenLong macro WER: all eight subsets with nonempty references are required "
+                "(%d unknown rows, observed subsets: %s); pooled CORAAL WER is still available",
+                unknown_rows,
+                sorted(subsets),
+            )
+        else:
+            metrics["val-core/coraal/macro_p_err/mean@1"] = sum(
+                errors / refs for errors, refs in subsets.values()
+            ) / len(CORAAL_SUBSETS)
+    pooled = pooled_metrics.get("val-core/coraal/p_err/mean@1")
+    if pooled is not None:
+        metrics["val-aux/coraal/pooled_p_err/mean@1"] = pooled
+    for metric in ("p_err", "macro_p_err"):
+        keys = [f"val-core/{source}/{metric if source == 'coraal' else 'p_err'}/mean@1" for source in OPENLONG_SOURCES]
+        combined = {**pooled_metrics, **metrics}
+        if all(key in combined for key in keys):
+            metrics[f"val-core/openlong/{metric}/mean@1"] = sum(combined[key] for key in keys) / len(keys)
+    if "val-core/openlong/p_err/mean@1" in metrics:
+        metrics["val-aux/openlong/pooled_coraal_p_err/mean@1"] = metrics["val-core/openlong/p_err/mean@1"]
     return metrics
 
 
 def baseline_error_rates(metrics, baseline):
-    """Compare corpus rates and complete equal-dataset suites to a saved baseline."""
+    """Compare like-named pooled or macro rates to a saved baseline."""
     result = {}
     for suite, spec in (baseline or {}).get("suites", {}).items():
         metric, rates = spec["metric"], spec["rates"]
@@ -65,7 +138,8 @@ def baseline_error_rates(metrics, baseline):
         targets = []
         for source, reference in rates.items():
             result[f"val-baseline/{source}/{metric}/mean@1"] = reference
-            target = metrics.get(f"val-core/{source}/{metric}/mean@1")
+            source_metric = "p_err" if metric == "macro_p_err" and source not in {"coraal", "openlong"} else metric
+            target = metrics.get(f"val-core/{source}/{source_metric}/mean@1")
             if target is None or not isfinite(target):
                 continue
             targets.append(target)

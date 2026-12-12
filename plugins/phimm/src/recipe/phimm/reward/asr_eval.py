@@ -2,23 +2,27 @@ import re
 
 from recipe.phimm.reward.asr_response import get_asr_text, get_hyp_text, parse_response_outputs
 from recipe.phimm.utils.languages import get_language_code
-from recipe.phimm.utils.open_asr_normalizer.hf_english_normalizer import (
-    _HFEnglishTextNormalizer,
-)
+from recipe.phimm.utils.open_asr_normalizer.upstream.normalizer import EnglishTextNormalizer
 
-_hf_english_normalizer = _HFEnglishTextNormalizer()
+_english_eval_normalizer = EnglishTextNormalizer()
 
 
 def measure_openasr_en_wer(hyp_text, ground_truth):
-    """Measure English WER with the normalization used by ``openasr_en_eval``."""
-    from kaldialign import batch_error_rate
+    """Measure short- and long-form English WER with the pinned upstream scorer."""
+    from kaldialign import edit_distance
 
-    ref_words = tuple(_hf_english_normalizer(ground_truth.strip()).split())
-    hyp_words = tuple(_hf_english_normalizer(hyp_text.strip()).split())
-    result = batch_error_rate([ref_words], [hyp_words], merge_compounds=True)
-    n_ref = max(result["ref_len"], 1)
+    ref_words = _english_eval_normalizer(ground_truth.strip()).split()
+    hyp_words = _english_eval_normalizer(hyp_text.strip()).split()
+    if ref_words == "ignore time segment in scoring".split():
+        ref_words = []
+    result = (
+        edit_distance(ref_words, hyp_words, merge_compounds=True)
+        if ref_words
+        else dict.fromkeys(("total", "ins", "del", "sub"), 0)
+    )
+    n_ref = len(ref_words)
     return {
-        "wer": result["total"] / n_ref,
+        "wer": result["total"] / n_ref if n_ref else 0.0,
         "n_err": result["total"],
         "n_ref": n_ref,
         "n_ins": result["ins"],
@@ -126,7 +130,7 @@ def openasr_hi_in_eval(solution_str: str | list[str], ground_truth, **kwargs):
 
 
 def openasr_en_eval(solution_str: str | list[str], ground_truth, **kwargs):
-    """Return HF compound-aware WER and keyword error counts."""
+    """Return upstream English WER and the existing keyword error counts."""
     from recipe.phimm.reward.asr_measure import compute_kw_score
 
     extra_info = kwargs.get("extra_info") or {}
