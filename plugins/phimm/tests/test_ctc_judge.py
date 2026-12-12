@@ -104,7 +104,7 @@ def test_audio_forward_cached_for_all_nine_candidates_and_duration_weighted(monk
     judge.processor = SimpleNamespace(tokenizer=tokenizer)
     a = tensor([[[0.1, 0.9]], [[0.8, 0.2]]]).log()
     b = tensor([[[0.7, 0.3]], [[0.9, 0.1]]]).log()
-    judge._encode = Mock(return_value=[(a, 1.0), (b, 3.0)])
+    judge._encode = Mock(return_value=[(a, 1.0, True), (b, 3.0, True)])
     expected = []
     for frame in (a, b):
         loss = torch.nn.functional.ctc_loss(frame, tensor([1]), tensor([2]), tensor([1]), reduction="sum")
@@ -117,3 +117,37 @@ def test_audio_forward_cached_for_all_nine_candidates_and_duration_weighted(monk
     tokenizer.assert_called_with("A", add_special_tokens=False)
     judge.release("parent1")
     assert judge.parents == {}
+
+
+@pytest.mark.parametrize(
+    "tokens,frame_count,finite,minimum", [([1, 2, 1], 2, True, 3), ([1, 1], 2, True, 3), ([1], 4, False, 1)]
+)
+def test_nonfinite_diagnostic_distinguishes_alignment_from_numerics(monkeypatch, tokens, frame_count, finite, minimum):
+    import json
+
+    tensor = torch.tensor
+
+    def cpu_tensor(*args, **kwargs):
+        kwargs.pop("device", None)
+        return tensor(*args, **kwargs)
+
+    monkeypatch.setattr(torch, "tensor", cpu_tensor)
+    monkeypatch.setattr(torch.cuda, "synchronize", lambda: None)
+    logp = torch.full((frame_count, 1, 3), 1 / 3).log()
+    if not finite:
+        logp.fill_(float("nan"))
+    judge = FrozenCTCJudge.__new__(FrozenCTCJudge)
+    judge.parents = {"parent": [(logp, frame_count * 0.02, finite)]}
+    judge.version = 2609
+    judge.model = SimpleNamespace(config=SimpleNamespace(pad_token_id=0))
+    judge.processor = SimpleNamespace(tokenizer=Mock(return_value=SimpleNamespace(input_ids=tokens)))
+    with pytest.raises(ValueError, match="CTC_NONFINITE_DIAGNOSTIC=") as caught:
+        judge.score("parent", [{}], ["hypothesis"])
+    diagnostic = json.loads(str(caught.value).split("=", 1)[1])
+    assert diagnostic["ctc_frames"] == frame_count
+    assert diagnostic["target_tokens"] == len(tokens)
+    assert diagnostic["min_required_frames"] == minimum
+    assert diagnostic["adjacent_repeat_count"] == minimum - len(tokens)
+    assert diagnostic["impossible_alignment"] == (minimum > frame_count)
+    assert diagnostic["logits_finite"] is finite
+    assert diagnostic["log_probs_finite"] is finite

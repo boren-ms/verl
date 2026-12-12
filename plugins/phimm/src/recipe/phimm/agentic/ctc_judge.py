@@ -4,6 +4,7 @@ Each parent stays pinned in the actor cache until its greedy and sampled
 trajectories settle. No LRU eviction may cause a second forward for that parent.
 """
 
+import json
 import math
 import time
 from typing import Any
@@ -86,7 +87,7 @@ class FrozenCTCJudge:
         }
 
     @torch.inference_mode()
-    def _encode(self, rows: list[dict[str, Any]]) -> list[tuple[torch.Tensor, float]]:
+    def _encode(self, rows: list[dict[str, Any]]) -> list[tuple[torch.Tensor, float, bool]]:
         frames = []
         for row in rows:
             audio, sr = self.load_audio(row, self.max_audio_dur)
@@ -94,7 +95,13 @@ class FrozenCTCJudge:
                 raise ValueError(f"CTC judge requires 16kHz audio, got {sr}")
             inputs = self.processor(audio, sampling_rate=sr, return_tensors="pt")
             logits = self.model(inputs.input_values.to(device="cuda", dtype=torch.float16)).logits
-            frames.append((logits.float().log_softmax(-1).transpose(0, 1).contiguous(), len(audio) / sr))
+            frames.append(
+                (
+                    logits.float().log_softmax(-1).transpose(0, 1).contiguous(),
+                    len(audio) / sr,
+                    bool(torch.isfinite(logits).all()),
+                )
+            )
             self.forward_count += 1
         return frames
 
@@ -109,7 +116,7 @@ class FrozenCTCJudge:
         if len(frames) != len(texts):
             raise ValueError("CTC judge requires one hypothesis per audio segment")
         scores, durations = [], []
-        for (logp, duration), text in zip(frames, texts, strict=True):
+        for segment_index, ((logp, duration, logits_finite), text) in enumerate(zip(frames, texts, strict=True)):
             text = spoken_ctc_text(get_hyp_text(text, version=self.version))
             target = torch.tensor(
                 self.processor.tokenizer(text, add_special_tokens=False).input_ids, dtype=torch.long, device="cuda"
@@ -125,7 +132,21 @@ class FrozenCTCJudge:
             )
             score = -float(loss) / max(target.numel(), 5)
             if not math.isfinite(score):
-                raise ValueError(f"Non-finite CTC score for parent {uid}; target length={target.numel()}")
+                repeated_tokens = int((target[1:] == target[:-1]).sum())
+                diagnostic = {
+                    "parent": uid,
+                    "segment_index": segment_index,
+                    "audio_seconds": duration,
+                    "ctc_frames": logp.shape[0],
+                    "target_tokens": target.numel(),
+                    "adjacent_repeat_count": repeated_tokens,
+                    "min_required_frames": target.numel() + repeated_tokens,
+                    "impossible_alignment": target.numel() + repeated_tokens > logp.shape[0],
+                    "logits_finite": logits_finite,
+                    "log_probs_finite": bool(torch.isfinite(logp).all()),
+                    "ctc_loss": str(float(loss)),
+                }
+                raise ValueError("CTC_NONFINITE_DIAGNOSTIC=" + json.dumps(diagnostic, sort_keys=True))
             scores.append(score)
             durations.append(duration)
         torch.cuda.synchronize()
