@@ -189,8 +189,14 @@ class ASRAgentLoop(AgentLoopBase):
         if judge_enabled(self.config, row):
             acoustic = await self.ctc_judge.score.remote(row["uid"], rows, texts)
             options = self.config.asr.ctc_judge
-            kappa = 1.0 if options.get("calibration_only", False) else options.kappa
-            result = add_acoustic_reward(result, acoustic["ctc_score"], mu=options.mu, kappa=kappa)
+            result = add_acoustic_reward(
+                result,
+                acoustic["ctc_score"],
+                mu=options.mu,
+                kappa=options.kappa,
+                wer_delta_scale=options.wer_delta_scale,
+                calibration_only=options.get("calibration_only", False),
+            )
             result.update(acoustic)
         return text, result
 
@@ -216,9 +222,14 @@ class ASRAgentLoop(AgentLoopBase):
         if not validate and judge_enabled(self.config, score_row):
             acoustic = await ctc_judge.score.remote(kwargs["uid"], rows, texts)
             options = self.config.asr.ctc_judge
-            kappa = 1.0 if options.get("calibration_only", False) else options.kappa
             result = add_acoustic_reward(
-                result, acoustic["ctc_score"], mu=options.mu, kappa=kappa, greedy=info["greedy_reward"]
+                result,
+                acoustic["ctc_score"],
+                mu=options.mu,
+                kappa=options.kappa,
+                wer_delta_scale=options.wer_delta_scale,
+                calibration_only=options.get("calibration_only", False),
+                greedy=info["greedy_reward"],
             )
             result.update(acoustic)
         reward_info = {

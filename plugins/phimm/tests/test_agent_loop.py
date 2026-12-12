@@ -786,10 +786,18 @@ def test_training_scores_combined_responses_once_and_shares_reward(multi_turn_lo
         assert output.extra_fields["reward_extra_info"]["score"] == 0.5
 
 
-def test_ctc_reward_reaches_greedy_baseline_and_sample_once(multi_turn_loop):
+def test_ctc_delta_reward_reaches_sample_with_raw_greedy_baseline(multi_turn_loop):
     loop, rows, _ = multi_turn_loop
     loop.config.asr = OmegaConf.create(
-        {"ctc_judge": {"enabled": True, "mu": 0.6, "kappa": 0.2, "sources": [rows[0]["data_source"]]}}
+        {
+            "ctc_judge": {
+                "enabled": True,
+                "mu": 0.6,
+                "kappa": 0.2,
+                "wer_delta_scale": 0.3,
+                "sources": [rows[0]["data_source"]],
+            }
+        }
     )
     outputs = [
         SimpleNamespace(extra_fields={}, reward_score=None),
@@ -804,8 +812,8 @@ def test_ctc_reward_reaches_greedy_baseline_and_sample_once(multi_turn_loop):
     _, greedy = asyncio.run(loop.greedy_baseline(sample))
     sample["extra_info"] = {"greedy_reward": greedy}
     result = asyncio.run(loop.run({}, asr_validate=False, ctc_judge=loop.ctc_judge, **sample))
-    assert greedy["score"] == pytest.approx(0.46)
-    assert result[0].reward_score == pytest.approx(0.68)
+    assert greedy["score"] == pytest.approx(0.7)
+    assert result[0].reward_score == pytest.approx(0.92)
     assert result[0].reward_score - greedy["score"] == pytest.approx(0.22)
     assert [c.args[0] for c in loop.ctc_judge.score.remote.call_args_list] == ["parent", "parent"]
 

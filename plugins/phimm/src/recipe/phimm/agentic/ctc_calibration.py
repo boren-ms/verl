@@ -26,7 +26,7 @@ def _quantiles(values: list[float]) -> dict[str, float]:
 
 
 def calibrate_kappa(records: list[dict[str, Any]], *, expected_sessions: set[str]) -> dict[str, Any]:
-    """Use paired population std after excluding any clipped sample/baseline."""
+    """Use paired scaled MAD after excluding any clipped sample/baseline."""
     # Callers retain exactly one row per sampled trajectory, not per segment.
     sessions = [r["session"] for r in records]
     if len(sessions) != len(set(sessions)) or set(sessions) != expected_sessions:
@@ -52,15 +52,31 @@ def calibrate_kappa(records: list[dict[str, Any]], *, expected_sessions: set[str
         else dict.fromkeys(("wer_delta_std", "ctc_delta_std", "wer_delta_scaled_mad", "ctc_delta_scaled_mad"))
     )
     wer_std, ctc_std = dispersion["wer_delta_std"], dispersion["ctc_delta_std"]
+    wer_scale, ctc_scale = dispersion["wer_delta_scaled_mad"], dispersion["ctc_delta_scaled_mad"]
     sample_clipped = sum(bool(r["ctc_clipped"]) for r in records)
     greedy_clipped = sum(bool(value[1]) for value in greedy.values())
     sample_fraction, greedy_fraction = sample_clipped / len(records), greedy_clipped / len(greedy)
-    valid_scale = wer_std is not None and ctc_std is not None and wer_std > 0 and ctc_std > 0
-    accepted = sample_fraction <= 0.01 and greedy_fraction <= 0.01 and len(unclipped) >= 2 and valid_scale
+    valid_scale = wer_scale is not None and ctc_scale is not None and wer_scale > 0 and ctc_scale > 0
+    kappa_mad = wer_scale / ctc_scale if valid_scale else None
+    kappa_std = wer_std / ctc_std if wer_std is not None and ctc_std is not None and ctc_std > 0 else None
+    delta_clipped = sum(abs(kappa_mad * r["ctc_delta"]) > 2 * wer_scale for r in records) if valid_scale else None
+    delta_fraction = delta_clipped / len(records) if delta_clipped is not None else None
+    accepted = (
+        sample_fraction <= 0.01
+        and greedy_fraction <= 0.01
+        and len(unclipped) >= 2
+        and valid_scale
+        and delta_fraction <= 0.10
+    )
     return {
         "accepted": accepted,
-        "kappa": wer_std / ctc_std if accepted else None,
-        "std_method": "population_std_excluding_sample_or_greedy_clipped",
+        "kappa": kappa_mad if accepted else None,
+        "scale_method": "1.4826*MAD_excluding_sample_or_greedy_clipped",
+        "kappa_mad": kappa_mad,
+        "kappa_std": kappa_std,
+        "wer_delta_scale": wer_scale,
+        "acoustic_delta_clipped_count": delta_clipped,
+        "acoustic_delta_clipped_fraction": delta_fraction,
         "wer_delta_std": wer_std,
         "ctc_delta_std": ctc_std,
         "n": len(records),
@@ -129,5 +145,7 @@ def run_calibration(trainer: Any, agent_loop_manager: Any) -> dict[str, Any]:
     print("CTC_STEP0_CALIBRATION=" + json.dumps(result), flush=True)
     trainer._shutdown_dump_executor()
     if not result["accepted"]:
-        raise ValueError(f"CTC calibration rejected (incomplete/invalid data or clipping exceeds 1%): {result}")
+        raise ValueError(
+            f"CTC calibration rejected (invalid data, score clipping >1%, or acoustic clipping >10%): {result}"
+        )
     return result

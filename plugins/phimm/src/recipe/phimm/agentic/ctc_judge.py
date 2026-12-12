@@ -36,18 +36,23 @@ def add_acoustic_reward(
     *,
     mu: float,
     kappa: float | None,
+    wer_delta_scale: float | None = None,
+    calibration_only: bool = False,
     greedy: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     # Do not even reconstruct the result when disabled: exact baseline behavior.
     if mu == 0:
         return result
-    if kappa is None or not math.isfinite(kappa) or kappa <= 0:
-        raise ValueError("CTC kappa must be calibrated at step 0 and fixed to a finite positive value")
+    if not calibration_only:
+        if kappa is None or not math.isfinite(kappa) or kappa <= 0:
+            raise ValueError("CTC kappa must be calibrated at step 0 and fixed to a finite positive value")
+        if wer_delta_scale is None or not math.isfinite(wer_delta_scale) or wer_delta_scale <= 0:
+            raise ValueError("CTC WER-delta scale must be calibrated at step 0 and fixed to a finite positive value")
     if not math.isfinite(acoustic_score):
         raise ValueError("Non-finite CTC acoustic score")
-    contribution = mu * kappa * acoustic_score
-    mixed = {**result, "wer_reward": result["score"], "ctc_score": acoustic_score, "ctc_reward": contribution}
-    mixed["score"] = result["score"] + contribution
+    # Greedy remains the raw WER baseline. Calibration only collects deltas;
+    # it cannot mix a reward before its fixed scales are known.
+    mixed = {**result, "wer_reward": result["score"], "ctc_score": acoustic_score, "ctc_reward": 0.0}
     if greedy is not None:
         mixed.update(
             greedy_wer_reward=greedy["wer_reward"],
@@ -60,6 +65,16 @@ def add_acoustic_reward(
             wer_delta=result["score"] - greedy["wer_reward"],
             ctc_delta=acoustic_score - greedy["ctc_score"],
         )
+        if not calibration_only:
+            scaled_delta = kappa * mixed["ctc_delta"]
+            bound = 2 * wer_delta_scale
+            clipped_delta = min(max(scaled_delta, -bound), bound)
+            mixed.update(
+                ctc_scaled_delta=scaled_delta,
+                ctc_delta_clipped=int(abs(scaled_delta) > bound),
+                ctc_reward=mu * clipped_delta,
+            )
+            mixed["score"] += mixed["ctc_reward"]
         mixed["d_score"] = mixed["score"] - greedy["score"]
     return mixed
 
@@ -191,7 +206,9 @@ def create_node_judges(config: Any) -> dict[str, Any]:
 
     options = config.asr.ctc_judge
     if not options.get("calibration_only", False):
-        add_acoustic_reward({"score": 0.0}, 0.0, mu=options.mu, kappa=options.kappa)
+        add_acoustic_reward(
+            {"score": 0.0}, 0.0, mu=options.mu, kappa=options.kappa, wer_delta_scale=options.wer_delta_scale
+        )
     actors = {}
     for node in ray.nodes():
         if node["Alive"] and node["Resources"].get("GPU", 0) > 0:

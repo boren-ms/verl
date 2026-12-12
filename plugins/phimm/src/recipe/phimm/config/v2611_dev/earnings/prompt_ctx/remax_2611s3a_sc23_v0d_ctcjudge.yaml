@@ -12,6 +12,8 @@ asr:
     mu: 0.6
     # Fill from the English rows of one step-0 batch before production launch.
     kappa: null
+    # s = 1.4826 * MAD(WER-delta), fixed with kappa; acoustic delta clips at +/-2s.
+    wer_delta_scale: null
     calibration_only: false
     score_floor: -50.0
     calibration_expected_samples: 992

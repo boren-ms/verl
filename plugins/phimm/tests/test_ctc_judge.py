@@ -45,19 +45,50 @@ def test_zero_mu_returns_identical_reward_object():
     assert not judge_enabled({"asr": {"ctc_judge": {"enabled": True, "mu": 0}}})
 
 
-def test_remax_subtracts_acoustic_baseline_exactly_once():
-    greedy = add_acoustic_reward({"score": 0.7}, -2.0, mu=0.6, kappa=0.2)
+def test_remax_subtracts_raw_greedy_baseline_after_sample_acoustic_delta():
+    greedy = add_acoustic_reward({"score": 0.7}, -2.0, mu=0.6, kappa=0.2, wer_delta_scale=0.3)
     greedy.update(ctc_clipped=1, ctc_clipped_segments=2, ctc_impossible_segments=1)
-    sample = add_acoustic_reward({"score": 0.8}, -1.0, mu=0.6, kappa=0.2, greedy=greedy)
+    sample = add_acoustic_reward({"score": 0.8}, -1.0, mu=0.6, kappa=0.2, wer_delta_scale=0.3, greedy=greedy)
     assert sample["score"] - greedy["score"] == pytest.approx((0.8 - 0.7) + 0.6 * 0.2 * (-1 - -2))
     assert sample["wer_reward"] == 0.8
     assert sample["greedy_wer_reward"] == 0.7
-    assert sample["ctc_reward"] == -0.12
-    assert sample["greedy_ctc_reward"] == -0.24
+    assert sample["ctc_reward"] == 0.12
+    assert sample["greedy_ctc_reward"] == 0
+    assert greedy["score"] == 0.7
+    assert sample["ctc_scaled_delta"] == 0.2
     assert sample["d_score"] == sample["score"] - greedy["score"]
     assert sample["greedy_ctc_clipped"] == 1
     assert sample["greedy_ctc_clipped_segments"] == 2
     assert sample["greedy_ctc_impossible_segments"] == 1
+
+
+@pytest.mark.parametrize(
+    "scaled_delta,expected,clipped", [(-0.7, -0.6, 1), (-0.6, -0.6, 0), (0.6, 0.6, 0), (0.7, 0.6, 1)]
+)
+def test_acoustic_delta_clips_before_mu_at_both_boundaries(scaled_delta, expected, clipped):
+    greedy = add_acoustic_reward({"score": 0.7}, -5.0, mu=0.6, kappa=1, wer_delta_scale=0.3)
+    sample = add_acoustic_reward({"score": 0.8}, -5 + scaled_delta, mu=0.6, kappa=1, wer_delta_scale=0.3, greedy=greedy)
+    assert greedy["score"] == 0.7
+    assert sample["ctc_scaled_delta"] == pytest.approx(scaled_delta)
+    assert sample["ctc_reward"] == pytest.approx(0.6 * expected)
+    assert sample["score"] - greedy["score"] == pytest.approx(0.1 + 0.6 * expected)
+    assert sample["ctc_delta_clipped"] == clipped
+
+
+def test_calibration_collects_raw_deltas_without_provisional_reward_scales():
+    greedy = add_acoustic_reward({"score": 0.7}, -2.0, mu=0.6, kappa=None, calibration_only=True)
+    sample = add_acoustic_reward({"score": 0.8}, -1.0, mu=0.6, kappa=None, calibration_only=True, greedy=greedy)
+    assert greedy["score"] == 0.7
+    assert sample["score"] == 0.8
+    assert sample["ctc_reward"] == 0
+    assert sample["ctc_delta"] == 1
+    assert sample["wer_delta"] == pytest.approx(0.1)
+
+
+@pytest.mark.parametrize("scale", [None, 0, float("nan")])
+def test_production_requires_fixed_positive_wer_delta_scale(scale):
+    with pytest.raises(ValueError, match="WER-delta scale"):
+        add_acoustic_reward({"score": 0.7}, -2.0, mu=0.6, kappa=0.2, wer_delta_scale=scale)
 
 
 def test_language_routing_completely_skips_aishell():
@@ -66,13 +97,20 @@ def test_language_routing_completely_skips_aishell():
     assert not judge_enabled(config, {"data_source": "aishell1_train_top10k"})
 
 
-def test_calibration_uses_population_std_of_differences():
+def test_calibration_uses_scaled_mad_and_reports_std_comparison():
     result = calibrate(calibration_records())
     assert result["kappa"] == pytest.approx(0.1)
     assert result["accepted"]
     constant = calibrate([{**r, "wer_delta": 0.1, "ctc_delta": 1} for r in calibration_records()])
     assert not constant["accepted"]
     assert constant["kappa"] is None
+    records = calibration_records(4)
+    for record, wer, ctc in zip(records, [-0.1, 0, 0.1, 10], [-1, 0, 1, 1], strict=True):
+        record.update(wer_delta=wer, ctc_delta=ctc)
+    robust = calibrate(records)
+    assert robust["kappa"] == pytest.approx(0.2)
+    assert robust["wer_delta_scale"] == pytest.approx(0.14826)
+    assert robust["kappa_std"] > 5
 
 
 def test_calibration_keeps_all_992_but_excludes_both_sides_of_clipped_pairs():
@@ -134,6 +172,18 @@ def test_fully_clipped_batch_still_reports_clipping_and_quantiles():
     assert result["sample_clipped_fraction"] == 1
     assert result["std_n"] == 0
     assert result["sample_score_quantiles"]["0.5"] == -50
+
+
+@pytest.mark.parametrize("count,accepted", [(100, True), (101, False)])
+def test_acoustic_delta_clipping_above_ten_percent_rejects_calibration(count, accepted):
+    records = calibration_records(125, 8)
+    for record in records[:count]:
+        record.update(ctc_delta=-20, ctc_score=-22)
+    result = calibrate(records)
+    assert result["acoustic_delta_clipped_count"] == count
+    assert result["acoustic_delta_clipped_fraction"] == count / 1000
+    assert result["accepted"] is accepted
+    assert (result["kappa"] is not None) is accepted
 
 
 def test_offline_calibration_deduplicates_segments_skips_chinese_and_never_updates(monkeypatch, tmp_path):
