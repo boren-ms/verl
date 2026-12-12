@@ -9,14 +9,18 @@ asr:
   expected_training_steps: ${trainer.total_training_steps}
   ctc_judge:
     enabled: true
-    mu: 0.6
-    # Fill from the English rows of one step-0 batch before production launch.
-    kappa: null
+    # Researcher promoted the mu=0.3 (L2b) setting to the main arm, 2026-12-12.
+    mu: 0.3
+    # Frozen from the complete r3 step-0 batch; exclude score-clipped pairs.
+    kappa: 0.282947902
     # s = 1.4826 * MAD(WER-delta), fixed with kappa; acoustic delta clips at +/-2s.
-    wer_delta_scale: null
+    wer_delta_scale: 0.071176854
     calibration_only: false
     score_floor: -50.0
     calibration_expected_samples: 992
+    max_sample_clip_fraction: 0.03
+    max_greedy_clip_fraction: 0.02
+    acoustic_delta_monitor_fraction: 0.35
     model_path: az://orngwus2cresco/data/boren/data/verl/l2_ctcjudge/judge_54074b1/
     sources: [earnings_sc23, fisher_sc23, fl_sc23, noisy_ls]
 

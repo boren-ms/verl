@@ -104,3 +104,30 @@ def _compute_reward_metrics(reward_extra_infos: dict[str, list]) -> dict[str, fl
         metrics[f"reward-aux/{key}/max"] = float(np.max(numeric_values))
         metrics[f"reward-aux/{key}/min"] = float(np.min(numeric_values))
     return metrics
+
+
+def ctc_monitor_metrics(records: list[dict]) -> dict[str, float]:
+    """Report each sampled trajectory once, with reward-delta sign semantics."""
+    if not any("ctc_delta" in record for record in records):
+        return {}
+    metrics = {"ctc-monitor/sample_count": len(records)}
+    for name, key in (("wer_reward", "wer_reward"), ("acoustic_reward", "ctc_reward")):
+        values = [record.get(key, record["score"] if key == "wer_reward" else 0.0) for record in records]
+        metrics[f"ctc-monitor/{name}/mean"] = float(np.mean(values))
+        metrics[f"ctc-monitor/{name}/variance"] = float(np.var(values))
+    english = [record for record in records if "ctc_delta" in record]
+    metrics["ctc-monitor/english_sample_count"] = len(english)
+    for name, key in (("delta_clip", "ctc_delta_clipped"), ("score_clip", "ctc_clipped")):
+        clipped = [record for record in english if record.get(key, 0)]
+        metrics[f"ctc-monitor/{name}_count"] = len(clipped)
+        metrics[f"ctc-monitor/{name}_fraction"] = len(clipped) / len(english)
+        if clipped:
+            # wer_delta is sample WER *reward* minus greedy WER reward.
+            # A zero WER delta is not a same-sign pair; keep it in the denominator.
+            metrics[f"ctc-monitor/{name}_reward_sign_agreement"] = sum(
+                record["ctc_delta"] * record["wer_delta"] > 0 for record in clipped
+            ) / len(clipped)
+            metrics[f"ctc-monitor/{name}_wer_zero_fraction"] = sum(
+                record["wer_delta"] == 0 for record in clipped
+            ) / len(clipped)
+    return metrics

@@ -9,7 +9,12 @@ import numpy as np
 import torch
 import transfer_queue as tq
 
-from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
+from recipe.phimm.agentic.scoring import (
+    _compute_reward_metrics,
+    aggregate_error_rates,
+    baseline_error_rates,
+    ctc_monitor_metrics,
+)
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
 from verl.trainer.ppo.v1.trainer_base import _tq_supports_checkpoint
 from verl.trainer.ppo.v1.trainer_colocate_async import PPOTrainerColocateAsync
@@ -43,13 +48,17 @@ class ASRTrainerMixin:
         super()._compute_metrics(batch, metrics, timing_raw, global_steps, epoch)
         data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=["extra_fields"])
         reward_infos = defaultdict(list)
+        trajectories = {}
         # TransferQueue may return a tensordict LinkedList, which has no tolist().
-        for tag, record in zip(batch.tags, list(data["extra_fields"]), strict=True):
+        for key, tag, record in zip(batch.keys, batch.tags, list(data["extra_fields"]), strict=True):
             if tag.get("is_padding", False):
                 continue
-            for key, value in record.get("reward_extra_info", {}).items():
-                reward_infos[key].append(value)
+            info = record.get("reward_extra_info", {})
+            trajectories[key.rsplit("_", 1)[0]] = info
+            for name, value in info.items():
+                reward_infos[name].append(value)
         metrics.update(_compute_reward_metrics(reward_infos))
+        metrics.update(ctc_monitor_metrics(list(trajectories.values())))
 
     def _init_dataloader(self):
         super()._init_dataloader()

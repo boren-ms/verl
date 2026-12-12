@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
+
 from recipe.phimm.agentic.scoring import aggregate_error_rates, score_response
 
 
@@ -180,9 +181,10 @@ def test_joint_segment_reward_uses_full_reference_and_joint_greedy_measures(conf
 
 def test_vllm_no_repeat_uses_configured_window(config):
     import torch
-    from recipe.phimm.agentic.sampling import sampling_params_for_row
     from vllm import SamplingParams
     from vllm.model_executor.models.deepseek_ocr import NGramPerReqLogitsProcessor
+
+    from recipe.phimm.agentic.sampling import sampling_params_for_row
 
     for validate in (False, True):
         params = sampling_params_for_row(
@@ -225,6 +227,7 @@ def test_reward_component_namespaces_and_optional_values():
     assert metrics["reward-core/wer/mean"] == pytest.approx(0.2)
     assert metrics["reward-delta/wer/mean"] == pytest.approx(-0.1)
     assert metrics["reward-vote/wer/mean"] == 0.5
+
     assert not any("detail" in key or "reward-core/d_" in key or "reward-core/v_" in key for key in metrics)
 
 
@@ -233,7 +236,6 @@ def test_training_reward_metrics_from_transfer_queue(monkeypatch, trainer_name):
     from types import SimpleNamespace
 
     from recipe.phimm.agentic import trainer
-
     from verl.utils import tensordict_utils as tu
 
     # Use the real TensorDict non-tensor representation returned by TransferQueue.
@@ -267,6 +269,33 @@ def test_training_reward_metrics_from_transfer_queue(monkeypatch, trainer_name):
     assert metrics["reward-core/wer/mean"] == pytest.approx(0.2)
     assert metrics["reward-delta/wer/mean"] == pytest.approx(-0.1)
     assert metrics["reward-vote/wer/mean"] == 0.5
+
+    # One trajectory spans two segments; monitoring counts it only once.
+    info = {
+        "score": 1.0,
+        "wer_reward": 1.0,
+        "ctc_delta": 1.0,
+        "wer_delta": 0.1,
+        "ctc_reward": 0.02,
+        "ctc_delta_clipped": True,
+        "ctc_clipped": False,
+    }
+    data = tu.get_tensordict(
+        {
+            "extra_fields": [
+                {"reward_extra_info": info},
+                {"reward_extra_info": info},
+                {"reward_extra_info": {"score": 0.0}},
+            ]
+        }
+    )
+    batch.keys = ["parent_0_0", "parent_0_1", "parent_1_0"]
+    batch.tags = [{}, {}, {}]
+    metrics = {}
+    cls.__new__(cls)._compute_metrics(batch, metrics, {}, 1, 0)
+    assert metrics["ctc-monitor/sample_count"] == 2
+    assert metrics["ctc-monitor/english_sample_count"] == 1
+    assert metrics["ctc-monitor/wer_reward/mean"] == 0.5
 
 
 def test_asr_async_uses_async_lifecycle():
@@ -313,6 +342,7 @@ def test_remote_resume_restores_async_queue(monkeypatch, tmp_path, trainer_name,
     from unittest.mock import Mock
 
     import torch
+
     from recipe.phimm.agentic import trainer
 
     cls = getattr(trainer, trainer_name)

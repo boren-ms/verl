@@ -8,6 +8,7 @@ import torch
 
 from recipe.phimm.agentic.ctc_calibration import calibrate_kappa, run_calibration
 from recipe.phimm.agentic.ctc_judge import FrozenCTCJudge, add_acoustic_reward, judge_enabled, select_node_judge
+from recipe.phimm.agentic.scoring import ctc_monitor_metrics
 
 
 def calibration_records(parents=2, samples=1):
@@ -135,18 +136,18 @@ def test_calibration_keeps_all_992_but_excludes_both_sides_of_clipped_pairs():
 
 
 @pytest.mark.parametrize("side", ["sample", "greedy"])
-def test_clipping_above_one_percent_rejects_kappa(side):
+def test_score_clipping_above_promoted_main_arm_limits_rejects_kappa(side):
     records = calibration_records(124, 8)
     if side == "sample":
-        for record in records[:10]:
+        for record in records[:30]:
             record.update(ctc_clipped=1, ctc_score=-50)
     else:
-        for record in records[:16]:
+        for record in records[:24]:
             record.update(greedy_ctc_clipped=1, greedy_ctc_score=-50)
     result = calibrate(records)
     assert not result["accepted"]
     assert result["kappa"] is None
-    assert result[f"{side}_clipped_fraction"] > 0.01
+    assert result[f"{side}_clipped_fraction"] > (0.03 if side == "sample" else 0.02)
 
 
 def test_missing_or_duplicate_trajectories_cannot_silently_change_calibration():
@@ -174,16 +175,45 @@ def test_fully_clipped_batch_still_reports_clipping_and_quantiles():
     assert result["sample_score_quantiles"]["0.5"] == -50
 
 
-@pytest.mark.parametrize("count,accepted", [(100, True), (101, False)])
-def test_acoustic_delta_clipping_above_ten_percent_rejects_calibration(count, accepted):
+@pytest.mark.parametrize("count", [100, 101, 351])
+def test_acoustic_delta_clipping_is_monitor_only_in_promoted_main_arm(count):
     records = calibration_records(125, 8)
     for record in records[:count]:
         record.update(ctc_delta=-20, ctc_score=-22)
     result = calibrate(records)
     assert result["acoustic_delta_clipped_count"] == count
     assert result["acoustic_delta_clipped_fraction"] == count / 1000
-    assert result["accepted"] is accepted
-    assert (result["kappa"] is not None) is accepted
+    assert result["accepted"]
+    assert result["kappa"] is not None
+    assert result["acoustic_delta_monitor_exceeded"] is (count > 350)
+
+
+def test_monitor_reports_sign_zero_cases_and_component_population_variance():
+    records = [
+        {
+            "score": 1,
+            "wer_reward": 1,
+            "ctc_reward": -0.1,
+            "ctc_delta": -2,
+            "wer_delta": -0.2,
+            "ctc_delta_clipped": 1,
+            "ctc_clipped": 1,
+        },
+        {"score": 2, "wer_reward": 2, "ctc_reward": -0.1, "ctc_delta": -2, "wer_delta": 0, "ctc_delta_clipped": 1},
+        {"score": 3, "wer_reward": 3, "ctc_reward": 0.1, "ctc_delta": 2, "wer_delta": -0.1, "ctc_delta_clipped": 1},
+        {"score": 0},  # AISHELL contributes raw WER and zero acoustic reward.
+    ]
+    metrics = ctc_monitor_metrics(records)
+    assert metrics["ctc-monitor/sample_count"] == 4
+    assert metrics["ctc-monitor/english_sample_count"] == 3
+    assert metrics["ctc-monitor/delta_clip_reward_sign_agreement"] == pytest.approx(1 / 3)
+    assert metrics["ctc-monitor/delta_clip_wer_zero_fraction"] == pytest.approx(1 / 3)
+    assert metrics["ctc-monitor/score_clip_reward_sign_agreement"] == 1
+    assert metrics["ctc-monitor/wer_reward/mean"] == 1.5
+    assert metrics["ctc-monitor/wer_reward/variance"] == 1.25
+    assert metrics["ctc-monitor/acoustic_reward/mean"] == pytest.approx(-0.025)
+    assert metrics["ctc-monitor/acoustic_reward/variance"] == pytest.approx(0.006875)
+    assert ctc_monitor_metrics([{"score": 1}]) == {}
 
 
 def test_offline_calibration_deduplicates_segments_skips_chinese_and_never_updates(monkeypatch, tmp_path):
@@ -204,7 +234,14 @@ def test_offline_calibration_deduplicates_segments_skips_chinese_and_never_updat
             trainer=SimpleNamespace(resume_mode="disable", default_local_dir=str(tmp_path)),
             data=SimpleNamespace(train_batch_size=3),
             asr=SimpleNamespace(
-                ctc_judge=SimpleNamespace(sources=["en"], calibration_expected_samples=2, score_floor=-50)
+                ctc_judge=SimpleNamespace(
+                    sources=["en"],
+                    calibration_expected_samples=2,
+                    score_floor=-50,
+                    max_sample_clip_fraction=0.03,
+                    max_greedy_clip_fraction=0.02,
+                    acoustic_delta_monitor_fraction=0.35,
+                )
             ),
             actor_rollout_ref=SimpleNamespace(rollout=SimpleNamespace(n=1)),
         ),

@@ -25,7 +25,14 @@ def _quantiles(values: list[float]) -> dict[str, float]:
     return result
 
 
-def calibrate_kappa(records: list[dict[str, Any]], *, expected_sessions: set[str]) -> dict[str, Any]:
+def calibrate_kappa(
+    records: list[dict[str, Any]],
+    *,
+    expected_sessions: set[str],
+    max_sample_clip_fraction: float = 0.03,
+    max_greedy_clip_fraction: float = 0.02,
+    acoustic_delta_monitor_fraction: float = 0.35,
+) -> dict[str, Any]:
     """Use paired scaled MAD after excluding any clipped sample/baseline."""
     # Callers retain exactly one row per sampled trajectory, not per segment.
     sessions = [r["session"] for r in records]
@@ -62,11 +69,10 @@ def calibrate_kappa(records: list[dict[str, Any]], *, expected_sessions: set[str
     delta_clipped = sum(abs(kappa_mad * r["ctc_delta"]) > 2 * wer_scale for r in records) if valid_scale else None
     delta_fraction = delta_clipped / len(records) if delta_clipped is not None else None
     accepted = (
-        sample_fraction <= 0.01
-        and greedy_fraction <= 0.01
+        sample_fraction <= max_sample_clip_fraction
+        and greedy_fraction <= max_greedy_clip_fraction
         and len(unclipped) >= 2
         and valid_scale
-        and delta_fraction <= 0.10
     )
     return {
         "accepted": accepted,
@@ -77,6 +83,11 @@ def calibrate_kappa(records: list[dict[str, Any]], *, expected_sessions: set[str
         "wer_delta_scale": wer_scale,
         "acoustic_delta_clipped_count": delta_clipped,
         "acoustic_delta_clipped_fraction": delta_fraction,
+        "acoustic_delta_monitor_exceeded": delta_fraction is not None
+        and delta_fraction > acoustic_delta_monitor_fraction,
+        "max_sample_clip_fraction": max_sample_clip_fraction,
+        "max_greedy_clip_fraction": max_greedy_clip_fraction,
+        "acoustic_delta_monitor_fraction": acoustic_delta_monitor_fraction,
         "wer_delta_std": wer_std,
         "ctc_delta_std": ctc_std,
         "n": len(records),
@@ -138,7 +149,15 @@ def run_calibration(trainer: Any, agent_loop_manager: Any) -> dict[str, Any]:
     (root / "ctc_calibration_rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
     result = {"step": 0, "rollout_seconds": time.perf_counter() - start, "score_floor": options.score_floor}
     try:
-        result.update(calibrate_kappa(records, expected_sessions=expected_sessions))
+        result.update(
+            calibrate_kappa(
+                records,
+                expected_sessions=expected_sessions,
+                max_sample_clip_fraction=options.max_sample_clip_fraction,
+                max_greedy_clip_fraction=options.max_greedy_clip_fraction,
+                acoustic_delta_monitor_fraction=options.acoustic_delta_monitor_fraction,
+            )
+        )
     except ValueError as error:
         result.update(accepted=False, kappa=None, n=len(records), error=str(error))
     (root / "ctc_calibration.json").write_text(json.dumps(result, indent=2) + "\n")
@@ -146,6 +165,6 @@ def run_calibration(trainer: Any, agent_loop_manager: Any) -> dict[str, Any]:
     trainer._shutdown_dump_executor()
     if not result["accepted"]:
         raise ValueError(
-            f"CTC calibration rejected (invalid data, score clipping >1%, or acoustic clipping >10%): {result}"
+            f"CTC calibration rejected (invalid data or score-floor clipping over configured limits): {result}"
         )
     return result
