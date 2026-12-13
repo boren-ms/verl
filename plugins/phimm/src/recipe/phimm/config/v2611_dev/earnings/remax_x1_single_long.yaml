@@ -1,0 +1,65 @@
+# @package _global_
+# X1: Single with approximately 126,625 segments of cumulative exposure.
+defaults:
+- remax_earnings_short_baseline
+- _self_
+data:
+  val_data:
+  - - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenLong_all_segments_2parents_2609r2b_step400_v1/earnings21.jsonl
+      add_task_info:
+        language: English
+        lang_hint: true
+        style: verb
+      post_process:
+        add_field:
+          fields:
+            data_source: earnings21_u2
+        verl_format:
+          prompt_key: prompt
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenLong_all_segments_2parents_2609r2b_step400_v1/earnings22.jsonl
+      add_task_info:
+        language: English
+        lang_hint: true
+        style: verb
+      post_process:
+        add_field:
+          fields:
+            data_source: earnings22_u2
+        verl_format:
+          prompt_key: prompt
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenLong_all_segments_2parents_2609r2b_step400_v1/coraal.jsonl
+      add_task_info:
+        language: English
+        lang_hint: true
+        style: verb
+      post_process:
+        add_field:
+          fields:
+            data_source: coraal_u2
+        verl_format:
+          prompt_key: prompt
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenLong_all_segments_2parents_2609r2b_step400_v1/earnings22_cleaned_aa.jsonl
+      add_task_info:
+        language: English
+        lang_hint: true
+        style: verb
+      post_process:
+        add_field:
+          fields:
+            data_source: earnings22_cleaned_aa_u2
+        verl_format:
+          prompt_key: prompt
+trainer:
+  experiment_name: x1-single-exposure-matched-2026-12-13
+  nnodes: 1
+  total_epochs: 6
+  total_training_steps: 989
+  resume_mode: disable
+  save_freq: 394
+  test_freq: 200
+asr:
+  expected_training_steps: 989
