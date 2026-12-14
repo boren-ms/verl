@@ -1,0 +1,17 @@
+# @package _global_
+# V4 interaction ablation: V4A with identity training text_norm replaced by simple
+# (lowercase, punctuation removal, whitespace collapse; no number normalization).
+# Same reward scope as V4A identity (all train_librispeech routes, including ml1k, and AISHELL).
+# Everything else is inherited from remax_v2s3a_v4_ab_eur_fisher (1200 steps).
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher@_global_
+- _self_
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_simple
+rewards:
+  train_librispeech:
+    reward_kwargs:
+      text_norm: simple
+  train_aishell1_char:
+    reward_kwargs:
+      text_norm: simple
