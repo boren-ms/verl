@@ -1,0 +1,36 @@
+# @package _global_
+# V4 interaction ablation: EUR + Fisher SNR (remax_v2s3a_v4_ab_eur_fisher) with per-source
+# training text_norm. Fully formatted references (EUR Earnings, Quartr and the Earnings/Quartr
+# Display views) use identity; Fisher, FL, noisy LibriSpeech, ml1k and AISHELL keep the V4
+# default (openasr_en for English, openasr_ml for other languages).
+# train_formatted_identity copies reward/asr.yaml train_librispeech and only adds text_norm.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher@_global_
+- _self_
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed
+rewards:
+  train_formatted_identity:
+    path: recipe/phimm/reward/asr_vote.py
+    name: compute_score
+    reward_kwargs:
+      version: 2609
+      reduce: {mode: average, total: 2}
+      measures:
+        char: {delta: abs, beta: 1.0, vote: delta, clip: [-2, 2]}
+        word: {delta: abs, beta: 1.0, vote: delta, clip: [-2, 2]}
+        word_del: {delta: abs, beta: 0.2, vote: delta, clip: [-2, 2]}
+        word_ins: {delta: abs, beta: 0.1, vote: delta, clip: [-2, 2]}
+        word_kw: {delta: abs, beta: 0.2, vote: delta, clip: [-2, 2]}
+        lang: {score: acc, beta: 0.05, vote: abs, clip: [-2, 2]}
+        fmt: {score: acc, beta: 0.05, vote: abs, clip: [-2, 2]}
+      text_norm: identity
+reward_map:
+  earnings_org: train_formatted_identity
+  earnings_sc23: train_formatted_identity
+  quartr_b2_1st74_org: train_formatted_identity
+  quartr_b2_1st74_sc23: train_formatted_identity
+  quartr_b2_1st74_org_display: train_formatted_identity
+  quartr_b2_1st74_sc23_display: train_formatted_identity
+  earnings_org_display: train_formatted_identity
+  earnings_sc23_display: train_formatted_identity
