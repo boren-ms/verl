@@ -165,6 +165,60 @@ def test_segment_credit_local_only_changes_reward_and_identity(compose_recipe, n
     assert original_values == variant_values
 
 
+IDENTITY_KEYS = ("experiment_name", "default_local_dir", "default_hdfs_dir", "validation_data_dir")
+
+
+def copy_identity(original, variant):
+    for key in IDENTITY_KEYS:
+        original["trainer"][key] = variant["trainer"][key]
+    original["asr"]["validation_remote_dir"] = variant["asr"]["validation_remote_dir"]
+    original["actor_rollout_ref"]["rollout"]["trace"]["experiment_name"] = variant["actor_rollout_ref"]["rollout"][
+        "trace"
+    ]["experiment_name"]
+
+
+@pytest.mark.parametrize(
+    ("name", "segcf", "training_source"),
+    [
+        ("remax_2611s3a_org_sc23_v2d_eurs_segcf", True, "generated"),
+        ("remax_2611s3a_org_sc23_v2d_eurs_noctx", False, "none"),
+        ("remax_2611s3a_org_sc23_v2d_eurs_segcf_noctx", True, "none"),
+    ],
+)
+def test_segcf_2x2_only_changes_reward_training_context_budget_and_topology(
+    compose_recipe, name, segcf, training_source
+):
+    from recipe.phimm.agentic.context_prompt import context_source
+    from recipe.phimm.agentic.segment_cf import cf_beta
+
+    original = compose_recipe(kind="earnings", name="prompt_ctx/remax_2611s3a_org_sc23_v2d_eurs")
+    variant = compose_recipe(kind="earnings", name=f"prompt_ctx/{name}")
+    OmegaConf.resolve(original)
+    OmegaConf.resolve(variant)
+    assert variant.trainer.experiment_name == name
+    assert variant.trainer.total_epochs == 1 and original.trainer.total_epochs == 2
+    assert variant.trainer.total_training_steps == variant.asr.expected_training_steps == 1367
+    assert variant.trainer.nnodes == 1 and variant.trainer.n_gpus_per_node == 8
+    assert variant.actor_rollout_ref.actor.optim.lr == 2.4e-6
+    assert variant.actor_rollout_ref.actor.optim.lr_scheduler_type == "constant"
+    assert cf_beta(variant) == (0.5 if segcf else 0.0)
+    assert not variant.asr.get("segment_credit", {}).get("enable", False)
+    context = variant.asr.context_aware
+    assert context_source(context, training=True) == training_source
+    # Validation always keeps v2d_eurs' generated two-response text history.
+    assert context_source(context, training=False) == "generated"
+    assert context.mode == "text" and context.max_history == 2
+    original_values = OmegaConf.to_container(original)
+    variant_values = OmegaConf.to_container(variant)
+    original_values["trainer"].update(total_epochs=1, total_training_steps=1367, nnodes=1)
+    original_values["asr"]["expected_training_steps"] = 1367
+    if segcf:
+        original_values["asr"]["segment_cf"] = {"enable": True, "beta": 0.5}
+    original_values["asr"]["context_aware"]["training_source"] = training_source
+    copy_identity(original_values, variant_values)
+    assert original_values == variant_values
+
+
 def test_five_segment_text_preset_matches_unique_window_budget(compose_recipe):
     name = "remax_earnings_short_contiguous5_text_history4"
     config = compose_recipe(kind="earnings", name=f"prompt_ctx/{name}")

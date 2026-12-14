@@ -18,6 +18,7 @@ from recipe.phimm.agentic.context_prompt import (
 from recipe.phimm.agentic.details import expand_segments, validation_detail
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import reward_spec, score_response
+from recipe.phimm.agentic.segment_cf import cf_beta, cf_single_segment, counterfactual_scores
 from recipe.phimm.agentic.segment_credit import (
     SUPPORTED_SCORER,
     credit_beta,
@@ -200,6 +201,9 @@ class ASRAgentLoop(AgentLoopBase):
         info.pop("greedy_reward", None)
         info["greedy_hyp"] = text
         result = await asyncio.to_thread(score_response, self.config, row, texts, extra_info=info)
+        if cf_beta(self.config):
+            # Raw greedy segment responses for counterfactual replacements; asr_vote ignores this key.
+            result = {**result, "segcf_greedy_texts": list(texts)}
         segments = await asyncio.to_thread(self._segment_measures, row, texts, info)
         if segments is not None:
             # Per-segment greedy measures g_i for local credit; asr_vote ignores this key.
@@ -272,6 +276,18 @@ class ASRAgentLoop(AgentLoopBase):
             credits[index + 1]["sc_junction"] += 0.5 * value
         return credits
 
+    def _counterfactual(self, row, texts, extra_info, reward):
+        """Return segcf d_i and diagnostics against the stored greedy segment responses."""
+        greedy = (extra_info.get("greedy_reward") or {}).get("segcf_greedy_texts")
+        if greedy is None or len(greedy) != len(texts):
+            raise ValueError("segcf requires the greedy baseline's raw segment responses, one per sampled segment")
+
+        def score(candidate):
+            # Same scorer, parent reference and fixed greedy measurements as the shared R.
+            return float(score_response(self.config, row, candidate, extra_info=extra_info)["score"])
+
+        return counterfactual_scores(score, texts, greedy, reward=reward)
+
     async def run(self, sampling_params, **kwargs):
         validate = kwargs["asr_validate"]
         rows = expand_segments(kwargs, kwargs["asr_segments"])
@@ -324,6 +340,13 @@ class ASRAgentLoop(AgentLoopBase):
         # references keep the shared reward R.
         beta = credit_beta(self.config)
         local_only = credit_reward(self.config) == "local"
+        cf = cf_beta(self.config)
+        if cf and beta:
+            raise ValueError("asr.segment_cf and asr.segment_credit are mutually exclusive")
+        counterfactual = None
+        if cf and (len(outputs) > 1 or cf_single_segment(self.config)):
+            # Segment i receives R + cf * d_i, d_i = R(greedy with segment i sampled) - R(greedy).
+            counterfactual = await asyncio.to_thread(self._counterfactual, score_row, texts, info, result["score"])
         credits = None
         if beta and len(outputs) > 1:
             credits = await asyncio.to_thread(self._segment_credit, rows[0], texts, info)
@@ -343,6 +366,22 @@ class ASRAgentLoop(AgentLoopBase):
                 }
                 if local_only:
                     output.extra_fields["reward_extra_info"]["sc_credited"] = 1
+            elif counterfactual is not None:
+                d = counterfactual["d"][index]
+                output.reward_score += cf * d
+                extra = {**reward_info, "segcf_d": d, "segcf_reward": output.reward_score}
+                if index == 0:
+                    # Row-level diagnostics once per trajectory, not once per segment.
+                    extra.update(
+                        segcf_K=len(outputs),
+                        segcf_R_greedy=counterfactual["R_greedy"],
+                        segcf_gap=counterfactual["gap"],
+                        segcf_sum_d=counterfactual["sum_d"],
+                        segcf_interaction=counterfactual["interaction"],
+                        segcf_abs_interaction=abs(counterfactual["interaction"]),
+                        segcf_extra_seconds=counterfactual["seconds"],
+                    )
+                output.extra_fields["reward_extra_info"] = extra
             elif local_only and beta and len(outputs) > 1:
                 # Multi-segment row without segment references: falls back to the shared R.
                 output.extra_fields["reward_extra_info"] = {**reward_info, "sc_credited": 0}

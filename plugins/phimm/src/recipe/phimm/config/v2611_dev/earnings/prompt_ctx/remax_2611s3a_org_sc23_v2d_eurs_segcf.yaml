@@ -1,0 +1,23 @@
+# @package _global_
+# segcf A1: V2D EUR identity recipe with counterfactual per-segment rewards, one epoch on 1x8.
+# Changes from remax_2611s3a_org_sc23_v2d_eurs (same data manifests, rows and order):
+#   1. reward: each segment of a multi-segment row gets R + 0.5 * d_i with
+#      d_i = R(greedy with segment i sampled) - R(greedy) (asr.segment_cf);
+#      no aligner, no reference cuts, no junction term; the ReMax baseline is unchanged;
+#   2. one epoch: floor(175,056 / 128) = 1,367 updates, constant lr as in v2d_eurs;
+#   3. topology: 1x8 instead of 2x8 (same global batch, mini batch and micro batch).
+defaults:
+  - remax_2611s3a_org_sc23_v2d_eurs@_global_
+  - _self_
+
+asr:
+  segment_cf:
+    enable: true
+    beta: 0.5
+  expected_training_steps: 1367
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v2d_eurs_segcf
+  total_epochs: 1
+  total_training_steps: 1367
+  nnodes: 1

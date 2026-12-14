@@ -106,4 +106,7 @@ def _compute_reward_metrics(reward_extra_infos: dict[str, list]) -> dict[str, fl
         metrics[f"reward-aux/{key}/std"] = float(np.std(numeric_values))
         metrics[f"reward-aux/{key}/max"] = float(np.max(numeric_values))
         metrics[f"reward-aux/{key}/min"] = float(np.min(numeric_values))
+        if key.endswith("_seconds"):
+            # Per-trajectory costs (e.g. segcf extra scoring) are also reported as the step total.
+            metrics[f"reward-aux/{key}/sum"] = float(np.sum(numeric_values))
     return metrics

@@ -1,0 +1,24 @@
+# @package _global_
+# segcf N0: V2D EUR identity recipe trained without previous context, one epoch on 1x8.
+# Changes from remax_2611s3a_org_sc23_v2d_eurs (same data manifests, rows and order):
+#   1. training decodes (sampled and greedy baseline) use no previous context; every
+#      segment prompt is the bare task and K segments still share one reward R.
+#      Validation keeps v2d_eurs' generated text history (enable, mode text,
+#      max_history 2, validation_source generated). training_source: none is the
+#      training-side equivalent of asr.context_aware.enable: false;
+#   2. one epoch: 1,367 updates, constant lr as in v2d_eurs;
+#   3. topology: 1x8 instead of 2x8.
+defaults:
+  - remax_2611s3a_org_sc23_v2d_eurs@_global_
+  - _self_
+
+asr:
+  context_aware:
+    training_source: none
+  expected_training_steps: 1367
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v2d_eurs_noctx
+  total_epochs: 1
+  total_training_steps: 1367
+  nnodes: 1

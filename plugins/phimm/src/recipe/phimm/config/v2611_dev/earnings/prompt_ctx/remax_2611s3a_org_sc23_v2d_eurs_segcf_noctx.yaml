@@ -1,0 +1,15 @@
+# @package _global_
+# segcf N1: no-context training (N0) plus counterfactual per-segment rewards (A1).
+# Only change from remax_2611s3a_org_sc23_v2d_eurs_noctx: each segment of a
+# multi-segment row gets R + 0.5 * d_i (asr.segment_cf).
+defaults:
+  - remax_2611s3a_org_sc23_v2d_eurs_noctx@_global_
+  - _self_
+
+asr:
+  segment_cf:
+    enable: true
+    beta: 0.5
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v2d_eurs_segcf_noctx
