@@ -1,0 +1,19 @@
+# @package _global_
+defaults:
+  - remax_x1_single_long
+  - _self_
+
+data:
+  train_batch_size: 322
+  gen_batch_size: 322
+
+actor_rollout_ref:
+  actor:
+    ppo_mini_batch_size: 128
+
+trainer:
+  experiment_name: x2-single-batch-matched-2026-12-13
+  total_training_steps: 394
+
+asr:
+  expected_training_steps: 394
