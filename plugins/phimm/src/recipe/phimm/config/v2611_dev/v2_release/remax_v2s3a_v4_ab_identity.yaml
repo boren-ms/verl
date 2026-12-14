@@ -1,0 +1,22 @@
+# @package _global_
+# V4 single-factor ablation: identity text_norm for the English and AISHELL training rewards only.
+# Training data, source quotas, validation, topology and optimizer settings are inherited from V4.
+# Shortened to 1200 steps with every 100-step checkpoint retained for checkpoint selection.
+defaults:
+- remax_v2s3a_v4@_global_
+- _self_
+asr:
+  expected_training_steps: 1200
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_identity
+  total_training_steps: 1200
+  save_freq: 100
+  test_freq: 200
+  max_actor_ckpt_to_keep: null
+rewards:
+  train_librispeech:
+    reward_kwargs:
+      text_norm: identity
+  train_aishell1_char:
+    reward_kwargs:
+      text_norm: identity

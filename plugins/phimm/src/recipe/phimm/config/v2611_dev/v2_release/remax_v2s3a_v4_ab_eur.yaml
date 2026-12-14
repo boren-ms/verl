@@ -1,0 +1,34 @@
+# @package _global_
+# V4 single-factor ablation: full EUR Verb references for Earnings and Quartr org/sc23.
+# Fisher sources inside the EUR manifests are identical to V4; Display views, rewards,
+# quotas, validation, topology and optimizer settings are inherited from V4.
+# Shortened to 1200 steps with every 100-step checkpoint retained for checkpoint selection.
+defaults:
+- remax_v2s3a_v4@_global_
+- /data/train_data/offline_audio/eur_full/train_org_euros_v1@_eur_full_org_train
+- /data/train_data/offline_audio/eur_full/train_sc23_euros_v1@_eur_full_sc23_train
+- /data/train_data/offline_audio/eur_full/quartr_b2_1st74_org_euros_v1@_eur_full_quartr_org_train
+- /data/train_data/offline_audio/eur_full/quartr_b2_1st74_sc23_euros_v1@_eur_full_quartr_sc23_train
+- _self_
+data:
+  train_data:
+  - ${_eur_full_org_train}
+  - ${_eur_full_sc23_train}
+  - ${_split_fl_train}
+  - ${_noisy_ls_train}
+  - ${_aishell_train}
+  - ${_ml1k_org_train}
+  - ${_ml1k_sc23_train}
+  - ${_eur_full_quartr_org_train}
+  - ${_eur_full_quartr_sc23_train}
+  - ${_split_display_train}
+  - ${_quartr_b2_sc23_display_train}
+  - ${_quartr_b2_org_display_train}
+asr:
+  expected_training_steps: 1200
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur
+  total_training_steps: 1200
+  save_freq: 100
+  test_freq: 200
+  max_actor_ckpt_to_keep: null
