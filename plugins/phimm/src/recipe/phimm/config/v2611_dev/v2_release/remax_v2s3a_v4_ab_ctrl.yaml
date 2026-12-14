@@ -1,0 +1,14 @@
+# @package _global_
+# V4 ablation control: V4 unchanged except the 1200-step target and checkpoint retention,
+# matching the compressed cosine schedule of the remax_v2s3a_v4_ab_* single-factor runs.
+defaults:
+- remax_v2s3a_v4@_global_
+- _self_
+asr:
+  expected_training_steps: 1200
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_ctrl
+  total_training_steps: 1200
+  save_freq: 100
+  test_freq: 200
+  max_actor_ckpt_to_keep: null

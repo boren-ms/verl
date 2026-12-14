@@ -1,0 +1,16 @@
+# @package _global_
+# V4 interaction ablation: full EUR Verb references plus identity training text_norm
+# (V4A without Fisher SNR noise). Everything else is inherited from V4.
+# Shortened to 1200 steps with every 100-step checkpoint retained for checkpoint selection.
+defaults:
+- remax_v2s3a_v4_ab_eur@_global_
+- _self_
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_identity
+rewards:
+  train_librispeech:
+    reward_kwargs:
+      text_norm: identity
+  train_aishell1_char:
+    reward_kwargs:
+      text_norm: identity
