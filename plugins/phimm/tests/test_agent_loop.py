@@ -42,6 +42,7 @@ def agent_loop(monkeypatch):
         "verl.trainer.ppo.v1.agent_loop_tq": {
             "AgentLoopManagerTQ": object,
             "AgentLoopWorkerTQBase": object,
+            "OUTPUT_REWARD_BASELINE_KEY": "reward_baseline_override",
         },
         "verl.utils.profiler": {"simple_timer": timer},
     }

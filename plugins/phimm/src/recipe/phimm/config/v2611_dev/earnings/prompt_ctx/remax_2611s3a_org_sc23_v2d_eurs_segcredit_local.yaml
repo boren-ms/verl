@@ -1,0 +1,19 @@
+# @package _global_
+# Beta-one segment credit recipe with the shared reward removed from SC23 segments.
+# Two reward changes from remax_2611s3a_org_sc23_v2d_eurs_segcredit_b10:
+#   1. reward: local - segment i gets only local_i (r_i - g_i) on its own tokens,
+#      against a zero ReMax baseline;
+#   2. junction - each cut crossed by a boundary word scores a window across the cut
+#      (sampled vs greedy, lexical measures) and adds 0.5 * j_c to both segments.
+# Rows without segment references (failed alignment, unsupported language) keep R.
+defaults:
+  - remax_2611s3a_org_sc23_v2d_eurs_segcredit_b10@_global_
+  - _self_
+
+asr:
+  segment_credit:
+    reward: local
+    junction: true
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v2d_eurs_segcredit_local

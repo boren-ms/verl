@@ -50,6 +50,10 @@ async def _settle_session_tasks(tasks: list[asyncio.Task[Any]]) -> list[BaseExce
     return [result for result in results if isinstance(result, BaseException)]
 
 
+# extra_fields key an agent loop sets to override the prompt-level ReMax baseline for one output.
+OUTPUT_REWARD_BASELINE_KEY = "reward_baseline_override"
+
+
 class AgentLoopWorkerTQBase(AgentLoopWorker):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -197,8 +201,13 @@ class AgentLoopWorkerTQBase(AgentLoopWorker):
             ).squeeze(0)
 
             keys.append(f"{uid}_{session_id}_{i}")
+            baseline = output.extra_fields.pop(OUTPUT_REWARD_BASELINE_KEY, None)
             field = output.as_dict()
             field.update(kwargs)
+            if baseline is not None and "reward_baselines" in field:
+                # An agent loop may score one output against its own baseline (e.g. zero for a
+                # per-segment reward that is already relative to the greedy decode).
+                field["reward_baselines"] = torch.tensor(float(baseline), dtype=torch.float32)
             # do not store raw image/video
             field.pop("multi_modal_data", None)
             # TODO: uniform response_mask and loss_mask

@@ -21,6 +21,10 @@ from recipe.phimm.agentic.scoring import reward_spec, score_response
 from recipe.phimm.agentic.segment_credit import (
     SUPPORTED_SCORER,
     credit_beta,
+    credit_junction,
+    credit_reward,
+    junction_credit,
+    junction_measures,
     local_credit,
     segment_measures,
     segment_targets,
@@ -28,7 +32,11 @@ from recipe.phimm.agentic.segment_credit import (
 from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutput, DictConfigWrap, register
-from verl.trainer.ppo.v1.agent_loop_tq import AgentLoopManagerTQ, AgentLoopWorkerTQBase
+from verl.trainer.ppo.v1.agent_loop_tq import (
+    OUTPUT_REWARD_BASELINE_KEY,
+    AgentLoopManagerTQ,
+    AgentLoopWorkerTQBase,
+)
 from verl.utils.profiler import simple_timer
 
 
@@ -196,7 +204,21 @@ class ASRAgentLoop(AgentLoopBase):
         if segments is not None:
             # Per-segment greedy measures g_i for local credit; asr_vote ignores this key.
             result = {**result, "segment_credit_greedy": segments}
+            junctions = await asyncio.to_thread(self._junction_measures, row, texts, info)
+            if junctions is not None:
+                # Greedy junction-window measures g_c, one per cut (None without boundary words).
+                result["segment_credit_greedy_junction"] = junctions
         return text, result
+
+    def _junction_measures(self, row, texts, extra_info):
+        """Per-cut junction-window measures, or None without junction credit."""
+        if not credit_junction(self.config):
+            return None
+        targets = segment_targets(row.get("extra_info"), len(texts))
+        if targets is None:
+            return None
+        kwargs = dict(reward_spec(self.config, row["data_source"]).get("reward_kwargs", {}))
+        return junction_measures(texts, targets, kwargs, extra_info)
 
     def _segment_measures(self, row, texts, extra_info):
         """Per-segment measures against stored segment references, or None without local credit."""
@@ -231,6 +253,23 @@ class ASRAgentLoop(AgentLoopBase):
                     **{f"sc_g_{name}": value for name, value in g.items()},
                 }
             )
+        if not credit_junction(self.config):
+            return credits
+        greedy_junctions = (extra_info.get("greedy_reward") or {}).get("segment_credit_greedy_junction")
+        if greedy_junctions is None or len(greedy_junctions) != len(texts) - 1:
+            raise ValueError("Junction credit requires one greedy junction measurement per cut")
+        sampled_junctions = self._junction_measures(row, texts, extra_info)
+        for credit in credits:
+            credit["sc_junction"] = 0.0
+        for index, (r, g) in enumerate(zip(sampled_junctions, greedy_junctions, strict=True)):
+            # Diagnostics on the left segment of each cut: whether it has a window, and j_c.
+            credits[index]["sc_cut_junction"] = int(r is not None)
+            if r is None:
+                continue
+            value = junction_credit(r, g, kwargs)
+            credits[index]["sc_jc"] = value
+            credits[index]["sc_junction"] += 0.5 * value
+            credits[index + 1]["sc_junction"] += 0.5 * value
         return credits
 
     async def run(self, sampling_params, **kwargs):
@@ -280,8 +319,11 @@ class ASRAgentLoop(AgentLoopBase):
             return output
         # Main's multi-output contract keeps independent prompts/features under
         # uid_session_segment, and applies the same outcome reward R to every segment.
-        # With segment credit, segment i instead receives R + beta * local_i.
+        # With segment credit, segment i instead receives R + beta * local_i, or with
+        # reward=local only beta * local_i against a zero baseline. Rows without segment
+        # references keep the shared reward R.
         beta = credit_beta(self.config)
+        local_only = credit_reward(self.config) == "local"
         credits = None
         if beta and len(outputs) > 1:
             credits = await asyncio.to_thread(self._segment_credit, rows[0], texts, info)
@@ -289,12 +331,21 @@ class ASRAgentLoop(AgentLoopBase):
             output.reward_score = float(result["score"])
             output.extra_fields["reward_extra_info"] = reward_info
             if credits is not None:
-                output.reward_score += beta * credits[index]["sc_local"]
+                if local_only:
+                    output.reward_score = beta * (credits[index]["sc_local"] + credits[index].get("sc_junction", 0.0))
+                    output.extra_fields[OUTPUT_REWARD_BASELINE_KEY] = 0.0
+                else:
+                    output.reward_score += beta * (credits[index]["sc_local"] + credits[index].get("sc_junction", 0.0))
                 output.extra_fields["reward_extra_info"] = {
                     **reward_info,
                     **credits[index],
                     "sc_reward": output.reward_score,
                 }
+                if local_only:
+                    output.extra_fields["reward_extra_info"]["sc_credited"] = 1
+            elif local_only and beta and len(outputs) > 1:
+                # Multi-segment row without segment references: falls back to the shared R.
+                output.extra_fields["reward_extra_info"] = {**reward_info, "sc_credited": 0}
             output.extra_fields["asr_segment_index"] = index
             output.extra_fields["asr_num_segments"] = len(outputs)
         return outputs if len(outputs) > 1 else outputs[0]

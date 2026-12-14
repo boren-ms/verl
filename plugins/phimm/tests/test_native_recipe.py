@@ -141,6 +141,30 @@ def test_segment_credit_beta_one_only_changes_beta_and_identity(compose_recipe, 
     assert original_values == variant_values
 
 
+@pytest.mark.parametrize("nnodes", [1, 2])
+def test_segment_credit_local_only_changes_reward_and_identity(compose_recipe, nnodes):
+    original_name = "remax_2611s3a_org_sc23_v2d_eurs_segcredit_b10"
+    name = "remax_2611s3a_org_sc23_v2d_eurs_segcredit_local"
+    overrides = [f"trainer.nnodes={nnodes}"]
+    original = compose_recipe(kind="earnings", name=f"prompt_ctx/{original_name}", overrides=overrides)
+    variant = compose_recipe(kind="earnings", name=f"prompt_ctx/{name}", overrides=overrides)
+    OmegaConf.resolve(original)
+    OmegaConf.resolve(variant)
+    assert variant.asr.segment_credit == {"enable": True, "beta": 1.0, "reward": "local", "junction": True}
+    assert variant.trainer.experiment_name == name
+    assert variant.trainer.total_training_steps == 1367
+    original_values = OmegaConf.to_container(original)
+    variant_values = OmegaConf.to_container(variant)
+    original_values["asr"]["segment_credit"].update(reward="local", junction=True)
+    for key in ("experiment_name", "default_local_dir", "default_hdfs_dir", "validation_data_dir"):
+        original_values["trainer"][key] = variant_values["trainer"][key]
+    original_values["asr"]["validation_remote_dir"] = variant_values["asr"]["validation_remote_dir"]
+    original_values["actor_rollout_ref"]["rollout"]["trace"]["experiment_name"] = variant_values["actor_rollout_ref"][
+        "rollout"
+    ]["trace"]["experiment_name"]
+    assert original_values == variant_values
+
+
 def test_five_segment_text_preset_matches_unique_window_budget(compose_recipe):
     name = "remax_earnings_short_contiguous5_text_history4"
     config = compose_recipe(kind="earnings", name=f"prompt_ctx/{name}")

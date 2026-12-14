@@ -7,7 +7,16 @@ import pytest
 from omegaconf import OmegaConf
 from test_agent_loop import agent_loop, multi_turn_loop  # noqa: F401, F811
 
-from recipe.phimm.agentic.segment_credit import core_texts, credit_beta, segment_measures, segment_targets
+from recipe.phimm.agentic.segment_credit import (
+    core_texts,
+    credit_beta,
+    credit_junction,
+    credit_reward,
+    junction_credit,
+    junction_measures,
+    segment_measures,
+    segment_targets,
+)
 from recipe.phimm.reward.asr_vote import compute_score as vote_score
 from recipe.phimm.tools.align_segment_reference import (
     assign_segments,
@@ -231,6 +240,13 @@ def test_three_segments_score_each_segment_against_its_own_reference():
     assert wrong["word"] == 0.5
 
 
+def test_credit_reward_defaults_to_additive():
+    assert credit_reward(OmegaConf.create({})) == "additive"
+    assert credit_reward(OmegaConf.create({"asr": {"segment_credit": {"reward": "local"}}})) == "local"
+    with pytest.raises(ValueError):
+        credit_reward(OmegaConf.create({"asr": {"segment_credit": {"reward": "shared"}}}))
+
+
 def test_credit_beta_defaults_to_disabled():
     assert credit_beta(OmegaConf.create({})) == 0.0
     assert credit_beta(OmegaConf.create({"asr": {"segment_credit": {"enable": True, "beta": 0.5}}})) == 0.5
@@ -259,8 +275,8 @@ def credit_loop(multi_turn_loop):  # noqa: F811
     return loop, rows, hyps
 
 
-def run_training(loop, rows, beta):
-    loop.config.asr = {"segment_credit": {"enable": beta is not None, "beta": beta or 0.0}}
+def run_training(loop, rows, beta, reward="additive"):
+    loop.config.asr = {"segment_credit": {"enable": beta is not None, "beta": beta or 0.0, "reward": reward}}
     sample = {**rows[0], "asr_segments": rows, "reward_model": {"ground_truth": "the cat sat on the mat"}}
     greedy_text, greedy = asyncio.run(loop.greedy_baseline(sample))
     extra = {**rows[0]["extra_info"], "greedy_reward": greedy}
@@ -314,3 +330,225 @@ def test_positive_beta_adds_each_segments_own_credit(credit_loop, beta):
         assert output.reward_score == pytest.approx(shared + beta * extra["sc_local"])
         assert extra["sc_reward"] == output.reward_score
         assert json.dumps(extra["sc_g_word"]) == "1.0"
+
+
+def greedy_perfect_second_segment(loop):
+    """Make the greedy decode of segment 2 perfect, so sampled "on a mat" is worse than greedy."""
+    original = loop.tokenizer.decode
+    calls = {"n": 0}
+
+    def decode(tokens, **kwargs):
+        calls["n"] += 1
+        if calls["n"] <= 2 and tokens[0] == 902:
+            return response("on the mat")
+        return original(tokens, **kwargs)
+
+    loop.tokenizer.decode = decode
+
+
+def test_local_reward_drops_shared_reward_and_zeroes_each_segment_baseline(credit_loop):
+    loop, rows, _ = credit_loop
+    greedy_perfect_second_segment(loop)
+    _, outputs = run_training(loop, rows, 1.0, reward="local")
+    first, second = (o.extra_fields["reward_extra_info"] for o in outputs)
+    # Each segment's reward is only its own r_i - g_i; the shared R is not added.
+    assert first["score"] != 0
+    assert outputs[0].reward_score == pytest.approx(first["sc_local"]) == pytest.approx(0.05)
+    assert outputs[1].reward_score == pytest.approx(second["sc_local"])
+    assert second["sc_local"] < 0
+    assert [extra["sc_reward"] for extra in (first, second)] == [o.reward_score for o in outputs]
+    # The local credit of segment 2 lands only on segment 2's output (its own tokens).
+    assert outputs[0].reward_score != outputs[1].reward_score
+    assert [o.extra_fields["asr_segment_index"] for o in outputs] == [0, 1]
+    # The ReMax baseline of every credited segment is zero, not the prompt-level greedy score.
+    assert [o.extra_fields["reward_baseline_override"] for o in outputs] == [0.0, 0.0]
+
+
+def test_local_reward_scales_with_beta(credit_loop):
+    loop, rows, _ = credit_loop
+    greedy_perfect_second_segment(loop)
+    _, outputs = run_training(loop, rows, 0.5, reward="local")
+    for output in outputs:
+        assert output.reward_score == pytest.approx(0.5 * output.extra_fields["reward_extra_info"]["sc_local"])
+
+
+@pytest.mark.parametrize(
+    "extra_info",
+    [
+        {"segcredit_status": "unsupported_language"},  # no segment references
+        info(["the cat sat", "on the mat"], [[False] * 3], [0]),  # failed alignment: wrong segment count
+    ],
+)
+def test_local_reward_falls_back_to_shared_reward_without_segment_references(credit_loop, extra_info):
+    loop, rows, _ = credit_loop
+    _, shared_outputs = run_training(loop, rows, None)
+    for row in rows:
+        row["extra_info"] = dict(extra_info)
+    greedy, outputs = run_training(loop, rows, 1.0, reward="local")
+    assert "segment_credit_greedy" not in greedy
+    shared = outputs[0].extra_fields["reward_extra_info"]["score"]
+    assert [o.reward_score for o in outputs] == [shared, shared]
+    assert shared == shared_outputs[0].reward_score
+    for output in outputs:
+        assert "reward_baseline_override" not in output.extra_fields
+        assert "sc_local" not in output.extra_fields["reward_extra_info"]
+
+
+def test_local_reward_keeps_single_segment_rows_unchanged(credit_loop):
+    loop, rows, _ = credit_loop
+    single = [rows[0]]
+    loop.config.asr = {"segment_credit": {"enable": True, "beta": 1.0, "reward": "local"}}
+    sample = {**single[0], "asr_segments": single, "reward_model": {"ground_truth": "the cat sat"}}
+    _, greedy = asyncio.run(loop.greedy_baseline(sample))
+    output = asyncio.run(
+        loop.run(
+            {"logprobs": True},
+            asr_validate=False,
+            asr_segments=single,
+            reward_model={"ground_truth": "the cat sat"},
+            extra_info={**single[0]["extra_info"], "greedy_reward": greedy},
+        )
+    )
+    assert output.reward_score == output.extra_fields["reward_extra_info"]["score"]
+    assert "reward_baseline_override" not in output.extra_fields
+
+
+# ---------------------------------------------------------------- junction term
+
+# "sat" crosses the cut; the aligner assigned it to the first segment by midpoint.
+JUNCTION_INFO = info(["the cat sat", "on the mat"], [[False, False, True], [False] * 3], [1])
+JUNCTION_GREEDY = ["the cat sat", "on the mat"]
+
+
+def junction_value(sampled_texts, greedy_texts=JUNCTION_GREEDY, extra=JUNCTION_INFO):
+    targets = segment_targets(extra, len(sampled_texts))
+    sampled = junction_measures([response(t) for t in sampled_texts], targets, KWARGS, {})
+    greedy = junction_measures([response(t) for t in greedy_texts], targets, KWARGS, {})
+    assert len(sampled) == len(greedy) == 1
+    return junction_credit(sampled[0], greedy[0], KWARGS), sampled[0]
+
+
+def test_credit_junction_defaults_to_disabled():
+    assert credit_junction(OmegaConf.create({})) is False
+    assert credit_junction(OmegaConf.create({"asr": {"segment_credit": {"junction": True}}})) is True
+
+
+def test_junction_boundary_word_in_previous_segment_is_not_penalized():
+    value, measures = junction_value(["the cat sat", "on the mat"])
+    assert value == 0.0
+    assert measures["word"] == 1.0
+
+
+def test_junction_boundary_word_in_next_segment_is_not_penalized():
+    value, measures = junction_value(["the cat", "sat on the mat"])
+    assert value == 0.0
+    assert measures["word"] == 1.0
+    # Greedy with the word in the next segment and sampled in the previous one also tie.
+    assert junction_value(["the cat sat", "on the mat"], greedy_texts=["the cat", "sat on the mat"])[0] == 0.0
+
+
+def test_junction_boundary_word_missing_from_both_segments_is_penalized():
+    value, measures = junction_value(["the cat", "on the mat"])
+    assert measures["word"] < 1.0
+    assert value < 0
+
+
+def test_junction_boundary_word_written_by_both_segments_is_penalized():
+    value, measures = junction_value(["the cat sat", "sat on the mat"])
+    assert measures["word"] < 1.0
+    assert value < 0
+
+
+def test_junction_window_uses_two_anchor_words_per_side():
+    extra = info(["a b c d sat", "e f g h"], [[False] * 4 + [True], [False] * 4], [1])
+    targets = segment_targets(extra, 2)
+    # A wrong word outside the anchors ("a" -> "x") does not reach the window.
+    clean = junction_measures([response("a b c d sat"), response("e f g h")], targets, KWARGS, {})[0]
+    far = junction_measures([response("x b c d sat"), response("e f g y")], targets, KWARGS, {})[0]
+    near = junction_measures([response("a b c x sat"), response("e f g h")], targets, KWARGS, {})[0]
+    assert clean == far
+    assert near["word"] < clean["word"]
+
+
+def test_junction_window_ignores_response_level_measures():
+    _, measures = junction_value(["the cat sat", "on the mat"])
+    assert "lang" not in measures and "fmt" not in measures
+
+
+def test_clean_cut_has_no_junction():
+    extra = info(["the cat sat", "on the mat"], [[False] * 3, [False] * 3], [0])
+    targets = segment_targets(extra, 2)
+    assert junction_measures([response("the cat sat"), response("on the mat")], targets, KWARGS, {}) == [None]
+
+
+def test_three_segments_window_each_crossed_cut_from_the_nearer_edge():
+    extra = info(
+        ["a b x", "y c d z", "w e f"], [[False, False, True], [True, False, False, True], [True, False, False]], [1, 1]
+    )
+    targets = segment_targets(extra, 3)
+    greedy = junction_measures([response("a b x"), response("y c d z"), response("w e f")], targets, KWARGS, {})
+    assert [m["word"] for m in greedy] == [1.0, 1.0]
+    # Dropping "z" in segment 2 hurts only the second cut's window.
+    sampled = junction_measures([response("a b x"), response("y c d"), response("w e f")], targets, KWARGS, {})
+    assert sampled[0] == greedy[0]
+    assert sampled[1]["word"] < 1.0
+
+
+def run_junction_training(loop, rows, sampled_texts, junction=True):
+    for row in rows:
+        row["extra_info"] = dict(JUNCTION_INFO)
+    decoded = [response(t) for t in JUNCTION_GREEDY + list(sampled_texts)]
+    calls = {"n": 0}
+
+    def decode(tokens, **kwargs):
+        calls["n"] += 1
+        return decoded[calls["n"] - 1]
+
+    loop.tokenizer.decode = decode
+    loop.config.asr = {"segment_credit": {"enable": True, "beta": 1.0, "reward": "local", "junction": junction}}
+    sample = {**rows[0], "asr_segments": rows, "reward_model": {"ground_truth": "the cat sat on the mat"}}
+    _, greedy = asyncio.run(loop.greedy_baseline(sample))
+    outputs = asyncio.run(
+        loop.run(
+            {"logprobs": True},
+            asr_validate=False,
+            asr_segments=rows,
+            reward_model={"ground_truth": "the cat sat on the mat"},
+            extra_info={**rows[0]["extra_info"], "greedy_reward": greedy},
+        )
+    )
+    return greedy, outputs
+
+
+@pytest.mark.parametrize(
+    "sampled, penalized",
+    [
+        (["the cat sat", "on the mat"], False),  # boundary word in the previous segment
+        (["the cat", "sat on the mat"], False),  # boundary word in the next segment
+        (["the cat", "on the mat"], True),  # both segments drop it
+        (["the cat sat", "sat on the mat"], True),  # both segments write it
+    ],
+)
+def test_junction_term_adds_half_to_each_side(credit_loop, sampled, penalized):
+    loop, rows, _ = credit_loop
+    greedy, outputs = run_junction_training(loop, rows, sampled)
+    assert len(greedy["segment_credit_greedy_junction"]) == 1
+    first, second = (o.extra_fields["reward_extra_info"] for o in outputs)
+    assert first["sc_cut_junction"] == 1
+    jc = first["sc_jc"]
+    assert (jc < 0) if penalized else (jc == 0.0)
+    assert first["sc_junction"] == second["sc_junction"] == pytest.approx(0.5 * jc)
+    for output, extra in zip(outputs, (first, second), strict=True):
+        assert output.reward_score == pytest.approx(extra["sc_local"] + 0.5 * jc)
+        assert output.extra_fields["reward_baseline_override"] == 0.0
+        assert extra["sc_credited"] == 1
+
+
+def test_junction_disabled_keeps_local_reward_only(credit_loop):
+    loop, rows, _ = credit_loop
+    greedy, outputs = run_junction_training(loop, rows, ["the cat", "on the mat"], junction=False)
+    assert "segment_credit_greedy_junction" not in greedy
+    for output in outputs:
+        extra = output.extra_fields["reward_extra_info"]
+        assert "sc_junction" not in extra
+        assert output.reward_score == pytest.approx(extra["sc_local"])
