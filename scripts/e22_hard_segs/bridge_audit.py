@@ -3,6 +3,7 @@ import difflib
 import hashlib
 import io
 import json
+import math
 import re
 import statistics
 from collections import Counter, defaultdict
@@ -18,8 +19,8 @@ from scripts.e22_hard_segs.analyze import distribution, rows
 from scripts.e22_hard_segs.bridge_run import PUBLISH, WORK, publish
 
 BASELINE = "az://orngwus2cresco/data/boren/outputs/v2611_eval/remax_v2s3a_v4a_final2289_open33_h0/val_data_gen/"
-CURRENT = Path("/root/checkpoints/v2611_eval/e22_pilot_bridge_20261215/val_data_gen")
-HARD = Path("/root/checkpoints/v2611_eval/e22_pilot_hard_20261215/val_data_gen")
+CURRENT = Path("/root/checkpoints/v2611_eval/e22-bridge-step0-20261215/val_data_gen")
+HARD = Path("/root/checkpoints/v2611_eval/e22-bridge-hard-20261215/val_data_gen")
 ENGLISH = ("ami_clean", "earnings22-cleaned-aa-chunked", "gigaspeech_clean", "ls_clean", "ls_other",
            "monsoon_en_in", "spgispeech_clean", "voxpopuli-cleaned-aa", "urgent2024")
 LONG = ("earnings21", "earnings22", "coraal")
@@ -110,6 +111,7 @@ def hard_audit():
         source_report["reference_category_words"] = dict(reference_categories)
         for style in ("display", "verb"):
             insertions = Counter()
+            hypothesis_word_count = 0
             means = []
             variances = []
             groups_with_style_candidates = 0
@@ -122,6 +124,7 @@ def hard_audit():
                 style_hits = 0
                 for output in outputs:
                     hypothesis = get_hyp_text(detail(output)["segment_outputs"], version=2609)
+                    hypothesis_word_count += len(PRESERVE(hypothesis).split())
                     result = measure_openasr_en_wer(hypothesis, candidate["text"])
                     assert result["n_err"] == output["n_err"] and result["n_ref"] == output["n_ref"]
                     counts, _ = insertion_audit(candidate["text"], hypothesis)
@@ -133,11 +136,15 @@ def hard_audit():
                     hypothesis = get_hyp_text(detail(representative)["segment_outputs"], version=2609)
                     counts, examples = insertion_audit(candidate["text"], hypothesis)
                     report["manual_text_pairs"].append({"id": segment, "source": source, "reference": candidate["text"],
+                                                        "audio_path": candidate["audio_path"], "audio_length": candidate["audio_length"],
                                                         "verb_hypothesis": hypothesis,
                                                         "inserted_category_words": dict(counts), "insertions": examples})
             denominator = source_report["reference_words_preserving_hesitations"] * 16
             source_report["styles"][style] = {
                 "rollouts": 16 * len(subset), "mean_wer_distribution": distribution(means),
+                "hypothesis_words_preserving_hesitations_all_rollouts": hypothesis_word_count,
+                "net_hyp_minus_reference_words_per_single_pass": (hypothesis_word_count - denominator) / 16,
+                "net_hyp_minus_reference_words_per_100_reference_words": (hypothesis_word_count / denominator - 1) * 100,
                 "variance_distribution": distribution(variances), "inserted_candidate_words_all_rollouts": dict(insertions),
                 "inserted_candidate_words_per_100_reference_words": {
                     category: value / denominator * 100 for category, value in insertions.items()},
@@ -165,17 +172,34 @@ def loaded(path):
 
 def corpus_counts(population):
     official = Counter()
+    stored_dsi = Counter()
+    stored_dsi_rows = 0
     rescored = Counter()
     mismatches = 0
+    rescored_parent_errors = []
+    rescored_parent_references = []
+    reference_count_mismatches = 0
     for row in population.values():
         info = detail(row)
         ground_truth = info["reward_model"]["ground_truth"]
         hypothesis = get_hyp_text(info["segment_outputs"], version=2609)
         result = measure_openasr_en_wer(hypothesis, ground_truth)
         official.update({"n_err": row["n_err"], "n_ref": row["n_ref"]})
+        if all(isinstance(row.get(key), (int, float)) for key in ("n_sub", "n_del", "n_ins")):
+            stored_dsi.update({key: row[key] for key in ("n_sub", "n_del", "n_ins")})
+            stored_dsi_rows += 1
         rescored.update({key: result[key] for key in ("n_err", "n_ref", "n_sub", "n_del", "n_ins")})
+        rescored_parent_errors.append(result["n_err"])
+        rescored_parent_references.append(result["n_ref"])
+        reference_count_mismatches += result["n_ref"] != row["n_ref"]
         mismatches += result["n_err"] != row["n_err"] or result["n_ref"] != row["n_ref"]
     return {"official": dict(official), "rescored_dsi": dict(rescored), "rescoring_mismatch_rows": mismatches,
+            "rescored_parent_errors": rescored_parent_errors,
+            "rescored_parent_references": rescored_parent_references,
+            "rescoring_reference_count_mismatch_rows": reference_count_mismatches,
+            "stored_dsi_rows": stored_dsi_rows,
+            "stored_dsi": dict(stored_dsi) if stored_dsi_rows == len(population) else None,
+            "stored_dsi_consistent_with_n_err": sum(stored_dsi.values()) == official["n_err"] if stored_dsi_rows == len(population) else None,
             "official_wer": official["n_err"] / official["n_ref"],
             "rescored_wer": rescored["n_err"] / rescored["n_ref"]}
 
@@ -185,31 +209,39 @@ def bridge_audit():
               "datasets": {}, "note_zh": "桥接不是训练收益；DSI用当前同款English scorer重算，若与保存计数不符另报，不能混作同一口径。"}
     bootstrap = {}
     earnings = None
+    rng = np.random.default_rng(0)
     for source in LONG + ENGLISH:
         baseline = loaded(BASELINE + source + "/0.jsonl")
         candidate = loaded(CURRENT / source / "0.jsonl")
         assert set(baseline) == set(candidate), (source, len(baseline), len(candidate))
         keys = sorted(baseline)
-        assert all(baseline[key]["n_ref"] == candidate[key]["n_ref"] for key in keys)
         errors_baseline = np.asarray([baseline[key]["n_err"] for key in keys])
         errors_candidate = np.asarray([candidate[key]["n_err"] for key in keys])
-        references = np.asarray([baseline[key]["n_ref"] for key in keys])
-        rng = np.random.default_rng(0)
+        references_baseline = np.asarray([baseline[key]["n_ref"] for key in keys])
+        references_candidate = np.asarray([candidate[key]["n_ref"] for key in keys])
+        reference_counts = corpus_counts({key: baseline[key] for key in keys})
+        candidate_counts = corpus_counts({key: candidate[key] for key in keys})
+        rescored_baseline = np.asarray(reference_counts.pop("rescored_parent_errors"))
+        rescored_candidate = np.asarray(candidate_counts.pop("rescored_parent_errors"))
+        rescored_references = np.asarray(reference_counts.pop("rescored_parent_references"))
+        assert np.array_equal(rescored_references, candidate_counts.pop("rescored_parent_references"))
         samples_baseline = []
         samples_candidate = []
+        rescored_gains = []
         for _ in range(2000):
             positions = rng.integers(0, len(keys), len(keys))
-            total = references[positions].sum()
-            samples_baseline.append(errors_baseline[positions].sum() / total)
-            samples_candidate.append(errors_candidate[positions].sum() / total)
+            samples_baseline.append(errors_baseline[positions].sum() / references_baseline[positions].sum())
+            samples_candidate.append(errors_candidate[positions].sum() / references_candidate[positions].sum())
+            rescored_gains.append(1 - rescored_candidate[positions].sum() / rescored_baseline[positions].sum())
         samples_baseline = np.asarray(samples_baseline)
         samples_candidate = np.asarray(samples_candidate)
         gains = 1 - samples_candidate / samples_baseline
         bootstrap[source] = (samples_baseline, samples_candidate)
-        reference_counts = corpus_counts(baseline)
-        candidate_counts = corpus_counts(candidate)
         audit = {"parents": len(keys), "baseline": reference_counts, "candidate": candidate_counts,
+                 "stored_reference_count_changed_parents": int(np.count_nonzero(references_baseline != references_candidate)),
                  "relative_gain": 1 - candidate_counts["official_wer"] / reference_counts["official_wer"],
+                 "same_current_scorer_relative_gain": 1 - candidate_counts["rescored_wer"] / reference_counts["rescored_wer"],
+                 "same_current_scorer_relative_gain_ci95": np.quantile(rescored_gains, [.025, .975]).tolist(),
                  "relative_gain_ci95": np.quantile(gains, [.025, .975]).tolist(),
                  "changed_parent_outputs": sum(detail(baseline[key])["segment_outputs"] !=
                                                detail(candidate[key])["segment_outputs"] for key in keys)}
@@ -234,40 +266,49 @@ def metadata_and_bound(earnings, baseline_counts):
         raw = stream.read()
     assert hashlib.sha256(raw).hexdigest() == "52dbda11f4abbabf1b59dedae315d5873d6ccfe75104d1bce3d8ab24341f28e1"
     metadata = {row["File ID"]: row for row in csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))}
+    mapping_path = WORK / "company-mapping.json"
+    identity_mapping = json.loads(mapping_path.read_text())["mapping"] if mapping_path.exists() else {}
     regions = defaultdict(Counter)
     mappings = []
     lexical_categories = Counter()
     scoring_categories = Counter()
     scoring_denominator = 0
+    lexical_denominator = 0
     for row in earnings.values():
         info = detail(row)
         text = info["reward_model"]["ground_truth"]
-        identifiers = json.dumps({key: info.get(key) for key in ("audio_path", "extra_info")}, ensure_ascii=False)
-        matches = set(re.findall(r"(?<!\d)\d{7}(?!\d)", identifiers)) & metadata.keys()
-        assert len(matches) == 1, ("无法唯一匹配官方File ID", identifiers[:300], sorted(matches))
-        identifier = next(iter(matches))
-        official = metadata[identifier]
-        country = official["Country by Ticker"]
-        region = official["UN Defined"]
+        mapped = identity_mapping.get(reference_key(info))
+        identifier = mapped["file_id"] if mapped else "unknown"
+        official = metadata.get(identifier, {})
+        country = official.get("Country by Ticker", "unknown")
+        region = official.get("UN Defined", "unknown")
         regions[region].update({"parents": 1, "n_ref": row["n_ref"], "n_err": row["n_err"]})
         mappings.append({"file_id": identifier, "country_by_ticker": country, "un_defined_region": region,
                          "n_ref": row["n_ref"], "n_err": row["n_err"]})
         lexical_words = PRESERVE(text).split()
         scoring_words = NORMALIZE(text).split()
         lexical_categories.update(word_categories(lexical_words).values())
+        lexical_denominator += len(lexical_words)
         scoring_categories.update(word_categories(scoring_words).values())
         scoring_denominator += len(scoring_words)
     marked = sum(scoring_categories.values())
-    official_errors = baseline_counts["official"]["n_err"]
+    risk_baseline_wer = baseline_counts["rescored_wer"]
+    regression_deletions = math.ceil(.011 * risk_baseline_wer * scoring_denominator)
     report = {"metadata_url": "https://raw.githubusercontent.com/revdotcom/speech-datasets/main/earnings22/metadata.csv",
               "metadata_sha256": hashlib.sha256(raw).hexdigest(), "metadata_rows": len(metadata),
-              "mapped_parents": len(mappings), "regions": dict(regions), "mappings": mappings,
+              "mapped_parents": sum(row["file_id"] != "unknown" for row in mappings),
+              "regions": dict(regions), "mappings": mappings,
               "semantics_zh": "原发布Country by Ticker及UN Defined公司/股票代码地区代理，不是说话人口音或母语，也不独立核实公司总部。",
               "lexical_category_words_preserving_hesitations": dict(lexical_categories),
+              "lexical_reference_words_preserving_hesitations": lexical_denominator,
               "scored_reference_category_words": dict(scoring_categories), "scored_reference_words": scoring_denominator,
+              "deletion_risk_baseline_wer": risk_baseline_wer,
+              "deletion_risk_baseline_zh": "V4A旧final输出，使用本轮同一English scorer重新计分，非旧存储计数。",
               "conditional_all_marked_words_deleted_upper_bound": {
                   "extra_deletions": marked, "extra_deletion_rate": marked / scoring_denominator,
-                  "relative_gain_lower_proxy": -marked / official_errors,
+                  "relative_gain_lower_proxy": -(marked / scoring_denominator) / risk_baseline_wer,
+                  "extra_deletions_for_relative_regression_1p1_percent": regression_deletions,
+                  "fraction_of_marked_words_at_1p1_percent": regression_deletions / marked if marked else None,
                   "limitation_zh": "仅对已标记词类的全删情景上限，不是预测、不是所有内容删除的严格上限；包含可能已经删除的词、合法语义词和标记误判，因此保守；不乘20%配额假装成因果估计。uh/um等被评测normalizer忽略，原始少词不直接等于WER删除。"}}
     (WORK / "company-regions-and-deletion-bound.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
     publish(WORK / "company-regions-and-deletion-bound.json")

@@ -1,7 +1,8 @@
 import unittest
+from unittest.mock import patch
 
 from recipe.phimm.reward.asr_eval import measure_openasr_en_wer
-from scripts.e22_hard_segs.bridge_audit import NORMALIZE, PRESERVE, insertion_audit, word_categories
+from scripts.e22_hard_segs.bridge_audit import NORMALIZE, PRESERVE, corpus_counts, insertion_audit, reference_key, word_categories
 
 
 class BridgeTests(unittest.TestCase):
@@ -22,6 +23,34 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(counts["discourse_candidate"], 2)
         counts, _ = insertion_audit("hello world", "hello wonderful world")
         self.assertEqual(counts["other_unverified"], 1)
+
+    def test_reference_fingerprint_excludes_generated_output(self):
+        info = {"data_source": "earnings22", "audio_path": ["recording.wav"], "prompt": "transcribe",
+                "reward_model": {"ground_truth": "hello"}, "extra_info": {"id": "recording"},
+                "asr_segments": [{"audio_path": "recording.wav"}], "segment_outputs": ["hello"]}
+        original = reference_key(info)
+        info["segment_outputs"] = ["world"]
+        self.assertEqual(original, reference_key(info))
+        info["reward_model"] = {"ground_truth": "world"}
+        self.assertNotEqual(original, reference_key(info))
+
+    def test_null_stored_decomposition_is_missing_evidence(self):
+        row = {"n_err": 0, "n_ref": 1, "n_sub": None, "n_del": None, "n_ins": None,
+               "asr_detail": {"reward_model": {"ground_truth": "hello"}, "segment_outputs": ["hello"]}}
+        with patch("scripts.e22_hard_segs.bridge_audit.get_hyp_text", return_value="hello"):
+            result = corpus_counts({"recording": row})
+        self.assertIsNone(result["stored_dsi"])
+        self.assertEqual(result["stored_dsi_rows"], 0)
+        self.assertEqual(result["rescored_dsi"]["n_err"], 0)
+
+    def test_scorer_reference_count_change_is_reported(self):
+        row = {"n_err": 1, "n_ref": 2,
+               "asr_detail": {"reward_model": {"ground_truth": "hello"}, "segment_outputs": ["hello"]}}
+        with patch("scripts.e22_hard_segs.bridge_audit.get_hyp_text", return_value="hello"):
+            result = corpus_counts({"recording": row})
+        self.assertEqual(result["official"]["n_ref"], 2)
+        self.assertEqual(result["rescored_dsi"]["n_ref"], 1)
+        self.assertEqual(result["rescoring_reference_count_mismatch_rows"], 1)
 
 
 if __name__ == "__main__":
