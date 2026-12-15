@@ -1,0 +1,19 @@
+# segcf sc4；保留 N0/N1 的任务和参考文本口径。
+# Quartr/ml1k 为等价复现版，不是原脚本生成。
+# 复现脚本：plugins/phimm/scripts/prepare_segcf_sc4.py；seed=20261215。
+# 新清单仅在 Earnings 复现门检通过及发布核实后可用于训练。
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/random_sc4_segcf_repro_twice_min1s_20261215_v1/quartr_b2_1st74_sc4_2x.jsonl.gz
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: quartr_b2_1st74_sc4
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count

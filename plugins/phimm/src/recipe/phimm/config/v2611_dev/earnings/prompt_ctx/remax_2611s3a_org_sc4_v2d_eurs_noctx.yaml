@@ -1,0 +1,39 @@
+# @package _global_
+# N0-sc4：继承 N0，仅替换五个 sc23 来源，配额与训练/验证参数不变。
+# Quartr/ml1k 使用 prepare_segcf_sc4.py 的等价复现版，seed=20261215。
+# Earnings 保留既有 sc4 切点，另存同一冻结 EUR→euros 处理的文本副本。
+defaults:
+  - remax_2611s3a_org_sc23_v2d_eurs_noctx@_global_
+  - /data/train_data/offline_audio/split/segcf_sc4/earnings_fisher@_eur_full_sc23_train
+  - /data/train_data/offline_audio/split/segcf_sc4/fl_org_sc4@_split_fl_train
+  - /data/train_data/offline_audio/split/segcf_sc4/ml1k_sc4@_ml1k_sc23_train
+  - /data/train_data/offline_audio/split/segcf_sc4/quartr_sc4@_eur_full_quartr_sc23_train
+  - _self_
+
+data:
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: earnings_org, sample: 24868, shuffle: true}
+        - {name: earnings_sc4, sample: 22481, shuffle: true}
+        - {name: fl_org, sample: 2712, shuffle: true}
+        - {name: fl_sc4, sample: 1928, shuffle: true}
+        - {name: fisher_org, sample: 25995, shuffle: true}
+        - {name: fisher_sc4, sample: 25994, shuffle: true}
+        - {name: noisy_ls, sample: 20424, shuffle: true}
+        - {name: aishell1_train_top10k, sample: 10000, shuffle: true}
+        - {name: ml1k_org, sample: 11000, shuffle: true}
+        - {name: ml1k_sc4, sample: 11000, shuffle: true}
+        - {name: quartr_b2_1st74_org, sample: 9435, shuffle: true}
+        - {name: quartr_b2_1st74_sc4, sample: 9219, shuffle: true}
+
+# 五个新数据源复用原奖励；继承的训练/验证映射全部保留。
+reward_map:
+  earnings_sc4: train_librispeech
+  fl_sc4: train_librispeech
+  fisher_sc4: train_librispeech
+  ml1k_sc4: train_librispeech
+  quartr_b2_1st74_sc4: train_librispeech
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc4_v2d_eurs_noctx

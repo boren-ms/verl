@@ -1,0 +1,14 @@
+# @package _global_
+# N1-sc4：与 N1 同一 segcf 实现，仅把训练中的五个 sc23 来源替换成 sc4。
+# K=1 不加 beta*d_i；继承 N0-sc4 的数据、预算和 generated-history 验证。
+defaults:
+  - remax_2611s3a_org_sc4_v2d_eurs_noctx@_global_
+  - _self_
+
+asr:
+  segment_cf:
+    enable: true
+    beta: 0.5
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc4_v2d_eurs_segcf_noctx
