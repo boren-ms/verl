@@ -1,0 +1,23 @@
+# @package _global_
+defaults:
+  - eval_openlong_zip
+  - _self_
+
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/boren/outputs/v2611/longform_asr/v2d_eurs_step1400_hf
+
+data:
+  max_prompt_length: 4096
+
+asr:
+  context_aware:
+    enable: true
+    validation_source: generated
+    mode: bias
+    max_history: 1000
+    max_terms: 1000
+    chain_size: -1
+
+trainer:
+  experiment_name: eval_openlong_v2d_eurs_s1400_bias_b1_legacy_h1000_t1000

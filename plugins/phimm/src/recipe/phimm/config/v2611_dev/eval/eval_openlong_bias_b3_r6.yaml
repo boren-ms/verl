@@ -1,0 +1,18 @@
+# @package _global_
+defaults:
+  - eval_openlong_bias_b1_legacy
+  - _self_
+
+asr:
+  context_aware:
+    bias_selector: r6
+
+trainer:
+  experiment_name: eval_openlong_v2d_eurs_s1400_bias_b3_r6_h1000_t1000
+
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        NLTK_DATA: ${oc.env:NLTK_DATA}
+        PYTHONPATH: ${oc.env:PYTHONPATH}

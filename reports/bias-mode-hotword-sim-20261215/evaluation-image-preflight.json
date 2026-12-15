@@ -1,0 +1,12 @@
+{
+  "node": "long-history-n1-critical-0",
+  "python": "3.12.9",
+  "NLTK_DATA": null,
+  "packages": {
+    "nltk": "3.9.3",
+    "wordfreq": null,
+    "rapidfuzz": "3.14.3"
+  },
+  "resource_error": "LookupError",
+  "ready": false
+}

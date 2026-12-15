@@ -17,7 +17,6 @@ from omegaconf import OmegaConf
 @pytest.fixture
 def agent_loop(monkeypatch):
     import ray
-
     import recipe.phimm
     import recipe.phimm.utils.audio  # Import TransferQueue before replacing ray.remote below.
 
@@ -388,7 +387,6 @@ def test_segments_have_independent_contexts_and_aligned_actor_inputs(multi_turn_
 @pytest.mark.parametrize("validate", [False, True])
 def test_max_audio_duration_is_checked_per_segment(multi_turn_loop, validate):
     import numpy as np
-
     from recipe.phimm.utils.audio import load_audio
 
     loop, rows, _ = multi_turn_loop
@@ -471,12 +469,20 @@ def test_context_resets_between_parents_and_uses_only_previous_segment(multi_tur
 @pytest.mark.parametrize(
     ("max_history", "filter_common", "expected"),
     [
-        (1, True, ["", "*Qwen*, *Microsoft Research*, *OpenAI*", "*QWEN*"]),
-        (1000, True, ["", "*Qwen*, *Microsoft Research*, *OpenAI*", "*QWEN*, *Microsoft Research*, *OpenAI*"]),
+        (1, True, ["", "*Qwen*, *Q-wen* / *q wen*, *Research*, *Microsoft Research*, *Microsoft*, *OpenAI*", "*QWEN*"]),
+        (
+            1000,
+            True,
+            [
+                "",
+                "*Qwen*, *Q-wen* / *q wen*, *Research*, *Microsoft Research*, *Microsoft*, *OpenAI*",
+                "*QWEN*, *Q-wen* / *q wen*, *Research*, *Microsoft Research*, *Microsoft*, *OpenAI*",
+            ],
+        ),
         (
             1,
             False,
-            ["", "*Qwen*, *Microsoft Research*, *and*, *OpenAI*, *the*", "*know*, *you*, *QWEN*, *then*, *And*"],
+            ["", "*Qwen*, *Q-wen* / *q wen*, *Research*, *Microsoft Research*, *Microsoft*, *OpenAI*", "*QWEN*"],
         ),
     ],
 )
@@ -521,10 +527,10 @@ def test_bias_context_reaches_rollout_and_actor(multi_turn_loop, max_history, fi
 @pytest.mark.parametrize(
     ("transcript", "filter_common"),
     [
-        ("Well, uh, we have the.", True),
+        ("the and we have the.", True),
         ("...?!", False),
-        ("2026, 3.14, 1,000, ½.", False),
-        ("Erm, uh-huh, hmm.", False),
+        ("we and the.", False),
+        ("", False),
     ],
 )
 def test_bias_without_eligible_terms_keeps_base_prompt(multi_turn_loop, max_history, transcript, filter_common):
@@ -551,13 +557,13 @@ def test_bias_without_eligible_terms_keeps_base_prompt(multi_turn_loop, max_hist
 @pytest.mark.parametrize(
     ("filter_common", "filter_numbers", "expected"),
     [
-        (True, True, "*GPT-4*, *3M*"),
-        (True, False, "*GPT-4*, *3M*, *2026*, *314*, *1000*"),
-        (False, True, "*GPT-4*, *3M*, *actually*, *usually*, *however*"),
-        (False, False, "*GPT-4*, *3M*, *2026*, *314*, *1000*, *actually*, *usually*, *however*"),
+        (True, True, "*GPT-4* / *gpt 4*, *GPT4*, *3M*, *2026*, *1,000* / *1 000*, *000*"),
+        (True, False, "*GPT-4* / *gpt 4*, *GPT4*, *3M*, *2026*, *1,000* / *1 000*, *000*"),
+        (False, True, "*GPT-4* / *gpt 4*, *GPT4*, *3M*, *2026*, *1,000* / *1 000*, *000*"),
+        (False, False, "*GPT-4* / *gpt 4*, *GPT4*, *3M*, *2026*, *1,000* / *1 000*, *000*"),
     ],
 )
-def test_bias_filters_common_words_and_numbers_independently(multi_turn_loop, filter_common, filter_numbers, expected):
+def test_r4_uses_rule_filters_instead_of_legacy_flags(multi_turn_loop, filter_common, filter_numbers, expected):
     loop, rows, _ = multi_turn_loop
     loop.config.asr = {
         "context_aware": {
@@ -592,14 +598,12 @@ def test_bias_preserves_vanity_phone_spelling(multi_turn_loop, max_history):
 
     assert (
         outputs[1].extra_fields["asr_previous_context"]
-        == "Pay extra attention to the following phrases/words: *1-800-FLOWERS*."
+        == "Pay extra attention to the following phrases/words: *1-800-FLOWERS* / *1 800 flowers*, *1800flowers*."
     )
-    assert "Pay extra attention to the following phrases/words: *1-800-FLOWERS*." in loop.processor.calls[1][0][0]
+    assert "*1-800-FLOWERS* / *1 800 flowers*, *1800flowers*" in loop.processor.calls[1][0][0]
 
 
-@pytest.mark.parametrize(
-    ("mode", "expected"), [("bias", "*Qwen*, *uh-huh*, *erm*, *UH*"), ("text", "UH, erm, uh-huh, Qwen.")]
-)
+@pytest.mark.parametrize(("mode", "expected"), [("bias", "*Qwen*, *erm*, *UH*"), ("text", "UH, erm, uh-huh, Qwen.")])
 def test_filler_filter_can_be_disabled_and_does_not_change_previous_text(multi_turn_loop, mode, expected):
     loop, rows, _ = multi_turn_loop
     loop.config.asr = {"context_aware": {"enable": True, "mode": mode, "filter_fillers": mode == "text"}}
@@ -647,17 +651,17 @@ def test_response_window_reaches_prompts_and_resets_per_trajectory(multi_turn_lo
     assert fresh[0].extra_fields["asr_previous_context"] == ""
 
 
-@pytest.mark.parametrize(("max_history", "after_third"), [(1, "*NVIDIA*"), (1000, "*NVIDIA*, *Q-wen*")])
+@pytest.mark.parametrize(("max_history", "after_third"), [(1, "*NVIDIA*"), (1000, "*NVIDIA*, *Q-wen* / *q wen*")])
 def test_bias_keeps_most_recent_distinct_terms(max_history, after_third):
     from recipe.phimm.agentic.context_prompt import ContextPrompt
 
     context = ContextPrompt("bias", max_history=max_history, max_terms=2, extra_common_words=["routine"])
     context.observe("THE and we, uh, don't. Routine.")
-    assert context.context == ""
+    assert context.context == "*Routine*"
     context.observe("OpenAI, Qwen.")
     assert context.context == "*Qwen*, *OpenAI*"
     context.observe("OpenAI, Microsoft Research and QWEN, Q-wen.")
-    assert context.context == "*Q-wen*, *Microsoft Research*"
+    assert context.context == "*Q-wen* / *q wen*, *QWEN*"
     context.observe("NVIDIA.")
     assert context.context == after_third
 
@@ -1130,7 +1134,9 @@ def test_generated_context_parallel_chains_preserve_order_and_isolate_history(ag
         }
     )
     names = ["NVIDIA", "OpenAI", "Cytiva", "Pall", "Danaher"]
-    loop.tokenizer = SimpleNamespace(decode=lambda ids, **kwargs: names[ids[0]])
+    loop.tokenizer = SimpleNamespace(
+        decode=lambda ids, **kwargs: names[ids[0]], encode=lambda text, **kwargs: list(text)
+    )
     rows = [{"index": i} for i in range(len(names))]
     size = len(rows) if chain_size == -1 else chain_size
     heads = set(range(0, len(rows), size))
@@ -1190,6 +1196,46 @@ def test_generated_context_rejects_invalid_chain_size(agent_loop, chain_size):
     with pytest.raises(ValueError, match="chain_size must be -1 or a positive integer"):
         asyncio.run(loop.generate_segments([{}], {}, validate=False))
     loop.generate_row.assert_not_called()
+
+
+def test_bias_prunes_oldest_after_audio_expansion(multi_turn_loop):
+    from recipe.phimm.agentic.context_prompt import BiasPrompt
+    from recipe.phimm.agentic.hotword_rules import Hotword
+
+    loop, rows, _ = multi_turn_loop
+    loop.rollout_config.prompt_length = 6000
+    rows[0]["frames"] = 10000
+    entries = tuple(Hotword(str(index), str(index), (str(index) * 600,)) for index in range(6))
+    prompt = BiasPrompt(entries, dropped=4)
+    output = asyncio.run(loop.generate_row(rows[0], {}, validate=False, previous_context=prompt))
+    assert len(output.prompt_ids) <= 4096
+    assert output.extra_fields["asr_bias_terms_dropped"] >= 6
+    assert "*" + "0" * 600 + "*" in output.extra_fields["asr_previous_context"]
+    assert "*" + "5" * 600 + "*" not in output.extra_fields["asr_previous_context"]
+    assert len(loop.processor.calls) <= 3
+    assert rows[0]["prompt"][0]["content"] == "task<audio>"
+
+
+def test_bias_cannot_drop_audio_when_no_terms_remain(multi_turn_loop):
+    from recipe.phimm.agentic.context_prompt import BiasPrompt
+
+    loop, rows, _ = multi_turn_loop
+    loop.rollout_config.prompt_length = 6000
+    rows[0]["frames"] = 40000
+    with pytest.raises(ValueError, match="limit=4096"):
+        asyncio.run(loop.generate_row(rows[0], {}, validate=False, previous_context=BiasPrompt(())))
+    loop.server_manager.generate.assert_not_called()
+
+
+@pytest.mark.parametrize("context", ["", "Previous context: transcript"])
+def test_non_bias_retains_configured_limit_above_4096(multi_turn_loop, context):
+    loop, rows, _ = multi_turn_loop
+    loop.rollout_config.prompt_length = 6000
+    rows[0]["frames"] = 36000
+    output = asyncio.run(loop.generate_row(rows[0], {}, validate=False, previous_context=context))
+    assert 4096 < len(output.prompt_ids) <= 6000
+    assert "asr_bias_terms_dropped" not in output.extra_fields
+    assert len(loop.processor.calls) == 1
 
 
 def test_generated_chain_failure_cancels_other_chains(agent_loop):
@@ -1272,7 +1318,6 @@ def test_u2_validation_decodes_with_history_and_scores_full_reference_once(agent
 @pytest.mark.parametrize("validate", [False, True])
 def test_random_merge_audio_list_enters_context_decode_in_order(multi_turn_loop, validate):
     import datasets
-
     from recipe.phimm.agentic.dataset import ASRDataset
     from recipe.phimm.data.dataset import augment
     from recipe.phimm.tools.random_merge_list import random_merge

@@ -1,0 +1,120 @@
+{
+  "nltk": true,
+  "wordfreq": false,
+  "rapidfuzz": true,
+  "pos": "资源缺失",
+  "wordnet": "资源缺失",
+  "eer": {
+    "keys": [
+      "input",
+      "output",
+      "gts",
+      "score",
+      "step",
+      "reward",
+      "dter",
+      "dter_p_err",
+      "dter_n_err",
+      "dter_n_ref",
+      "dter_detail",
+      "dter_n_punc",
+      "dter_n_cap",
+      "dter_n_itn",
+      "dter_n_lex",
+      "asr_data_source",
+      "asr_detail",
+      "eer",
+      "eer_n_err",
+      "eer_n_ref",
+      "uid"
+    ],
+    "detail_keys": [
+      "audio_path",
+      "data_source",
+      "prompt",
+      "reward_model",
+      "extra_info",
+      "asr_segments",
+      "segment_outputs",
+      "previous_contexts"
+    ],
+    "extra_keys": [
+      "audio_path",
+      "entity_transcription",
+      "id",
+      "keywords",
+      "language",
+      "n_segments",
+      "parent_audio_path",
+      "reference_manifest",
+      "reference_scope",
+      "source_manifest"
+    ]
+  },
+  "openlong": {
+    "keys": [
+      "input",
+      "output",
+      "gts",
+      "score",
+      "step",
+      "reward",
+      "wer",
+      "n_err",
+      "n_ref",
+      "nb_err",
+      "nb_ref",
+      "word_kw",
+      "keyword",
+      "asr_data_source",
+      "asr_detail",
+      "uid"
+    ],
+    "detail_keys": [
+      "audio_length_s",
+      "audio_path",
+      "audio_zip_member",
+      "prompt",
+      "data_source",
+      "reward_model",
+      "extra_info",
+      "asr_segments",
+      "segment_outputs",
+      "previous_contexts",
+      "context_audit"
+    ],
+    "extra_keys": [
+      "audio_path",
+      "id",
+      "keywords",
+      "language",
+      "n_segments",
+      "parent_audio_path",
+      "seg_end",
+      "seg_index",
+      "seg_start"
+    ],
+    "context_audit": [
+      {
+        "requested_history_segments": 0,
+        "retained_history_segments": 0,
+        "dropped_history_segments": 0,
+        "requested_context_tokens": 0,
+        "context_tokens": 0,
+        "requested_prompt_tokens": 415,
+        "prompt_tokens": 415,
+        "untrimmed_prompt_bytes_equal": true
+      },
+      {
+        "requested_history_segments": 1,
+        "retained_history_segments": 1,
+        "dropped_history_segments": 0,
+        "requested_context_tokens": 87,
+        "context_tokens": 87,
+        "requested_prompt_tokens": 346,
+        "prompt_tokens": 346,
+        "untrimmed_prompt_bytes_equal": true
+      }
+    ]
+  }
+}

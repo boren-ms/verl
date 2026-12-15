@@ -4,13 +4,48 @@ import re
 import unicodedata
 from collections import deque
 from collections.abc import Sequence
-from itertools import chain
 
 from recipe.phimm.reward.asr_response import get_hyp_text
 
 DEFAULT_CONTEXT_MODE = "text"
 DEFAULT_MAX_BIAS_TERMS = -1
 CONTEXT_MODES = {DEFAULT_CONTEXT_MODE, "bias"}
+BIAS_TOKEN_LIMIT = 4096
+
+
+class BiasPrompt(str):
+    """Rendered bias text with oldest-last entries available for budget pruning."""
+
+    def __new__(cls, entries, prefix=None, dropped=0):
+        context = ", ".join(entry.rendered for entry in entries)
+        text = ""
+        if context:
+            text = (
+                f"{prefix} {context}".strip()
+                if prefix is not None
+                else (f"Pay extra attention to the following phrases/words: {context}.")
+            )
+        instance = super().__new__(cls, text)
+        instance.entries = entries
+        instance.prefix = prefix
+        instance.dropped = dropped
+        return instance
+
+    def drop_oldest(self):
+        return BiasPrompt(self.entries[:-1], self.prefix, self.dropped + 1)
+
+    def fit(self, measure, limit):
+        if measure(self) <= limit:
+            return self
+        lower, upper = 0, len(self.entries)
+        while lower < upper:
+            middle = (lower + upper + 1) // 2
+            candidate = BiasPrompt(self.entries[:middle], self.prefix, self.dropped + len(self.entries) - middle)
+            if measure(candidate) <= limit:
+                lower = middle
+            else:
+                upper = middle - 1
+        return BiasPrompt(self.entries[:lower], self.prefix, self.dropped + len(self.entries) - lower)
 
 
 def context_options(asr_config):
@@ -120,36 +155,6 @@ uh uhh uhhh uhhuh uhuh uhm um umm ummm umhum
 )
 
 
-def _bias_terms(transcript, excluded_words, filter_numbers):
-    """Keep content words and short adjacent capitalized phrases."""
-    words = list(WORD.finditer(transcript))
-    i = 0
-    while i < len(words):
-        first = words[i]
-        i += 1
-        key = _key(first[0])
-        if key in excluded_words or (filter_numbers and (key.isnumeric() or first[0].isnumeric())):
-            continue
-        last = first
-        if first[0][0].isupper():
-            end = min(i + 2, len(words))
-            while (
-                i < end
-                and words[i][0][0].isupper()
-                and _key(words[i][0]) not in excluded_words
-                and transcript[last.end() : words[i].start()].isspace()
-            ):
-                last = words[i]
-                i += 1
-        term = transcript[first.start() : last.end()]
-        # Preserve internal hyphens and version dots in the displayed term.
-        # _key still removes punctuation for comparison and deduplication.
-        yield " ".join(
-            word if VERSIONED_NAME.fullmatch(word) else _without_punctuation(word, keep_hyphens=True)
-            for word in term.split()
-        )
-
-
 class ContextPrompt:
     """One builder per trajectory; max_history counts previous response turns, including empty ones."""
 
@@ -164,6 +169,8 @@ class ContextPrompt:
         filter_numbers=True,
         filter_fillers=True,
         extra_common_words=(),
+        bias_selector="r4",
+        tokenizer=None,
     ):
         if mode not in CONTEXT_MODES:
             raise ValueError(f"Unknown ASR context mode {mode!r}; expected one of {sorted(CONTEXT_MODES)}")
@@ -174,6 +181,16 @@ class ContextPrompt:
         if not isinstance(max_terms, int) or isinstance(max_terms, bool) or (max_terms != -1 and max_terms < 1):
             raise ValueError("asr.context_aware.max_terms must be -1 or a positive integer")
         self.mode = mode
+        if bias_selector not in {"r4", "r6"}:
+            raise ValueError("asr.context_aware.bias_selector must be r4 or r6")
+        self.tokenizer = tokenizer
+        self.selector = None
+        if mode == "bias":
+            from recipe.phimm.agentic.hotword_rules import RuleSelector
+
+            self.selector = RuleSelector(bias_selector, max_history)
+        self.entries = ()
+        self.terms_dropped = 0
         self.prefix = prefix.strip() if prefix is not None else None
         self.max_history = max_history
         self.responses = deque(maxlen=max_history)
@@ -191,11 +208,13 @@ class ContextPrompt:
     def context(self):
         if self.mode == DEFAULT_CONTEXT_MODE:
             return self.history
-        return ", ".join(f"*{term}*" for term in self.terms)
+        return ", ".join(entry.rendered for entry in self.entries)
 
     @property
     def prompt(self):
         """Render the instruction and context for appending to a user prompt."""
+        if self.mode == "bias":
+            return BiasPrompt(self.entries, self.prefix, self.terms_dropped)
         context = self.context
         if not context:
             return ""
@@ -218,21 +237,17 @@ class ContextPrompt:
                     self.history = self.history[words[-self.max_terms].start() :]
             return
 
-        # Rank by last occurrence: later terms in this segment precede earlier
-        # ones, and all precede terms carried over from older segments.
-        terms = tuple(reversed(list(_bias_terms(transcript, self.excluded_words, self.filter_numbers))))
-        # Empty responses still advance the window. Retain each response's
-        # capped distinct terms so expired responses cannot leak context.
-        distinct = {}
-        for term in terms:
-            distinct.setdefault(_key(term), term)
-            if len(distinct) == self.max_terms:
-                break
-        self.responses.append(tuple(distinct.values()))
-        terms = chain.from_iterable(reversed(self.responses))
-        selected = {}
-        for term in terms:
-            selected.setdefault(_key(term), term)
-            if len(selected) == self.max_terms:
-                break
-        self.terms = tuple(selected.values())
+        self.selector.observe(transcript)
+        entries = self.selector.entries()
+        capped = entries if self.max_terms == -1 else entries[: self.max_terms]
+        prompt = BiasPrompt(capped, self.prefix, len(entries) - len(capped))
+
+        def measure(value):
+            return (
+                len(self.tokenizer.encode(value, add_special_tokens=False)) if self.tokenizer else len(value.encode())
+            )
+
+        prompt = prompt.fit(measure, BIAS_TOKEN_LIMIT)
+        self.entries = prompt.entries
+        self.terms = tuple(entry.display for entry in self.entries)
+        self.terms_dropped = prompt.dropped

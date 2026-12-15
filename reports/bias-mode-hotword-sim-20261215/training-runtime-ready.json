@@ -1,0 +1,22 @@
+{
+  "node": "remax-segcf-a1-n1-critical-0",
+  "python": "3.12.9",
+  "NLTK_DATA": "/tmp/bias-r4r6-runtime/nltk_data",
+  "packages": {
+    "nltk": "3.9.2",
+    "wordfreq": "3.1.1",
+    "rapidfuzz": "3.14.3"
+  },
+  "pos": [
+    [
+      "medical",
+      "JJ"
+    ],
+    [
+      "process",
+      "NN"
+    ]
+  ],
+  "wordnet": true,
+  "ready": true
+}

@@ -164,7 +164,8 @@ def test_unlimited_terms_still_respect_response_window(mode, options):
     if mode == "text":
         assert context.context == transcript + "\nNewest."
     else:
-        assert context.terms == ("Newest", *reversed(words))
+        assert context.terms[0] == "Newest"
+        assert context.terms[1:] == ("term0",)
     context.observe("")
     assert context.context == ("Newest." if mode == "text" else "*Newest*")
     context.observe("")

@@ -7,10 +7,11 @@ from uuid import uuid4
 
 import ray
 import torch
-
 from recipe.phimm.agentic.context_prompt import (
+    BIAS_TOKEN_LIMIT,
     DEFAULT_CONTEXT_MODE,
     DEFAULT_MAX_BIAS_TERMS,
+    BiasPrompt,
     ContextPrompt,
     context_options,
     context_source,
@@ -20,6 +21,7 @@ from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
 from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
+
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutput, DictConfigWrap, register
 from verl.trainer.ppo.v1.agent_loop_tq import AgentLoopManagerTQ, AgentLoopWorkerTQBase
 from verl.utils.profiler import simple_timer
@@ -31,25 +33,46 @@ class ASRAgentLoop(AgentLoopBase):
         """Preserve the source recipe's chat template and audio processor."""
         audio = await asyncio.to_thread(load_audio, row, self.config.data.max_audio_dur)
         chat = self.processor if getattr(self.processor, "chat_template", None) else self.tokenizer
-        messages = row[self.config.data.prompt_key]
-        if previous_context:
-            messages = copy.deepcopy(messages)
-            for message in reversed(messages):
-                if message["role"] == "user":
-                    message["content"] += f"\n{previous_context}"
-                    break
-            else:
-                raise ValueError("ASR previous context requires a user prompt")
-        text = chat.apply_chat_template(
-            messages,
-            add_generation_prompt=True,
-            tokenize=False,
-            **dict(self.config.data.get("apply_chat_template_kwargs", {})),
+        bias_prompt = isinstance(previous_context, BiasPrompt)
+        limit = (
+            min(BIAS_TOKEN_LIMIT, self.rollout_config.prompt_length)
+            if bias_prompt
+            else self.rollout_config.prompt_length
         )
-        inputs = await asyncio.to_thread(self.processor, text=[text], audios=[audio], return_tensors="pt")
-        prompt_ids = inputs["input_ids"][0].tolist()
-        if len(prompt_ids) > self.rollout_config.prompt_length:
-            raise ValueError(f"Audio prompt has {len(prompt_ids)} tokens; limit={self.rollout_config.prompt_length}")
+
+        def render_context(context):
+            messages = row[self.config.data.prompt_key]
+            if context:
+                messages = copy.deepcopy(messages)
+                for message in reversed(messages):
+                    if message["role"] == "user":
+                        message["content"] += f"\n{context}"
+                        break
+                else:
+                    raise ValueError("ASR previous context requires a user prompt")
+            return chat.apply_chat_template(
+                messages,
+                add_generation_prompt=True,
+                tokenize=False,
+                **dict(self.config.data.get("apply_chat_template_kwargs", {})),
+            )
+
+        while True:
+            text = render_context(previous_context)
+            inputs = await asyncio.to_thread(self.processor, text=[text], audios=[audio], return_tensors="pt")
+            prompt_ids = inputs["input_ids"][0].tolist()
+            if len(prompt_ids) <= limit:
+                break
+            if not bias_prompt or not previous_context.entries:
+                raise ValueError(f"Audio prompt has {len(prompt_ids)} tokens; limit={limit}")
+            expansion = len(prompt_ids) - len(self.tokenizer.encode(text, add_special_tokens=False))
+            previous_context = previous_context.drop_oldest()
+            previous_context = previous_context.fit(
+                lambda context, expansion=expansion: (
+                    expansion + len(self.tokenizer.encode(render_context(context), add_special_tokens=False))
+                ),
+                limit,
+            )
         # Retain the acoustic features for actor postprocessing instead of
         # extracting them again after generation. vLLM still receives waveform.
         inputs.pop("input_ids")
@@ -80,7 +103,11 @@ class ASRAgentLoop(AgentLoopBase):
             multi_modal_data={"multi_modal_inputs": dict(inputs)},
             metrics=metrics,
             num_turns=2,
-            extra_fields={**output.extra_fields, "asr_previous_context": previous_context},
+            extra_fields={
+                **output.extra_fields,
+                "asr_previous_context": str(previous_context),
+                **({"asr_bias_terms_dropped": previous_context.dropped} if bias_prompt else {}),
+            },
         )
 
     async def generate_segments(self, rows, sampling_params, *, validate, training_context=None, global_steps=None):
@@ -141,8 +168,7 @@ class ASRAgentLoop(AgentLoopBase):
         texts = [self.tokenizer.decode(output.response_ids, skip_special_tokens=True) for output in outputs]
         return outputs, texts
 
-    @staticmethod
-    def _context_prompt(config):
+    def _context_prompt(self, config):
         return ContextPrompt(
             config.get("mode", DEFAULT_CONTEXT_MODE),
             prefix=config.get("prefix"),
@@ -152,6 +178,8 @@ class ASRAgentLoop(AgentLoopBase):
             filter_numbers=config.get("filter_numbers", True),
             filter_fillers=config.get("filter_fillers", True),
             extra_common_words=config.get("common_words", ()),
+            bias_selector=config.get("bias_selector", "r4"),
+            tokenizer=getattr(self, "tokenizer", None),
         )
 
     def _reference_prompts(self, config, rows):
@@ -205,17 +233,17 @@ class ASRAgentLoop(AgentLoopBase):
         # Train and validation both score raw newly generated responses against
         # the parent reference, preserving boundaries for language/format checks.
         result = await asyncio.to_thread(score_response, self.config, score_row, texts, extra_info=info)
+        detail = validation_detail(
+            kwargs, texts, [output.extra_fields.get("asr_previous_context", "") for output in outputs]
+        )
+        if any("asr_bias_terms_dropped" in output.extra_fields for output in outputs):
+            detail["asr_bias_terms_dropped"] = [
+                output.extra_fields.get("asr_bias_terms_dropped", 0) for output in outputs
+            ]
         reward_info = {
             **result,
             "asr_data_source": rows[0]["data_source"],
-            "asr_detail": json.dumps(
-                validation_detail(
-                    kwargs,
-                    texts,
-                    [o.extra_fields.get("asr_previous_context", "") for o in outputs],
-                ),
-                ensure_ascii=False,
-            ),
+            "asr_detail": json.dumps(detail, ensure_ascii=False),
         }
         if validate:
             # Aggregate text is only for validation display, after raw scoring.
