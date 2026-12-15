@@ -1,0 +1,29 @@
+{
+  "datasets": [
+    {
+      "variant": "16k",
+      "corpus": "FSD_Dev_Remove_Speech_Singing_DTEST_remove-122utts",
+      "data_source": "nonspeech_fsd",
+      "txflow_id": "668461a9-8134-4dda-9fb2-ca15dba56f9b",
+      "source_manifest": "https://highperf01swn.blob.core.windows.net/data/users/ruchaofan/Evaluation/InhouseASR_2605/ghostword/FSD_Dev_Remove_Speech_Singing_DTEST_remove-122utts/test.jsonl",
+      "audio_root": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/ghostword/FSD_Dev_Remove_Speech_Singing_DTEST_remove-122utts/wav/",
+      "manifest": "az://orngwus2cresco/data/boren/data/Evaluation/nonspeech_fsd_dtest_20261214_v1/16k.jsonl",
+      "source_sha256": "cd2ec74cf8968d8c66ada34c6e73a487d2acadf73d3300df6fd8df550c582dd3",
+      "manifest_sha256": "49c0aa4cb0d62c1c897f3a75b701f381b472b384c26eb58ab794b49fc2565c7f",
+      "recordings": 37621
+    },
+    {
+      "variant": "8k",
+      "corpus": "FSD_Dev_Remove_Speech_Singing_DTEST_remove-122utts_8k",
+      "data_source": "nonspeech_fsd_8k",
+      "txflow_id": "a0bc1567-71bc-4dc7-ac6f-8e36be781eac",
+      "source_manifest": "https://highperf01swn.blob.core.windows.net/data/users/ruchaofan/Evaluation/InhouseASR_2605/ghostword/FSD_Dev_Remove_Speech_Singing_DTEST_remove-122utts_8k/test.jsonl",
+      "audio_root": "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/ghostword/FSD_Dev_Remove_Speech_Singing_DTEST_remove-122utts_8k/wav/",
+      "manifest": "az://orngwus2cresco/data/boren/data/Evaluation/nonspeech_fsd_dtest_20261214_v1/8k.jsonl",
+      "source_sha256": "43a440e2e96b8bee843498c56c6dad004021bf51ff58a559aa3ba03b773c72f1",
+      "manifest_sha256": "1d83da71aebb64e5ab0e32f9ee937bc3db8cd6da9686dc878a81349ba1ddcccc",
+      "recordings": 37621
+    }
+  ],
+  "scoring": "recipe/phimm/reward/asr_eval.py:non_speech_eval (SER: non-empty cleaned hypothesis = 1 error)"
+}

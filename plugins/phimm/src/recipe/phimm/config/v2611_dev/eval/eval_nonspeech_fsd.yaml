@@ -1,0 +1,34 @@
+# @package _global_
+# Nonspeech FSD DTEST (16k + 8k), SER via non_speech_eval; see data/val_data/inhouse/nonspeech_fsd.md.
+defaults:
+- eval_base
+- /data/val_data/inhouse/nonspeech_fsd@_nonspeech_fsd
+- _self_
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611-qwen3-5-9b-s2-vi-vn-it-it-flashenc-s2init-sft-only-contlora-mtpunfrozen-adapterfrozen-40steps-bv-notxt-lid/40_merged/qwen_hf/
+    lora_rank: 0
+data:
+  max_audio_dur: null
+  max_prompt_length: 2048
+  dataloader_num_workers: 0
+  val_data:
+  - ${_nonspeech_fsd}
+asr:
+  context_aware:
+    enable: false
+rewards:
+  non_speech:
+    path: recipe/phimm/reward/asr_eval.py
+    name: non_speech_eval
+    reward_kwargs:
+      version: 2609
+reward_map:
+  nonspeech_fsd: non_speech
+  nonspeech_fsd_8k: non_speech
+trainer:
+  experiment_name: nonspeech_fsd_dtest
+  nnodes: 1
+  n_gpus_per_node: 8
+  resume_mode: disable
+  val_only: true

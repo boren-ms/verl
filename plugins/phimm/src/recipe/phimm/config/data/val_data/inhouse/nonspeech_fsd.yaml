@@ -1,0 +1,29 @@
+# @package data.val_data
+# Nonspeech FSD DTEST (16k and 8k); manifests from nonspeech_fsd_dtest/prepare.py, see nonspeech_fsd.md.
+# All references are empty; score with asr_eval.non_speech_eval (SER).
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/nonspeech_fsd_dtest_20261214_v1/16k.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+    locale: en-US
+  post_process:
+    add_field:
+      fields:
+        data_source: nonspeech_fsd
+    verl_format:
+      prompt_key: prompt
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/nonspeech_fsd_dtest_20261214_v1/8k.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+    locale: en-US
+  post_process:
+    add_field:
+      fields:
+        data_source: nonspeech_fsd_8k
+    verl_format:
+      prompt_key: prompt
