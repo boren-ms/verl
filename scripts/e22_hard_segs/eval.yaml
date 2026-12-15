@@ -1,0 +1,66 @@
+defaults:
+  - eval_base
+  - _self_
+
+hydra:
+  searchpath:
+    - file:///root/code/verl/plugins/phimm/src/recipe/phimm/config/v2611_dev/eval
+    - file:///root/code/verl/plugins/phimm/src/recipe/phimm/config
+
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611v2-qwen9b-s3-flashenc-mtp-v1-1/15/qwen_hf/
+    lora_rank: 0
+  rollout:
+    seed: 20261215
+    n: 16
+    temperature: 1.0
+    top_p: 1.0
+    top_k: -1
+    val_kwargs:
+      n: 16
+      temperature: 1.0
+      top_p: 1.0
+      top_k: -1
+      do_sample: true
+    custom:
+      validation_response_length: 768
+
+data:
+  max_prompt_length: 4096
+  max_response_length: 768
+  max_audio_dur: 60
+  val_batch_size: 16
+  dataloader_num_workers: 0
+  val_data:
+    - dataset_name: jsonl
+      jsonl_paths: /root/e22-hard-segs/all_candidates.jsonl
+      add_task_info:
+        style: display
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: e22_hard
+        verl_format:
+          prompt_key: prompt
+          extra_keys: [id, source, session_id, audio_length, locale]
+
+trainer:
+  nnodes: 1
+  n_gpus_per_node: 8
+  experiment_name: e22_hard_segs_20261215
+  logger: [console]
+
+asr:
+  context_aware:
+    enable: false
+
+reward_map:
+  e22_hard: e22_hard
+
+rewards:
+  e22_hard:
+    path: scripts.e22_hard_segs.score
+    name: score
