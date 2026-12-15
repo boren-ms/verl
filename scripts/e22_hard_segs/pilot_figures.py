@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import blobfile as bf
+import fitz
 import matplotlib
 
 matplotlib.use('Agg')
@@ -14,6 +15,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import font_manager
 from matplotlib.backends.backend_pdf import PdfPages
+from PIL import Image
 
 
 def load_json(path):
@@ -38,6 +40,7 @@ def main():
     parser.add_argument('--step', type=int, required=True)
     parser.add_argument('--font', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--evaluation-tables', type=Path)
     arguments = parser.parse_args()
     arguments.output.mkdir(exist_ok=True, parents=True)
     font_manager.fontManager.addfont(str(arguments.font))
@@ -45,7 +48,7 @@ def main():
                          'axes.unicode_minus': False, 'font.size': 11, 'pdf.fonttype': 42})
     first = load_json(arguments.c_metrics)
     second = load_json(arguments.h_metrics)
-    evidence = {'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'interim': True,
+    evidence = {'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'interim': not bool(arguments.evaluation_tables),
                 'runs': {'C': {'run': 'e22_pilot_c_20261215', 'wandb_id': 'xnewdea5'},
                          'H': {'run': 'e22_pilot_h_20261215', 'wandb_id': 'mz550rb2'}},
                 'source_metrics': {'C': arguments.c_metrics, 'H': arguments.h_metrics},
@@ -54,7 +57,7 @@ def main():
                 'shared_controls': {'steps': 300, 'batch': 128, 'rollout_n': 16, 'seed': 20261215,
                                     'lr': 2.4e-7, 'topology': '1x8', 'lora_rank': 320, 'lora_alpha': 640,
                                     'initial_checkpoint': 'V4A global_step_2289 final HF，MD5 8c57558a803ad8b044643446b995e3ba'},
-                'config_differences': [{'key': 'data.train_data / data_mixing', 'C': '原V4A来源比例',
+                'config_differences': [{'key': 'data.train_data / data.mix', 'C': '原V4A来源比例',
                                         'H': '1467段难段，前300步占11.3854167%，其余按原比例缩放',
                                         'evidence': 'pilot-preflight-report.md、preflight/mix-audit.json'}],
                 'reward_semantics_zh': 'char/word为1−错误率，word_del/word_ins为1−删除/插入率，越高越好；训练批次混合不同，不能当作验证收益。其余未绘制字段仅保留覆盖与原始值，不猜测方向。',
@@ -68,7 +71,7 @@ def main():
         figure, axis = plt.subplots(figsize=(11.69, 8.27))
         axis.axis('off')
         axis.set_title('配置差异：C 对照 / H 难段处理（研究线）', pad=25)
-        table = axis.table(cellText=[['data.train_data / data_mixing', 'V4A原来源比例',
+        table = axis.table(cellText=[['data.train_data / data.mix', 'V4A原来源比例',
                                      '难段11.3854167%；原来源按比例缩放']],
                            colLabels=['有效配置', 'C', 'H'], loc='center', cellLoc='center',
                            colWidths=[.34, .24, .42])
@@ -104,6 +107,19 @@ def main():
         figures.append(path.name)
         document.savefig(figure)
         plt.close(figure)
+
+        if arguments.evaluation_tables:
+            evidence['evaluation_tables'] = json.loads((arguments.evaluation_tables / 'table-render-values.json').read_text())
+            assert evidence['evaluation_tables']['verified_from_reopened_workbook']
+            for name, title in (('openlong-table.png', '验证终点：OpenLong / E7 / H0；baseline=C300'),
+                                ('english-table.png', '验证终点：英文九短 / E7 / H0；baseline=C300')):
+                figure, axis = plt.subplots(figsize=(11.69, 8.27))
+                axis.imshow(plt.imread(arguments.evaluation_tables / name))
+                axis.axis('off')
+                axis.set_title(title, fontsize=11, pad=18)
+                figure.tight_layout()
+                document.savefig(figure)
+                plt.close(figure)
 
         keys = sorted({key for row in first + second for key in row if key.startswith('reward-core/')})
         for key in keys:
@@ -153,8 +169,28 @@ def main():
         for key, values in evidence['reward_shared_window'].items():
             writer.writerow([key, *values.values()])
     evidence['figures'] = figures
+    expected_pages = 5 if arguments.evaluation_tables else 3
+    with fitz.open(pdf_path) as document:
+        assert len(document) == expected_pages
+        text = '\n'.join(page.get_text() for page in document)
+        assert all(heading in text for heading in ('配置差异', '验证', 'reward-core'))
+        renders = []
+        for index, page in enumerate(document, 1):
+            name = 'page-' + str(index) + '.png'
+            page.get_pixmap(matrix=fitz.Matrix(.9, .9)).save(arguments.output / name)
+            renders.append(name)
+    pages = [Image.open(arguments.output / name).convert('RGB') for name in renders]
+    contact = Image.new('RGB', (max(page.width for page in pages), sum(page.height for page in pages)), 'white')
+    offset = 0
+    for page in pages:
+        contact.paste(page, (0, offset))
+        offset += page.height
+        page.close()
+    contact.save(arguments.output / 'contact-sheet.png')
     evidence['pdf'] = {'path': pdf_path.name, 'renderer': 'matplotlib.backends.backend_pdf.PdfPages',
-                        'page_count_expected': 3, 'verified': False,
+                        'page_count_expected': expected_pages, 'page_count': expected_pages, 'verified': True,
+                        'text_extraction': 'PyMuPDF', 'extracted_text_characters': len(text),
+                        'page_renders': renders, 'contact_sheet': 'contact-sheet.png',
                         'sha256': hashlib.sha256(pdf_path.read_bytes()).hexdigest()}
     (arguments.output / 'evidence.json').write_text(json.dumps(evidence, ensure_ascii=False, indent=2))
     print(json.dumps({'output': str(arguments.output), 'figures': figures}, ensure_ascii=False))
