@@ -1,6 +1,7 @@
 import unittest
 
 from scripts.e22_hard_segs.filter_selected import alignment_audit
+from scripts.e22_hard_segs.pilot_mix import proportional_counts
 
 
 class FilterTests(unittest.TestCase):
@@ -23,6 +24,10 @@ class FilterTests(unittest.TestCase):
     def test_empty_reference_fails_closed(self):
         with self.assertRaises(ValueError):
             alignment_audit('', 'hello')
+
+    def test_proportional_rounding_preserves_total_and_tie_order(self):
+        self.assertEqual(proportional_counts([1, 1, 1], 2), [1, 1, 0])
+        self.assertEqual(proportional_counts([2, 3], 10), [4, 6])
 
 
 if __name__ == '__main__':

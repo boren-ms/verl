@@ -39,6 +39,8 @@ def load_normalizer():
     module = importlib.import_module(package_name + ".hf_english_normalizer")
     _normalizer = module._HFEnglishTextNormalizer()
     _provenance = {"revision": REVISION, "source_sha256": hashes,
+                   "original_asr_eval_sha256": "0be3541498bda8c7bbf2196e7323f5d583150271ef4c4a100ae07d13fe493015",
+                   "offline_adapter_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                    "alignment": "kaldialign.batch_error_rate, merge_compounds=True",
                    "reference_denominator": "max(ref_len, 1)"}
     return _normalizer
