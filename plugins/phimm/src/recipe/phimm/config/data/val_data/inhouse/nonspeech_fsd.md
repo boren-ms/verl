@@ -7,10 +7,30 @@
 `recipe/phimm/reward/asr_eval.py:non_speech_eval`（每条 `n_err` = 清理后输出非空，`n_ref` = 1），
 语料级 `p_err` 就是 SER，打分代码没有改。
 
-> **数据发布状态（commit 时）**：派生 manifest 和 wav 还没有发布到 orngwus2cresco。发布之前，这份 eval yaml 跑不起来。
-> 需要发布的文件见文末“发布清单”。
+> **数据发布状态（2026-12-14）**：已发布，eval yaml 可以直接跑。核对结果见文末“发布清单”。
 
 全文的收益都按 1 - B/A 计算（A = seed，B = V4A）。
+
+## 结论（2026-12-14 新链路验证后）
+
+用本 eval yaml 在 1×8 H100 上跑了两个模型：PROD seed s3/15 和 V4A。下表是 `non_speech_eval` 的 SER，收益以 s3/15 为 A：
+
+| data_source | 42000（MoE 旧结果，lid2） | s3/15（新链路） | V4A（新链路） | 收益 |
+|---|---|---|---|---|
+| `nonspeech_fsd`（16k） | 5.77% | 7.95%（2,990） | 0.27%（101） | 96.6% |
+| `nonspeech_fsd_8k` | 40.47% | 33.02%（12,424） | 2.83%（1,066） | 91.4% |
+
+要点如下：
+
+- **之前的分析比的是 V4A 和 s2/42000，并不是真正的 seed vs V4A。** 按权重核对，V4A 是从 s3/15 起步的，s2/42000 是另一个更早的 checkpoint。
+  所以新的 seed 基线改为 s3/15。第 2–6 节保留了旧分析（42000 vs V4A，lid1 协议），只作参照。
+- **4.73 / 0.24 的来源已经确认**：它是 MoE `sr_en-US_lid2` 结果（带语种提示）的 SpeechInsights SER。
+  seed（42000）是 1,780 / 37,621 = 4.73%，V4A 是 90 / 37,621 = 0.24%。之前对不上，是因为旧分析用的是 `sr_en-US_lid1` 的结果，
+  那次 MoE 没给语种提示。
+- **新链路和 MoE 一致**：V4A 在新链路上的输出，与 MoE lid2 的 V4A 输出逐条对比，空/非空一致率是 99.99%（37,616/37,621）。
+- 结论比旧分析更强。在带语种提示的协议下，V4A 在 16k 上几乎没有误输出（0.27%），环境声子集是 0.08%（2,579 条里有 2 条）。
+  剩下的误输出集中在打嗝、唱歌、狗叫、猫、人声这类接近人声的声音上，误输出率 2–5%。
+  8k 上新链路比 MoE 少一半误输出（2.83% vs 5.99%），差异主要来自 8k→16k 的重采样实现不同。详见“新链路验证”一节。
 
 ## 测试集与数据
 
@@ -47,6 +67,18 @@ python plugins/phimm/scripts/nonspeech_fsd_dtest/prepare.py \
 seed 结果的 MoE 指标提交（body.json）里，datastore 是 `tsstd01eus_models`，并设了 `use_txflow_as_groundtruth: true`。
 这些结果来自 MoE 评测链路，不是本仓库解码的。
 
+**注意两点。**
+
+第一，`_lid1` 的意思是 MoE 用 `use_lid=1` 跑：提示词是 “Detect the language and transcribe the audio clip into text.”，
+不给语种提示。同一个 checkpoint 在 `sr_en-US_lid2/` 下还有带语种提示（“The language is English.”）的结果，
+seed 在 `…/42000/eval_output/sr_en-US_lid2/vcKv/`，V4A 在 `…/RL/2289/eval_output/sr_en-US_lid2/QWf8/`，16k 和 8k 都有。
+lid2 和本 eval yaml 的协议相同，4.73 / 0.24 就是它的 SI SER。
+
+第二，“seed”42000（s2-data-v3.9.3.1/42000）**不是** V4A 的起点。按 decoder 第 5、31 层的权重核对：
+MoE 的 RL/2289 vllm_export 和我们的 V4A qwen_hf 相对差约 8e-5，可以认为是同一个模型；
+s2/42000 和 s3/15 相对差 0.4–0.56%，比 RL 带来的变化（约 0.2%）还大。所以下面第 2–6 节其实是“42000 vs V4A”的对比，
+真正的 seed 基线见“新链路验证”一节。
+
 每个模型用到的文件如下（括号里是本地文件名）：
 
 - `generate_<集名>_wer.tsv`（`seed_wer.tsv` / `v4a_wer.tsv`）：三列，依次是 uuid、模型输出、参考（为空），没有表头。
@@ -81,10 +113,10 @@ python plugins/phimm/scripts/nonspeech_fsd_dtest/analyze.py --data-dir tmp/nonsp
 `analyze.py` 用 `scripts/nonspeech_fsd_dtest/uuid_labels.tsv` 作为 FSD50K 标签。下面所有的表都是这个脚本的输出。
 有几处数字和最初的手工分析不同，已经改成了脚本算出的数，并在对应位置做了说明。
 
-## 1. 指标口径
+## 1. 指标口径（旧分析：42000 vs V4A，lid1）
 
-官方 SpeechInsights 的 WER 因为参考为空，给出的是 NaN（#REF 0）。下面几种 SER 口径的结论一致：V4A 的误输出率约为
-seed 的五分之一。
+官方 SpeechInsights 的 WER 因为参考为空，给出的是 NaN（#REF 0）。下面几种 SER 口径的结论一致：在 lid1 协议下，V4A 的误输出率约为
+42000 的五分之一。
 
 | 口径 | seed | V4A | 收益 |
 |---|---|---|---|
@@ -92,7 +124,7 @@ seed 的五分之一。
 | SpeechInsights 自带（UtteranceResults.json 的 EmptyTxWERInfo.Insertions>0，与 SERValue 一致） | 8.70%（3,272） | 1.60%（602） | 81.6% |
 | 去掉全部标点/符号后非空（与评测链路诊断的 3,320 / 628 一致） | 8.82%（3,320） | 1.67%（628） | 81.1% |
 | MoE EnglishTextNormalizer（去语气词，手工分析结果，脚本没有复算） | 8.54%（3,213） | 1.55%（584） | 81.8% |
-| 主人给的数（**来源未确认**） | 4.73 | 0.24 | 94.9% |
+| 主人给的数 = **lid2** 结果的 SI SER（见下） | 4.73（1,780） | 0.24（90） | 94.9% |
 
 `non_speech_eval` 只把单独的 “.”/“。” 当作空输出，所以 “* * *”、“. . .”、“～” 这类只含符号的输出也会算错，因此比 SI 口径略高。
 表里这一行是把 verl 打分函数直接用在 MoE 输出上得到的近似值。用本仓库解码时，模型输出本身会不同。
@@ -107,10 +139,18 @@ seed 的五分之一。
 | 最长插入串（token） | 169 | 16 | — |
 | 8k 版本有输出占比（`*_8k_diag.json`） | 32.6%（12,266） | 6.45%（2,425） | 80.2% |
 
-**4.73 / 0.24 的来源未确认。** 这两个数在两份结果文件和诊断里都无法精确复现。试过的口径包括：去语气词、只算拉丁文字、
-按小时、按词数，以及“插入词数 ≥k 才算错”。按比例看最接近的是“长串插入”：≥5 词时 seed/V4A 的比值是 20.4，主人数字的比值是 19.7。
-推测原因：body.json 设了 `use_txflow_as_groundtruth: true`，结果提交到 siv2 指标服务（MoE 看板），用的是 TxFlow 上的参考，
-不是本地 TSV 里的空参考。如果 TxFlow 参考里有部分条目不为空（或者带标签），SER 的分子就会和本地算的不同，而本地文件复现不了这一点。
+**4.73 / 0.24 的来源已确认**：它是 MoE `sr_en-US_lid2`（带语种提示）结果的 SpeechInsights SER，
+即 EmptyTxWERInfo.Insertions>0 的条数占比：seed 是 1,780 / 37,621 = 4.731%，V4A 是 90 / 37,621 = 0.239%。复现方法：
+
+```bash
+# 把两个 lid2 目录的 UtteranceResults.json 下载到 tmp/nonspeech_fsd/lid2/si_{seed,v4a}/ 之后：
+python plugins/phimm/scripts/nonspeech_fsd_dtest/extract_si.py --data-dir tmp/nonspeech_fsd/lid2
+# 输出 {'seed': (37621, 1780), 'v4a': (37621, 90)}
+```
+
+同一份 lid2 输出在其他口径下的结果：`non_speech_eval` 是 5.77% / 0.28%，去全部标点后是 5.55% / 0.28%，
+EnglishTextNormalizer 是 5.00% / 0.25%。本节上面的表和第 2–6 节都基于 **lid1**（不给语种提示）的输出，
+所以对不上 4.73 / 0.24。之前推测的原因（TxFlow 参考非空）不成立。
 
 ## 2. 输出类型
 
@@ -221,6 +261,108 @@ ambiguous 664 条，none 2,856 条。只有 high 和 medium 的条目会用来�
   一是真实语音里低音量、远场、带噪条目的删除率和整句漏转写率（如 Fisher、CHiME 类数据、Agent DTEST 中 ≤1 秒的短句）；
   二是 FSD 上的改进有多少来自外语幻觉的消失（本表约 1,100 条），有多少来自英语。
 
+## 新链路验证（2026-12-14）
+
+### 跑法
+
+- 评测：`eval_nonspeech_fsd.yaml`，Display 风格，语种提示 “The language is English.”，greedy 解码，最多 512 token，
+  16k 和 8k 两个 data_source 一起跑，打分用 `non_speech_eval`。
+- 节点：`prod-westus2-cw-6/boren` 的 `verl-n1-i0`（1×8 H100）。原本是暂停状态，恢复后 GPU 是空的。跑完已经重新暂停。
+- 只读 checkpoint，没有训练。每个模型约 35 分钟，其中第一次运行有一半时间花在逐条下载音频上。
+
+| 运行 | submission id | 模型 |
+|---|---|---|
+| V4A | `fsd-v4a-20261215T014027Z` | `az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4a/global_step_2289/qwen_hf/` |
+| s3/15（PROD seed） | `fsd-s3_15-20261215T021748Z` | `az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611v2-qwen9b-s3-flashenc-mtp-v1-1/15/qwen_hf/` |
+
+导出逐条结果和对比用 `scripts/nonspeech_fsd_dtest/validate.py`：
+
+```bash
+# 在节点上导出
+python validate.py export --gen-dir /root/checkpoints/v2611_eval/nonspeech_fsd_<run>/val_data_gen --output /tmp/fsd_<run>.tsv.gz
+# 在本地对比；lid2 的 wer.tsv 放在 tmp/nonspeech_fsd/lid2/{seed,v4a}{,_8k}_wer.tsv
+python validate.py compare --seed verl_s3_15.tsv.gz --v4a verl_v4a.tsv.gz --data-dir tmp/nonspeech_fsd --moe-dir tmp/nonspeech_fsd/lid2
+```
+
+下面的数字都是用 `non_speech_eval` 判错得到的。“42000 lid1/lid2”和“V4A(MoE)”是用同一个函数对 MoE 输出重新打分的结果。
+
+### 1. SER
+
+| data_source | 42000 lid1 | 42000 lid2 | V4A(MoE) lid1 | V4A(MoE) lid2 | **s3/15（新）** | **V4A（新）** | 收益（A = s3/15） |
+|---|---|---|---|---|---|---|---|
+| 16k | 8.97% | 5.77% | 1.68% | 0.28% | **7.95%（2,990）** | **0.27%（101）** | **96.6%** |
+| 8k | 32.60%* | 40.47% | 6.45%* | 5.99% | **33.02%（12,424）** | **2.83%（1,066）** | **91.4%** |
+
+\* 8k lid1 只有 MoE 诊断里“去标点后有输出”的条数，没有逐条输出。
+
+本地模拟值是 seed 8.97% / V4A 1.68%（16k）、32.6% / 6.45%（8k），新链路的结果与之相差远超 0.3 个百分点。查下来原因如下：
+
+1. **提示词不同（lid1 vs lid2），这是主要原因。** 本地模拟值来自 lid1：不给语种提示，让模型自己检测语种。
+   新链路和 lid2 一样给了 “The language is English.”。不给提示时，模型更容易把噪声当成外语来转写，
+   seed 的 شكرا、موسيقى、葡语固定句和 Vielen Dank 都只出现在 lid1 里，lid2 里一条都没有。
+   换成同一协议（lid2）来比，V4A 新链路 0.27% 对 MoE 0.28%，逐条完全一致。
+2. **seed 不是同一个模型。** 42000 和 s3/15 的权重不同。lid2 下 s3/15 比 42000 更容易误输出：7.95% vs 5.77%，
+   常见输出是 “Music” 440、“The” 281、“Yeah” 205，以及 “I'm going to go to the bathroom” 82 这类英语整句。
+   8k 上 s3/15 反而略好一点（33.0% vs 40.5%）。
+3. **8k 的重采样不同。** 两边都把 8k 上采样到 16k，但 MoE 用 `scipy.signal.resample_poly`（`speech_task_qwen.py`），
+   verl 用 `torchaudio.functional.resample`（`recipe/phimm/utils/audio.py`）。同权重、同提示下，V4A 在 8k 上的逐条一致率是 96.4%。
+   MoE 多出来的误输出主要是 “Yes” 612、“Yeah” 153、“No” 79、“Mm” 57，在新链路上这些条目都是 `<nonspeech>` 或空。
+   这个归因还没有做单变量实验来验证。
+
+### 2. 逐条对比
+
+| 对比 | 空/非空一致率 | 去标点文本完全一致率 | 两边都非空 | 只有新链路非空 | 只有 MoE 非空 |
+|---|---|---|---|---|---|
+| V4A 新 vs V4A(MoE) lid2，16k（同权重同协议） | **99.99%** | 99.99% | 100 | 1 | 4 |
+| V4A 新 vs V4A(MoE) lid2，8k | 96.36% | 96.05% | 975 | 91 | 1,278 |
+| V4A 新 vs V4A(MoE) lid1，16k（同权重，不同提示） | 98.42% | 98.34% | 70 | 31 | 562 |
+| s3/15 新 vs 42000 lid2，16k（不同模型） | 97.58% | 96.24% | 2,126 | 864 | 46 |
+| s3/15 新 vs 42000 lid2，8k（不同模型） | 86.24% | 77.02% | 11,237 | 1,187 | 3,990 |
+
+16k 上，同权重、同协议的两条链路几乎完全一致，说明 manifest、音频、提示词、解码和打分都接对了。
+新链路的 V4A 有 37,429 条输出的是显式的 `<nonspeech>`，`clean_text` 会把它去掉，所以这些条目判为空。
+
+### 3. 常见输出（16k）
+
+- s3/15（新）：Music 440、The 281、Yeah 205、Okay 155、No 139、Mm 119、Oh 92、Huh 84、“I'm going to go to the bathroom” 82、“I'm not sure” 53。
+  在语种提示下，误输出基本都是英语，外语幻觉（شكرا、موسيقى、葡语和德语的固定句）一条都没有。
+  Xbox 有 4 条，42000 lid2 有 11 条。
+- V4A（新）：一共只有 101 条误输出，最常见的是 Oh 10、No 6、The 4、Ah 4，没有长串循环。
+
+### 4. 时长切片（16k）
+
+| 时长 | 条数 | 42000 lid2 | s3/15（新） | V4A（新） | 收益 |
+|---|---|---|---|---|---|
+| <2s | 10,093 | 10.64% | 14.18% | 0.61% | 95.7% |
+| 2–5s | 10,153 | 1.15% | 1.63% | 0.16% | 90.4% |
+| 5–10s | 8,947 | 0.74% | 0.95% | 0.07% | 92.9% |
+| 10–20s | 5,448 | 1.69% | 2.29% | 0.09% | 96.0% |
+| 20–31s | 2,972 | 27.52% | 39.57% | 0.40% | 99.0% |
+| ≥31s | 8 | 62.50% | 87.50% | 0.00% | 100.0% |
+
+结论和旧分析一致：seed 的误输出集中在 <2 秒和 20–31 秒两头，V4A 在各个时长段都接近 0。
+
+### 5. FSD 类别与环境声子集（16k）
+
+| 子集 | 条数 | 42000 lid2 | s3/15（新） | V4A（新） | 收益 |
+|---|---|---|---|---|---|
+| 已标注部分整体 | 34,101 | 5.91% | 8.06% | 0.24% | 97.0% |
+| **环境声子集** | 2,579 | 10.31% | 15.55% | **0.08%** | 99.5% |
+| Burping_and_eructation | 167 | 31.74% | 33.53% | 5.39% | 83.9% |
+| Singing | 226 | 18.58% | 23.89% | 2.65% | 88.9% |
+| Bark | 343 | 18.95% | 22.16% | 2.04% | 90.8% |
+| Cat | 256 | 16.41% | 23.83% | 1.95% | 91.8% |
+| Human_voice | 1,030 | 14.17% | 19.42% | 2.14% | 89.0% |
+| Breathing | 363 | 15.70% | 17.91% | 0.83% | 95.4% |
+| Laughter | 334 | 7.49% | 13.77% | 0.30% | 97.8% |
+| Thunder | 432 | 16.20% | 23.61% | 0.00% | 100.0% |
+| Rain | 472 | 13.56% | 18.43% | 0.00% | 100.0% |
+| Bird_vocalization_and_bird_call_and_bird_song | 453 | 11.92% | 16.78% | 0.00% | 100.0% |
+| Stream | 201 | 10.45% | 18.41% | 0.00% | 100.0% |
+
+结论不变，而且更明显：V4A 在环境声上已经是 0（雷、雨、鸟叫、溪流都是 0 条），剩下的误输出集中在打嗝、唱歌、狗叫、猫、人声
+这类接近人声的声音上（2–5%）。
+
 ## 发布清单
 
 只用缓存的 SAS 或节点上的凭据。复制前要先列出目标路径，不能覆盖已有的同名文件。
@@ -233,3 +375,11 @@ ambiguous 664 条，none 2,856 条。只有 high 和 medium 的条目会用来�
 | `prepare.py` 输出的 `8k.jsonl` | `…/nonspeech_fsd_dtest_20261214_v1/8k.jsonl` | 37,621 行 | 28,253,371 B |
 
 `catalog.json` 里记录了两个派生 manifest 的 sha256。
+
+2026-12-14 的核对结果：
+
+- **wav**：两个目标目录在核对时已经存在（`orngtransfer/data/speech/` 下也有同样的副本），这次没有重新复制，也没有覆盖任何文件。
+  - 16k 和 8k 各 37,621 个文件，文件名和每个文件的字节数都与源的列表逐一一致。
+  - 抽查了 6 个文件（16k、8k 各 3 个），md5 都与源一致。
+  - 目标目录里还有 `test.jsonl`、`txflow_id.txt`、`filenames.txt`/`list.txt`，16k 目录里另有 `h1k.jsonl`。
+- **manifest**：用 `azcopy --overwrite=false` 新写入，读回后 sha256 与 `catalog.json` 一致。manifest 里的 37,621 + 37,621 个 `audio_path` 都在目标的文件列表里。
