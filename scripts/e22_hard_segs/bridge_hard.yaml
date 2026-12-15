@@ -1,0 +1,43 @@
+defaults:
+  - eval
+  - _self_
+
+actor_rollout_ref:
+  model:
+    path: /root/e22-pilot-bridge/model
+
+data:
+  val_data:
+    - dataset_name: jsonl
+      jsonl_paths: /root/e22-pilot-bridge/sample.jsonl
+      add_task_info:
+        style: display
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: e22_hard_display
+        verl_format:
+          prompt_key: prompt
+          extra_keys: [id, source, session_id, audio_length, locale]
+    - dataset_name: jsonl
+      jsonl_paths: /root/e22-pilot-bridge/sample.jsonl
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: e22_hard_verb
+        verl_format:
+          prompt_key: prompt
+          extra_keys: [id, source, session_id, audio_length, locale]
+
+trainer:
+  experiment_name: e22_pilot_hard_20261215
+
+reward_map:
+  e22_hard_display: e22_hard
+  e22_hard_verb: e22_hard
