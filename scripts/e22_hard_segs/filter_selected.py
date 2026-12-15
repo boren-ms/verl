@@ -95,11 +95,15 @@ def main():
             result = asr_eval.measure_openasr_en_wer(hypothesis, candidate['text'])
             ranked.append((result['wer'], str(output['uid']), hypothesis))
         wer, uid, hypothesis = sorted(ranked)[7]
+        mean = sum(item[0] for item in ranked) / len(ranked)
+        deviations = [(item[0] - mean) ** 2 for item in ranked]
+        dominant = max(deviations) / sum(deviations) > .75 if sum(deviations) else False
         audit = alignment_audit(candidate['text'], hypothesis)
         keep = audit['insertions_per_100_reference_words'] < 2
         audit_rows.append({'id': segment_id, 'source': candidate['source'], 'duration': candidate['audio_length'],
                            'median_uid': uid, 'median_current_wer': wer, 'reference': candidate['text'],
-                           'hypothesis': hypothesis, 'keep': keep, **audit})
+                           'hypothesis': hypothesis, 'keep': keep,
+                           'single_rollout_dominant_variance': dominant, **audit})
         if keep:
             selected[candidate['source']].append(candidate)
     summary = {'method_zh': '已有V2S3A 16 rollout按当前WER/uid取下中位；保留填充词的全局Levenshtein插入率严格<2/100参考词',
@@ -118,6 +122,8 @@ def main():
             'before_segments': len(source_rows), 'before_hours': sum(row['duration'] for row in source_rows) / 3600,
             'after_segments': len(selected[source]), 'after_hours': sum(row['audio_length'] for row in selected[source]) / 3600,
             'rejected_segments': len(rejected), 'rejected_insertion_categories_words': dict(categories),
+            'single_rollout_dominant_before': sum(row['single_rollout_dominant_variance'] for row in source_rows),
+            'single_rollout_dominant_after': sum(row['single_rollout_dominant_variance'] for row in source_rows if row['keep']),
             'rejected_insertion_categories_segments': dict(category_segments),
             'insertion_rate_before': distribution([row['insertions_per_100_reference_words'] for row in source_rows]),
             'insertion_rate_after': distribution([row['insertions_per_100_reference_words'] for row in source_rows if row['keep']]),
@@ -127,6 +133,11 @@ def main():
     summary['mixture'] = {'retained_segments': retained, 'target_exposures': exposure,
                           'total_training_exposures': 38400, 'hard_fraction': exposure / 38400,
                           'mean_repeats': exposure / retained if retained else 0}
+    prior = WORK / 'filter-summary.json'
+    if prior.exists():
+        previous = json.loads(prior.read_text())
+        assert previous['input_sha256'] == summary['input_sha256']
+        assert all(previous['sources'][source]['sha256'] == summary['sources'][source]['sha256'] for source in SOURCES)
     (WORK / 'filter-audit.jsonl').write_text(''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in audit_rows))
     (WORK / 'filter-summary.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2))
     for path in WORK.glob('*'):

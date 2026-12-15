@@ -11,6 +11,7 @@ import time
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import nullcontext
+from functools import partial
 from pathlib import Path
 
 import blobfile as bf
@@ -174,14 +175,21 @@ def loaded(path):
     return result
 
 
-def rescore_counts(row):
+def rescore_counts(row, scorer="current"):
     info = detail(row)
-    result = measure_openasr_en_wer(get_hyp_text(info["segment_outputs"], version=2609),
-                                  info["reward_model"]["ground_truth"])
+    if scorer == "e7":
+        from scripts.e22_hard_segs.frozen_scorer import measure_frozen_wer
+
+        measure = measure_frozen_wer
+    elif scorer == "current":
+        measure = measure_openasr_en_wer
+    else:
+        raise ValueError(f"未知 scorer: {scorer}")
+    result = measure(get_hyp_text(info["segment_outputs"], version=2609), info["reward_model"]["ground_truth"])
     return {key: result[key] for key in ("n_err", "n_ref", "n_sub", "n_del", "n_ins")}
 
 
-def corpus_counts(population, workers=4):
+def corpus_counts(population, workers=4, scorer="current", keep_parent_counts=False):
     official = Counter()
     stored_dsi = Counter()
     stored_dsi_rows = 0
@@ -189,21 +197,25 @@ def corpus_counts(population, workers=4):
     mismatches = 0
     rescored_parent_errors = []
     rescored_parent_references = []
+    parent_counts = []
     reference_count_mismatches = 0
     context = ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn")) if workers > 1 else nullcontext()
     with context as executor:
-        results = executor.map(rescore_counts, population.values(), chunksize=4) if executor else map(rescore_counts, population.values())
+        score = partial(rescore_counts, scorer=scorer)
+        results = executor.map(score, population.values(), chunksize=4) if executor else map(score, population.values())
         for row, result in zip(population.values(), results, strict=True):
             official.update({"n_err": row["n_err"], "n_ref": row["n_ref"]})
             if all(isinstance(row.get(key), (int, float)) for key in ("n_sub", "n_del", "n_ins")):
                 stored_dsi.update({key: row[key] for key in ("n_sub", "n_del", "n_ins")})
                 stored_dsi_rows += 1
             rescored.update(result)
+            if keep_parent_counts:
+                parent_counts.append(result)
             rescored_parent_errors.append(result["n_err"])
             rescored_parent_references.append(result["n_ref"])
             reference_count_mismatches += result["n_ref"] != row["n_ref"]
             mismatches += result["n_err"] != row["n_err"] or result["n_ref"] != row["n_ref"]
-    return {"official": dict(official), "rescored_dsi": dict(rescored), "rescoring_mismatch_rows": mismatches,
+    report = {"official": dict(official), "rescored_dsi": dict(rescored), "rescoring_mismatch_rows": mismatches,
             "rescored_parent_errors": rescored_parent_errors,
             "rescored_parent_references": rescored_parent_references,
             "rescoring_reference_count_mismatch_rows": reference_count_mismatches,
@@ -212,6 +224,9 @@ def corpus_counts(population, workers=4):
             "stored_dsi_consistent_with_n_err": sum(stored_dsi.values()) == official["n_err"] if stored_dsi_rows == len(population) else None,
             "official_wer": official["n_err"] / official["n_ref"],
             "rescored_wer": rescored["n_err"] / rescored["n_ref"]}
+    if keep_parent_counts:
+        report["rescored_parent_counts"] = parent_counts
+    return report
 
 
 def bridge_audit(candidate_root=None, output_dir=None, publisher=publish, include_metadata=True):
