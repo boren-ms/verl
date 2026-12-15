@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 import numpy as np
-from prepare_segcf_sc4 import original_source, read_rows, save_json, sha256, sources, summarize
+from prepare_segcf_sc4 import APPROVED_SHORT_ID, original_source, read_rows, save_json, sha256, sources, summarize
 
 # source_index 与冻结 N0/N1 的 data.mix[0].datasource 顺序一致。
 ENTRIES = [
@@ -36,7 +36,7 @@ def main():
     for source, new_path, old_path, budget, seed in ENTRIES:
         candidate_path, baseline_path = root / new_path, root / old_path
         candidate, baseline = read_rows(candidate_path), read_rows(baseline_path)
-        assert len(candidate) >= budget and len(baseline) == budget
+        assert len(candidate) >= budget and len(baseline) >= budget, (source, len(candidate), len(baseline), budget)
         assert len({row["id"] for row in candidate}) == len(candidate), source
         durations = {parent_source(row): row["audio_length"] for row in candidate}
         # ml1k sc23 没有 audio_length；从相同原音频的新清单 header 测量结果配回，避免重复远程读。
@@ -45,15 +45,37 @@ def main():
                 row["audio_length"] = durations[parent_source(row)]
         indices = np.random.default_rng(seed).permutation(len(candidate))[:budget].tolist()
         selected = [candidate[index] for index in indices]
+        baseline_indices = np.random.default_rng(seed).permutation(len(baseline))[:budget].tolist()
+        baseline_selected = [baseline[index] for index in baseline_indices]
         parent_counts = Counter(parent_source(row) for row in selected)
         stats = summarize(candidate)
-        assert stats["segments_below_1s"] == 0, (source, stats)
+        if source == "ml1k":
+            approved = [row for row in candidate if row.get("original_id") == APPROVED_SHORT_ID]
+            assert len(approved) == 2 and all(len(sources(row)) == 1 for row in approved)
+            assert all(abs(row["audio_length"] - 0.432) < 1e-9 for row in approved)
+            assert stats["segments_below_1s"] == 2
+            old_short = [row for row in baseline if parent_source(row) == parent_source(approved[0])]
+            assert len(old_short) == 1
+            short_comparison = {
+                "id": APPROVED_SHORT_ID,
+                "duration": 0.432,
+                "sc23_K": len(sources(old_short[0])),
+                "sc4_K": 1,
+                "sc23_audio_path": sources(old_short[0]),
+                "sc4_audio_path": sources(approved[0]),
+                "same_full_reference": old_short[0]["text"] == approved[0]["text"],
+                "both_K1_unchanged": len(sources(old_short[0])) == 1,
+            }
+            save_json(output / "ml1k-short-clip-comparison.json", short_comparison)
+        else:
+            assert stats["segments_below_1s"] == 0, (source, stats)
         info = {
             "baseline_manifest": str(baseline_path),
             "baseline_sha256": sha256(baseline_path),
             "sc4_manifest": str(candidate_path),
             "sc4_sha256": sha256(candidate_path),
-            "sc23": summarize(baseline),
+            "sc23_full": summarize(baseline),
+            "sc23": summarize(baseline_selected),
             "sc4_full": stats,
             "sc4_selected": summarize(selected),
             "mix_budget": budget,
@@ -61,6 +83,7 @@ def main():
             "selected_unique_parents": len(parent_counts),
             "selected_parent_multiplicity": {str(k): v for k, v in Counter(parent_counts.values()).items()},
             "selected_row_indices": indices,
+            "baseline_selected_row_indices": baseline_indices,
         }
         if source in ("quartr", "ml1k"):
             parents_path = root / ("inputs/quartr_parents.jsonl.gz" if source == "quartr" else "inputs/ml1k_org.jsonl")
@@ -137,7 +160,7 @@ def main():
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for source, info in report.items():
-        for version in ("sc23", "sc4_full", "sc4_selected"):
+        for version in ("sc23_full", "sc23", "sc4_full", "sc4_selected"):
             stats = info[version]
             cells = [source, version, str(stats["rows"])] + [f"{stats['K_percent'][str(k)]:.3f}" for k in range(1, 5)]
             cells += [f"{stats['segment_seconds'][f'p{p}']:.4f}" for p in (10, 50, 90)]

@@ -48,6 +48,18 @@ def test_too_short_original_fails_instead_of_silently_excluding_it():
         prepare.partition({"audio_path": "clip.wav", "audio_length": 0.99}, 0, prepare.SEED)
 
 
+def test_approved_short_clip_is_kept_whole_without_permitting_other_exceptions():
+    row = {"id": prepare.APPROVED_SHORT_ID, "audio_path": "clip.wav", "audio_length": 0.432, "text": "原参考"}
+    result = prepare.partition(row, 0, prepare.SEED, allow_approved_short_clip=True)
+    assert result["audio_path"] == ["clip.wav#0%:100%"]
+    assert result["text"] == row["text"]
+    assert result["approved_subsecond_exception"]
+    with pytest.raises(ValueError):
+        prepare.partition({**row, "id": "another"}, 0, prepare.SEED, allow_approved_short_clip=True)
+    with pytest.raises(ValueError):
+        prepare.partition({**row, "audio_length": 0.5}, 0, prepare.SEED, allow_approved_short_clip=True)
+
+
 @pytest.mark.parametrize(
     "paths",
     [

@@ -3,7 +3,8 @@
 
 固定 seed=20261215；每个 parent/replica 的 SHA256 派生独立 RNG。
 K=min(4,floor(duration))，用每段 1 秒加均匀 simplex 余量生成切分。
-保留完整父参考，音频不重编码；不足 1 秒的输入报错，不能静默丢弃。
+保留完整父参考，音频不重编码；不足 1 秒的输入默认报错，不能静默丢弃。
+--allow-approved-short-clip 仅允许主人批准的指定 0.432 秒 ml1k 条目保留 K=1。
 只在远程 CPU 上运行，调用方应设置 nice 并限制 --workers。
 """
 
@@ -21,6 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SEED = 20261215
+APPROVED_SHORT_ID = "cv15_zh_chunk_7d49a442-869e-11ef-95e9-293e8702561b_64"
 
 
 def sha256(path):
@@ -98,11 +100,14 @@ def load_durations(rows, workers):
         return list(executor.map(with_duration, rows))
 
 
-def partition(row, replica, seed):
+def partition(row, replica, seed, allow_approved_short_clip=False):
     source, duration = original_source(row), row["audio_length"]
-    if duration < 1:
+    approved_short = (
+        allow_approved_short_clip and row.get("id") == APPROVED_SHORT_ID and math.isclose(duration, 0.432, abs_tol=1e-9)
+    )
+    if duration < 1 and not approved_short:
         raise ValueError(f"原音频不足 1 秒，无法满足最短段规则：{row.get('id')}，{duration}")
-    count = min(4, math.floor(duration))
+    count = max(1, min(4, math.floor(duration)))
     digest = hashlib.sha256(json.dumps([seed, source, replica], ensure_ascii=False).encode()).hexdigest()
     row_seed = int(digest[:16], 16)
     rng = random.Random(row_seed)
@@ -126,6 +131,7 @@ def partition(row, replica, seed):
         "random_segment_replica": replica,
         "random_segment_seed": row_seed,
         "earnings_variant": "segmented",
+        "approved_subsecond_exception": approved_short,
     }
 
 
@@ -192,6 +198,9 @@ def main():
     parser.add_argument("--transformation", type=Path)
     parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument(
+        "--allow-approved-short-clip", action="store_true", help="仅允许获批的指定 0.432 秒 ml1k 原音频保留 K=1"
+    )
     args = parser.parse_args()
     if not 1 <= args.workers <= 8:
         parser.error("--workers 必须在 1 到 8 之间")
@@ -260,10 +269,17 @@ def main():
                 audio_only_header_read=True,
             )
         elif args.action == "generate":
-            output = [partition(row, replica, args.seed) for row in rows for replica in range(2)]
+            output = [
+                partition(row, replica, args.seed, args.allow_approved_short_clip)
+                for row in rows
+                for replica in range(2)
+            ]
             summary = summarize(output)
-            if summary["segments_below_1s"]:
+            exceptions = [row for row in output if row["approved_subsecond_exception"]]
+            if summary["segments_below_1s"] != len(exceptions):
                 raise ValueError("生成结果有不足 1 秒的段")
+            if exceptions and (len(exceptions) != 2 or any(len(sources(row)) != 1 for row in exceptions)):
+                raise ValueError("获批短音频必须恰好两份 K=1 视图")
             save_rows(args.output, output)
             provenance.update(
                 seed=args.seed,
@@ -272,6 +288,9 @@ def main():
                 reproduction=True,
                 original_script=False,
                 statistics=summary,
+                approved_subsecond_exception={"id": APPROVED_SHORT_ID, "duration": 0.432, "views": len(exceptions)}
+                if exceptions
+                else None,
             )
         elif args.action == "stats":
             save_json(args.output, {**provenance, **summarize(rows)})

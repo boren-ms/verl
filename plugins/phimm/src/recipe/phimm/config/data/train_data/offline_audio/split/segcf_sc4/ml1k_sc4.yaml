@@ -1,6 +1,7 @@
 # segcf sc4；保留 N0/N1 的任务和参考文本口径。
 # Quartr/ml1k 为等价复现版，不是原脚本生成。
 # 复现脚本：plugins/phimm/scripts/prepare_segcf_sc4.py；seed=20261215。
+# 使用 --allow-approved-short-clip：唯一获批的 0.432 秒原始条目保留两份 K=1，不补静音。
 # 新清单仅在 Earnings 复现门检通过及发布核实后可用于训练。
 - dataset_name: jsonl
   jsonl_paths: az://orngwus2cresco/data/boren/data/Training/random_sc4_segcf_repro_twice_min1s_20261215_v1/multilingual_1k_sc4_2x.jsonl.gz
