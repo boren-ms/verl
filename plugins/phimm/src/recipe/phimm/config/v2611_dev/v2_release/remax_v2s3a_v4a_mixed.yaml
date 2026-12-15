@@ -1,0 +1,11 @@
+# @package _global_
+# PROD: extend the EUR + Fisher mixed recipe to the V4A training budget.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed@_global_
+- _self_
+asr:
+  expected_training_steps: 2289
+trainer:
+  experiment_name: remax_v2s3a_v4a_mixed
+  total_training_steps: 2289
+  max_actor_ckpt_to_keep: 2
