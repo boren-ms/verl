@@ -1,0 +1,17 @@
+# @package _global_
+defaults:
+  - eval_openlong_context_zip
+  - _self_
+
+data:
+  max_prompt_length: 4096
+
+asr:
+  context_aware:
+    max_history: 2
+
+trainer:
+  nnodes: 1
+  n_gpus_per_node: 8
+  resume_mode: disable
+  logger: [console]

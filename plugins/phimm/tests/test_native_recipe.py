@@ -41,6 +41,43 @@ def test_context_defaults_to_one_previous_text_response(compose_recipe):
     assert config.asr.context_aware.validation_source is None
 
 
+def test_v2d_eurs_bigbatch_only_changes_batch_budget_and_identity(compose_recipe):
+    base_name = "prompt_ctx/remax_2611s3a_org_sc23_v2d_eurs"
+    baseline = compose_recipe(kind="earnings", name=base_name)
+    candidate = compose_recipe(kind="earnings", name=base_name + "_bigbatch")
+    assert baseline.actor_rollout_ref.actor.optim.lr == candidate.actor_rollout_ref.actor.optim.lr == 2.4e-6
+    assert candidate.actor_rollout_ref.actor.optim.lr_scheduler_type == "constant"
+    assert candidate.actor_rollout_ref.actor.ppo_mini_batch_size == 128
+    assert candidate.actor_rollout_ref.rollout.n == 8
+    assert candidate.data.train_batch_size == candidate.data.gen_batch_size == 202
+    steps = candidate.asr.expected_training_rows // candidate.data.gen_batch_size
+    assert steps == candidate.trainer.total_training_steps == candidate.asr.expected_training_steps == 866
+    assert candidate.trainer.total_epochs == candidate.trainer.nnodes == 1
+    assert candidate.trainer.n_gpus_per_node == 8
+    baseline.data.train_batch_size = 202
+    baseline.data.gen_batch_size = 202
+    baseline.actor_rollout_ref.actor.ppo_mini_batch_size = 128
+    baseline.asr.expected_training_steps = 866
+    baseline.trainer.total_training_steps = 866
+    baseline.trainer.total_epochs = 1
+    baseline.trainer.nnodes = 1
+    baseline.trainer.experiment_name = candidate.trainer.experiment_name
+    assert OmegaConf.to_container(baseline, resolve=True) == OmegaConf.to_container(candidate, resolve=True)
+
+
+def test_v2d_eurs_bigbatch_eval_matches_e7_decoding_budget(compose_recipe):
+    config = compose_recipe(kind="eval", name="eval_v2d_eurs_bigbatch")
+    assert config.data.max_prompt_length == config.actor_rollout_ref.rollout.prompt_length == 4096
+    assert config.data.max_model_length == 4864
+    assert config.actor_rollout_ref.rollout.max_num_batched_tokens == 155648
+    assert config.actor_rollout_ref.model.lora_rank == 0
+    assert config.asr.context_aware.validation_source == "generated"
+    assert config.asr.context_aware.mode == "text"
+    assert config.asr.context_aware.max_history == 2
+    assert config.trainer.nnodes == 1 and config.trainer.n_gpus_per_node == 8
+    assert config.trainer.resume_mode == "disable"
+
+
 @pytest.mark.parametrize("kind", ["main", "eval"])
 def test_generated_chain_size_supports_native_override(compose_recipe, kind):
     config = compose_recipe(kind=kind, overrides=["asr.context_aware.chain_size=3"])

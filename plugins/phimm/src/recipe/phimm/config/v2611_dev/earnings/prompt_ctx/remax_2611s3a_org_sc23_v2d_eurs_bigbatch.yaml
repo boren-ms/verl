@@ -1,0 +1,22 @@
+# @package _global_
+defaults:
+  - remax_2611s3a_org_sc23_v2d_eurs@_global_
+  - _self_
+
+data:
+  train_batch_size: 202
+  gen_batch_size: 202
+
+actor_rollout_ref:
+  actor:
+    ppo_mini_batch_size: 128
+
+asr:
+  expected_training_steps: 866
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v2d_eurs_bigbatch_20261214
+  total_epochs: 1
+  total_training_steps: 866
+  nnodes: 1
+  n_gpus_per_node: 8
