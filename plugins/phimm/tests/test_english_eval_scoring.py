@@ -23,6 +23,27 @@ def test_upstream_spelling_and_compounds():
     assert measure_openasr_en_wer("cashflow wrong", "cash flow right")["n_err"] == 1
 
 
+def test_keyword_counts_use_exact_upstream_normalized_pair(monkeypatch):
+    from recipe.phimm.reward import asr_measure
+    from recipe.phimm.reward.asr_eval import openasr_en_eval
+
+    original = asr_measure.compute_kw_score
+    calls = []
+
+    def record(*args, **kwargs):
+        calls.append(kwargs)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(asr_measure, "compute_kw_score", record)
+    result = openasr_en_eval("Call 212-555-0100.", "Call 212-555-0100.", extra_info={"keywords": ["212-555-0100"]})
+    assert calls[0]["text_norm"] == "identity"
+    assert calls[0]["normalized_pair"] == ("call 212 555 100", "call 212 555 100")
+    assert calls[0]["keywords"] == ["212 555 100"]
+    assert result["nb_ref"] == 3
+    assert result["nb_err"] == 0
+    assert result["keyword"] == result["word_kw"] == 1
+
+
 @pytest.mark.parametrize("reference", ["", "[noise]", "ahem", "ignore time segment in scoring"])
 def test_normalized_empty_reference_is_filtered_like_upstream(reference):
     result = measure_openasr_en_wer("word", reference)
@@ -40,6 +61,7 @@ def test_normalized_empty_reference_is_filtered_like_upstream(reference):
         "earnings21_u2",
         "coraal_u2",
         "coraal_atl",
+        "voice_code_bench",
     ],
 )
 def test_short_and_long_english_sources_share_registered_scorer(source):
