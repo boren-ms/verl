@@ -214,15 +214,18 @@ def corpus_counts(population, workers=4):
             "rescored_wer": rescored["n_err"] / rescored["n_ref"]}
 
 
-def bridge_audit():
-    report = {"baseline": BASELINE, "candidate": str(CURRENT), "n_boot": 2000, "seed": 0,
+def bridge_audit(candidate_root=None, output_dir=None, publisher=publish, include_metadata=True):
+    candidate_root = Path(candidate_root) if candidate_root else CURRENT
+    output_dir = Path(output_dir) if output_dir else WORK
+    report = {"baseline": BASELINE, "candidate": str(candidate_root), "n_boot": 2000, "seed": 0,
               "datasets": {}, "note_zh": "桥接不是训练收益；DSI用当前同款English scorer重算，若与保存计数不符另报，不能混作同一口径。"}
     bootstrap = {}
+    rescored_bootstrap = {}
     earnings = None
     rng = np.random.default_rng(0)
     for source in LONG + ENGLISH:
         baseline = loaded(BASELINE + source + "/0.jsonl")
-        candidate = loaded(CURRENT / source / "0.jsonl")
+        candidate = loaded(candidate_root / source / "0.jsonl")
         assert set(baseline) == set(candidate), (source, len(baseline), len(candidate))
         keys = sorted(baseline)
         errors_baseline = np.asarray([baseline[key]["n_err"] for key in keys])
@@ -238,15 +241,20 @@ def bridge_audit():
         samples_baseline = []
         samples_candidate = []
         rescored_gains = []
+        rescored_samples_baseline = []
+        rescored_samples_candidate = []
         for _ in range(2000):
             positions = rng.integers(0, len(keys), len(keys))
             samples_baseline.append(errors_baseline[positions].sum() / references_baseline[positions].sum())
             samples_candidate.append(errors_candidate[positions].sum() / references_candidate[positions].sum())
             rescored_gains.append(1 - rescored_candidate[positions].sum() / rescored_baseline[positions].sum())
+            rescored_samples_baseline.append(rescored_baseline[positions].sum() / rescored_references[positions].sum())
+            rescored_samples_candidate.append(rescored_candidate[positions].sum() / rescored_references[positions].sum())
         samples_baseline = np.asarray(samples_baseline)
         samples_candidate = np.asarray(samples_candidate)
         gains = 1 - samples_candidate / samples_baseline
         bootstrap[source] = (samples_baseline, samples_candidate)
+        rescored_bootstrap[source] = (np.asarray(rescored_samples_baseline), np.asarray(rescored_samples_candidate))
         audit = {"parents": len(keys), "baseline": reference_counts, "candidate": candidate_counts,
                  "stored_reference_count_changed_parents": int(np.count_nonzero(references_baseline != references_candidate)),
                  "relative_gain": 1 - candidate_counts["official_wer"] / reference_counts["official_wer"],
@@ -256,9 +264,9 @@ def bridge_audit():
                  "changed_parent_outputs": sum(detail(baseline[key])["segment_outputs"] !=
                                                detail(candidate[key])["segment_outputs"] for key in keys)}
         report["datasets"][source] = audit
-        partial = WORK / "bridge-audit.partial.json"
+        partial = output_dir / "bridge-audit.partial.json"
         partial.write_text(json.dumps(report, ensure_ascii=False, indent=2))
-        publish(partial)
+        publisher(partial)
         if source == "earnings22":
             earnings = baseline
         print("桥接完成", source, json.dumps(audit, ensure_ascii=False), flush=True)
@@ -269,9 +277,20 @@ def bridge_audit():
         current_samples = sum(bootstrap[source][1] for source in sources) / len(sources)
         report[label] = {"baseline_wer": reference, "candidate_wer": current, "relative_gain": 1 - current / reference,
                          "relative_gain_ci95": np.quantile(1 - current_samples / reference_samples, [.025, .975]).tolist()}
-    (WORK / "bridge-audit.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
-    publish(WORK / "bridge-audit.json")
-    metadata_and_bound(earnings, report["datasets"]["earnings22"]["baseline"])
+        rescored_reference = statistics.mean(report["datasets"][source]["baseline"]["rescored_wer"] for source in sources)
+        rescored_current = statistics.mean(report["datasets"][source]["candidate"]["rescored_wer"] for source in sources)
+        rescored_reference_samples = sum(rescored_bootstrap[source][0] for source in sources) / len(sources)
+        rescored_current_samples = sum(rescored_bootstrap[source][1] for source in sources) / len(sources)
+        report[label].update({"same_current_scorer_baseline_wer": rescored_reference,
+                              "same_current_scorer_candidate_wer": rescored_current,
+                              "same_current_scorer_relative_gain": 1 - rescored_current / rescored_reference,
+                              "same_current_scorer_relative_gain_ci95": np.quantile(
+                                  1 - rescored_current_samples / rescored_reference_samples, [.025, .975]).tolist()})
+    (output_dir / "bridge-audit.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
+    publisher(output_dir / "bridge-audit.json")
+    if include_metadata:
+        metadata_and_bound(earnings, report["datasets"]["earnings22"]["baseline"])
+    return report
 
 
 def metadata_and_bound(earnings, baseline_counts):
