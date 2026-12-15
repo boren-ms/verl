@@ -1,0 +1,282 @@
+import csv
+import difflib
+import hashlib
+import io
+import json
+import re
+import statistics
+from collections import Counter, defaultdict
+from pathlib import Path
+
+import blobfile as bf
+import numpy as np
+
+from recipe.phimm.reward.asr_eval import measure_openasr_en_wer
+from recipe.phimm.reward.asr_response import get_hyp_text
+from recipe.phimm.utils.open_asr_normalizer.upstream.normalizer import EnglishTextNormalizer
+from scripts.e22_hard_segs.analyze import distribution, rows
+from scripts.e22_hard_segs.bridge_run import PUBLISH, WORK, publish
+
+BASELINE = "az://orngwus2cresco/data/boren/outputs/v2611_eval/remax_v2s3a_v4a_final2289_open33_h0/val_data_gen/"
+CURRENT = Path("/root/checkpoints/v2611_eval/e22_pilot_bridge_20261215/val_data_gen")
+HARD = Path("/root/checkpoints/v2611_eval/e22_pilot_hard_20261215/val_data_gen")
+ENGLISH = ("ami_clean", "earnings22-cleaned-aa-chunked", "gigaspeech_clean", "ls_clean", "ls_other",
+           "monsoon_en_in", "spgispeech_clean", "voxpopuli-cleaned-aa", "urgent2024")
+LONG = ("earnings21", "earnings22", "coraal")
+NORMALIZE = EnglishTextNormalizer()
+PRESERVE = EnglishTextNormalizer()
+PRESERVE.ignore_patterns = r"(?!)"
+
+
+def detail(row):
+    value = row["asr_detail"]
+    return json.loads(value) if isinstance(value, str) else value
+
+
+def reference_key(info):
+    reference = {key: info.get(key) for key in ("data_source", "audio_path", "prompt", "reward_model", "extra_info")}
+    reference["asr_segments"] = [{key: value for key, value in segment.items() if key != "audio"}
+                                 for segment in info["asr_segments"]]
+    return hashlib.sha256(json.dumps(reference, ensure_ascii=False, sort_keys=True,
+                                    separators=(",", ":")).encode()).hexdigest()
+
+
+def word_categories(words):
+    categories = {}
+    for position, word in enumerate(words):
+        if re.fullmatch(NORMALIZE.ignore_patterns, word):
+            categories[position] = "hesitation"
+    phrases = {"repair_marker": ("i mean", "sorry", "rather", "let me correct", "i should say"),
+               "discourse_candidate": ("you know", "kind of", "sort of")}
+    for category, values in phrases.items():
+        for value in values:
+            phrase = value.split()
+            for position in range(len(words) - len(phrase) + 1):
+                if words[position:position + len(phrase)] == phrase:
+                    for offset in range(len(phrase)):
+                        categories.setdefault(position + offset, category)
+    for width in (3, 2, 1):
+        for position in range(width, len(words) - width + 1):
+            if words[position - width:position] == words[position:position + width]:
+                for offset in range(width):
+                    categories.setdefault(position + offset, "adjacent_repeat")
+    return categories
+
+
+def insertion_audit(reference, hypothesis):
+    reference_words = PRESERVE(reference).split()
+    hypothesis_words = PRESERVE(hypothesis).split()
+    categories = word_categories(hypothesis_words)
+    counts = Counter()
+    examples = []
+    for operation, _, _, start, end in difflib.SequenceMatcher(
+            None, reference_words, hypothesis_words, autojunk=False).get_opcodes():
+        if operation != "insert":
+            continue
+        inserted = hypothesis_words[start:end]
+        repeated = (hypothesis_words[max(0, start - len(inserted)):start] == inserted or
+                    hypothesis_words[end:end + len(inserted)] == inserted)
+        for position in range(start, end):
+            category = categories.get(position, "other_unverified")
+            if category == "other_unverified" and repeated:
+                category = "adjacent_repeat"
+            counts[category] += 1
+        examples.append({"inserted": " ".join(hypothesis_words[start:end]),
+                         "left": " ".join(hypothesis_words[max(0, start - 4):start]),
+                         "right": " ".join(hypothesis_words[end:end + 4])})
+    return counts, examples
+
+
+def hard_audit():
+    candidates = {row["id"]: row for row in rows(WORK / "sample.jsonl")}
+    report = {"limitation_zh": "模型与净稿的插入差异是参考冲突候选，不是人工听音真值，不能将模型幻觉算作参考漏词。",
+              "sources": {}, "manual_text_pairs": []}
+    populations = {}
+    for style in ("display", "verb"):
+        groups = defaultdict(list)
+        for row in rows(HARD / ("e22_hard_" + style) / "0.jsonl"):
+            groups[row["segment_id"]].append(row)
+        assert set(groups) == set(candidates)
+        populations[style] = groups
+    for source in ("apptek", "voxpopuli", "quartr"):
+        subset = {key: value for key, value in candidates.items() if value["source"] == source}
+        source_report = {"segments": len(subset), "hours": sum(row["audio_length"] for row in subset.values()) / 3600,
+                         "reference_words_preserving_hesitations": 0, "reference_category_words": {}, "styles": {}}
+        reference_categories = Counter()
+        for candidate in subset.values():
+            words = PRESERVE(candidate["text"]).split()
+            source_report["reference_words_preserving_hesitations"] += len(words)
+            reference_categories.update(word_categories(words).values())
+        source_report["reference_category_words"] = dict(reference_categories)
+        for style in ("display", "verb"):
+            insertions = Counter()
+            means = []
+            variances = []
+            groups_with_style_candidates = 0
+            for segment, candidate in subset.items():
+                outputs = populations[style][segment]
+                assert len(outputs) == len({row["uid"] for row in outputs}) == 16
+                errors = [row["wer"] for row in outputs]
+                means.append(statistics.mean(errors))
+                variances.append(statistics.variance(errors))
+                style_hits = 0
+                for output in outputs:
+                    hypothesis = get_hyp_text(detail(output)["segment_outputs"], version=2609)
+                    result = measure_openasr_en_wer(hypothesis, candidate["text"])
+                    assert result["n_err"] == output["n_err"] and result["n_ref"] == output["n_ref"]
+                    counts, _ = insertion_audit(candidate["text"], hypothesis)
+                    insertions.update(counts)
+                    style_hits += sum(value for category, value in counts.items() if category != "other_unverified") > 0
+                groups_with_style_candidates += style_hits >= 12
+                if style == "verb":
+                    representative = sorted(outputs, key=lambda row: (row["wer"], row["uid"]))[7]
+                    hypothesis = get_hyp_text(detail(representative)["segment_outputs"], version=2609)
+                    counts, examples = insertion_audit(candidate["text"], hypothesis)
+                    report["manual_text_pairs"].append({"id": segment, "source": source, "reference": candidate["text"],
+                                                        "verb_hypothesis": hypothesis,
+                                                        "inserted_category_words": dict(counts), "insertions": examples})
+            denominator = source_report["reference_words_preserving_hesitations"] * 16
+            source_report["styles"][style] = {
+                "rollouts": 16 * len(subset), "mean_wer_distribution": distribution(means),
+                "variance_distribution": distribution(variances), "inserted_candidate_words_all_rollouts": dict(insertions),
+                "inserted_candidate_words_per_100_reference_words": {
+                    category: value / denominator * 100 for category, value in insertions.items()},
+                "groups_with_style_candidates_in_at_least_12_of_16": groups_with_style_candidates,
+                "eligible_by_original_thresholds": sum(.05 <= mean <= .40 and variance >= .0004
+                                                       for mean, variance in zip(means, variances, strict=True))}
+        report["sources"][source] = source_report
+    pairs = report.pop("manual_text_pairs")
+    (WORK / "text-audit-pairs.json").write_text(json.dumps(pairs, ensure_ascii=False, indent=2))
+    (WORK / "hard-audit.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
+    publish(WORK / "text-audit-pairs.json")
+    publish(WORK / "hard-audit.json")
+    print("难段小样本审计完成", json.dumps(report, ensure_ascii=False), flush=True)
+
+
+def loaded(path):
+    result = {}
+    for row in rows(path):
+        info = detail(row)
+        key = reference_key(info)
+        assert key not in result, "重复参考身份，不能任意配对"
+        result[key] = row
+    return result
+
+
+def corpus_counts(population):
+    official = Counter()
+    rescored = Counter()
+    mismatches = 0
+    for row in population.values():
+        info = detail(row)
+        ground_truth = info["reward_model"]["ground_truth"]
+        hypothesis = get_hyp_text(info["segment_outputs"], version=2609)
+        result = measure_openasr_en_wer(hypothesis, ground_truth)
+        official.update({"n_err": row["n_err"], "n_ref": row["n_ref"]})
+        rescored.update({key: result[key] for key in ("n_err", "n_ref", "n_sub", "n_del", "n_ins")})
+        mismatches += result["n_err"] != row["n_err"] or result["n_ref"] != row["n_ref"]
+    return {"official": dict(official), "rescored_dsi": dict(rescored), "rescoring_mismatch_rows": mismatches,
+            "official_wer": official["n_err"] / official["n_ref"],
+            "rescored_wer": rescored["n_err"] / rescored["n_ref"]}
+
+
+def bridge_audit():
+    report = {"baseline": BASELINE, "candidate": str(CURRENT), "n_boot": 2000, "seed": 0,
+              "datasets": {}, "note_zh": "桥接不是训练收益；DSI用当前同款English scorer重算，若与保存计数不符另报，不能混作同一口径。"}
+    bootstrap = {}
+    earnings = None
+    for source in LONG + ENGLISH:
+        baseline = loaded(BASELINE + source + "/0.jsonl")
+        candidate = loaded(CURRENT / source / "0.jsonl")
+        assert set(baseline) == set(candidate), (source, len(baseline), len(candidate))
+        keys = sorted(baseline)
+        assert all(baseline[key]["n_ref"] == candidate[key]["n_ref"] for key in keys)
+        errors_baseline = np.asarray([baseline[key]["n_err"] for key in keys])
+        errors_candidate = np.asarray([candidate[key]["n_err"] for key in keys])
+        references = np.asarray([baseline[key]["n_ref"] for key in keys])
+        rng = np.random.default_rng(0)
+        samples_baseline = []
+        samples_candidate = []
+        for _ in range(2000):
+            positions = rng.integers(0, len(keys), len(keys))
+            total = references[positions].sum()
+            samples_baseline.append(errors_baseline[positions].sum() / total)
+            samples_candidate.append(errors_candidate[positions].sum() / total)
+        samples_baseline = np.asarray(samples_baseline)
+        samples_candidate = np.asarray(samples_candidate)
+        gains = 1 - samples_candidate / samples_baseline
+        bootstrap[source] = (samples_baseline, samples_candidate)
+        reference_counts = corpus_counts(baseline)
+        candidate_counts = corpus_counts(candidate)
+        audit = {"parents": len(keys), "baseline": reference_counts, "candidate": candidate_counts,
+                 "relative_gain": 1 - candidate_counts["official_wer"] / reference_counts["official_wer"],
+                 "relative_gain_ci95": np.quantile(gains, [.025, .975]).tolist(),
+                 "changed_parent_outputs": sum(detail(baseline[key])["segment_outputs"] !=
+                                               detail(candidate[key])["segment_outputs"] for key in keys)}
+        report["datasets"][source] = audit
+        if source == "earnings22":
+            earnings = baseline
+        print("桥接完成", source, json.dumps(audit, ensure_ascii=False), flush=True)
+    for label, sources in (("OpenLong三集等权", LONG), ("OpenEN九集等权", ENGLISH)):
+        reference = statistics.mean(report["datasets"][source]["baseline"]["official_wer"] for source in sources)
+        current = statistics.mean(report["datasets"][source]["candidate"]["official_wer"] for source in sources)
+        reference_samples = sum(bootstrap[source][0] for source in sources) / len(sources)
+        current_samples = sum(bootstrap[source][1] for source in sources) / len(sources)
+        report[label] = {"baseline_wer": reference, "candidate_wer": current, "relative_gain": 1 - current / reference,
+                         "relative_gain_ci95": np.quantile(1 - current_samples / reference_samples, [.025, .975]).tolist()}
+    metadata_and_bound(earnings, report["datasets"]["earnings22"]["baseline"])
+    (WORK / "bridge-audit.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
+    publish(WORK / "bridge-audit.json")
+
+
+def metadata_and_bound(earnings, baseline_counts):
+    with bf.BlobFile(PUBLISH + "earnings22-official-metadata.csv", "rb") as stream:
+        raw = stream.read()
+    assert hashlib.sha256(raw).hexdigest() == "52dbda11f4abbabf1b59dedae315d5873d6ccfe75104d1bce3d8ab24341f28e1"
+    metadata = {row["File ID"]: row for row in csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))}
+    regions = defaultdict(Counter)
+    mappings = []
+    lexical_categories = Counter()
+    scoring_categories = Counter()
+    scoring_denominator = 0
+    for row in earnings.values():
+        info = detail(row)
+        text = info["reward_model"]["ground_truth"]
+        identifiers = json.dumps({key: info.get(key) for key in ("audio_path", "extra_info")}, ensure_ascii=False)
+        matches = set(re.findall(r"(?<!\d)\d{7}(?!\d)", identifiers)) & metadata.keys()
+        assert len(matches) == 1, ("无法唯一匹配官方File ID", identifiers[:300], sorted(matches))
+        identifier = next(iter(matches))
+        official = metadata[identifier]
+        country = official["Country by Ticker"]
+        region = official["UN Defined"]
+        regions[region].update({"parents": 1, "n_ref": row["n_ref"], "n_err": row["n_err"]})
+        mappings.append({"file_id": identifier, "country_by_ticker": country, "un_defined_region": region,
+                         "n_ref": row["n_ref"], "n_err": row["n_err"]})
+        lexical_words = PRESERVE(text).split()
+        scoring_words = NORMALIZE(text).split()
+        lexical_categories.update(word_categories(lexical_words).values())
+        scoring_categories.update(word_categories(scoring_words).values())
+        scoring_denominator += len(scoring_words)
+    marked = sum(scoring_categories.values())
+    official_errors = baseline_counts["official"]["n_err"]
+    report = {"metadata_url": "https://raw.githubusercontent.com/revdotcom/speech-datasets/main/earnings22/metadata.csv",
+              "metadata_sha256": hashlib.sha256(raw).hexdigest(), "metadata_rows": len(metadata),
+              "mapped_parents": len(mappings), "regions": dict(regions), "mappings": mappings,
+              "semantics_zh": "原发布Country by Ticker及UN Defined公司/股票代码地区代理，不是说话人口音或母语，也不独立核实公司总部。",
+              "lexical_category_words_preserving_hesitations": dict(lexical_categories),
+              "scored_reference_category_words": dict(scoring_categories), "scored_reference_words": scoring_denominator,
+              "conditional_all_marked_words_deleted_upper_bound": {
+                  "extra_deletions": marked, "extra_deletion_rate": marked / scoring_denominator,
+                  "relative_gain_lower_proxy": -marked / official_errors,
+                  "limitation_zh": "仅对已标记词类的全删情景上限，不是预测、不是所有内容删除的严格上限；包含可能已经删除的词、合法语义词和标记误判，因此保守；不乘20%配额假装成因果估计。uh/um等被评测normalizer忽略，原始少词不直接等于WER删除。"}}
+    (WORK / "company-regions-and-deletion-bound.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
+    publish(WORK / "company-regions-and-deletion-bound.json")
+
+
+def main():
+    hard_audit()
+    bridge_audit()
+
+
+if __name__ == "__main__":
+    main()
