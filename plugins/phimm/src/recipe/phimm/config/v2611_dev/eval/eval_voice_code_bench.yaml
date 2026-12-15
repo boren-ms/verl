@@ -1,0 +1,13 @@
+# @package _global_
+defaults:
+  - eval_base
+  - /data/val_data/openasr/voice_code_bench@_voice_code_bench
+  - _self_
+
+data:
+  val_data:
+    - ${_voice_code_bench}
+
+trainer:
+  nnodes: 1
+  n_gpus_per_node: 8

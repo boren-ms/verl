@@ -1,0 +1,16 @@
+# @package data.val_data
+- dataset_name: jsonl
+  val_batch_size: -1
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/voice_code_bench_20261215_v1/data.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: false
+  post_process:
+    add_field:
+      fields:
+        data_source: voice_code_bench
+        prompt: "<audio>\nTranscribe the audio clip into text."
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_id, entities, entity_types, acoustic, source_revision, svad_bounds, reference_scope]

@@ -1,3 +1,16 @@
+# Copyright 2026 Bytedance Ltd. and/or its affiliates
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 """Share upstream English evaluation without replacing training reward scoring."""
 
 import hashlib
@@ -23,6 +36,27 @@ def test_upstream_spelling_and_compounds():
     assert measure_openasr_en_wer("cashflow wrong", "cash flow right")["n_err"] == 1
 
 
+def test_keyword_counts_use_exact_upstream_normalized_pair(monkeypatch):
+    from recipe.phimm.reward import asr_measure
+    from recipe.phimm.reward.asr_eval import openasr_en_eval
+
+    original = asr_measure.compute_kw_score
+    calls = []
+
+    def record(*args, **kwargs):
+        calls.append(kwargs)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(asr_measure, "compute_kw_score", record)
+    result = openasr_en_eval("Call 212-555-0100.", "Call 212-555-0100.", extra_info={"keywords": ["212-555-0100"]})
+    assert calls[0]["text_norm"] == "identity"
+    assert calls[0]["normalized_pair"] == ("call 212 555 100", "call 212 555 100")
+    assert calls[0]["keywords"] == ["212 555 100"]
+    assert result["nb_ref"] == 3
+    assert result["nb_err"] == 0
+    assert result["keyword"] == result["word_kw"] == 1
+
+
 @pytest.mark.parametrize("reference", ["", "[noise]", "ahem", "ignore time segment in scoring"])
 def test_normalized_empty_reference_is_filtered_like_upstream(reference):
     result = measure_openasr_en_wer("word", reference)
@@ -40,6 +74,7 @@ def test_normalized_empty_reference_is_filtered_like_upstream(reference):
         "earnings21_u2",
         "coraal_u2",
         "coraal_atl",
+        "voice_code_bench",
     ],
 )
 def test_short_and_long_english_sources_share_registered_scorer(source):

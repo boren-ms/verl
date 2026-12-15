@@ -1,3 +1,16 @@
+# Copyright 2026 Bytedance Ltd. and/or its affiliates
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 import re
 
 from recipe.phimm.reward.asr_response import get_asr_text, get_hyp_text, parse_response_outputs
@@ -139,10 +152,11 @@ def openasr_en_eval(solution_str: str | list[str], ground_truth, **kwargs):
     keyword_result = compute_kw_score(
         ground_truth,
         hyp_text,
-        keywords=extra_info.get("keywords"),
-        text_norm="hf_english",
+        keywords=[_english_eval_normalizer(word) for word in extra_info.get("keywords") or []],
+        text_norm="identity",
         tgt_lang="english",
         include_char=False,
+        normalized_pair=(result["normalized_ref"], result["normalized_hyp"]),
     )
     return {
         "score": 1.0 - result["wer"],
@@ -151,4 +165,6 @@ def openasr_en_eval(solution_str: str | list[str], ground_truth, **kwargs):
         "n_ref": result["n_ref"],
         "nb_err": keyword_result["kw_nerr"],
         "nb_ref": keyword_result["kw_nref"],
+        "word_kw": keyword_result["word_kw"],
+        "keyword": keyword_result["keyword"],
     }
