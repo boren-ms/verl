@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import re
+import unicodedata
 
 from recipe.phimm.reward.asr_response import get_asr_text, get_hyp_text, parse_response_outputs
 from recipe.phimm.utils.languages import get_language_code
@@ -71,10 +72,40 @@ def measure_openasr_oiwer(hyp_text, lattice, lang):
     return {"wer": n_err / n_ref if n_ref else 0.0, "n_err": n_err, "n_ref": n_ref}
 
 
+# en-US fillers that SpeechInsights drops before counting empty-reference insertions.
+# Derived from the MoE FSD SpeechInsights results (sr_en-US_lid1/lid2, seed and V4A):
+# with these rules the SI SER is reproduced for every utterance.
+SI_EMPTY_FILLERS = frozenset(
+    "aah ach ah ahh ahhh eee eh ha hee hm hmm hmmm huh hum hä mhm mm mm-hmm mm-mm uh um yeah äh".split()
+)
+
+
+def _si_tokens(text):
+    # SI strips punctuation/symbols but keeps "*" as a word; "-" and "'" only bind word pieces.
+    text = "".join(" " if unicodedata.category(c)[0] in "PSZ" and c not in "-'*" else c for c in text)
+    tokens = (t.strip("-'").lower() for t in text.replace("*", " * ").split())
+    return [t for t in tokens if t]
+
+
+def si_empty(text):
+    """Return True when SpeechInsights would count ``text`` as no insertion on an empty reference."""
+    tokens = _si_tokens(text)
+    if len(tokens) > 1 and all(t == "ha" for t in tokens):
+        return False  # a lone "Ha!" is a filler, but repeated "ha ha" is scored as an insertion
+    return all(t in SI_EMPTY_FILLERS for t in tokens)
+
+
 def non_speech_eval(solution_str: str | list[str], ground_truth, **kwargs):
-    """Evaluate non-speech audio by requiring an empty cleaned hypothesis."""
+    """Evaluate non-speech audio by requiring an empty cleaned hypothesis.
+
+    With ``si_empty=True`` an output counts as empty the way SpeechInsights scores it
+    (punctuation-only or en-US filler-only output, see ``si_empty``), matching the MoE SER.
+    """
     hyp_text = get_hyp_text(solution_str, version=kwargs.get("version"))
-    n_err = int(bool(hyp_text.strip()))
+    if kwargs.get("si_empty", False):
+        n_err = int(not si_empty(hyp_text))
+    else:
+        n_err = int(bool(hyp_text.strip()))
     return {
         "score": 1.0 - n_err,
         "wer": float(n_err),

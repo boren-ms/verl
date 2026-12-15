@@ -3,15 +3,20 @@
 `nonspeech_fsd.yaml` 是 FSD_Dev_Remove_Speech_Singing_DTEST_remove-122utts 的 16k 和 8k 两个版本，
 对应两个 data_source：`nonspeech_fsd`、`nonspeech_fsd_8k`。评测入口是
 `v2611_dev/eval/eval_nonspeech_fsd.yaml`。这个测试集的参考全部为空，因此指标是 SER：
-只要模型有输出，这一条就算 1 个错。打分直接用现有的
-`recipe/phimm/reward/asr_eval.py:non_speech_eval`（每条 `n_err` = 清理后输出非空，`n_ref` = 1），
-语料级 `p_err` 就是 SER，打分代码没有改。
+只要模型有输出，这一条就算 1 个错。打分用 `recipe/phimm/reward/asr_eval.py:non_speech_eval`（`n_ref` = 1），
+语料级 `p_err` 就是 SER。eval yaml 打开了 `si_empty: true`（2026-12-15 起）：按 SpeechInsights 的规则判空，
+只含标点或只含英语语气词（Yeah、Mm、Uh、Ah、Huh 等）的输出算空，和 MoE 看板的 SER 同口径。
+不开 `si_empty` 时是原来的口径，清理后输出非空就算错。两种口径的对照见“复现 MoE”一节。
 
 > **数据发布状态（2026-12-14）**：已发布，eval yaml 可以直接跑。核对结果见文末“发布清单”。
 
 全文的收益都按 1 - B/A 计算（A = seed，B = V4A）。
 
-## 结论（2026-12-14 新链路验证后）
+## 结论（2026-12-14 新链路验证后；2026-12-15 复现 MoE）
+
+> **2026-12-15 更新：新链路已复现 MoE 的 SI SER。** 16k 上 42000 是 4.70%（MoE 4.73%），V4A 是 0.23%（MoE 0.24%），
+> 逐条一致率分别为 99.80% 和 99.99%。8k 只把重采样换成 MoE 用的 resample_poly，V4A 是 4.59%（MoE 4.58%），
+> 42000 是 36.76%（MoE 36.77%）。eval yaml 现在默认按 SI 口径判空。详见“复现 MoE”一节。下表仍是默认口径（不开 `si_empty`）。
 
 用本 eval yaml 在 1×8 H100 上跑了两个模型：PROD seed s3/15 和 V4A。下表是 `non_speech_eval` 的 SER，收益以 s3/15 为 A：
 
@@ -304,10 +309,11 @@ python validate.py compare --seed verl_s3_15.tsv.gz --v4a verl_v4a.tsv.gz --data
 2. **seed 不是同一个模型。** 42000 和 s3/15 的权重不同。lid2 下 s3/15 比 42000 更容易误输出：7.95% vs 5.77%，
    常见输出是 “Music” 440、“The” 281、“Yeah” 205，以及 “I'm going to go to the bathroom” 82 这类英语整句。
    8k 上 s3/15 反而略好一点（33.0% vs 40.5%）。
-3. **8k 的重采样不同。** 两边都把 8k 上采样到 16k，但 MoE 用 `scipy.signal.resample_poly`（`speech_task_qwen.py`），
+3. **8k 的重采样不同。** 两边都把 8k 上采样到 16k，但 MoE 用 `scipy.signal.resample_poly(wav, 2, 1)`
+   （vLLM 评测用的 `LogFbankProcessor`，`phyagi/datasets/blob_chunk_alm/audio_processors/logfbank_processor.py`），
    verl 用 `torchaudio.functional.resample`（`recipe/phimm/utils/audio.py`）。同权重、同提示下，V4A 在 8k 上的逐条一致率是 96.4%。
    MoE 多出来的误输出主要是 “Yes” 612、“Yeah” 153、“No” 79、“Mm” 57，在新链路上这些条目都是 `<nonspeech>` 或空。
-   这个归因还没有做单变量实验来验证。
+   2026-12-15 的单变量实验已证实这一点：只把 8k 的重采样换成 resample_poly，V4A 和 42000 都和 MoE 对上了，见“复现 MoE”一节。
 
 ### 2. 逐条对比
 
@@ -362,6 +368,162 @@ python validate.py compare --seed verl_s3_15.tsv.gz --v4a verl_v4a.tsv.gz --data
 
 结论不变，而且更明显：V4A 在环境声上已经是 0（雷、雨、鸟叫、溪流都是 0 条），剩下的误输出集中在打嗝、唱歌、狗叫、猫、人声
 这类接近人声的声音上（2–5%）。
+
+## 复现 MoE（2026-12-15）
+
+目标是用 verl 新链路复现 MoE `sr_en-US_lid2` 的 SI SER：16k 上 42000 是 4.73%（1,780/37,621），V4A 是 0.24%（90/37,621）；
+8k 上 V4A 是 4.58%（SI 口径，1,722 条）。之前写的 8k “5.99%”是 `non_speech_eval` 口径，不是 SI 口径。
+MoE 的数字都来自 lid2 的 wer.tsv 和 SpeechInsights `UtteranceResults.json`。
+
+### 结论
+
+| 复现点 | MoE | 新链路 | 差（条） | 逐条一致率 |
+|---|---|---|---|---|
+| V4A，16k，SI 口径 | 0.24%（90） | **0.23%（87）** | −3 | 99.99%（37,618/37,621） |
+| 42000，16k，SI 口径 | 4.73%（1,780） | **4.70%（1,767）** | −13 | 99.80% |
+| V4A，8k，SI 口径，verl 默认重采样（torchaudio） | 4.58%（1,722） | 2.14%（804） | −918 | 97.07% |
+| V4A，8k，SI 口径，**换成 resample_poly** | 4.58%（1,722） | **4.59%（1,727）** | +5 | 99.88% |
+| 42000，8k，SI 口径，换成 resample_poly | 36.77%（13,835） | **36.76%（13,829）** | −6 | 99.30% |
+
+- **16k 两个模型都复现了。** V4A 少 3 条，42000 少 13 条，逐条一致率 99.8% 以上。剩下的差异两个方向都有，原因见下文。
+- **8k 的差距完全来自重采样。** 只把 8k→16k 的重采样从 torchaudio 换成 MoE 用的 `scipy.signal.resample_poly(x, 2, 1)`，
+  其他都不变，V4A 就从 2.14% 变成 4.59%（MoE 4.58%），42000 从 26.48% 变成 36.76%（MoE 36.77%）。
+  换句话说，用 torchaudio 重采样时，8k 上的误输出会少很多。这个差异是实现带来的，不代表模型本身变好了。
+  仓库里的重采样代码没有改，要不要改另行决定。
+- 收益（1 − B/A）在两条链路上基本一样，见“收益”表。
+
+### 1. 口径对齐：SpeechInsights 判空规则
+
+SI 的 `UtteranceResults.json` 里，`RecoForMetrics` 是空的，所以没法直接拿到归一化后的文本。我把 4 份 SI 结果（lid1/lid2 × 42000/V4A，
+共 9,071 条非空输出）里“有输出但 SI 不算插入”的条目汇总，反推出下面的规则：
+
+1. 去掉标点和符号（Unicode P/S/Z 类），但 `*` 保留为一个词。所以 `* * * *` 在 SI 里**算误输出**，`. . .`、`～`、`।` 算空。
+2. 剩下的词如果全在 en-US 语气词表里，就算空。词表共 23 个：aah ach ah ahh ahhh eee eh ha hee hm hmm hmmm huh hum hä mhm mm
+   mm-hmm mm-mm uh um yeah äh。注意 `Yeah` 在表里，`Oh`、`Hah`、`嗯` 不在。
+3. 例外：重复的 `ha ha` 算误输出，单个 `Ha!` 算空。
+
+这个规则在 4 份 SI 结果上**逐条 100% 复现**：lid2 是 1,780 / 90，lid1 是 3,272 / 602。规则已加到 `non_speech_eval`，
+作为可选参数 `si_empty`（默认关闭，关闭时行为不变）。`eval_nonspeech_fsd.yaml` 打开了它。单元测试见
+`plugins/phimm/tests/test_non_speech_si_empty.py`（22 条用例，覆盖语气词、纯标点、`*`、`ha ha` 例外，以及默认关闭时行为不变）。
+phimm 全部测试在 GPU 节点完整环境下：改动前 1,355 passed，改动后 1,377 passed（多出的 22 条是新测试），均无失败；
+本机缺部分依赖，改动前后的失败集合完全相同（128 条，都是缺依赖导致的既有失败）。
+
+两种口径对照（全部是逐条重算的结果）：
+
+| 模型 | data_source | SI 口径：MoE | SI 口径：新链路 | 默认口径：MoE | 默认口径：新链路 |
+|---|---|---|---|---|---|
+| V4A | 16k | 0.24%（90） | 0.23%（87） | 0.28%（104） | 0.27%（101） |
+| 42000 | 16k | 4.73%（1,780） | 4.70%（1,767） | 5.77%（2,172） | 5.74%（2,161） |
+| s3/15 | 16k | — | 6.41%（2,410） | — | 7.95%（2,990） |
+| V4A | 8k（resample_poly） | 4.58%（1,722） | 4.59%（1,727） | 5.99%（2,253） | 6.01%（2,260） |
+| 42000 | 8k（resample_poly） | 36.77%（13,835） | 36.76%（13,829） | 40.47%（15,227） | 40.41%（15,202） |
+| V4A | 8k（torchaudio，eval yaml 默认） | — | 2.14%（804） | — | 2.83%（1,066） |
+| 42000 | 8k（torchaudio） | — | 26.48%（9,962） | — | 28.85%（10,852） |
+| s3/15 | 8k（torchaudio） | — | 29.83%（11,223） | — | 33.02%（12,424） |
+
+两种口径的差别主要是语气词：V4A 16k 上默认口径多出的 14 条是 `Uh.` 3、`Yeah.` 3、`Ah!`/`Ah.` 4、`Ha!`、`Mm.`、`Huh?` 和
+`Yeah, yeah, yeah, yeah.`。
+
+### 2. V4A 16k 剩下的 3 条
+
+这 3 条都是 MoE 有输出、新链路输出 `<nonspeech>`，音频都不到 1 秒。为了找原因，我做了一个小实验：
+把这 3 条加 61 条对照组成一个小集，分别用两份权重各跑一次，一份是我们的 V4A qwen_hf，另一份是用同一个工具从 MoE RL/2289
+vllm_export 转出来的 qwen_hf（和 MoE 权重逐字节相同）。61 条对照用 V4A 权重跑小集，输出和全量运行完全一致；两份权重在小集上的 64 条里只有 8e830e92 一条不同。
+
+| uuid | 时长 | MoE | 新链路全量 | 小集，V4A 权重 | 小集，MoE 权重 | 原因 |
+|---|---|---|---|---|---|---|
+| 8e830e92-087c-43a9-98ae-f86be6389fba | 0.46s | `Oh!` | `<nonspeech>` | `<nonspeech>` | `Oh!` | **权重差异**：两份权重相对差约 1e-4，换成 MoE 权重就和 MoE 一致 |
+| cb27ccb3-ac33-4d7f-8800-6df34cbf1e7c | 0.89s | `Redino boom.` | `<nonspeech>` | `Redino boom.` | `Redino boom.` | **批次带来的数值抖动**：同样是 V4A 权重，全量跑是空，小集跑有输出 |
+| ec109712-6059-4f74-891a-68aebd9145c5 | 0.80s | `Oh.` | `<nonspeech>` | `<nonspeech>` | `<nonspeech>` | **推理引擎数值差异**：用 MoE 权重仍然是空，剩下的只能是 MoE vLLM 和 verl 推理之间的数值差 |
+
+这 3 条都是处在判空边界上的短音频，换权重、换批次或换推理实现都可能翻转。所以 90 和 87 之间的差属于数值噪声，
+不说明两条链路有接法上的差别。42000 也是同样的情况：权重逐字节相同，但仍有 75 条翻转（31 条只有新链路非空，44 条只有 MoE 非空）。
+其中 55 条两边都是 ≤2 个词的短输出（如 `Music.`、`The.`、`No.`、`Okay.`），16 条一边是整句幻觉；按时长看，25 条 <2 秒，41 条在 20–31 秒。
+这两段正是 42000 最容易误输出的时长，翻转是对称的，总数只差 13 条。
+
+### 3. 42000 的 vllm_export → qwen_hf 转换
+
+| 项目 | 位置 |
+|---|---|
+| 源 | `https://highperf01swn.blob.core.windows.net/data/projects/phi-fastllm-2611/amlt-results/fast-llm-2611v2-qwen9b-flashenc-mtp-s2-data-v3.9.3.1/42000/vllm_export/` |
+| 源的副本（服务端复制） | `az://orngwus2cresco/data/boren/outputs/v2611/moe_s2_v3931_42000/vllm_export/` |
+| **转换结果（评测用）** | `az://orngwus2cresco/data/boren/outputs/v2611/moe_s2_v3931_42000/qwen_hf/` |
+| 验证用：RL/2289 源的副本 | `az://orngwus2cresco/data/boren/outputs/v2611/moe_s2_v3931_rl2289/vllm_export/`（转换结果只在节点本地，没有上传） |
+| 工具 | `plugins/phimm/scripts/nonspeech_fsd_dtest/convert_vllm_export.py` |
+
+这些目标目录都是新建的，事先确认过不存在，没有覆盖任何文件。GPU 节点访问不到 highperf01swn 和 tsstd01eus2，
+所以用 Put Blob From URL 做服务端复制：源用缓存的 SAS，目标用节点自带的凭据。
+qwen_hf 里的 `preparation_report.json` 记的转换工具路径是转换时的 `tmp/nonspeech_fsd/repro/convert_vllm_export.py`，
+它和提交的版本只差文件头说明。
+
+**映射关系。** vllm_export 和 qwen_hf 的 781 个张量一一对应：LM 的 427 个键名完全相同；
+`audio/audio_encoder.safetensors` 的 354 个键（`encoder.*`、`audio_projection.*`）加上前缀 `model.embed_tokens_extend.`。
+dtype（全部 BF16）和形状与 s3/15、V4A 的 qwen_hf 完全一致，不需要任何数值变换。vllm_export 里没有 `mtp.*`。
+非权重文件（config.json、tokenizer、preprocessor_config.json 和远程代码 *.py）取自我们的 V4A qwen_hf，
+它的 config.json 和 s3/15 的逐字节相同；42000 和 RL/2289 的 vllm_export 的 config.json、phyagi_config.json 也逐字节相同。
+
+**正确性核对：**
+
+| 核对 | 结果 |
+|---|---|
+| 42000 转换结果 vs 42000 原始文件，逐张量逐字节比较（全部 781 个，包括 decoder 第 5、31 层全部张量、embed、lm_head、audio_projection） | **781/781 完全一致** |
+| RL/2289 转换结果 vs RL/2289 原始文件，逐字节比较 | 781/781 完全一致 |
+| RL/2289 转换结果 vs 我们的 V4A qwen_hf（同一个模型），相对 L2 差 | LM 最大 1.4e-4（第 5 层 MLP 8e-5–1.3e-4，第 31 层 8e-5–9.7e-5）；音频 354 个全部为 0 |
+| 42000 转换结果 vs V4A qwen_hf（不同模型），相对 L2 差 | LM 最大 8.3e-3（第 5 层 MLP 5.8e-3–6.8e-3，第 31 层 5.0e-3–5.4e-3）；音频全部为 0 |
+
+第三行说明映射没有错：如果有键对错位或需要变换的张量，相对差会是 O(1)，而不是 1e-4。音频编码器在 42000、RL/2289 和 V4A 之间完全相同，
+说明它在这些阶段一直是冻结的。
+
+### 4. 8k 单变量实验
+
+做法是离线预先重采样：在节点上把 37,621 个 8k wav 读成 float64，调用 `scipy.signal.resample_poly(x, 2, 1)`，存成 16 kHz float32 WAV，
+再生成一份只改了 `audio_path` 的 manifest。verl 读到的是 16 kHz 音频，不会再走 torchaudio。其他条件（权重、提示词、解码、打分）都不变。
+配置是临时的（tmp 下的 `eval_fsd_8k_rp.yaml`），仓库里的重采样代码没有改。两种重采样输出的波形相对差在 1–10% 之间（抽查 5 条）。
+
+| 模型 | torchaudio（eval yaml 默认） | resample_poly | MoE | resample_poly 与 MoE 的逐条一致率 |
+|---|---|---|---|---|
+| V4A | 2.14%（804） | 4.59%（1,727） | 4.58%（1,722） | 99.88% |
+| 42000 | 26.48%（9,962） | 36.76%（13,829） | 36.77%（13,835） | 99.30% |
+
+torchaudio 链路上 V4A 与 MoE 的逐条一致率只有 97.07%，MoE 多出的主要是 `Yes.`、`Yeah.`、`No.`、`R.` 这类短输出；换成 resample_poly 后
+这些差异基本消失。
+
+### 5. 收益（1 − B/A）
+
+| data_source / 口径 | A | MoE | 新链路 |
+|---|---|---|---|
+| 16k，SI | A = 42000 | 94.94%（1,780 → 90） | 95.08%（1,767 → 87） |
+| 16k，SI | A = s3/15 | — | 96.39%（2,410 → 87） |
+| 16k，默认 | A = 42000 | 95.21%（2,172 → 104） | 95.33%（2,161 → 101） |
+| 16k，默认 | A = s3/15 | — | 96.62%（2,990 → 101） |
+| 8k，SI，resample_poly | A = 42000 | 87.55%（13,835 → 1,722） | 87.51%（13,829 → 1,727） |
+| 8k，默认，resample_poly | A = 42000 | 85.20%（15,227 → 2,253） | 85.13%（15,202 → 2,260） |
+| 8k，SI，torchaudio | A = 42000 | — | 91.93%（9,962 → 804） |
+| 8k，SI，torchaudio | A = s3/15 | — | 92.84%（11,223 → 804） |
+
+### 6. 运行记录与复现命令
+
+| 运行 | submission id | 说明 |
+|---|---|---|
+| V4A 8k resample_poly | `fsd-v4a_8k_rp-20261215T184847Z` | 只跑 8k |
+| 42000 | `fsd-42000-20261215T193848Z` | `eval_nonspeech_fsd.yaml`（`si_empty: true`），16k + 8k |
+| 小集，V4A 权重 | `fsd-diff3_v4a-20261215T203124Z` | 3 条差异 + 61 条对照（同样的配置还跑过一次 `…T202000Z`，结果相同） |
+| 小集，MoE RL/2289 权重 | `fsd-diff3_rl2289-20261215T203547Z` | 同上 |
+| 42000 8k resample_poly | `fsd-42000_8k_rp-20261215T204010Z` | 只跑 8k |
+
+节点是 `verl-n1-i0`（1×8 H100）。它原本是暂停状态，恢复后 GPU 是空的，跑完已经重新暂停。整个过程只做评测，没有训练。
+
+```bash
+# 逐条对比（本地；tsv.gz 由 validate.py export 在节点上导出）
+python plugins/phimm/scripts/nonspeech_fsd_dtest/reproduce_moe.py --moe-dir tmp/nonspeech_fsd/lid2 \
+  --run "V4A=tmp/nonspeech_fsd/verl_v4a.tsv.gz:v4a" --run "42000=tmp/nonspeech_fsd/verl_42000.tsv.gz:seed" \
+  --run "V4A 8k resample_poly=tmp/nonspeech_fsd/verl_v4a_8k_rp.tsv.gz:v4a" \
+  --run "42000 8k resample_poly=tmp/nonspeech_fsd/nonspeech_fsd_42000_8k_rp.tsv.gz:seed"
+# 转换和核对（节点上，文件已下载到本地目录）
+python convert_vllm_export.py convert --src vx_42000 --template v4a_qwen_hf --out qh_42000
+python convert_vllm_export.py verify --src vx_42000 --out qh_42000
+python convert_vllm_export.py reldiff --a qh_rl2289 --b v4a_qwen_hf
+```
 
 ## 发布清单
 

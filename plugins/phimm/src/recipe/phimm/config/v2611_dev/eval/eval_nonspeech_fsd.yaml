@@ -1,5 +1,5 @@
 # @package _global_
-# Nonspeech FSD DTEST (16k + 8k), SER via non_speech_eval; see data/val_data/inhouse/nonspeech_fsd.md.
+# Nonspeech FSD DTEST (16k + 8k), SER via non_speech_eval with the SpeechInsights empty rule; see data/val_data/inhouse/nonspeech_fsd.md.
 defaults:
 - eval_base
 - /data/val_data/inhouse/nonspeech_fsd@_nonspeech_fsd
@@ -23,6 +23,7 @@ rewards:
     name: non_speech_eval
     reward_kwargs:
       version: 2609
+      si_empty: true  # SpeechInsights empty rule (filler/punctuation-only = empty), same SER as MoE
 reward_map:
   nonspeech_fsd: non_speech
   nonspeech_fsd_8k: non_speech
