@@ -1,0 +1,60 @@
+{
+  "name": "long-history-n1-critical",
+  "namespace": "boren",
+  "cluster": "prod-westus2-cw-6",
+  "git": {
+    "spec": {
+      "project_root": "/root/code"
+    }
+  },
+  "pool": {
+    "spec": {
+      "required_pods": 1,
+      "size": {
+        "resource": "PRIMARY_RESOURCE_GPU",
+        "quantity": "8"
+      },
+      "image": "iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830",
+      "quota": "team-moonfire-speech",
+      "priority": "PRIORITY_CRITICAL",
+      "git": "long-history-n1-critical",
+      "annotations": {
+        "brix.openai.com/azure": "enabled",
+        "brix.openai.com/azure-login": "disabled",
+        "brix.openai.com/ca": "enabled",
+        "brix.openai.com/git": "enabled",
+        "brix.openai.com/git-alternates": "enabled"
+      },
+      "entrypoint": [
+        "/bin/bash",
+        "-lc",
+        "set -e\nexec python -m ray.scripts.scripts start --head --port=6379 --dashboard-host=0.0.0.0 --dashboard-port=8265 --num-gpus=8 --object-store-memory=10737418240 --block"
+      ],
+      "ports": {
+        "ray": 6379,
+        "dashboard": 8265
+      },
+      "volumes": [
+        {
+          "name": "shared-memory",
+          "mount_path": "/dev/shm",
+          "memory": {}
+        }
+      ],
+      "envs": [
+        {
+          "name": "RCALL_KUBE_CLUSTER",
+          "value": "prod-westus2-cw-6"
+        },
+        {
+          "name": "RCALL_BACKEND",
+          "value": "brix"
+        },
+        {
+          "name": "RCALL_JOB_NAME",
+          "value": "long-history-n1-critical"
+        }
+      ]
+    }
+  }
+}

@@ -27,7 +27,7 @@ from verl.utils.profiler import simple_timer
 
 @register("asr")
 class ASRAgentLoop(AgentLoopBase):
-    async def generate_row(self, row, sampling_params, *, validate, previous_context=""):
+    async def generate_row(self, row, sampling_params, *, validate, previous_context="", previous_history=None):
         """Preserve the source recipe's chat template and audio processor."""
         audio = await asyncio.to_thread(load_audio, row, self.config.data.max_audio_dur)
         chat = self.processor if getattr(self.processor, "chat_template", None) else self.tokenizer
@@ -48,6 +48,53 @@ class ASRAgentLoop(AgentLoopBase):
         )
         inputs = await asyncio.to_thread(self.processor, text=[text], audios=[audio], return_tensors="pt")
         prompt_ids = inputs["input_ids"][0].tolist()
+        context_audit = None
+        if validate and previous_history is not None:
+            from recipe.phimm.agentic.validation_history import fit_history, render_history
+
+            config = context_options(getattr(self.config, "asr", {}))
+            if config.get("mode", DEFAULT_CONTEXT_MODE) != "text" or config.get("max_terms", -1) != -1:
+                raise ValueError("Long-history validation requires text mode and max_terms=-1")
+            original_context = previous_context
+            original_prompt_tokens = len(prompt_ids)
+            original_text_tokens = len(self.tokenizer.encode(text, add_special_tokens=False))
+            audio_extra_tokens = len(prompt_ids) - original_text_tokens
+
+            def render(history):
+                return render_history(
+                    row[self.config.data.prompt_key],
+                    chat,
+                    history,
+                    prefix=config.get("prefix"),
+                    template_kwargs=dict(self.config.data.get("apply_chat_template_kwargs", {})),
+                )
+
+            rebuilt_context, rebuilt_text = render(previous_history)
+            if rebuilt_context != previous_context or rebuilt_text.encode() != text.encode():
+                raise AssertionError("Validation history changed the untrimmed prompt")
+            dropped = 0
+            if len(prompt_ids) > self.rollout_config.prompt_length:
+                previous_context, text, dropped = fit_history(
+                    previous_history,
+                    render,
+                    lambda candidate: len(self.tokenizer.encode(candidate, add_special_tokens=False))
+                    + audio_extra_tokens,
+                    self.rollout_config.prompt_length,
+                )
+                inputs = await asyncio.to_thread(self.processor, text=[text], audios=[audio], return_tensors="pt")
+                prompt_ids = inputs["input_ids"][0].tolist()
+                if len(prompt_ids) != len(self.tokenizer.encode(text, add_special_tokens=False)) + audio_extra_tokens:
+                    raise AssertionError("Audio expansion changed while trimming text history")
+            context_audit = {
+                "requested_history_segments": len(previous_history),
+                "retained_history_segments": len(previous_history) - dropped,
+                "dropped_history_segments": dropped,
+                "requested_context_tokens": len(self.tokenizer.encode(original_context, add_special_tokens=False)),
+                "context_tokens": len(self.tokenizer.encode(previous_context, add_special_tokens=False)),
+                "requested_prompt_tokens": original_prompt_tokens,
+                "prompt_tokens": len(prompt_ids),
+                "untrimmed_prompt_bytes_equal": True,
+            }
         if len(prompt_ids) > self.rollout_config.prompt_length:
             raise ValueError(f"Audio prompt has {len(prompt_ids)} tokens; limit={self.rollout_config.prompt_length}")
         # Retain the acoustic features for actor postprocessing instead of
@@ -80,7 +127,11 @@ class ASRAgentLoop(AgentLoopBase):
             multi_modal_data={"multi_modal_inputs": dict(inputs)},
             metrics=metrics,
             num_turns=2,
-            extra_fields={**output.extra_fields, "asr_previous_context": previous_context},
+            extra_fields={
+                **output.extra_fields,
+                "asr_previous_context": previous_context,
+                **({"asr_context_audit": context_audit} if context_audit is not None else {}),
+            },
         )
 
     async def generate_segments(self, rows, sampling_params, *, validate, training_context=None, global_steps=None):
@@ -102,7 +153,11 @@ class ASRAgentLoop(AgentLoopBase):
                 context = self._context_prompt(config)
                 for row in chain:
                     output = await self.generate_row(
-                        row, sampling_params, validate=validate, previous_context=context.prompt
+                        row,
+                        sampling_params,
+                        validate=validate,
+                        previous_context=context.prompt,
+                        **({"previous_history": tuple(context.responses)} if validate and not training else {}),
                     )
                     text = self.tokenizer.decode(output.response_ids, skip_special_tokens=True)
                     outputs.append(output)
@@ -217,6 +272,10 @@ class ASRAgentLoop(AgentLoopBase):
                 ensure_ascii=False,
             ),
         }
+        if validate:
+            detail = json.loads(reward_info["asr_detail"])
+            detail["context_audit"] = [o.extra_fields.get("asr_context_audit") for o in outputs]
+            reward_info["asr_detail"] = json.dumps(detail, ensure_ascii=False)
         if validate:
             # Aggregate text is only for validation display, after raw scoring.
             response = get_hyp_text(texts, version=self.config.data.version)

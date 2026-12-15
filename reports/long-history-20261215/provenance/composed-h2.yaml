@@ -1,0 +1,1621 @@
+model_engine: dp
+actor_rollout_ref:
+  actor:
+    optim:
+      _target_: verl.workers.config.FSDPOptimizerConfig
+      optimizer: AdamW
+      optimizer_impl: torch.optim
+      lr: 6.0e-07
+      lr_warmup_steps_ratio: 0.0
+      total_training_steps: -1
+      weight_decay: 0.01
+      lr_warmup_steps: 0
+      betas:
+      - 0.9
+      - 0.999
+      clip_grad: 1.0
+      min_lr_ratio: 0.01
+      num_cycles: 0.5
+      lr_scheduler_type: constant
+      zero_indexed_step: true
+      warmup_style: null
+      override_optimizer_config: null
+    fsdp_config:
+      _target_: verl.workers.config.FSDPEngineConfig
+      wrap_policy:
+        min_num_params: 0
+      param_offload: true
+      optimizer_offload: true
+      offload_policy: false
+      reshard_after_forward: true
+      fsdp_size: -1
+      forward_prefetch: false
+      model_dtype: fp32
+      use_orig_params: true
+      seed: 42
+      full_determinism: false
+      ulysses_sequence_parallel_size: 1
+      entropy_from_logits_with_chunking: false
+      entropy_from_logits_chunk_size: 2048
+      use_torch_compile: false
+      entropy_checkpointing: false
+      pad_to_length: false
+      pad_to_length_bucket: 1024
+      forward_only: false
+      strategy: fsdp
+      dtype: bfloat16
+      qat:
+        _target_: verl.workers.config.QATEngineConfig
+        enable: false
+        mode: w4a16
+        group_size: 16
+        ignore_patterns:
+        - lm_head
+        - embed_tokens
+        - re:.*mlp.gate$
+        activation_observer: static_minmax
+        quantization_config_path: null
+      turbo_config:
+        distributed:
+          fully_shard_parallel_size: 16
+          tensor_parallel_size: 1
+          expert_parallel_size: 1
+          expert_fully_shard_parallel_size: 1
+          ulysses_parallel_size: 1
+          fsdp_plan:
+            param_dtype: bf16
+            reduce_dtype: fp32
+            output_dtype: bf16
+            fsdp_implementation: native
+            num_to_forward_prefetch: 1
+            num_to_backward_prefetch: 1
+    _target_: verl.workers.config.FSDPActorConfig
+    rollout_n: 8
+    strategy: fsdp2
+    ppo_mini_batch_size: 64
+    ppo_micro_batch_size: null
+    ppo_micro_batch_size_per_gpu: 4
+    use_dynamic_bsz: true
+    ppo_max_token_len_per_gpu: 2048
+    clip_ratio: 0.2
+    clip_ratio_low: 0.2
+    clip_ratio_high: 0.28
+    tau_pos: 1.0
+    tau_neg: 1.05
+    freeze_vision_tower: false
+    policy_loss:
+      _target_: verl.workers.config.PolicyLossConfig
+      loss_mode: vanilla
+      clip_cov_ratio: 0.0002
+      clip_cov_lb: 1.0
+      clip_cov_ub: 5.0
+      kl_cov_ratio: 0.0002
+      ppo_kl_coef: 0.1
+      dro_beta: null
+    clip_ratio_c: 3.0
+    loss_agg_mode: seq-mean-token-sum
+    loss_scale_factor: null
+    entropy_coeff: 0
+    calculate_entropy: false
+    calculate_sum_pi_squared: false
+    use_kl_loss: true
+    use_prefix_grouper: false
+    use_torch_compile: false
+    kl_loss_coef: 0.001
+    kl_loss_type: low_var_kl
+    ppo_epochs: 1
+    shuffle: false
+    data_loader_seed: 42
+    checkpoint:
+      _target_: verl.trainer.config.CheckpointConfig
+      save_contents:
+      - model
+      - optimizer
+      - extra
+      load_contents:
+      - model
+      - optimizer
+      - extra
+      async_save: false
+      strict: true
+    use_fused_kernels: false
+    profiler:
+      _target_: verl.utils.profiler.ProfilerConfig
+      tool: null
+      enable: false
+      all_ranks: false
+      ranks: []
+      save_path: outputs/profile
+      relocate_results: false
+      finish_hook_cmd: null
+      finish_hook_all_ranks: false
+      finish_hook_ranks: []
+      tool_config:
+        nsys:
+          _target_: verl.utils.profiler.config.NsightToolConfig
+          discrete: false
+        npu:
+          _target_: verl.utils.profiler.config.NPUToolConfig
+          contents: []
+          level: level0
+          analysis: true
+          discrete: false
+        torch:
+          _target_: verl.utils.profiler.config.TorchProfilerToolConfig
+          contents: []
+          discrete: false
+          schedule:
+            _target_: verl.utils.profiler.config.TorchProfilerScheduleConfig
+            skip_first: 0
+            wait: 0
+            warmup: 0
+            active: 0
+            repeat: 0
+        torch_memory:
+          _target_: verl.utils.profiler.config.TorchMemoryToolConfig
+          trace_alloc_max_entries: 100000
+          stack_depth: 32
+        precision_debugger:
+          _target_: verl.utils.profiler.config.PrecisionDebuggerToolConfig
+          config_path: null
+          steps: null
+          stages: null
+          strict: false
+    qat:
+      enable: false
+      mode: w4a16
+      group_size: 16
+      ignore_patterns:
+      - lm_head
+      - embed_tokens
+      - re:.*mlp.gate$
+      activation_observer: static_minmax
+      quantization_config_path: null
+    grad_clip: 1.0
+    ulysses_sequence_parallel_size: 1
+    entropy_from_logits_with_chunking: false
+    entropy_from_logits_chunk_size: 2048
+    entropy_checkpointing: false
+    pad_to_length: false
+    use_remove_padding: true
+  ref:
+    rollout_n: 8
+    strategy: fsdp2
+    use_torch_compile: false
+    log_prob_micro_batch_size: null
+    log_prob_micro_batch_size_per_gpu: 8
+    log_prob_use_dynamic_bsz: true
+    log_prob_max_token_len_per_gpu: 2048
+    profiler:
+      _target_: verl.utils.profiler.ProfilerConfig
+      tool: null
+      enable: false
+      all_ranks: false
+      ranks: []
+      save_path: outputs/profile
+      relocate_results: false
+      finish_hook_cmd: null
+      finish_hook_all_ranks: false
+      finish_hook_ranks: []
+      tool_config:
+        nsys:
+          _target_: verl.utils.profiler.config.NsightToolConfig
+          discrete: false
+        npu:
+          _target_: verl.utils.profiler.config.NPUToolConfig
+          contents: []
+          level: level0
+          analysis: true
+          discrete: false
+        torch:
+          _target_: verl.utils.profiler.config.TorchProfilerToolConfig
+          contents: []
+          discrete: false
+          schedule:
+            _target_: verl.utils.profiler.config.TorchProfilerScheduleConfig
+            skip_first: 0
+            wait: 0
+            warmup: 0
+            active: 0
+            repeat: 0
+        torch_memory:
+          _target_: verl.utils.profiler.config.TorchMemoryToolConfig
+          trace_alloc_max_entries: 100000
+          stack_depth: 32
+        precision_debugger:
+          _target_: verl.utils.profiler.config.PrecisionDebuggerToolConfig
+          config_path: null
+          steps: null
+          stages: null
+          strict: false
+    fsdp_config:
+      _target_: verl.workers.config.FSDPEngineConfig
+      wrap_policy:
+        min_num_params: 0
+      param_offload: true
+      optimizer_offload: false
+      offload_policy: false
+      reshard_after_forward: true
+      fsdp_size: -1
+      forward_prefetch: false
+      model_dtype: fp32
+      use_orig_params: false
+      seed: 42
+      full_determinism: false
+      ulysses_sequence_parallel_size: 1
+      entropy_from_logits_with_chunking: false
+      entropy_from_logits_chunk_size: 2048
+      use_torch_compile: false
+      entropy_checkpointing: false
+      pad_to_length: false
+      pad_to_length_bucket: 1024
+      forward_only: true
+      strategy: fsdp
+      dtype: bfloat16
+      qat:
+        _target_: verl.workers.config.QATEngineConfig
+        enable: false
+        mode: w4a16
+        group_size: 16
+        ignore_patterns:
+        - lm_head
+        - embed_tokens
+        - re:.*mlp.gate$
+        activation_observer: static_minmax
+        quantization_config_path: null
+      turbo_config:
+        distributed:
+          fully_shard_parallel_size: 16
+          tensor_parallel_size: 1
+          expert_parallel_size: 1
+          expert_fully_shard_parallel_size: 1
+          ulysses_parallel_size: 1
+          fsdp_plan:
+            param_dtype: bf16
+            reduce_dtype: fp32
+            output_dtype: bf16
+            fsdp_implementation: native
+            num_to_forward_prefetch: 1
+            num_to_backward_prefetch: 1
+    _target_: verl.workers.config.FSDPActorConfig
+    ulysses_sequence_parallel_size: 1
+    entropy_from_logits_with_chunking: false
+    entropy_from_logits_chunk_size: 2048
+    entropy_checkpointing: false
+    pad_to_length: false
+  rollout:
+    _target_: verl.workers.config.RolloutConfig
+    name: vllm
+    mode: async
+    nnodes: 0
+    n_gpus_per_node: 8
+    temperature: 1.0
+    top_k: -1
+    top_p: 1
+    full_determinism: false
+    seed: 0
+    prompt_length: 4096
+    response_length: 768
+    dtype: bfloat16
+    gpu_memory_utilization: 0.9
+    ignore_eos: false
+    enforce_eager: false
+    cudagraph_capture_sizes: null
+    free_cache_engine: true
+    tensor_model_parallel_size: 1
+    data_parallel_size: 1
+    expert_parallel_size: 1
+    pipeline_model_parallel_size: 1
+    max_num_batched_tokens: 155648
+    max_model_len: null
+    max_num_seqs: 32
+    enable_chunked_prefill: true
+    enable_prefix_caching: true
+    logprobs_mode: raw_logprobs
+    scheduling_policy: fcfs
+    load_format: safetensors
+    layered_summon: true
+    log_prob_micro_batch_size: null
+    log_prob_micro_batch_size_per_gpu: 8
+    log_prob_use_dynamic_bsz: true
+    log_prob_max_token_len_per_gpu: 2048
+    disable_log_stats: true
+    do_sample: true
+    'n': 8
+    over_sample_rate: 0
+    multi_stage_wake_up: false
+    engine_kwargs:
+      vllm:
+        compilation_config:
+          mode: 0
+        gdn_prefill_backend: triton
+        lora_target_modules:
+        - gate_proj
+        - up_proj
+        - down_proj
+        - q_proj
+        - k_proj
+        - v_proj
+        - o_proj
+        - in_proj_qkv
+        - out_proj
+        logits_processors:
+        - vllm.model_executor.models.deepseek_ocr:NGramPerReqLogitsProcessor
+        seed: 0
+        mm_processor_cache_gb: 0
+      sglang: {}
+      trtllm: {}
+    val_kwargs:
+      _target_: verl.workers.config.SamplingConfig
+      top_k: -1
+      top_p: 1.0
+      temperature: 0
+      'n': 1
+      do_sample: false
+    multi_turn:
+      _target_: verl.workers.config.MultiTurnConfig
+      enable: false
+      max_assistant_turns: null
+      tool_config_path: null
+      function_tool_path: null
+      max_user_turns: null
+      max_parallel_calls: 1
+      max_tool_response_length: 256
+      tool_response_truncate_side: middle
+      use_inference_chat_template: false
+      tokenization_sanity_check_mode: strict
+      format: hermes
+      num_repeat_rollouts: null
+    calculate_log_probs: true
+    agent:
+      _target_: verl.workers.config.AgentLoopConfig
+      num_workers: 8
+      default_agent_loop: asr
+      agent_loop_config_path: null
+      custom_async_server:
+        _target_: verl.workers.config.CustomAsyncServerConfig
+        path: null
+        name: null
+      agent_loop_manager_class: recipe.phimm.agentic.agent_loop.ASRManager
+    checkpoint_engine:
+      _target_: verl.workers.config.CheckpointEngineConfig
+      backend: naive
+      update_weights_bucket_megabytes: 2048
+      engine_kwargs: {}
+      custom_backend_module: null
+    trace:
+      _target_: verl.workers.config.TraceConfig
+      project_name: v2611_eval
+      experiment_name: long-history-h2-20261215
+      backend: null
+      token2text: false
+      max_samples_per_step_per_worker: null
+    skip_tokenizer_init: true
+    enable_rollout_routing_replay: false
+    moe_load_balance_metrics_interval: 0
+    profiler:
+      _target_: verl.utils.profiler.ProfilerConfig
+      tool: null
+      enable: false
+      all_ranks: false
+      ranks: []
+      save_path: outputs/profile
+      relocate_results: false
+      finish_hook_cmd: null
+      finish_hook_all_ranks: false
+      finish_hook_ranks: []
+      tool_config:
+        npu:
+          _target_: verl.utils.profiler.config.NPUToolConfig
+          contents: []
+          level: level0
+          analysis: true
+          discrete: false
+          profile_token_start: null
+          profile_token_end: null
+        torch:
+          _target_: verl.utils.profiler.config.TorchProfilerToolConfig
+          contents: []
+          discrete: false
+          profile_token_start: null
+          profile_token_end: null
+        precision_debugger:
+          _target_: verl.utils.profiler.config.PrecisionDebuggerToolConfig
+          config_path: null
+          steps: null
+          stages: null
+          strict: false
+    prometheus:
+      _target_: verl.workers.config.PrometheusConfig
+      enable: false
+      port: 9090
+      file: /tmp/ray/session_latest/metrics/prometheus/prometheus.yml
+      served_model_name: az://orngwus2cresco/data/boren/outputs/v2611/longform_asr/v2d_eurs_step1400_hf
+    quantization: null
+    quantization_config_file: null
+    mtp:
+      _target_: verl.workers.config.MtpConfig
+      enable: false
+      enable_train: false
+      enable_rollout: false
+      detach_encoder: false
+      mtp_loss_scaling_factor: 0.1
+      speculative_algorithm: EAGLE
+      speculative_num_steps: 3
+      speculative_eagle_topk: 1
+      speculative_num_draft_tokens: 4
+      method: mtp
+      num_speculative_tokens: 1
+    qat:
+      _target_: verl.workers.config.QATEngineConfig
+      enable: false
+      mode: w4a16
+      group_size: 16
+      ignore_patterns:
+      - lm_head
+      - embed_tokens
+      - re:.*mlp.gate$
+      activation_observer: static_minmax
+      quantization_config_path: null
+    disaggregation:
+      enabled: false
+      prefill_replicas: 1
+      decode_replicas: 1
+      decode_tensor_model_parallel_size: null
+      transfer_backend: nixl
+      bootstrap_port: null
+      ib_device: null
+    custom:
+      stop:
+      - <|im_end|>
+      stop_token_ids:
+      - 248044
+      - 248046
+      no_repeat_ngram_size: 15
+      no_repeat_ngram_window_size: 512
+      validation_no_repeat_ngram_size: 15
+      validation_no_repeat_ngram_window_size: 512
+      validation_response_length: 512
+  model:
+    _target_: verl.workers.config.HFModelConfig
+    path: az://orngwus2cresco/data/boren/outputs/v2611/longform_asr/v2d_eurs_step1400_hf
+    hf_config_path: null
+    tokenizer_path: null
+    use_shm: false
+    trust_remote_code: false
+    custom_chat_template: null
+    external_lib: hf_qwen35_audio
+    override_config: {}
+    enable_gradient_checkpointing: false
+    enable_activation_offload: false
+    use_remove_padding: true
+    lora_rank: 0
+    lora_alpha: 0
+    target_modules: model.layers.*(gate_proj|up_proj|down_proj|q_proj|k_proj|v_proj|o_proj|in_proj_qkv|out_proj).*
+    exclude_modules: model.embed_tokens_extend.*
+    lora_adapter_path: null
+    use_liger: false
+    use_fused_kernels: false
+    fused_kernel_options:
+      impl_backend: torch
+    tiled_mlp:
+      enabled: false
+      num_shards: 4
+    mtp:
+      _target_: verl.workers.config.MtpConfig
+      enable: false
+      enable_train: false
+      enable_rollout: false
+      detach_encoder: false
+      mtp_loss_scaling_factor: 0.1
+      speculative_algorithm: EAGLE
+      speculative_num_steps: 3
+      speculative_eagle_topk: 1
+      speculative_num_draft_tokens: 4
+      method: mtp
+      num_speculative_tokens: 1
+    lora:
+      type: lora
+      merge: false
+      rank: 0
+      alpha: 32
+      dropout: 0.0
+      target_modules:
+      - linear_qkv
+      - linear_proj
+      - linear_fc1
+      - linear_fc2
+      exclude_modules: []
+      dropout_position: pre
+      lora_A_init_method: xavier
+      lora_B_init_method: zero
+      a2a_experimental: false
+      dtype: null
+      adapter_path: null
+      freeze_vision_model: true
+      freeze_vision_projection: true
+      freeze_language_model: true
+  hybrid_engine: true
+  nccl_timeout: 3600
+data:
+  tokenizer: null
+  use_shm: false
+  train_files: __asr_train__
+  val_files: __asr_val__
+  train_max_samples: -1
+  val_max_samples: -1
+  prompt_key: prompt
+  reward_fn_key: data_source
+  max_prompt_length: 4096
+  max_response_length: 768
+  train_batch_size: 64
+  gen_batch_size: 64
+  val_batch_size: 256
+  tool_config_path: null
+  function_tool_path: null
+  return_raw_input_ids: false
+  return_raw_chat: true
+  return_full_prompt: false
+  shuffle: false
+  seed: null
+  dataloader_num_workers: 0
+  image_patch_size: 14
+  validation_shuffle: false
+  filter_overlong_prompts: false
+  filter_overlong_prompts_workers: 1
+  truncation: error
+  image_key: images
+  video_key: videos
+  audio_key: audios
+  trust_remote_code: false
+  custom_cls:
+    path: pkg://recipe.phimm.agentic.dataset
+    name: ASRDataset
+  return_multi_modal_inputs: true
+  apply_chat_template_kwargs: {}
+  mm_processor_kwargs: {}
+  version: 2609
+  max_model_length: 4864
+  max_audio_dur: null
+  chunk_load_mode: indexed
+  train_data:
+  - - dataset_name: jsonl
+      val_batch_size: -1
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenASR_long_seg_presegment_30s/earnings21/test-*/data_zip.jsonl
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: earnings21
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - id
+          - language
+          - audio_path
+          - parent_audio_path
+          - seg_index
+          - n_segments
+          - seg_start
+          - seg_end
+    - dataset_name: jsonl
+      val_batch_size: -1
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenASR_long_seg_presegment_30s/earnings22/test-*/data_zip.jsonl
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: earnings22
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - id
+          - language
+          - audio_path
+          - parent_audio_path
+          - seg_index
+          - n_segments
+          - seg_start
+          - seg_end
+    - dataset_name: jsonl
+      val_batch_size: -1
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenASR_long_seg_presegment_30s/coraal/*/test-*/data_zip.jsonl
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: coraal
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - id
+          - language
+          - audio_path
+          - parent_audio_path
+          - seg_index
+          - n_segments
+          - seg_start
+          - seg_end
+  val_data:
+  - - dataset_name: jsonl
+      val_batch_size: -1
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenASR_long_seg_presegment_30s/earnings21/test-*/data_zip.jsonl
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: earnings21
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - id
+          - language
+          - audio_path
+          - parent_audio_path
+          - seg_index
+          - n_segments
+          - seg_start
+          - seg_end
+    - dataset_name: jsonl
+      val_batch_size: -1
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenASR_long_seg_presegment_30s/earnings22/test-*/data_zip.jsonl
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: earnings22
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - id
+          - language
+          - audio_path
+          - parent_audio_path
+          - seg_index
+          - n_segments
+          - seg_start
+          - seg_end
+    - dataset_name: jsonl
+      val_batch_size: -1
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenASR_long_seg_presegment_30s/coraal/*/test-*/data_zip.jsonl
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: coraal
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - id
+          - language
+          - audio_path
+          - parent_audio_path
+          - seg_index
+          - n_segments
+          - seg_start
+          - seg_end
+critic:
+  optim:
+    _target_: verl.workers.config.FSDPOptimizerConfig
+    optimizer: AdamW
+    optimizer_impl: torch.optim
+    lr: 1.0e-05
+    lr_warmup_steps_ratio: 0.0
+    total_training_steps: -1
+    weight_decay: 0.01
+    lr_warmup_steps: -1
+    betas:
+    - 0.9
+    - 0.999
+    clip_grad: 1.0
+    min_lr_ratio: 0.0
+    num_cycles: 0.5
+    lr_scheduler_type: constant
+    zero_indexed_step: true
+    warmup_style: null
+    override_optimizer_config: null
+  fsdp:
+    _target_: verl.workers.config.FSDPEngineConfig
+    wrap_policy:
+      min_num_params: 0
+    param_offload: false
+    optimizer_offload: false
+    offload_policy: false
+    reshard_after_forward: true
+    fsdp_size: -1
+    forward_prefetch: false
+    model_dtype: fp32
+    use_orig_params: false
+    seed: 42
+    full_determinism: false
+    ulysses_sequence_parallel_size: 1
+    entropy_from_logits_with_chunking: false
+    entropy_from_logits_chunk_size: 2048
+    use_torch_compile: true
+    entropy_checkpointing: false
+    pad_to_length: false
+    pad_to_length_bucket: 1024
+    forward_only: false
+    strategy: fsdp
+    dtype: bfloat16
+    qat:
+      _target_: verl.workers.config.QATEngineConfig
+      enable: false
+      mode: w4a16
+      group_size: 16
+      ignore_patterns:
+      - lm_head
+      - embed_tokens
+      - re:.*mlp.gate$
+      activation_observer: static_minmax
+      quantization_config_path: null
+    turbo_config:
+      distributed:
+        fully_shard_parallel_size: 16
+        tensor_parallel_size: 1
+        expert_parallel_size: 1
+        expert_fully_shard_parallel_size: 1
+        ulysses_parallel_size: 1
+        fsdp_plan:
+          param_dtype: bf16
+          reduce_dtype: fp32
+          output_dtype: bf16
+          fsdp_implementation: native
+          num_to_forward_prefetch: 1
+          num_to_backward_prefetch: 1
+  _target_: verl.workers.config.FSDPCriticConfig
+  rollout_n: 8
+  strategy: fsdp
+  enable: null
+  ppo_mini_batch_size: 64
+  ppo_micro_batch_size: null
+  ppo_micro_batch_size_per_gpu: null
+  use_dynamic_bsz: true
+  ppo_max_token_len_per_gpu: 32768
+  forward_max_token_len_per_gpu: 32768
+  ppo_epochs: 1
+  shuffle: false
+  data_loader_seed: 42
+  cliprange_value: 0.5
+  loss_agg_mode: seq-mean-token-sum
+  loss_scale_factor: null
+  checkpoint:
+    _target_: verl.trainer.config.CheckpointConfig
+    save_contents:
+    - model
+    - optimizer
+    - extra
+    load_contents:
+    - model
+    - optimizer
+    - extra
+    async_save: false
+  profiler:
+    _target_: verl.utils.profiler.ProfilerConfig
+    tool: null
+    enable: false
+    all_ranks: false
+    ranks: []
+    save_path: outputs/profile
+    relocate_results: false
+    finish_hook_cmd: null
+    finish_hook_all_ranks: false
+    finish_hook_ranks: []
+    tool_config:
+      nsys:
+        _target_: verl.utils.profiler.config.NsightToolConfig
+        discrete: false
+      npu:
+        _target_: verl.utils.profiler.config.NPUToolConfig
+        contents: []
+        level: level0
+        analysis: true
+        discrete: false
+      torch:
+        _target_: verl.utils.profiler.config.TorchProfilerToolConfig
+        contents: []
+        discrete: false
+        schedule:
+          _target_: verl.utils.profiler.config.TorchProfilerScheduleConfig
+          skip_first: 0
+          wait: 0
+          warmup: 0
+          active: 0
+          repeat: 0
+      torch_memory:
+        _target_: verl.utils.profiler.config.TorchMemoryToolConfig
+        trace_alloc_max_entries: 100000
+        stack_depth: 32
+      precision_debugger:
+        _target_: verl.utils.profiler.config.PrecisionDebuggerToolConfig
+        config_path: null
+        steps: null
+        stages: null
+        strict: false
+  forward_micro_batch_size: null
+  forward_micro_batch_size_per_gpu: null
+  ulysses_sequence_parallel_size: 1
+  grad_clip: 1.0
+  model:
+    _target_: verl.workers.config.HFModelConfig
+    path: ~/models/deepseek-llm-7b-chat
+    hf_config_path: null
+    tokenizer_path: null
+    use_shm: false
+    trust_remote_code: false
+    custom_chat_template: null
+    external_lib: null
+    override_config: {}
+    enable_gradient_checkpointing: true
+    enable_activation_offload: false
+    use_remove_padding: true
+    lora_rank: 0
+    lora_alpha: 16
+    target_modules: all-linear
+    exclude_modules: null
+    lora_adapter_path: null
+    use_liger: false
+    use_fused_kernels: false
+    fused_kernel_options:
+      impl_backend: torch
+    tiled_mlp:
+      enabled: false
+      num_shards: 4
+    mtp:
+      _target_: verl.workers.config.MtpConfig
+      enable: false
+      enable_train: false
+      enable_rollout: false
+      detach_encoder: false
+      mtp_loss_scaling_factor: 0.1
+      speculative_algorithm: EAGLE
+      speculative_num_steps: 3
+      speculative_eagle_topk: 1
+      speculative_num_draft_tokens: 4
+      method: mtp
+      num_speculative_tokens: 1
+    lora:
+      type: lora
+      merge: false
+      rank: 0
+      alpha: 32
+      dropout: 0.0
+      target_modules:
+      - linear_qkv
+      - linear_proj
+      - linear_fc1
+      - linear_fc2
+      exclude_modules: []
+      dropout_position: pre
+      lora_A_init_method: xavier
+      lora_B_init_method: zero
+      a2a_experimental: false
+      dtype: null
+      adapter_path: null
+      freeze_vision_model: true
+      freeze_vision_projection: true
+      freeze_language_model: true
+custom_reward_function:
+  path: null
+  name: null
+reward_model:
+  num_workers: null
+  reward_manager: null
+  enable: null
+  enable_resource_pool: null
+  n_gpus_per_node: null
+  nnodes: null
+  reward_loop_source: null
+  reward_loop_module_path: null
+  reward_loop_class_name: null
+  model:
+    path: null
+    external_lib: null
+    trust_remote_code: null
+  rollout:
+    name: null
+    dtype: null
+    gpu_memory_utilization: null
+    enforce_eager: null
+    cudagraph_capture_sizes: null
+    free_cache_engine: null
+    data_parallel_size: null
+    expert_parallel_size: null
+    tensor_model_parallel_size: null
+    max_num_batched_tokens: null
+    max_model_len: null
+    max_num_seqs: null
+    load_format: null
+    engine_kwargs: null
+    limit_images: null
+    enable_chunked_prefill: null
+    enable_prefix_caching: null
+    disable_log_stats: null
+    skip_tokenizer_init: null
+    prompt_length: null
+    response_length: null
+sandbox_fusion:
+  url: null
+  max_concurrent: null
+  memory_limit_mb: null
+reward:
+  _target_: verl.workers.config.RewardConfig
+  num_workers: 8
+  custom_reward_function:
+    path: null
+    name: compute_score
+  reward_manager:
+    _target_: verl.workers.config.reward.RewardManagerConfig
+    source: register
+    name: naive
+    module:
+      _target_: verl.trainer.config.config.ModuleConfig
+      path: null
+      name: custom_reward_manager
+  reward_model:
+    _target_: verl.workers.config.RewardModelConfig
+    enable: false
+    enable_resource_pool: false
+    n_gpus_per_node: 8
+    nnodes: 0
+    model_path: null
+    rollout:
+      _target_: verl.workers.config.RolloutConfig
+      name: ???
+      dtype: bfloat16
+      gpu_memory_utilization: 0.5
+      enforce_eager: true
+      cudagraph_capture_sizes: null
+      free_cache_engine: true
+      data_parallel_size: 1
+      expert_parallel_size: 1
+      tensor_model_parallel_size: 2
+      pipeline_model_parallel_size: 1
+      max_num_batched_tokens: 8192
+      max_model_len: null
+      max_num_seqs: 1024
+      load_format: auto
+      layered_summon: false
+      scheduling_policy: fcfs
+      full_determinism: false
+      seed: 42
+      multi_stage_wake_up: false
+      engine_kwargs: {}
+      limit_images: null
+      enable_chunked_prefill: true
+      enable_prefix_caching: true
+      disable_log_stats: true
+      skip_tokenizer_init: false
+      ignore_eos: false
+      temperature: 1.0
+      top_k: -1
+      top_p: 1
+      do_sample: true
+      'n': 1
+      prompt_length: 2048
+      response_length: 2048
+      quantization: null
+      quantization_config_file: null
+      mtp: null
+      disaggregation:
+        enabled: false
+        prefill_replicas: 1
+        decode_replicas: 1
+        decode_tensor_model_parallel_size: null
+        transfer_backend: nixl
+        bootstrap_port: null
+        ib_device: null
+  sandbox_fusion:
+    _target_: verl.workers.config.SandboxFusionConfig
+    url: null
+    max_concurrent: 64
+    memory_limit_mb: 1024
+algorithm:
+  rollout_correction:
+    rollout_is: token
+    rollout_is_threshold: 5
+    rollout_rs: null
+    rollout_rs_threshold: null
+    bypass_mode: false
+    loss_type: ppo_clip
+    rollout_is_batch_normalize: false
+  _target_: verl.trainer.config.AlgoConfig
+  gamma: 1.0
+  lam: 1.0
+  adv_estimator: remax
+  norm_adv_by_std_in_grpo: true
+  filter_groups:
+    _target_: verl.trainer.config.FilterGroupsConfig
+    enable: false
+    metric: null
+    max_num_gen_batches: 0
+    max_inflight_gen_batches: 1
+  use_kl_in_reward: false
+  kl_penalty: kl
+  kl_ctrl:
+    _target_: verl.trainer.config.KLControlConfig
+    type: fixed
+    kl_coef: 0.001
+    horizon: 10000
+    target_kl: 0.1
+  use_pf_ppo: false
+  pf_ppo:
+    reweight_method: pow
+    weight_pow: 2.0
+distillation:
+  _target_: verl.workers.config.DistillationConfig
+  enabled: false
+  distillation_loss:
+    _target_: verl.workers.config.DistillationLossConfig
+    loss_mode: k3
+    topk: 32
+    use_task_rewards: true
+    distillation_loss_coef: 1.0
+    loss_max_clamp: null
+    log_prob_min_clamp: null
+    use_policy_gradient: false
+    policy_loss_mode: vanilla
+    clip_ratio: 0.2
+    clip_ratio_low: 0.2
+    clip_ratio_high: 0.2
+  n_gpus_per_node: 8
+  nnodes: 0
+  teacher_models:
+    teacher_model:
+      _target_: verl.workers.config.DistillationTeacherModelConfig
+      key: null
+      model_path: null
+      num_replicas: 0
+      inference:
+        _target_: verl.workers.config.RolloutConfig
+        name: vllm
+        dtype: bfloat16
+        gpu_memory_utilization: 0.5
+        enforce_eager: true
+        cudagraph_capture_sizes: null
+        free_cache_engine: true
+        data_parallel_size: 1
+        expert_parallel_size: 1
+        tensor_model_parallel_size: 2
+        max_num_batched_tokens: 8192
+        max_model_len: null
+        max_num_seqs: 1024
+        load_format: auto
+        engine_kwargs: {}
+        limit_images: null
+        enable_chunked_prefill: true
+        enable_prefix_caching: true
+        disable_log_stats: true
+        skip_tokenizer_init: true
+        prompt_length: 4096
+        response_length: 768
+        temperature: 1.0
+  teacher_key: data_source
+transfer_queue:
+  enable: false
+  metrics:
+    enabled: false
+    port: 0
+  backend:
+    storage_backend: SimpleStorage
+    SimpleStorage:
+      total_storage_size: 100000
+      num_data_storage_units: 8
+    MooncakeStore:
+      auto_init: false
+      metadata_server: localhost:50123
+      master_server_address: localhost:50124
+      local_hostname: localhost
+      protocol: tcp
+      global_segment_size: 4294967296
+      local_buffer_size: 1073741824
+      device_name: ''
+trainer:
+  balance_batch: true
+  total_epochs: 4
+  total_training_steps: 500
+  project_name: v2611_eval
+  experiment_name: long-history-h2-20261215
+  logger:
+  - console
+  log_val_generations: 20
+  rollout_data_dir: null
+  validation_data_dir: /home/boren/checkpoints/v2611_eval/long-history-h2-20261215/val_data_gen
+  nnodes: 1
+  n_gpus_per_node: 8
+  save_freq: 10
+  esi_redundant_time: 0
+  resume_mode: disable
+  resume_from_path: null
+  checkpoint_callback_class: recipe.phimm.agentic.trainer.ASRCheckpointCallback
+  val_before_train: false
+  val_only: true
+  test_freq: 20
+  critic_warmup: 0
+  default_hdfs_dir: az://orngwus2cresco/data/boren/outputs/v2611_eval/long-history-h2-20261215
+  del_local_ckpt_after_load: false
+  default_local_dir: /home/boren/checkpoints/v2611_eval/long-history-h2-20261215
+  max_actor_ckpt_to_keep: 2
+  max_critic_ckpt_to_keep: null
+  ray_wait_register_center_timeout: 300
+  device: cuda
+  use_v1: true
+  v1:
+    trainer_mode: sync
+    trainer_class: recipe.phimm.agentic.trainer.ASRTrainerSync
+    sync: {}
+    colocate_async:
+      num_warmup_batches: 1
+    separate_async:
+      num_warmup_batches: 1
+      parameter_sync_step: 4
+      hybrid_rollout:
+        _target_: verl.trainer.config.HybridRolloutSwitchConfig
+        enable_switch: false
+        switch_threshold_ratio: 0.4
+        adaptive_switch_threshold: true
+        switch_threshold_step_up: 0.05
+        switch_threshold_step_down: 0.03
+        switch_threshold_release_steps: 2
+        switch_cost_window_size: 3
+    sampler:
+      max_off_policy_threshold: 8
+      max_off_policy_strategy: drop
+      sync_refill_failed_groups: false
+      custom_sampler:
+        path: null
+        name: null
+      sampler_kwargs: {}
+global_profiler:
+  _target_: verl.utils.profiler.ProfilerConfig
+  tool: null
+  steps: null
+  profile_continuous_steps: false
+  save_path: outputs/profile
+  relocate_results: false
+  finish_hook_cmd: null
+  finish_hook_all_ranks: false
+  finish_hook_ranks: []
+  global_tool_config:
+    nsys:
+      _target_: verl.utils.profiler.config.NsightToolConfig
+      discrete: false
+      controller_nsight_options:
+        trace: cuda,nvtx,cublas,ucx
+        cuda-memory-usage: 'true'
+        cuda-graph-trace: graph
+      worker_nsight_options:
+        trace: cuda,nvtx,cublas,ucx
+        cuda-memory-usage: 'true'
+        cuda-graph-trace: graph
+        capture-range: cudaProfilerApi
+        capture-range-end: null
+        kill: none
+    torch_memory:
+      trace_alloc_max_entries: 100000
+      stack_depth: 32
+      context: all
+      stacks: all
+      kw_args: {}
+    precision_debugger:
+      _target_: verl.utils.profiler.config.PrecisionDebuggerToolConfig
+      config_path: null
+      steps: null
+      stages: null
+      strict: false
+skip:
+  _target_: verl.utils.skip.SkipManagerConfig
+  rollout:
+    enable: false
+    dump_dir: ~/.verl/rollout_dump
+    steps: []
+    action: cache
+  rollout_tq:
+    enable: false
+    dump_dir: ~/.verl/rollout_dump
+    steps: []
+    action: cache
+  async_rollout:
+    enable: false
+    dump_dir: ~/.verl/rollout_dump
+    steps: []
+    action: cache
+ray_kwargs:
+  ray_init:
+    num_cpus: null
+    runtime_env:
+      py_executable: null
+      env_vars:
+        VERL_USE_EXTERNAL_MODULES: hf_qwen35_audio
+        VLLM_PLUGINS: qwen35_audio
+        HF_HUB_OFFLINE: '1'
+        VLLM_SLEEP_LEVEL: '1'
+        PYTORCH_ALLOC_CONF: expandable_segments:True
+        VERL_REMOTE_CACHE_NAMESPACE: base3a-main-reproduction-20261112
+  timeline_json_file: null
+rewards:
+  val_digitsymbol_en_us:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: en-us
+      compute_eer: false
+  val_agent_en_us:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: en-us
+      compute_eer: false
+  val_agent_fr_fr:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: fr-fr
+      compute_eer: false
+  val_agent_de_de:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: de-de
+      compute_eer: false
+  val_agent_es_es:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: es-es
+      compute_eer: false
+  val_agent_es_mx:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: es-mx
+      compute_eer: false
+  val_agent_it_it:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: it-it
+      compute_eer: false
+  val_agent_ja_jp:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ja-jp
+      compute_eer: false
+  val_agent_pt_br:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: pt-br
+      compute_eer: false
+  train_librispeech:
+    path: recipe/phimm/reward/asr_vote.py
+    name: compute_score
+    reward_kwargs:
+      version: 2609
+      reduce:
+        mode: average
+        total: 2
+      measures:
+        char:
+          delta: abs
+          beta: 1.0
+          vote: delta
+          clip:
+          - -2
+          - 2
+        word:
+          delta: abs
+          beta: 1.0
+          vote: delta
+          clip:
+          - -2
+          - 2
+        word_del:
+          delta: abs
+          beta: 0.2
+          vote: delta
+          clip:
+          - -2
+          - 2
+        word_ins:
+          delta: abs
+          beta: 0.1
+          vote: delta
+          clip:
+          - -2
+          - 2
+        word_kw:
+          delta: abs
+          beta: 0.2
+          vote: delta
+          clip:
+          - -2
+          - 2
+        lang:
+          score: acc
+          beta: 0.05
+          vote: abs
+          clip:
+          - -2
+          - 2
+        fmt:
+          score: acc
+          beta: 0.05
+          vote: abs
+          clip:
+          - -2
+          - 2
+  train_aishell1_char:
+    path: recipe/phimm/reward/asr_vote.py
+    name: compute_score
+    reward_kwargs:
+      version: 2609
+      reduce:
+        mode: average
+        total: 1
+      measures:
+        char:
+          delta: abs
+          beta: 1.0
+          vote: delta
+          clip:
+          - -2
+          - 2
+        lang:
+          score: acc
+          beta: 0.05
+          vote: abs
+          clip:
+          - -2
+          - 2
+        fmt:
+          score: acc
+          beta: 0.05
+          vote: abs
+          clip:
+          - -2
+          - 2
+  val_openasr_expansion:
+    path: recipe/phimm/reward/openasr_expansion.py
+    name: openasr_expansion_eval
+    reward_kwargs:
+      version: 2609
+  val_inhouse_zh:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: zh-cn
+  val_inhouse_all:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs: {}
+  val_openasr_ml:
+    path: recipe/phimm/reward/asr_eval.py
+    name: openasr_eval
+    reward_kwargs:
+      version: 2609
+  val_openasr_en:
+    path: recipe/phimm/reward/asr_eval.py
+    name: openasr_en_eval
+    reward_kwargs:
+      version: 2609
+  val_openasr_hi_in:
+    path: recipe/phimm/reward/asr_eval.py
+    name: openasr_hi_in_eval
+    reward_kwargs:
+      version: 2609
+reward_map:
+  digitsymbol_numb3rs: val_digitsymbol_en_us
+  digitsymbol_incar: val_digitsymbol_en_us
+  agent_en_us: val_agent_en_us
+  agent_fr_fr: val_agent_fr_fr
+  agent_de_de: val_agent_de_de
+  agent_es_es: val_agent_es_es
+  agent_es_mx: val_agent_es_mx
+  agent_it_it: val_agent_it_it
+  agent_ja_jp: val_agent_ja_jp
+  agent_pt_br: val_agent_pt_br
+  monsoon_hi_in: val_openasr_hi_in
+  mixlang: val_inhouse_zh
+  earning: val_openasr_en
+  openml_bad: val_openasr_ml
+  earning_num: val_openasr_en
+  earning_chunk_verb: val_openasr_en
+  earning_chunk_lex: val_openasr_en
+  earnings_pre_chunk_verb: val_openasr_en
+  earnings_pre_chunk_lex: val_openasr_en
+  urgent2024_delta: val_openasr_en
+  earnings21_u2: val_openasr_en
+  earnings22_u2: val_openasr_en
+  coraal_u2: val_openasr_en
+  earnings22_cleaned_aa_u2: val_openasr_en
+  zh_aishell1_top500_2611r2: val_openasr_expansion
+  zh_fleurs_top500_2611r2: val_openasr_expansion
+  ls_clean: val_openasr_en
+  ls_other: val_openasr_en
+  earnings21: val_openasr_en
+  earnings22: val_openasr_en
+  coraal: val_openasr_en
+  zh_fleurs: val_openasr_expansion
+  zh_aishell1: val_openasr_expansion
+  vi_fleurs: val_openasr_expansion
+  vi_mcv: val_openasr_expansion
+  eslo_telephony_fr: val_openasr_expansion
+  accueil_ubs_fr: val_openasr_expansion
+  coraal_atl: val_openasr_en
+  coraal_dca: val_openasr_en
+  coraal_dcb: val_openasr_en
+  coraal_dta: val_openasr_en
+  coraal_les: val_openasr_en
+  coraal_prv: val_openasr_en
+  coraal_roc: val_openasr_en
+  coraal_vld: val_openasr_en
+  mixlang_fy26q2: val_inhouse_zh
+  name_val: val_openasr_en
+  voice_code_bench: val_openasr_en
+  gigaspeech_clean: val_openasr_en
+  voxpopuli-cleaned-aa: val_openasr_en
+  earnings22-cleaned-aa-chunked: val_openasr_en
+  spgispeech: val_openasr_en
+  spgispeech_clean: val_openasr_en
+  ami: val_openasr_en
+  ami_clean: val_openasr_en
+  gigaspeech: val_openasr_en
+  voxpopuli_cleaned_aa: val_openasr_en
+  earnings22_cleaned_aa: val_openasr_en
+  earnings22_cleaned_aa_chunked: val_openasr_en
+  monsoon_en_in: val_openasr_en
+  urgent2024: val_openasr_en
+  urgent2024_clean: val_openasr_en
+  de_fleurs: val_openasr_ml
+  fr_fleurs: val_openasr_ml
+  it_fleurs: val_openasr_ml
+  es_fleurs: val_openasr_ml
+  pt_fleurs: val_openasr_ml
+  de_mcv: val_openasr_ml
+  fr_mcv: val_openasr_ml
+  it_mcv: val_openasr_ml
+  es_mcv: val_openasr_ml
+  fr_mls: val_openasr_ml
+  it_mls: val_openasr_ml
+  es_mls: val_openasr_ml
+  pt_mls: val_openasr_ml
+  nl_fleurs: val_openasr_ml
+  nl_mcv: val_openasr_ml
+  nl_mls: val_openasr_ml
+  enus_conv_fy21q1: val_inhouse_all
+  enus_conv_om_fy25q3: val_inhouse_all
+  enus_dict_office_fy24q3: val_inhouse_all
+  dadk_conv_fy21q3: val_inhouse_all
+  dadk_conv_om_fy23q1: val_inhouse_all
+  dadk_dict_fy23q4: val_inhouse_all
+  huhu_conv_fy22q4: val_inhouse_all
+  huhu_conv_om_fy24q2: val_inhouse_all
+  huhu_dict_fy25q2: val_inhouse_all
+  nbno_conv_fy21q3: val_inhouse_all
+  nbno_conv_om_fy23q1: val_inhouse_all
+  nbno_dict_fy23q4: val_inhouse_all
+  nlnl_conv_fy23q2: val_inhouse_all
+  nlnl_conv_om_fy23q1: val_inhouse_all
+  nlnl_dict_fy23q4: val_inhouse_all
+  cscz_conv_fy23q2: val_inhouse_all
+  cscz_conv_om_fy24q2: val_inhouse_all
+  cscz_dict_fy24q2: val_inhouse_all
+  hiin_conversation_dtest_fy23q3_hi_in_dtest: val_inhouse_all
+  hiin_conversation_domainset_dtest_banking_entity_fy25q2_hi_in_dtest_offlinedatacollection: val_inhouse_all
+  hiin_conversation_domainset_dtest_medical_entity_fy24q1_hi_in_dtest: val_inhouse_all
+  hiin_conversation_onlinemeetings_dtest_fy24q2_hi_in: val_inhouse_all
+  hiin_dictation_dtest_l_d_fy23q2_hi_in_dtest: val_inhouse_all
+asr:
+  validation_baseline:
+    suites:
+      agent:
+        metric: dter_p_err
+        rates:
+          agent_en_us: 0.1205
+          agent_fr_fr: 0.1364
+          agent_de_de: 0.134
+          agent_es_es: 0.1111
+          agent_es_mx: 0.0899
+          agent_it_it: 0.1273
+          agent_ja_jp: 0.1134
+          agent_pt_br: 0.1372
+  context_aware:
+    enable: true
+    validation_source: generated
+    mode: text
+    prefix: null
+    max_history: 2
+    chain_size: -1
+    max_terms: -1
+    filter_common: true
+    filter_numbers: true
+    filter_fillers: true
+    common_words: []
+  validation_remote_dir: az://orngwus2cresco/data/boren/outputs/v2611_eval/long-history-h2-20261215/val_data_gen
+_openlong:
+- dataset_name: jsonl
+  val_batch_size: -1
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenASR_long_seg_presegment_30s/earnings21/test-*/data_zip.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings21
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - id
+      - language
+      - audio_path
+      - parent_audio_path
+      - seg_index
+      - n_segments
+      - seg_start
+      - seg_end
+- dataset_name: jsonl
+  val_batch_size: -1
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenASR_long_seg_presegment_30s/earnings22/test-*/data_zip.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings22
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - id
+      - language
+      - audio_path
+      - parent_audio_path
+      - seg_index
+      - n_segments
+      - seg_start
+      - seg_end
+- dataset_name: jsonl
+  val_batch_size: -1
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenASR_long_seg_presegment_30s/coraal/*/test-*/data_zip.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: coraal
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - id
+      - language
+      - audio_path
+      - parent_audio_path
+      - seg_index
+      - n_segments
+      - seg_start
+      - seg_end

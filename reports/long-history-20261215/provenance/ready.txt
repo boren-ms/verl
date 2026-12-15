@@ -1,0 +1,52 @@
+d833ca48086bc8a3cb06de953bb1e369d6fa68b7
+Python 3.12.9
+2.54.0 2.11.0+cu130
+Using Python 3.12.9 environment at: /root/.pyenv/versions/3.12.9
+Resolved 3 packages in 1.83s
+   Building verl @ file:///root/code/verl
+   Building vllm-qwen35-audio @ file:///root/code/verl/plugins/qwen35_audio
+   Building verl-phimm-asr @ file:///root/code/verl/plugins/phimm
+      Built vllm-qwen35-audio @ file:///root/code/verl/plugins/qwen35_audio
+      Built verl-phimm-asr @ file:///root/code/verl/plugins/phimm
+      Built verl @ file:///root/code/verl
+Prepared 3 packages in 3.25s
+Uninstalled 3 packages in 1ms
+Installed 3 packages in 0.69ms
+ - verl==0.10.0.dev0 (from file:///opt/verl-source)
+ + verl==0.10.0.dev0 (from file:///root/code/verl)
+ - verl-phimm-asr==0.1.0 (from file:///opt/verl-source/plugins/phimm)
+ + verl-phimm-asr==0.1.0 (from file:///root/code/verl/plugins/phimm)
+ - vllm-qwen35-audio==0.1.0 (from file:///opt/verl-source/plugins/qwen35_audio)
+ + vllm-qwen35-audio==0.1.0 (from file:///root/code/verl/plugins/qwen35_audio)
+2026-12-15 04:27:13,397	INFO cli.py:41 -- [37mJob submission server address[39m: [1mhttp://10.151.100.146:8265[22m
+2026-12-15 04:27:13,399	INFO cli.py:561 -- []
+======== Autoscaler status: 2026-12-15 04:27:12.968670 ========
+Node status
+---------------------------------------------------------------
+Active:
+ 1 node_98c3edd5009412d56a8e863776c2b8f3bddb1d0041aa5be8a1942e08
+Pending:
+ (no pending nodes)
+Recent failures:
+ (no failures)
+
+Resources
+---------------------------------------------------------------
+Total Usage:
+ 0.0/122.0 CPU
+ 0.0/8.0 GPU
+ 0B/1.93TiB memory
+ 0B/10.00GiB object_store_memory
+
+From request_resources:
+ (none)
+Pending Demands:
+ (no resource demands)
+0, NVIDIA H100 80GB HBM3, 0 %, 1 MiB
+1, NVIDIA H100 80GB HBM3, 0 %, 1 MiB
+2, NVIDIA H100 80GB HBM3, 0 %, 1 MiB
+3, NVIDIA H100 80GB HBM3, 0 %, 1 MiB
+4, NVIDIA H100 80GB HBM3, 0 %, 1 MiB
+5, NVIDIA H100 80GB HBM3, 0 %, 1 MiB
+6, NVIDIA H100 80GB HBM3, 0 %, 1 MiB
+7, NVIDIA H100 80GB HBM3, 0 %, 1 MiB

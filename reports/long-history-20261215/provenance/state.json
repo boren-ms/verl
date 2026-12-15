@@ -1,0 +1,34 @@
+{
+  "source_base": "7d12df4cccb7ef8c3403960878320ba2030cd6f9",
+  "source_snapshot": "d833ca48086bc8a3cb06de953bb1e369d6fa68b7",
+  "branch": "exp/longform-long-history",
+  "pool": "long-history-n1-critical",
+  "node": "dh110-r105-node-02",
+  "pool_created_utc": "2026-12-15T04:25:26.895Z",
+  "gpu_count": 8,
+  "budget_gpu_hours": 40,
+  "projected_gpu_hours": 34,
+  "eta_utc": "2026-12-15T09:00:00Z",
+  "checkpoint": "az://orngwus2cresco/data/boren/outputs/v2611/longform_asr/v2d_eurs_step1400_hf",
+  "variants": {
+    "H2": 2,
+    "H4": 4,
+    "H8": 8,
+    "Hall": 1000000
+  },
+  "jobs": {
+    "H2": "long-history-h2-20261215",
+    "H4": "long-history-h4-20261215",
+    "H8": "long-history-h8-20261215",
+    "Hall": "long-history-hall-20261215"
+  },
+  "submission_snapshots": {
+    "H2": "d833ca48086bc8a3cb06de953bb1e369d6fa68b7",
+    "H4": "d5100eea0e2521f357c66ec6a70e408ef27d2ec9",
+    "H8": "7bf7e19b1c2bb67f11adcee5b4aad1622cf17de0",
+    "Hall": "d3f423a7cdaa6fc6e17c0fa5bf64a945bd0b39e3"
+  },
+  "scorer_commit": "bbd5f52d3",
+  "scorer_scope_zh": "冻结三份 HF normalizer 源文件，仅用于实验离线打分；不修改训练及当前 online scorer。",
+  "annotation_zh": "按此前 E6 每档 36 分钟、四档 19.2 GPU 时，加约 75% 初始化与长上下文余量，预计 34 GPU 时；硬上限 40 GPU 时。"
+}
