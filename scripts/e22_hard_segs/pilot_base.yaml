@@ -1,0 +1,47 @@
+defaults:
+  - /v2611_dev/v2_release/remax_v2s3a_v4a@_global_
+  - _self_
+
+hydra:
+  searchpath:
+    - file:///root/code/verl/plugins/phimm/src/recipe/phimm/config
+
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4a/global_step_2289/qwen_hf/
+  actor:
+    data_loader_seed: 20261215
+    fsdp_config:
+      seed: 20261215
+    optim:
+      lr: 2.4e-7
+      lr_scheduler_type: constant
+      min_lr_ratio: 1.0
+  ref:
+    fsdp_config:
+      seed: 20261215
+  rollout:
+    seed: 20261215
+
+data:
+  seed: 20261215
+  shuffle: false
+
+asr:
+  expected_training_rows: 293048
+  expected_training_steps: 300
+
+trainer:
+  experiment_name: e22_pilot_c_20261215
+  project_name: v2611
+  total_epochs: 1
+  total_training_steps: 300
+  nnodes: 1
+  n_gpus_per_node: 8
+  test_freq: 100
+  save_freq: 100
+  val_before_train: false
+  val_only: false
+  resume_mode: disable
+  resume_from_path: null
+  logger: [console, wandb]
