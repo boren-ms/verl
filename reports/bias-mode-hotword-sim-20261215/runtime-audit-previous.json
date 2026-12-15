@@ -1,0 +1,28 @@
+{
+  "python": "3.12.9",
+  "nltk": "3.9.2",
+  "transformers": "5.7.0",
+  "wordfreq": "3.1.1",
+  "rapidfuzz": "3.14.3",
+  "affinity": [
+    120
+  ],
+  "nice": 19,
+  "cuda_visible_devices": "",
+  "files": {
+    "/tmp/dynamic-hotword-rules-v2-20261215/nltk_data/taggers/averaged_perceptron_tagger_eng/averaged_perceptron_tagger_eng.classes.json": "d152ffa69d45b8357276341a3d592c6c025911d52ec0d9068d4f382560dd48b6",
+    "/tmp/dynamic-hotword-rules-v2-20261215/nltk_data/taggers/averaged_perceptron_tagger_eng/averaged_perceptron_tagger_eng.weights.json": "789e8e35f6fac656d9b7eccea29ba4e8a137cbb5b525dd31f39e4291a9e80832",
+    "/tmp/dynamic-hotword-rules-v2-20261215/nltk_data/taggers/averaged_perceptron_tagger_eng/averaged_perceptron_tagger_eng.tagdict.json": "4c713731cb06727736962bc8cd94ad919217a040e76691059af99bc0c2c9c246",
+    "/tmp/dynamic-hotword-rules-v2-20261215/nltk_data/corpora/wordnet.zip": "cbda5ea6eef7f36a97a43d4a75f85e07fccbb4f23657d27b4ccbc93e2646ab59",
+    "/tmp/dynamic-hotword-rules-v2-20261215/nltk_data/taggers/averaged_perceptron_tagger_eng.zip": "6025f530624335c67d6547d44757b357b4e79bae030a0383e9887a92c1718f0b",
+    "/tmp/hotword-route-20261215/tokenizer/merges.txt": "a9d356d7bdf1ef4949e3e748e95b8e10ad9d4e2e838eddc38a0a7b6b94d1db8d",
+    "/tmp/hotword-route-20261215/tokenizer/vocab.json": "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003",
+    "/tmp/hotword-route-20261215/tokenizer/tokenizer_config.json": "49e2b6e395f959f077f1e992b338919c0d4a9732fc6e613995e06557f843500c",
+    "/tmp/hotword-route-20261215/tokenizer/tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+    "/tmp/hotword-route-20261215/legacy_normalizer/english_abbreviations.py": "c54e6c37649c1a878630d11ccc96fac7c578f11b937cf01b9d93a38db77bd3a0",
+    "/tmp/hotword-route-20261215/legacy_normalizer/normalizer.py": "87e1945dab7d7c3c491588dfffcf81924063cbc5839775e72bf2276d3606a3a6",
+    "/tmp/hotword-route-20261215/legacy_normalizer/__init__.py": "b64c7c50b7e34c0a66e9593533f3ac2fabd0ed6fb7e37e92cef8269564b2f061",
+    "/tmp/hotword-route-20261215/legacy_normalizer/hf_english_normalizer.py": "68441469a80a2de038badac297d46df0e20b678daaa95e737968964b6a175689"
+  },
+  "checkpoint_directory_listing": []
+}

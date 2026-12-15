@@ -1,0 +1,18 @@
+test_capitalized_phrase_is_not_also_unigrams (__main__.ExistingBiasTests.test_capitalized_phrase_is_not_also_unigrams) ... ok
+test_direct_bias_terms_agree_with_observe (__main__.ExistingBiasTests.test_direct_bias_terms_agree_with_observe) ... ok
+test_empty_response_expires_history (__main__.ExistingBiasTests.test_empty_response_expires_history) ... ok
+test_exact_rendering_and_mutually_exclusive_text (__main__.ExistingBiasTests.test_exact_rendering_and_mutually_exclusive_text) ... ok
+test_no_title_alias_expansion (__main__.ExistingBiasTests.test_no_title_alias_expansion) ... ok
+test_numbers_and_fillers_are_filtered (__main__.ExistingBiasTests.test_numbers_and_fillers_are_filtered) ... ok
+test_recent_surface_wins_after_normalized_dedup (__main__.ExistingBiasTests.test_recent_surface_wins_after_normalized_dedup) ... ok
+test_simulation_excludes_current_and_expires_exact_window (__main__.ExistingBiasTests.test_simulation_excludes_current_and_expires_exact_window) ... ok
+test_term_cap_is_recent_first (__main__.ExistingBiasTests.test_term_cap_is_recent_first) ... ok
+test_tokenizer_matches_transformers (__main__.ExistingBiasTests.test_tokenizer_matches_transformers) ... <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+<frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 4.958s
+
+OK
+sys:1: DeprecationWarning: builtin type swigvarlink has no __module__ attribute

@@ -1,0 +1,2222 @@
+{
+  "状态": "通过",
+  "源码SHA256": "47ae104b674736236296e2fffc0e33e500fdbd0cf884b26132d142443f4e3a17",
+  "最大表来源": [
+    {
+      "suite": "eer",
+      "scope": "v3/medical",
+      "setting": "R2",
+      "recording": "fd76bb87-8221-4b73-9d36-c6e3510a3743",
+      "segment": 17,
+      "tokens": 368,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/medical",
+      "setting": "R4",
+      "recording": "e30fe507-a28a-4328-83af-39d6ea753287",
+      "segment": 21,
+      "tokens": 414,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/medical",
+      "setting": "bias-H2-T-1",
+      "recording": "fe12e598-24f2-45a4-b3eb-cb5da6a3819a",
+      "segment": 2,
+      "tokens": 290,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/medical",
+      "setting": "bias-H2-T50",
+      "recording": "b02dfe10-66ae-4fe9-bb12-921b769f5428",
+      "segment": 2,
+      "tokens": 211,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/medical",
+      "setting": "bias-H2-T100",
+      "recording": "fe12e598-24f2-45a4-b3eb-cb5da6a3819a",
+      "segment": 2,
+      "tokens": 290,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/medical",
+      "setting": "bias-H2-T200",
+      "recording": "fe12e598-24f2-45a4-b3eb-cb5da6a3819a",
+      "segment": 2,
+      "tokens": 290,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/medical",
+      "setting": "bias-H4-T-1",
+      "recording": "1e26cc0a-1137-42c4-9814-567674dacbe6",
+      "segment": 4,
+      "tokens": 483,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/medical",
+      "setting": "bias-H4-T50",
+      "recording": "2f365d9f-04d8-4a77-b59c-33cdb64f5801",
+      "segment": 7,
+      "tokens": 217,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/medical",
+      "setting": "bias-H4-T100",
+      "recording": "fd76bb87-8221-4b73-9d36-c6e3510a3743",
+      "segment": 6,
+      "tokens": 398,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/medical",
+      "setting": "bias-H4-T200",
+      "recording": "1e26cc0a-1137-42c4-9814-567674dacbe6",
+      "segment": 4,
+      "tokens": 483,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/medical",
+      "setting": "bias-H1000-T-1",
+      "recording": "62cc1d39-8978-4f6e-b4ed-2c150118c58d",
+      "segment": 21,
+      "tokens": 1398,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/medical",
+      "setting": "bias-H1000-T50",
+      "recording": "2f365d9f-04d8-4a77-b59c-33cdb64f5801",
+      "segment": 7,
+      "tokens": 217,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/medical",
+      "setting": "bias-H1000-T100",
+      "recording": "2f365d9f-04d8-4a77-b59c-33cdb64f5801",
+      "segment": 6,
+      "tokens": 408,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/medical",
+      "setting": "bias-H1000-T200",
+      "recording": "2f365d9f-04d8-4a77-b59c-33cdb64f5801",
+      "segment": 12,
+      "tokens": 781,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3",
+      "setting": "R2",
+      "recording": "aee58127-f487-45b2-aa17-1c778e21bef4",
+      "segment": 144,
+      "tokens": 1098,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3",
+      "setting": "R4",
+      "recording": "aee58127-f487-45b2-aa17-1c778e21bef4",
+      "segment": 144,
+      "tokens": 1268,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3",
+      "setting": "bias-H2-T-1",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 14,
+      "tokens": 343,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3",
+      "setting": "bias-H2-T50",
+      "recording": "b55a5568-a689-46e3-9390-be67801402bf",
+      "segment": 3,
+      "tokens": 213,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3",
+      "setting": "bias-H2-T100",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 14,
+      "tokens": 343,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3",
+      "setting": "bias-H2-T200",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 14,
+      "tokens": 343,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3",
+      "setting": "bias-H4-T-1",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 17,
+      "tokens": 605,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3",
+      "setting": "bias-H4-T50",
+      "recording": "34f53e15-7845-3553-b1ed-c7e37eee3167",
+      "segment": 15,
+      "tokens": 232,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3",
+      "setting": "bias-H4-T100",
+      "recording": "fd76bb87-8221-4b73-9d36-c6e3510a3743",
+      "segment": 6,
+      "tokens": 398,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3",
+      "setting": "bias-H4-T200",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 17,
+      "tokens": 605,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3",
+      "setting": "bias-H1000-T-1",
+      "recording": "aee58127-f487-45b2-aa17-1c778e21bef4",
+      "segment": 144,
+      "tokens": 4407,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3",
+      "setting": "bias-H1000-T50",
+      "recording": "34f53e15-7845-3553-b1ed-c7e37eee3167",
+      "segment": 15,
+      "tokens": 232,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3",
+      "setting": "bias-H1000-T100",
+      "recording": "34f53e15-7845-3553-b1ed-c7e37eee3167",
+      "segment": 15,
+      "tokens": 409,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3",
+      "setting": "bias-H1000-T200",
+      "recording": "2f365d9f-04d8-4a77-b59c-33cdb64f5801",
+      "segment": 12,
+      "tokens": 781,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/shiproom",
+      "setting": "R2",
+      "recording": "36aa26c1-2974-4703-aa49-f688fef6dcd0",
+      "segment": 144,
+      "tokens": 918,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/shiproom",
+      "setting": "R4",
+      "recording": "36aa26c1-2974-4703-aa49-f688fef6dcd0",
+      "segment": 144,
+      "tokens": 1089,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/shiproom",
+      "setting": "bias-H2-T-1",
+      "recording": "210d3d05-4643-4915-9cfc-02beebc006a7",
+      "segment": 41,
+      "tokens": 175,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/shiproom",
+      "setting": "bias-H2-T50",
+      "recording": "210d3d05-4643-4915-9cfc-02beebc006a7",
+      "segment": 41,
+      "tokens": 175,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/shiproom",
+      "setting": "bias-H2-T100",
+      "recording": "210d3d05-4643-4915-9cfc-02beebc006a7",
+      "segment": 41,
+      "tokens": 175,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/shiproom",
+      "setting": "bias-H2-T200",
+      "recording": "210d3d05-4643-4915-9cfc-02beebc006a7",
+      "segment": 41,
+      "tokens": 175,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/shiproom",
+      "setting": "bias-H4-T-1",
+      "recording": "210d3d05-4643-4915-9cfc-02beebc006a7",
+      "segment": 40,
+      "tokens": 292,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/shiproom",
+      "setting": "bias-H4-T50",
+      "recording": "6e6ca724-9886-4c66-b892-43d4e176ba66",
+      "segment": 65,
+      "tokens": 188,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/shiproom",
+      "setting": "bias-H4-T100",
+      "recording": "210d3d05-4643-4915-9cfc-02beebc006a7",
+      "segment": 40,
+      "tokens": 292,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/shiproom",
+      "setting": "bias-H4-T200",
+      "recording": "210d3d05-4643-4915-9cfc-02beebc006a7",
+      "segment": 40,
+      "tokens": 292,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/shiproom",
+      "setting": "bias-H1000-T-1",
+      "recording": "36aa26c1-2974-4703-aa49-f688fef6dcd0",
+      "segment": 144,
+      "tokens": 3907,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/shiproom",
+      "setting": "bias-H1000-T50",
+      "recording": "6e6ca724-9886-4c66-b892-43d4e176ba66",
+      "segment": 67,
+      "tokens": 189,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/shiproom",
+      "setting": "bias-H1000-T100",
+      "recording": "6e6ca724-9886-4c66-b892-43d4e176ba66",
+      "segment": 67,
+      "tokens": 363,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/shiproom",
+      "setting": "bias-H1000-T200",
+      "recording": "36aa26c1-2974-4703-aa49-f688fef6dcd0",
+      "segment": 62,
+      "tokens": 709,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/banking",
+      "setting": "R2",
+      "recording": "514a8762-388e-4ce5-af4d-d037ee1d3394",
+      "segment": 20,
+      "tokens": 373,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/banking",
+      "setting": "R4",
+      "recording": "5d36c2f1-e158-49c9-afb6-c0964ec27186",
+      "segment": 15,
+      "tokens": 467,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/banking",
+      "setting": "bias-H2-T-1",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 14,
+      "tokens": 343,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/banking",
+      "setting": "bias-H2-T50",
+      "recording": "b55a5568-a689-46e3-9390-be67801402bf",
+      "segment": 3,
+      "tokens": 213,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/banking",
+      "setting": "bias-H2-T100",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 14,
+      "tokens": 343,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/banking",
+      "setting": "bias-H2-T200",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 14,
+      "tokens": 343,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/banking",
+      "setting": "bias-H4-T-1",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 17,
+      "tokens": 605,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/banking",
+      "setting": "bias-H4-T50",
+      "recording": "b55a5568-a689-46e3-9390-be67801402bf",
+      "segment": 3,
+      "tokens": 213,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/banking",
+      "setting": "bias-H4-T100",
+      "recording": "514a8762-388e-4ce5-af4d-d037ee1d3394",
+      "segment": 17,
+      "tokens": 381,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/banking",
+      "setting": "bias-H4-T200",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 17,
+      "tokens": 605,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/banking",
+      "setting": "bias-H1000-T-1",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 20,
+      "tokens": 1688,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/banking",
+      "setting": "bias-H1000-T50",
+      "recording": "b55a5568-a689-46e3-9390-be67801402bf",
+      "segment": 3,
+      "tokens": 213,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/banking",
+      "setting": "bias-H1000-T100",
+      "recording": "b55a5568-a689-46e3-9390-be67801402bf",
+      "segment": 5,
+      "tokens": 406,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/banking",
+      "setting": "bias-H1000-T200",
+      "recording": "b55a5568-a689-46e3-9390-be67801402bf",
+      "segment": 11,
+      "tokens": 750,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/meetings",
+      "setting": "R2",
+      "recording": "34f53e15-7845-3553-b1ed-c7e37eee3167",
+      "segment": 66,
+      "tokens": 811,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/meetings",
+      "setting": "R4",
+      "recording": "34f53e15-7845-3553-b1ed-c7e37eee3167",
+      "segment": 66,
+      "tokens": 1004,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/meetings",
+      "setting": "bias-H2-T-1",
+      "recording": "ff8c14fe-abf0-340c-a82a-0019545c3b6f",
+      "segment": 13,
+      "tokens": 263,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/meetings",
+      "setting": "bias-H2-T50",
+      "recording": "6d7c0434-0753-33e5-be07-a19f2509aea7",
+      "segment": 8,
+      "tokens": 209,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/meetings",
+      "setting": "bias-H2-T100",
+      "recording": "ff8c14fe-abf0-340c-a82a-0019545c3b6f",
+      "segment": 13,
+      "tokens": 263,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/meetings",
+      "setting": "bias-H2-T200",
+      "recording": "ff8c14fe-abf0-340c-a82a-0019545c3b6f",
+      "segment": 13,
+      "tokens": 263,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/meetings",
+      "setting": "bias-H4-T-1",
+      "recording": "ff8c14fe-abf0-340c-a82a-0019545c3b6f",
+      "segment": 20,
+      "tokens": 473,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/meetings",
+      "setting": "bias-H4-T50",
+      "recording": "34f53e15-7845-3553-b1ed-c7e37eee3167",
+      "segment": 15,
+      "tokens": 232,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/meetings",
+      "setting": "bias-H4-T100",
+      "recording": "ff8c14fe-abf0-340c-a82a-0019545c3b6f",
+      "segment": 17,
+      "tokens": 395,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/meetings",
+      "setting": "bias-H4-T200",
+      "recording": "ff8c14fe-abf0-340c-a82a-0019545c3b6f",
+      "segment": 20,
+      "tokens": 473,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/meetings",
+      "setting": "bias-H1000-T-1",
+      "recording": "ebf9ce68-594a-31b5-9cb9-0994377ecb58",
+      "segment": 81,
+      "tokens": 3321,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/meetings",
+      "setting": "bias-H1000-T50",
+      "recording": "34f53e15-7845-3553-b1ed-c7e37eee3167",
+      "segment": 15,
+      "tokens": 232,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/meetings",
+      "setting": "bias-H1000-T100",
+      "recording": "34f53e15-7845-3553-b1ed-c7e37eee3167",
+      "segment": 15,
+      "tokens": 409,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/meetings",
+      "setting": "bias-H1000-T200",
+      "recording": "34f53e15-7845-3553-b1ed-c7e37eee3167",
+      "segment": 20,
+      "tokens": 775,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/product",
+      "setting": "R2",
+      "recording": "aee58127-f487-45b2-aa17-1c778e21bef4",
+      "segment": 144,
+      "tokens": 1098,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/product",
+      "setting": "R4",
+      "recording": "aee58127-f487-45b2-aa17-1c778e21bef4",
+      "segment": 144,
+      "tokens": 1268,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/product",
+      "setting": "bias-H2-T-1",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 25,
+      "tokens": 195,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/product",
+      "setting": "bias-H2-T50",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 25,
+      "tokens": 189,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/product",
+      "setting": "bias-H2-T100",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 25,
+      "tokens": 195,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/product",
+      "setting": "bias-H2-T200",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 25,
+      "tokens": 195,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/product",
+      "setting": "bias-H4-T-1",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 18,
+      "tokens": 315,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/product",
+      "setting": "bias-H4-T50",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 143,
+      "tokens": 192,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/product",
+      "setting": "bias-H4-T100",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 18,
+      "tokens": 315,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/product",
+      "setting": "bias-H4-T200",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 18,
+      "tokens": 315,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/product",
+      "setting": "bias-H1000-T-1",
+      "recording": "aee58127-f487-45b2-aa17-1c778e21bef4",
+      "segment": 144,
+      "tokens": 4407,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/product",
+      "setting": "bias-H1000-T50",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 143,
+      "tokens": 192,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/product",
+      "setting": "bias-H1000-T100",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 31,
+      "tokens": 366,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/product",
+      "setting": "bias-H1000-T200",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 40,
+      "tokens": 711,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/medical",
+      "setting": "R2",
+      "recording": "fd76bb87-8221-4b73-9d36-c6e3510a3743",
+      "segment": 17,
+      "tokens": 375,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/medical",
+      "setting": "R4",
+      "recording": "fd76bb87-8221-4b73-9d36-c6e3510a3743",
+      "segment": 17,
+      "tokens": 420,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/medical",
+      "setting": "bias-H2-T-1",
+      "recording": "fe12e598-24f2-45a4-b3eb-cb5da6a3819a",
+      "segment": 2,
+      "tokens": 290,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/medical",
+      "setting": "bias-H2-T50",
+      "recording": "b45ac059-78a2-4dbf-b4ac-31e0540860e9",
+      "segment": 8,
+      "tokens": 211,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/medical",
+      "setting": "bias-H2-T100",
+      "recording": "fe12e598-24f2-45a4-b3eb-cb5da6a3819a",
+      "segment": 2,
+      "tokens": 290,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/medical",
+      "setting": "bias-H2-T200",
+      "recording": "fe12e598-24f2-45a4-b3eb-cb5da6a3819a",
+      "segment": 2,
+      "tokens": 290,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/medical",
+      "setting": "bias-H4-T-1",
+      "recording": "1e26cc0a-1137-42c4-9814-567674dacbe6",
+      "segment": 4,
+      "tokens": 483,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/medical",
+      "setting": "bias-H4-T50",
+      "recording": "2f365d9f-04d8-4a77-b59c-33cdb64f5801",
+      "segment": 5,
+      "tokens": 218,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/medical",
+      "setting": "bias-H4-T100",
+      "recording": "fd76bb87-8221-4b73-9d36-c6e3510a3743",
+      "segment": 6,
+      "tokens": 399,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/medical",
+      "setting": "bias-H4-T200",
+      "recording": "1e26cc0a-1137-42c4-9814-567674dacbe6",
+      "segment": 4,
+      "tokens": 483,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/medical",
+      "setting": "bias-H1000-T-1",
+      "recording": "62cc1d39-8978-4f6e-b4ed-2c150118c58d",
+      "segment": 21,
+      "tokens": 1377,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/medical",
+      "setting": "bias-H1000-T50",
+      "recording": "2f365d9f-04d8-4a77-b59c-33cdb64f5801",
+      "segment": 5,
+      "tokens": 218,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/medical",
+      "setting": "bias-H1000-T100",
+      "recording": "2f365d9f-04d8-4a77-b59c-33cdb64f5801",
+      "segment": 6,
+      "tokens": 410,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/medical",
+      "setting": "bias-H1000-T200",
+      "recording": "2f365d9f-04d8-4a77-b59c-33cdb64f5801",
+      "segment": 12,
+      "tokens": 784,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A",
+      "setting": "R2",
+      "recording": "aee58127-f487-45b2-aa17-1c778e21bef4",
+      "segment": 144,
+      "tokens": 1139,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A",
+      "setting": "R4",
+      "recording": "aee58127-f487-45b2-aa17-1c778e21bef4",
+      "segment": 144,
+      "tokens": 1325,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A",
+      "setting": "bias-H2-T-1",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 14,
+      "tokens": 346,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A",
+      "setting": "bias-H2-T50",
+      "recording": "b55a5568-a689-46e3-9390-be67801402bf",
+      "segment": 3,
+      "tokens": 214,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A",
+      "setting": "bias-H2-T100",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 14,
+      "tokens": 346,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A",
+      "setting": "bias-H2-T200",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 14,
+      "tokens": 346,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A",
+      "setting": "bias-H4-T-1",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 17,
+      "tokens": 605,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A",
+      "setting": "bias-H4-T50",
+      "recording": "34f53e15-7845-3553-b1ed-c7e37eee3167",
+      "segment": 15,
+      "tokens": 225,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A",
+      "setting": "bias-H4-T100",
+      "recording": "fd76bb87-8221-4b73-9d36-c6e3510a3743",
+      "segment": 6,
+      "tokens": 399,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A",
+      "setting": "bias-H4-T200",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 17,
+      "tokens": 605,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A",
+      "setting": "bias-H1000-T-1",
+      "recording": "aee58127-f487-45b2-aa17-1c778e21bef4",
+      "segment": 144,
+      "tokens": 4407,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A",
+      "setting": "bias-H1000-T50",
+      "recording": "34f53e15-7845-3553-b1ed-c7e37eee3167",
+      "segment": 15,
+      "tokens": 225,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A",
+      "setting": "bias-H1000-T100",
+      "recording": "2f365d9f-04d8-4a77-b59c-33cdb64f5801",
+      "segment": 6,
+      "tokens": 410,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A",
+      "setting": "bias-H1000-T200",
+      "recording": "2f365d9f-04d8-4a77-b59c-33cdb64f5801",
+      "segment": 12,
+      "tokens": 784,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/banking",
+      "setting": "R2",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 20,
+      "tokens": 390,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/banking",
+      "setting": "R4",
+      "recording": "b55a5568-a689-46e3-9390-be67801402bf",
+      "segment": 17,
+      "tokens": 469,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/banking",
+      "setting": "bias-H2-T-1",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 14,
+      "tokens": 346,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/banking",
+      "setting": "bias-H2-T50",
+      "recording": "b55a5568-a689-46e3-9390-be67801402bf",
+      "segment": 3,
+      "tokens": 214,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/banking",
+      "setting": "bias-H2-T100",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 14,
+      "tokens": 346,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/banking",
+      "setting": "bias-H2-T200",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 14,
+      "tokens": 346,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/banking",
+      "setting": "bias-H4-T-1",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 17,
+      "tokens": 605,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/banking",
+      "setting": "bias-H4-T50",
+      "recording": "b55a5568-a689-46e3-9390-be67801402bf",
+      "segment": 3,
+      "tokens": 214,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/banking",
+      "setting": "bias-H4-T100",
+      "recording": "8afd4bd8-2e77-4630-862e-85ba49d71267",
+      "segment": 14,
+      "tokens": 383,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/banking",
+      "setting": "bias-H4-T200",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 17,
+      "tokens": 605,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/banking",
+      "setting": "bias-H1000-T-1",
+      "recording": "545b5db7-73fa-431e-a4a2-5393995fe3ed",
+      "segment": 20,
+      "tokens": 1700,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/banking",
+      "setting": "bias-H1000-T50",
+      "recording": "b55a5568-a689-46e3-9390-be67801402bf",
+      "segment": 3,
+      "tokens": 214,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/banking",
+      "setting": "bias-H1000-T100",
+      "recording": "b55a5568-a689-46e3-9390-be67801402bf",
+      "segment": 5,
+      "tokens": 406,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/banking",
+      "setting": "bias-H1000-T200",
+      "recording": "b55a5568-a689-46e3-9390-be67801402bf",
+      "segment": 11,
+      "tokens": 753,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/product",
+      "setting": "R2",
+      "recording": "aee58127-f487-45b2-aa17-1c778e21bef4",
+      "segment": 144,
+      "tokens": 1139,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/product",
+      "setting": "R4",
+      "recording": "aee58127-f487-45b2-aa17-1c778e21bef4",
+      "segment": 144,
+      "tokens": 1325,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/product",
+      "setting": "bias-H2-T-1",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 25,
+      "tokens": 195,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/product",
+      "setting": "bias-H2-T50",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 25,
+      "tokens": 189,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/product",
+      "setting": "bias-H2-T100",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 25,
+      "tokens": 195,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/product",
+      "setting": "bias-H2-T200",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 25,
+      "tokens": 195,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/product",
+      "setting": "bias-H4-T-1",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 18,
+      "tokens": 314,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/product",
+      "setting": "bias-H4-T50",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 143,
+      "tokens": 194,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/product",
+      "setting": "bias-H4-T100",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 18,
+      "tokens": 314,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/product",
+      "setting": "bias-H4-T200",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 18,
+      "tokens": 314,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/product",
+      "setting": "bias-H1000-T-1",
+      "recording": "aee58127-f487-45b2-aa17-1c778e21bef4",
+      "segment": 144,
+      "tokens": 4407,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/product",
+      "setting": "bias-H1000-T50",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 143,
+      "tokens": 194,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/product",
+      "setting": "bias-H1000-T100",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 143,
+      "tokens": 367,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/product",
+      "setting": "bias-H1000-T200",
+      "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+      "segment": 40,
+      "tokens": 710,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/meetings",
+      "setting": "R2",
+      "recording": "34f53e15-7845-3553-b1ed-c7e37eee3167",
+      "segment": 66,
+      "tokens": 782,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/meetings",
+      "setting": "R4",
+      "recording": "34f53e15-7845-3553-b1ed-c7e37eee3167",
+      "segment": 66,
+      "tokens": 989,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/meetings",
+      "setting": "bias-H2-T-1",
+      "recording": "ff8c14fe-abf0-340c-a82a-0019545c3b6f",
+      "segment": 13,
+      "tokens": 267,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/meetings",
+      "setting": "bias-H2-T50",
+      "recording": "ff8c14fe-abf0-340c-a82a-0019545c3b6f",
+      "segment": 16,
+      "tokens": 210,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/meetings",
+      "setting": "bias-H2-T100",
+      "recording": "ff8c14fe-abf0-340c-a82a-0019545c3b6f",
+      "segment": 13,
+      "tokens": 267,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/meetings",
+      "setting": "bias-H2-T200",
+      "recording": "ff8c14fe-abf0-340c-a82a-0019545c3b6f",
+      "segment": 13,
+      "tokens": 267,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/meetings",
+      "setting": "bias-H4-T-1",
+      "recording": "ff8c14fe-abf0-340c-a82a-0019545c3b6f",
+      "segment": 20,
+      "tokens": 476,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/meetings",
+      "setting": "bias-H4-T50",
+      "recording": "34f53e15-7845-3553-b1ed-c7e37eee3167",
+      "segment": 15,
+      "tokens": 225,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/meetings",
+      "setting": "bias-H4-T100",
+      "recording": "ff8c14fe-abf0-340c-a82a-0019545c3b6f",
+      "segment": 17,
+      "tokens": 396,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/meetings",
+      "setting": "bias-H4-T200",
+      "recording": "ff8c14fe-abf0-340c-a82a-0019545c3b6f",
+      "segment": 20,
+      "tokens": 476,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/meetings",
+      "setting": "bias-H1000-T-1",
+      "recording": "ebf9ce68-594a-31b5-9cb9-0994377ecb58",
+      "segment": 81,
+      "tokens": 3321,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/meetings",
+      "setting": "bias-H1000-T50",
+      "recording": "34f53e15-7845-3553-b1ed-c7e37eee3167",
+      "segment": 15,
+      "tokens": 225,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/meetings",
+      "setting": "bias-H1000-T100",
+      "recording": "34f53e15-7845-3553-b1ed-c7e37eee3167",
+      "segment": 16,
+      "tokens": 403,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/meetings",
+      "setting": "bias-H1000-T200",
+      "recording": "34f53e15-7845-3553-b1ed-c7e37eee3167",
+      "segment": 16,
+      "tokens": 771,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/shiproom",
+      "setting": "R2",
+      "recording": "36aa26c1-2974-4703-aa49-f688fef6dcd0",
+      "segment": 144,
+      "tokens": 947,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/shiproom",
+      "setting": "R4",
+      "recording": "36aa26c1-2974-4703-aa49-f688fef6dcd0",
+      "segment": 144,
+      "tokens": 1122,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/shiproom",
+      "setting": "bias-H2-T-1",
+      "recording": "210d3d05-4643-4915-9cfc-02beebc006a7",
+      "segment": 41,
+      "tokens": 175,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/shiproom",
+      "setting": "bias-H2-T50",
+      "recording": "210d3d05-4643-4915-9cfc-02beebc006a7",
+      "segment": 41,
+      "tokens": 175,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/shiproom",
+      "setting": "bias-H2-T100",
+      "recording": "210d3d05-4643-4915-9cfc-02beebc006a7",
+      "segment": 41,
+      "tokens": 175,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/shiproom",
+      "setting": "bias-H2-T200",
+      "recording": "210d3d05-4643-4915-9cfc-02beebc006a7",
+      "segment": 41,
+      "tokens": 175,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/shiproom",
+      "setting": "bias-H4-T-1",
+      "recording": "210d3d05-4643-4915-9cfc-02beebc006a7",
+      "segment": 40,
+      "tokens": 296,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/shiproom",
+      "setting": "bias-H4-T50",
+      "recording": "65446d73-cd58-4070-a229-930a1e38ef0c",
+      "segment": 64,
+      "tokens": 193,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/shiproom",
+      "setting": "bias-H4-T100",
+      "recording": "210d3d05-4643-4915-9cfc-02beebc006a7",
+      "segment": 40,
+      "tokens": 296,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/shiproom",
+      "setting": "bias-H4-T200",
+      "recording": "210d3d05-4643-4915-9cfc-02beebc006a7",
+      "segment": 40,
+      "tokens": 296,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/shiproom",
+      "setting": "bias-H1000-T-1",
+      "recording": "36aa26c1-2974-4703-aa49-f688fef6dcd0",
+      "segment": 144,
+      "tokens": 3880,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/shiproom",
+      "setting": "bias-H1000-T50",
+      "recording": "65446d73-cd58-4070-a229-930a1e38ef0c",
+      "segment": 64,
+      "tokens": 193,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/shiproom",
+      "setting": "bias-H1000-T100",
+      "recording": "6e6ca724-9886-4c66-b892-43d4e176ba66",
+      "segment": 48,
+      "tokens": 362,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "eer",
+      "scope": "A/shiproom",
+      "setting": "bias-H1000-T200",
+      "recording": "36aa26c1-2974-4703-aa49-f688fef6dcd0",
+      "segment": 62,
+      "tokens": 710,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings21",
+      "setting": "R2",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00000-of-00010/audio/2.wav",
+      "segment": 215,
+      "tokens": 1456,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings21",
+      "setting": "R4",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00000-of-00010/audio/2.wav",
+      "segment": 216,
+      "tokens": 2002,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings21",
+      "setting": "bias-H2-T-1",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00008-of-00010/audio/0.wav",
+      "segment": 25,
+      "tokens": 302,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings21",
+      "setting": "bias-H2-T50",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00003-of-00010/audio/4.wav",
+      "segment": 25,
+      "tokens": 214,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings21",
+      "setting": "bias-H2-T100",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00008-of-00010/audio/0.wav",
+      "segment": 25,
+      "tokens": 302,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings21",
+      "setting": "bias-H2-T200",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00008-of-00010/audio/0.wav",
+      "segment": 25,
+      "tokens": 302,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings21",
+      "setting": "bias-H4-T-1",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00008-of-00010/audio/0.wav",
+      "segment": 25,
+      "tokens": 498,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings21",
+      "setting": "bias-H4-T50",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00004-of-00010/audio/2.wav",
+      "segment": 36,
+      "tokens": 223,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings21",
+      "setting": "bias-H4-T100",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00003-of-00010/audio/4.wav",
+      "segment": 27,
+      "tokens": 391,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings21",
+      "setting": "bias-H4-T200",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00008-of-00010/audio/0.wav",
+      "segment": 25,
+      "tokens": 498,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings21",
+      "setting": "bias-H1000-T-1",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00000-of-00010/audio/2.wav",
+      "segment": 216,
+      "tokens": 6261,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings21",
+      "setting": "bias-H1000-T50",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00004-of-00010/audio/2.wav",
+      "segment": 36,
+      "tokens": 223,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings21",
+      "setting": "bias-H1000-T100",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00003-of-00010/audio/4.wav",
+      "segment": 26,
+      "tokens": 414,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings21",
+      "setting": "bias-H1000-T200",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00003-of-00010/audio/4.wav",
+      "segment": 26,
+      "tokens": 793,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "OpenLong",
+      "setting": "R2",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00010-of-00028/audio/0.wav",
+      "segment": 205,
+      "tokens": 2152,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "OpenLong",
+      "setting": "R4",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00010-of-00028/audio/0.wav",
+      "segment": 205,
+      "tokens": 2596,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "OpenLong",
+      "setting": "bias-H2-T-1",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00008-of-00010/audio/0.wav",
+      "segment": 25,
+      "tokens": 302,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "OpenLong",
+      "setting": "bias-H2-T50",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00009-of-00028/audio/2.wav",
+      "segment": 7,
+      "tokens": 215,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "OpenLong",
+      "setting": "bias-H2-T100",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00008-of-00010/audio/0.wav",
+      "segment": 25,
+      "tokens": 302,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "OpenLong",
+      "setting": "bias-H2-T200",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00008-of-00010/audio/0.wav",
+      "segment": 25,
+      "tokens": 302,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "OpenLong",
+      "setting": "bias-H4-T-1",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00008-of-00010/audio/0.wav",
+      "segment": 25,
+      "tokens": 498,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "OpenLong",
+      "setting": "bias-H4-T50",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00009-of-00028/audio/2.wav",
+      "segment": 6,
+      "tokens": 248,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "OpenLong",
+      "setting": "bias-H4-T100",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00010-of-00028/audio/0.wav",
+      "segment": 17,
+      "tokens": 407,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "OpenLong",
+      "setting": "bias-H4-T200",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings21/test-00008-of-00010/audio/0.wav",
+      "segment": 25,
+      "tokens": 498,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "OpenLong",
+      "setting": "bias-H1000-T-1",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00010-of-00028/audio/0.wav",
+      "segment": 206,
+      "tokens": 7572,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "OpenLong",
+      "setting": "bias-H1000-T50",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00009-of-00028/audio/2.wav",
+      "segment": 6,
+      "tokens": 248,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "OpenLong",
+      "setting": "bias-H1000-T100",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00025-of-00028/audio/1.wav",
+      "segment": 8,
+      "tokens": 439,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "OpenLong",
+      "setting": "bias-H1000-T200",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00009-of-00028/audio/2.wav",
+      "segment": 16,
+      "tokens": 803,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings22",
+      "setting": "R2",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00010-of-00028/audio/0.wav",
+      "segment": 205,
+      "tokens": 2152,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings22",
+      "setting": "R4",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00010-of-00028/audio/0.wav",
+      "segment": 205,
+      "tokens": 2596,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings22",
+      "setting": "bias-H2-T-1",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00001-of-00028/audio/2.wav",
+      "segment": 19,
+      "tokens": 276,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings22",
+      "setting": "bias-H2-T50",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00009-of-00028/audio/2.wav",
+      "segment": 7,
+      "tokens": 215,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings22",
+      "setting": "bias-H2-T100",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00001-of-00028/audio/2.wav",
+      "segment": 19,
+      "tokens": 276,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings22",
+      "setting": "bias-H2-T200",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00001-of-00028/audio/2.wav",
+      "segment": 19,
+      "tokens": 276,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings22",
+      "setting": "bias-H4-T-1",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00001-of-00028/audio/2.wav",
+      "segment": 19,
+      "tokens": 478,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings22",
+      "setting": "bias-H4-T50",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00009-of-00028/audio/2.wav",
+      "segment": 6,
+      "tokens": 248,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings22",
+      "setting": "bias-H4-T100",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00010-of-00028/audio/0.wav",
+      "segment": 17,
+      "tokens": 407,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings22",
+      "setting": "bias-H4-T200",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00001-of-00028/audio/2.wav",
+      "segment": 19,
+      "tokens": 478,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings22",
+      "setting": "bias-H1000-T-1",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00010-of-00028/audio/0.wav",
+      "segment": 206,
+      "tokens": 7572,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings22",
+      "setting": "bias-H1000-T50",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00009-of-00028/audio/2.wav",
+      "segment": 6,
+      "tokens": 248,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings22",
+      "setting": "bias-H1000-T100",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00025-of-00028/audio/1.wav",
+      "segment": 8,
+      "tokens": 439,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings22",
+      "setting": "bias-H1000-T200",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/earnings22/test-00009-of-00028/audio/2.wav",
+      "segment": 16,
+      "tokens": 803,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "coraal",
+      "setting": "R2",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/coraal/DCB/test-00019-of-00030/audio/0.wav",
+      "segment": 151,
+      "tokens": 1444,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "coraal",
+      "setting": "R4",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/coraal/DCB/test-00014-of-00030/audio/0.wav",
+      "segment": 149,
+      "tokens": 1906,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "coraal",
+      "setting": "bias-H2-T-1",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/coraal/DCA/test-00017-of-00022/audio/0.wav",
+      "segment": 52,
+      "tokens": 212,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "coraal",
+      "setting": "bias-H2-T50",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/coraal/DCB/test-00015-of-00030/audio/0.wav",
+      "segment": 50,
+      "tokens": 195,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "coraal",
+      "setting": "bias-H2-T100",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/coraal/DCA/test-00017-of-00022/audio/0.wav",
+      "segment": 52,
+      "tokens": 212,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "coraal",
+      "setting": "bias-H2-T200",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/coraal/DCA/test-00017-of-00022/audio/0.wav",
+      "segment": 52,
+      "tokens": 212,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "coraal",
+      "setting": "bias-H4-T-1",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/coraal/DCB/test-00015-of-00030/audio/0.wav",
+      "segment": 47,
+      "tokens": 356,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "coraal",
+      "setting": "bias-H4-T50",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/coraal/ATL/test-00000-of-00006/audio/2.wav",
+      "segment": 30,
+      "tokens": 210,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "coraal",
+      "setting": "bias-H4-T100",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/coraal/DCB/test-00015-of-00030/audio/0.wav",
+      "segment": 47,
+      "tokens": 356,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "coraal",
+      "setting": "bias-H4-T200",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/coraal/DCB/test-00015-of-00030/audio/0.wav",
+      "segment": 47,
+      "tokens": 356,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "coraal",
+      "setting": "bias-H1000-T-1",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/coraal/DCB/test-00009-of-00030/audio/1.wav",
+      "segment": 181,
+      "tokens": 5065,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "coraal",
+      "setting": "bias-H1000-T50",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/coraal/ROC/test-00008-of-00009/audio/1.wav",
+      "segment": 102,
+      "tokens": 212,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "coraal",
+      "setting": "bias-H1000-T100",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/coraal/DCB/test-00014-of-00030/audio/0.wav",
+      "segment": 127,
+      "tokens": 396,
+      "状态": "来源与原生prompt一致"
+    },
+    {
+      "suite": "openlong",
+      "scope": "coraal",
+      "setting": "bias-H1000-T200",
+      "recording": "az://orngwus2cresco/data/boren/data/openasr_long_jsonl/coraal/ROC/test-00008-of-00009/audio/1.wav",
+      "segment": 102,
+      "tokens": 760,
+      "状态": "来源与原生prompt一致"
+    }
+  ],
+  "基线回归": [
+    {
+      "suite": "eer",
+      "scope": "v3/medical",
+      "rule": "R2",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/medical",
+      "rule": "R4",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "v3",
+      "rule": "R2",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "v3",
+      "rule": "R4",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/shiproom",
+      "rule": "R2",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/shiproom",
+      "rule": "R4",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/banking",
+      "rule": "R2",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/banking",
+      "rule": "R4",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/meetings",
+      "rule": "R2",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/meetings",
+      "rule": "R4",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/product",
+      "rule": "R2",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "v3/product",
+      "rule": "R4",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "A/medical",
+      "rule": "R2",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "A/medical",
+      "rule": "R4",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "A",
+      "rule": "R2",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "A",
+      "rule": "R4",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "A/banking",
+      "rule": "R2",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "A/banking",
+      "rule": "R4",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "A/product",
+      "rule": "R2",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "A/product",
+      "rule": "R4",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "A/meetings",
+      "rule": "R2",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "A/meetings",
+      "rule": "R4",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "A/shiproom",
+      "rule": "R2",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "eer",
+      "scope": "A/shiproom",
+      "rule": "R4",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings21",
+      "rule": "R2",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings21",
+      "rule": "R4",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "openlong",
+      "scope": "OpenLong",
+      "rule": "R2",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "openlong",
+      "scope": "OpenLong",
+      "rule": "R4",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings22",
+      "rule": "R2",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "openlong",
+      "scope": "earnings22",
+      "rule": "R4",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "openlong",
+      "scope": "coraal",
+      "rule": "R2",
+      "匹配字段数": 13
+    },
+    {
+      "suite": "openlong",
+      "scope": "coraal",
+      "rule": "R4",
+      "匹配字段数": 13
+    }
+  ],
+  "tokenizer文件": {
+    "merges.txt": "a9d356d7bdf1ef4949e3e748e95b8e10ad9d4e2e838eddc38a0a7b6b94d1db8d",
+    "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+    "tokenizer_config.json": "49e2b6e395f959f077f1e992b338919c0d4a9732fc6e613995e06557f843500c",
+    "vocab.json": "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003"
+  }
+}

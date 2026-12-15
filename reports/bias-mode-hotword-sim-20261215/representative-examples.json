@@ -1,0 +1,342 @@
+[
+  {
+    "direction": "bias_only",
+    "dataset": "v3/medical",
+    "recording": "b02dfe10-66ae-4fe9-bb12-921b769f5428",
+    "segment": 7,
+    "entity_index": 79,
+    "reference": "patients",
+    "support": [
+      [
+        "patients",
+        "patients"
+      ]
+    ],
+    "source_segment": 4,
+    "source_text": "You know, it's very true. No two patients are the same. You know, they come with different, you know, comorbid diseases, different social circumstances, you know, on top of their tumors, which is which are often genetically unique. So it's so important as we move forward in the treatment of this disease that we tailor each treatment to each individual patient, their personal circumstances, their medical circumstances, and their tumor biology. I think personalized medicine is a goal in the treatment of oncology overall. And and you know, myeloma is no exception. As I mentioned, you know, every patient has unique genetic factors in their tumor that determine their prognosis, their",
+    "reason": "普通小写内容词不在 COMMON_WORDS 中，bias 直接保留；R4 未将此前词形收入表"
+  },
+  {
+    "direction": "bias_only",
+    "dataset": "v3/medical",
+    "recording": "cb9d9956-a4a0-4916-9bca-998b418953eb",
+    "segment": 7,
+    "entity_index": 65,
+    "reference": "decay",
+    "support": [
+      [
+        "decay",
+        "decay"
+      ]
+    ],
+    "source_segment": 4,
+    "source_text": "also called dry mouth, becomes an issue due to hormonal changes. And as we know, saliva is crucial to teeth health. And I have another scary stat. Nearly one in five adults 65 and older have lost all of their teeth. I mean, that is that's staggering. Dr. Kaplan, clearly decay is a huge concern. What more can you tell us about that? Just like our bones, our teeth lose density over time and this can lead to decay and wear them down. And tooth decay is damage to a tooth surface or enamel and this is caused by plaque acids.",
+    "reason": "普通小写内容词不在 COMMON_WORDS 中，bias 直接保留；R4 未将此前词形收入表"
+  },
+  {
+    "direction": "bias_only",
+    "dataset": "v3/medical",
+    "recording": "2f365d9f-04d8-4a77-b59c-33cdb64f5801",
+    "segment": 7,
+    "entity_index": 54,
+    "reference": "diagnosis",
+    "support": [
+      [
+        "diagnosis",
+        "diagnosis"
+      ]
+    ],
+    "source_segment": 2,
+    "source_text": "And then you realize later it's not. It's something else masquerading. You've done all the wrong tests. It and that's what rheumatologists are for. That's why we have rheumatologists is so they can take apart those sort of those challenging cases. So it is it is difficult. If it wasn't difficult, you know, we wouldn't have delays to diagnosis and I probably wouldn't have a job, you know, talking on podcasts and stuff. So it is it is difficult. It's it it does require a lot of time and practice and seeing these patients to really get into it. So definitely definitely refer out to rheumatology as as able really.",
+    "reason": "普通小写内容词不在 COMMON_WORDS 中，bias 直接保留；R4 未将此前词形收入表"
+  },
+  {
+    "direction": "bias_only",
+    "dataset": "v3/medical",
+    "recording": "2306551b-2303-4db2-8041-535971ed1711",
+    "segment": 4,
+    "entity_index": 40,
+    "reference": "infection",
+    "support": [
+      [
+        "infection",
+        "infection"
+      ]
+    ],
+    "source_segment": 3,
+    "source_text": "what the bone's like and how bad is the infection. Is it worse than it looked like it was? And then other procedures that might need to go along with that is what I'm saying. In my day, we were told never to place an implant in someone who smokes a cigarette. You know, there were a lot of other cautions given to us. That doesn't seem to be the case today. What what what what is the success rate of implants and what what patients seem to have problems with with implants? The loss of the implant, implantitis, which is bone loss and essentially a form of gum disease or breakdown of the supporting tissues around the implant. That's possible. How much of that do you see? For sure.",
+    "reason": "普通小写内容词不在 COMMON_WORDS 中，bias 直接保留；R4 未将此前词形收入表"
+  },
+  {
+    "direction": "bias_only",
+    "dataset": "v3/medical",
+    "recording": "2306551b-2303-4db2-8041-535971ed1711",
+    "segment": 6,
+    "entity_index": 52,
+    "reference": "patient",
+    "support": [
+      [
+        "patient",
+        "patient"
+      ]
+    ],
+    "source_segment": 5,
+    "source_text": "And that is the person who's placing the implant should be also doing the restoration. They should be doing it from start to finish. Totally. I I I agree. I think what makes a good implantologist makes a good dentist is knowing what to do when things go awry. Going to your part, there's there's gonna be a lot of reasons why an implant fails and some of it is a systemic issue with a patient that we just don't know and everybody heals differently. Sometimes it's",
+    "reason": "普通小写内容词不在 COMMON_WORDS 中，bias 直接保留；R4 未将此前词形收入表"
+  },
+  {
+    "direction": "bias_only",
+    "dataset": "v3/banking",
+    "recording": "56013f30-f924-4835-bdac-5b70440fe0d8",
+    "segment": 4,
+    "entity_index": 25,
+    "reference": "lending",
+    "support": [
+      [
+        "lending",
+        "lending"
+      ]
+    ],
+    "source_segment": 2,
+    "source_text": "merchants and the lending partners who actually provide the loan that's behind buy now pay later, which is not what we do.",
+    "reason": "普通小写内容词不在 COMMON_WORDS 中，bias 直接保留；R4 未将此前词形收入表"
+  },
+  {
+    "direction": "bias_only",
+    "dataset": "v3/medical",
+    "recording": "0dbe5ccb-e065-447e-823b-237fd6fbfa9e",
+    "segment": 4,
+    "entity_index": 29,
+    "reference": "genes",
+    "support": [
+      [
+        "genes",
+        "genes"
+      ]
+    ],
+    "source_segment": 1,
+    "source_text": "We thought in the 1980s and 90s that we knew what the genes that cause cancer were about. They had played roles in certain signaling pathways in the cell. That's true, but it turned out there were vast classes of genes we were missing. And if you looked at a lot of tumors and you read out their whole DNA and you started correlating where the mutations were, you could find whole new classes of genes based on those mutations.",
+    "reason": "普通小写内容词不在 COMMON_WORDS 中，bias 直接保留；R4 未将此前词形收入表"
+  },
+  {
+    "direction": "bias_only",
+    "dataset": "v3/medical",
+    "recording": "bd2773db-5830-45d9-8280-55b1ec9ee84c",
+    "segment": 17,
+    "entity_index": 108,
+    "reference": "joints",
+    "support": [
+      [
+        "joints",
+        "joints"
+      ]
+    ],
+    "source_segment": 10,
+    "source_text": "things as well, you know, duration, onset. If someone's if someone's fallen down the stairs, they might have pain in multiple joints, but that's probably not a rheumatology condition. They've just fallen down the stairs. So there there are onset things as well that can help guide you, and we can come to talk about those a bit more detail as well.",
+    "reason": "普通小写内容词不在 COMMON_WORDS 中，bias 直接保留；R4 未将此前词形收入表"
+  },
+  {
+    "direction": "bias_only",
+    "dataset": "v3/medical",
+    "recording": "67f228dd-2962-43d9-8cc0-4b977430cee7",
+    "segment": 6,
+    "entity_index": 18,
+    "reference": "fertility",
+    "support": [
+      [
+        "fertility",
+        "fertility"
+      ]
+    ],
+    "source_segment": 5,
+    "source_text": "And I think you I think Doctor, you bring a good point about different pathways to parenthood because there's a lot of times in the black community if you hear you tell someone, hey, we're struggling with infertility, they'll say just adopt typically because the only thing they know typically they'll say, well, just adopt. And I think it comes the education piece to our family, ourselves and the community to talk about these other pathways to",
+    "reason": "普通小写内容词不在 COMMON_WORDS 中，bias 直接保留；R4 未将此前词形收入表"
+  },
+  {
+    "direction": "bias_only",
+    "dataset": "v3/medical",
+    "recording": "c9a711ac-9b14-42e5-856c-b5514f30dc63",
+    "segment": 11,
+    "entity_index": 98,
+    "reference": "muscle",
+    "support": [
+      [
+        "muscle",
+        "muscle"
+      ]
+    ],
+    "source_segment": 10,
+    "source_text": "smaller instruments. I guess I'm stating the obvious here, but I'll let you do it more eloquently. This has got to create a difference in recovery time. Oh yes, it's it's it's it's really surprising to me how quickly partial knees can get over this. They have pain certainly for a few days after a partial knee that where they'll need some medication, but they don't have to do formal physical therapy because we haven't scarred up the muscle up here and we haven't removed",
+    "reason": "普通小写内容词不在 COMMON_WORDS 中，bias 直接保留；R4 未将此前词形收入表"
+  },
+  {
+    "direction": "R4_only",
+    "dataset": "v3/medical",
+    "recording": "383412b6-4555-4fd2-bfab-43d7f7eeaddd",
+    "segment": 6,
+    "entity_index": 11,
+    "reference": "doctor schlegel",
+    "support": [
+      [
+        "dr schlegel",
+        "Dr. Schlegel"
+      ]
+    ],
+    "source_segment": 0,
+    "source_text": "We don't outwardly show that emotion, but we need it. And I don't think I how I don't think I realized how much I needed that support until years down the road and even having our organization and having to speak with other fathers and just the visual cues. We may not speak with each other, but just visual contact and to know that someone is there that's suffering the same way you did and has a level of understanding. So it is, I think Dr. Schlegel mentioned from the medical aspect, we're like the the forgotten component, but from the emotional side,",
+    "reason": "R4 保留头衔短语并提供 dr→doctor 别名；bias 无此通用变体"
+  },
+  {
+    "direction": "R4_only",
+    "dataset": "v3/medical",
+    "recording": "a9e21915-a509-488f-b0a6-6f42d62dc75a",
+    "segment": 10,
+    "entity_index": 71,
+    "reference": "matt",
+    "support": [
+      [
+        "matt",
+        "Matt"
+      ]
+    ],
+    "source_segment": 9,
+    "source_text": "Great. Thanks, Fung. So building on that concept, you know, from your perspective, delivery being a big issue, I think one other issue that the field is dealing with that you alluded to is the ability to insert large segments of DNA. So it's not just gene knockout, it's also gene insertion. And I want to transition to Matt Porteous here, who who's done quite a bit of of work on that concept. You know, the company that he recently founded, Graphite Bio, using a combination of",
+    "reason": "bias 合并大写短语，不额外发射 Matt 单词/人名别名"
+  },
+  {
+    "direction": "R4_only",
+    "dataset": "v3/product",
+    "recording": "86f83876-5941-4913-bf33-b8d2f9208f86",
+    "segment": 52,
+    "entity_index": 16,
+    "reference": "aaron",
+    "support": [
+      [
+        "aaron's",
+        "Aaron's"
+      ]
+    ],
+    "source_segment": 3,
+    "source_text": "And we're also planning to committed to leverage OpenAI release to design and validate our North Star stack, including Skyman, AML, and Singularity. We have lots of topics to discuss, but today we just have three topics. Ding is going to go over the commitment tier pricing update with everybody, and Aaron's going to talk about PRR Plus, and Greg is going to talk about the secrets of Vanguard.",
+    "reason": "bias 去标点得到 Aarons，不做名词所有格去 s"
+  },
+  {
+    "direction": "R4_only",
+    "dataset": "v3/medical",
+    "recording": "8a6969e1-62b6-43e3-b5d5-d08e7e843e3b",
+    "segment": 12,
+    "entity_index": 80,
+    "reference": "doctor mobin master",
+    "support": [
+      [
+        "dr mobin master",
+        "Dr. Mobin Master"
+      ]
+    ],
+    "source_segment": 8,
+    "source_text": "We started doing MRI scans on those with persistent swelling. Due to the hydrophilic nature of filler, filler signal on MRI is white, similar to the signal for water, and its presence is clearly delineated on MRI. What we found was a real eye-opener. We had many cases where we saw filler lasting from 2 to 12 years on MRI. In this interview, I spoke to Dr. Mobin Master, who performed these MRI scans, about his findings.",
+    "reason": "R4 保留头衔短语并提供 dr→doctor 别名；bias 无此通用变体"
+  },
+  {
+    "direction": "R4_only",
+    "dataset": "v3/medical",
+    "recording": "8a6969e1-62b6-43e3-b5d5-d08e7e843e3b",
+    "segment": 18,
+    "entity_index": 131,
+    "reference": "mobin",
+    "support": [
+      [
+        "mobin",
+        "Mobin"
+      ]
+    ],
+    "source_segment": 8,
+    "source_text": "We started doing MRI scans on those with persistent swelling. Due to the hydrophilic nature of filler, filler signal on MRI is white, similar to the signal for water, and its presence is clearly delineated on MRI. What we found was a real eye-opener. We had many cases where we saw filler lasting from 2 to 12 years on MRI. In this interview, I spoke to Dr. Mobin Master, who performed these MRI scans, about his findings.",
+    "reason": "bias 只保留大写短语 Mobin Master，没有 Mobin 单词"
+  },
+  {
+    "direction": "R4_only",
+    "dataset": "v3/medical",
+    "recording": "cd9a88c0-12b5-4ea7-afc0-c2d0e37abe4b",
+    "segment": 12,
+    "entity_index": 68,
+    "reference": "doctor neinstein",
+    "support": [
+      [
+        "dr neinstein",
+        "Dr. Neinstein"
+      ]
+    ],
+    "source_segment": 0,
+    "source_text": "breast cancer reconstruction. So the principles are the same. The anatomy and sometimes patient expectations change a little bit of how we're doing the procedure, but these are well-established plastic surgery principles. Just the application is a little bit different, right? That's exactly right. And so Dr. Neinstein, Dr. Chidi touched on this, but the BBL recovery has a reputation for being just a little bit intense. So would you describe that recovery process? Yeah, for sure. So I think it's one of the driving factors in many of my patients in New York City, busy active people, is downtime. So",
+    "reason": "R4 保留头衔短语并提供 dr→doctor 别名；bias 无此通用变体"
+  },
+  {
+    "direction": "R4_only",
+    "dataset": "v3/medical",
+    "recording": "fde169cf-baa9-4401-8a28-2786d679886d",
+    "segment": 4,
+    "entity_index": 35,
+    "reference": "doctor",
+    "support": [
+      [
+        "dr",
+        "Dr"
+      ]
+    ],
+    "source_segment": 2,
+    "source_text": "Thank you, Travis. Well, Sebastian, if you would give us a bit of your professional background, tell us what it is that you do, your area of expertise, and then Dr. Hahlgren, if you would do the same. Sure. So I'm an I'm actually originally I was a lawyer turned entrepreneur. I I co-founded Scene Health in 2014 as a Johns Hopkins spinout, and our mission was to create a technology platform to help people take their medication properly. So you may you may know this, but in every in in every single hospital in the United States, all doses of all medications are delivered under direct observation. It means a person",
+    "reason": "R4 保留头衔短语并提供 dr→doctor 别名；bias 无此通用变体"
+  },
+  {
+    "direction": "R4_only",
+    "dataset": "v3/medical",
+    "recording": "5e376dfd-c0ef-4ce2-99d2-ae2e00864601",
+    "segment": 10,
+    "entity_index": 54,
+    "reference": "doctor jampolis",
+    "support": [
+      [
+        "dr jampolis",
+        "Dr. Jampolis"
+      ]
+    ],
+    "source_segment": 5,
+    "source_text": "She's having a hard time. So Dr. Jampolis, clearly Miranda has a propensity to put on weight. You know, there are plenty of other 11-year-olds who eat everything in sight and they're rail thin. Right. So acknowledging that you obviously did a full exam, sent blood work on Miranda because you're worried, I'm worried, I think everyone here is worried. Where are things at with her health right now? They're not good. And and you know, both the parents are diabetic. So what I found, you know, already is that she is",
+    "reason": "R4 保留头衔短语并提供 dr→doctor 别名；bias 无此通用变体"
+  },
+  {
+    "direction": "R4_only",
+    "dataset": "v3/medical",
+    "recording": "50d23c33-c8fd-495f-8d3f-c7d9ebd868ed",
+    "segment": 3,
+    "entity_index": 30,
+    "reference": "brad",
+    "support": [
+      [
+        "brad",
+        "Brad"
+      ]
+    ],
+    "source_segment": 0,
+    "source_text": "Hi, welcome to another episode of Talking with Docs. I'm Dr. Brad Weening. And I'm Dr. Paul Zalzal. And I'm Dr. John Haverstock. Doctor? Doctor. Doctor. Doctor. Supposed to say doctor. Doctor. Doctor. So today on our episode, we have a guest speaker who's going to talk to us about shoulders, a very, very common problem that we're going to try to get to the bottom of today. So John, we're talking about rotator cuff. Yeah. Very common problem. Super common problem. Okay. Let me tell you the format. We basically go with like the three Ws. What is it? Yeah. What does it do? What can go wrong with it? Yeah. That's actually one W. Yeah. And then what can we do about it? Okay.",
+    "reason": "bias 合并大写短语，不额外发射 Brad 单词/人名别名"
+  },
+  {
+    "direction": "R4_only",
+    "dataset": "v3/medical",
+    "recording": "67f228dd-2962-43d9-8cc0-4b977430cee7",
+    "segment": 5,
+    "entity_index": 16,
+    "reference": "doctor hammond",
+    "support": [
+      [
+        "dr hammond",
+        "Dr. Hammond"
+      ]
+    ],
+    "source_segment": 0,
+    "source_text": "You're there's no one size fit all. There's no one pathway, no one road to parenthood, to motherhood, to fatherhood. Getting that information out there. I never thought in a million years this would be my journey. And so what are some of the, I know you mentioned early on, but there's adoption, right, Dr. Hammond? And gestational carrier, explain that cause I, I, I it's it's different from surrogacy, correct? Well, so.",
+    "reason": "R4 保留头衔短语并提供 dr→doctor 别名；bias 无此通用变体"
+  }
+]
