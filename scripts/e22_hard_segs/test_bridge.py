@@ -38,7 +38,7 @@ class BridgeTests(unittest.TestCase):
         row = {"n_err": 0, "n_ref": 1, "n_sub": None, "n_del": None, "n_ins": None,
                "asr_detail": {"reward_model": {"ground_truth": "hello"}, "segment_outputs": ["hello"]}}
         with patch("scripts.e22_hard_segs.bridge_audit.get_hyp_text", return_value="hello"):
-            result = corpus_counts({"recording": row})
+            result = corpus_counts({"recording": row}, workers=1)
         self.assertIsNone(result["stored_dsi"])
         self.assertEqual(result["stored_dsi_rows"], 0)
         self.assertEqual(result["rescored_dsi"]["n_err"], 0)
@@ -47,10 +47,18 @@ class BridgeTests(unittest.TestCase):
         row = {"n_err": 1, "n_ref": 2,
                "asr_detail": {"reward_model": {"ground_truth": "hello"}, "segment_outputs": ["hello"]}}
         with patch("scripts.e22_hard_segs.bridge_audit.get_hyp_text", return_value="hello"):
-            result = corpus_counts({"recording": row})
+            result = corpus_counts({"recording": row}, workers=1)
         self.assertEqual(result["official"]["n_ref"], 2)
         self.assertEqual(result["rescored_dsi"]["n_ref"], 1)
         self.assertEqual(result["rescoring_reference_count_mismatch_rows"], 1)
+
+    def test_two_process_counts_match_serial_counts(self):
+        row = {"n_err": 1, "n_ref": 1,
+               "asr_detail": {"reward_model": {"ground_truth": "hello"}, "segment_outputs": [""]}}
+        population = {str(index): row for index in range(4)}
+        serial = corpus_counts(population, workers=1)
+        self.assertEqual(serial, corpus_counts(population, workers=2))
+        self.assertEqual(serial["rescored_dsi"]["n_del"], 4)
 
 
 if __name__ == "__main__":

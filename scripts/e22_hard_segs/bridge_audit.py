@@ -4,9 +4,13 @@ import hashlib
 import io
 import json
 import math
+import multiprocessing
 import re
 import statistics
+import time
 from collections import Counter, defaultdict
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 
 import blobfile as bf
@@ -170,7 +174,14 @@ def loaded(path):
     return result
 
 
-def corpus_counts(population):
+def rescore_counts(row):
+    info = detail(row)
+    result = measure_openasr_en_wer(get_hyp_text(info["segment_outputs"], version=2609),
+                                  info["reward_model"]["ground_truth"])
+    return {key: result[key] for key in ("n_err", "n_ref", "n_sub", "n_del", "n_ins")}
+
+
+def corpus_counts(population, workers=4):
     official = Counter()
     stored_dsi = Counter()
     stored_dsi_rows = 0
@@ -179,20 +190,19 @@ def corpus_counts(population):
     rescored_parent_errors = []
     rescored_parent_references = []
     reference_count_mismatches = 0
-    for row in population.values():
-        info = detail(row)
-        ground_truth = info["reward_model"]["ground_truth"]
-        hypothesis = get_hyp_text(info["segment_outputs"], version=2609)
-        result = measure_openasr_en_wer(hypothesis, ground_truth)
-        official.update({"n_err": row["n_err"], "n_ref": row["n_ref"]})
-        if all(isinstance(row.get(key), (int, float)) for key in ("n_sub", "n_del", "n_ins")):
-            stored_dsi.update({key: row[key] for key in ("n_sub", "n_del", "n_ins")})
-            stored_dsi_rows += 1
-        rescored.update({key: result[key] for key in ("n_err", "n_ref", "n_sub", "n_del", "n_ins")})
-        rescored_parent_errors.append(result["n_err"])
-        rescored_parent_references.append(result["n_ref"])
-        reference_count_mismatches += result["n_ref"] != row["n_ref"]
-        mismatches += result["n_err"] != row["n_err"] or result["n_ref"] != row["n_ref"]
+    context = ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn")) if workers > 1 else nullcontext()
+    with context as executor:
+        results = executor.map(rescore_counts, population.values(), chunksize=4) if executor else map(rescore_counts, population.values())
+        for row, result in zip(population.values(), results, strict=True):
+            official.update({"n_err": row["n_err"], "n_ref": row["n_ref"]})
+            if all(isinstance(row.get(key), (int, float)) for key in ("n_sub", "n_del", "n_ins")):
+                stored_dsi.update({key: row[key] for key in ("n_sub", "n_del", "n_ins")})
+                stored_dsi_rows += 1
+            rescored.update(result)
+            rescored_parent_errors.append(result["n_err"])
+            rescored_parent_references.append(result["n_ref"])
+            reference_count_mismatches += result["n_ref"] != row["n_ref"]
+            mismatches += result["n_err"] != row["n_err"] or result["n_ref"] != row["n_ref"]
     return {"official": dict(official), "rescored_dsi": dict(rescored), "rescoring_mismatch_rows": mismatches,
             "rescored_parent_errors": rescored_parent_errors,
             "rescored_parent_references": rescored_parent_references,
@@ -246,6 +256,9 @@ def bridge_audit():
                  "changed_parent_outputs": sum(detail(baseline[key])["segment_outputs"] !=
                                                detail(candidate[key])["segment_outputs"] for key in keys)}
         report["datasets"][source] = audit
+        partial = WORK / "bridge-audit.partial.json"
+        partial.write_text(json.dumps(report, ensure_ascii=False, indent=2))
+        publish(partial)
         if source == "earnings22":
             earnings = baseline
         print("桥接完成", source, json.dumps(audit, ensure_ascii=False), flush=True)
@@ -256,9 +269,9 @@ def bridge_audit():
         current_samples = sum(bootstrap[source][1] for source in sources) / len(sources)
         report[label] = {"baseline_wer": reference, "candidate_wer": current, "relative_gain": 1 - current / reference,
                          "relative_gain_ci95": np.quantile(1 - current_samples / reference_samples, [.025, .975]).tolist()}
-    metadata_and_bound(earnings, report["datasets"]["earnings22"]["baseline"])
     (WORK / "bridge-audit.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
     publish(WORK / "bridge-audit.json")
+    metadata_and_bound(earnings, report["datasets"]["earnings22"]["baseline"])
 
 
 def metadata_and_bound(earnings, baseline_counts):
@@ -314,9 +327,25 @@ def metadata_and_bound(earnings, baseline_counts):
     publish(WORK / "company-regions-and-deletion-bound.json")
 
 
+def wait_for_submission(submission):
+    while True:
+        try:
+            state = json.loads((WORK / "status.json").read_text())["jobs"].get(submission)
+        except (FileNotFoundError, json.JSONDecodeError):
+            time.sleep(1)
+            continue
+        if state == "succeeded":
+            return
+        if state in ("failed", "stopped"):
+            raise RuntimeError((submission, state))
+        time.sleep(10)
+
+
 def main():
-    hard_audit()
+    wait_for_submission("e22-bridge-step0-20261215")
     bridge_audit()
+    wait_for_submission("e22-bridge-hard-20261215")
+    hard_audit()
 
 
 if __name__ == "__main__":
