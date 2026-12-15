@@ -1,0 +1,129 @@
+# @package data.val_data
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/agent_dtest_20261213_v1/en-US/Agent_DTEST_FY26Q1_en-US_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+    locale: en-US
+  post_process:
+    add_field:
+      fields:
+        data_source: agent_en_us
+        prompt: Transcribe the audio clip into text.<audio>
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - entity_transcription
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/agent_dtest_20261213_v1/fr-FR/Agent_DTEST_FY26Q1_fr-FR_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: French
+    lang_hint: true
+    locale: fr-FR
+  post_process:
+    add_field:
+      fields:
+        data_source: agent_fr_fr
+        prompt: Transcribe the audio clip into text.<audio>
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - entity_transcription
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/agent_dtest_20261213_v1/de-DE/Agent_DTEST_FY26Q3_de-DE_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: German
+    lang_hint: true
+    locale: de-DE
+  post_process:
+    add_field:
+      fields:
+        data_source: agent_de_de
+        prompt: Transcribe the audio clip into text.<audio>
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - entity_transcription
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/agent_dtest_20261213_v1/es-ES/Agent_DTEST_FY26Q3_es-ES_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Spanish
+    lang_hint: true
+    locale: es-ES
+  post_process:
+    add_field:
+      fields:
+        data_source: agent_es_es
+        prompt: Transcribe the audio clip into text.<audio>
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - entity_transcription
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/agent_dtest_20261213_v1/es-MX/Agent_DTEST_FY26Q3_es-MX_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Spanish
+    lang_hint: true
+    locale: es-MX
+  post_process:
+    add_field:
+      fields:
+        data_source: agent_es_mx
+        prompt: Transcribe the audio clip into text.<audio>
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - entity_transcription
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/agent_dtest_20261213_v1/it-IT/Agent_DTEST_FY26Q3_it-IT_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Italian
+    lang_hint: true
+    locale: it-IT
+  post_process:
+    add_field:
+      fields:
+        data_source: agent_it_it
+        prompt: Transcribe the audio clip into text.<audio>
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - entity_transcription
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/agent_dtest_20261213_v1/ja-JP/Agent_DTEST_FY26Q3_ja-JP_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Japanese
+    lang_hint: true
+    locale: ja-JP
+  post_process:
+    add_field:
+      fields:
+        data_source: agent_ja_jp
+        prompt: Transcribe the audio clip into text.<audio>
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - entity_transcription
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/agent_dtest_20261213_v1/pt-BR/Agent_DTEST_FY26Q3_pt-BR_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: Portuguese
+    lang_hint: true
+    locale: pt-BR
+  post_process:
+    add_field:
+      fields:
+        data_source: agent_pt_br
+        prompt: Transcribe the audio clip into text.<audio>
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - entity_transcription

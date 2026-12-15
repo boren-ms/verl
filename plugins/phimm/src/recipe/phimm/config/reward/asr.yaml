@@ -2,6 +2,54 @@
 # Shared scorer presets; reward_map selects them by data_source in either mode.
 
 rewards:
+  val_agent_en_us:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: en-us
+      compute_eer: false
+  val_agent_fr_fr:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: fr-fr
+      compute_eer: false
+  val_agent_de_de:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: de-de
+      compute_eer: false
+  val_agent_es_es:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: es-es
+      compute_eer: false
+  val_agent_es_mx:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: es-mx
+      compute_eer: false
+  val_agent_it_it:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: it-it
+      compute_eer: false
+  val_agent_ja_jp:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: ja-jp
+      compute_eer: false
+  val_agent_pt_br:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: pt-br
+      compute_eer: false
   train_librispeech:
     path: recipe/phimm/reward/asr_vote.py
     name: compute_score

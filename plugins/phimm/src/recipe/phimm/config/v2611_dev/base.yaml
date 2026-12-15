@@ -144,6 +144,14 @@ trainer:
   val_before_train: false
 
 reward_map:
+  agent_en_us: val_agent_en_us
+  agent_fr_fr: val_agent_fr_fr
+  agent_de_de: val_agent_de_de
+  agent_es_es: val_agent_es_es
+  agent_es_mx: val_agent_es_mx
+  agent_it_it: val_agent_it_it
+  agent_ja_jp: val_agent_ja_jp
+  agent_pt_br: val_agent_pt_br
   monsoon_hi_in: val_openasr_hi_in
   mixlang: val_inhouse_zh
   earning: val_openasr_en
@@ -236,6 +244,19 @@ reward_map:
   hiin_dictation_dtest_l_d_fy23q2_hi_in_dtest: val_inhouse_all
 
 asr:
+  validation_baseline:
+    suites:
+      agent:
+        metric: dter_p_err
+        rates:
+          agent_en_us: 0.1205
+          agent_fr_fr: 0.1364
+          agent_de_de: 0.1340
+          agent_es_es: 0.1111
+          agent_es_mx: 0.0899
+          agent_it_it: 0.1273
+          agent_ja_jp: 0.1134
+          agent_pt_br: 0.1372
   context_aware:
     enable: false
     validation_source: null  # null | reference | generated, or training_source-style step phases.

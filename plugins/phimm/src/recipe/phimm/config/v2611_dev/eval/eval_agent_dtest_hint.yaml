@@ -1,0 +1,17 @@
+# @package _global_
+defaults:
+  - eval_base
+  - /data/val_data/inhouse/agent_dtest@_agent_dtest
+  - _self_
+
+data:
+  max_audio_dur: 30
+  max_prompt_length: 2048
+  dataloader_num_workers: 0
+  val_data:
+    - ${_agent_dtest}
+
+trainer:
+  experiment_name: eval_agent_dtest_hint
+  nnodes: 1
+  n_gpus_per_node: 8
