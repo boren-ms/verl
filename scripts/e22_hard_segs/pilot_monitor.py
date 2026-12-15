@@ -50,7 +50,14 @@ def main():
                    'last_metrics': metrics[-1] if metrics else None,
                    'tail': [line[:500] for line in text.splitlines()[-3:]]}
         (work / 'status.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2))
-        print(json.dumps(summary, ensure_ascii=False), flush=True)
+        display = dict(summary)
+        if metrics:
+            display['last_metrics'] = {key: value for key, value in metrics[-1].items()
+                                       if key in ('step', 'actor/lr', 'actor/grad_norm',
+                                                  'actor/perf/max_memory_allocated_gb',
+                                                  'actor/perf/max_memory_reserved_gb')
+                                       or key.startswith('timing_s/')}
+        print(json.dumps(display, ensure_ascii=False), flush=True)
         if state in ('failed', 'stopped'):
             raise SystemExit('训练作业异常结束；本监控器未停止或修改任何作业')
         if state == 'succeeded' or (metrics and metrics[-1]['step'] >= arguments.until_step):
