@@ -20,12 +20,14 @@ import importlib
 import json
 import math
 import re
-import subprocess
 import sys
 from pathlib import Path
 
 REVISION = "8edfa398aa5575816d940793e4e2b8c6430184da"
-OUTPUT_ROOT = "az://orngwus2cresco/data/boren/data/Evaluation/voice_code_bench_20261215_v1"
+# v2 matches MoE run_voice_code_bench: 16 kHz soxr audio, SVAD on it, acoustic reference.
+# v1 (48 kHz WAV, canonical reference) stays readable by ``score`` for old results.
+OUTPUT_ROOT = "az://orngwus2cresco/data/boren/data/Evaluation/voice_code_bench_20261215_v2"
+SAMPLE_RATE = 16000
 ALNUM_EXCLUDED = frozenset(
     {"url", "email_address", "file_path", "command", "postal_address", "date", "time", "measurement"}
 )
@@ -42,11 +44,53 @@ def entity_buckets(entity):
     return [name for name, present in (("contains_digits", digit), ("alnum", alnum)) if present]
 
 
-def prepare(args):
-    """Call the external MoE chunker unchanged and retain complete parent text."""
-    import blobfile as bf
-    import numpy as np
+def acoustic_reference_row(row):
+    """Score against the acoustic transcript, as MoE ``run_voice_code_bench`` does.
 
+    MoE's VoiceCodeBench loader sets ``text`` to ``transcripts["acoustic"]`` and its
+    ``hfwer_en`` scorer normalizes that once. Keywords therefore use each entity's
+    acoustic spelling, which occurs verbatim in the acoustic transcript. The canonical
+    transcript is kept for canonical WER and display keyword diagnostics.
+    Idempotent, so it also converts v1 canonical rows.
+    """
+    canonical = row.get("canonical", row["text"])
+    info = {**row["extra_info"], "canonical": canonical, "reference": "acoustic"}
+    return {
+        **row,
+        "text": row["acoustic"],
+        "keywords": [entity["acoustic"] for entity in row["entities"]],
+        "canonical": canonical,
+        "reference": "acoustic",
+        "extra_info": info,
+    }
+
+
+def resample_16k_pcm16(audio_file):
+    """Return ``(int16 samples, WAV bytes)`` as upstream ``Audio(sampling_rate=16000)`` decodes.
+
+    The Open ASR snapshot MoE evaluates down-mixes to mono and resamples with soxr VHQ,
+    then stores 16-bit WAV. Matching it sample for sample matters: SVAD boundaries and
+    decoding both change when another resampler is used.
+    """
+    import io
+
+    import numpy as np
+    import soundfile as sf
+    import soxr
+
+    data, rate = sf.read(audio_file, dtype="float32", always_2d=True)
+    resampled = soxr.resample(data.mean(axis=1), rate, SAMPLE_RATE, quality="VHQ")
+    buffer = io.BytesIO()
+    sf.write(buffer, resampled, SAMPLE_RATE, subtype="PCM_16", format="WAV")
+    samples, _ = sf.read(io.BytesIO(buffer.getvalue()), dtype="int16")
+    return np.asarray(samples), buffer.getvalue()
+
+
+def prepare(args):
+    """Resample like MoE's snapshot, call the external MoE chunker unchanged, keep parent text."""
+    import blobfile as bf
+
+    from recipe.phimm.data.u2_full_reference import publish_identical
     from recipe.phimm.utils.open_asr_normalizer.upstream.normalizer import EnglishTextNormalizer
 
     sys.path.insert(0, str(args.moe_chunk_dir.parent))
@@ -56,47 +100,25 @@ def prepare(args):
     metadata = [json.loads(line) for line in (source / "data/metadata.jsonl").read_text().splitlines()]
     if len(metadata) != 300 or len({row["audio_id"] for row in metadata}) != 300:
         raise ValueError("Expected exactly 300 unique recordings")
-    rows = []
+    rows, audio_hashes = [], {}
     for row in metadata:
         relative = Path(row["file_name"])
         if relative.is_absolute() or ".." in relative.parts:
             raise ValueError("Unsafe dataset audio path")
-        audio_file = source / "data" / relative
-        waveform = (
-            np.frombuffer(
-                subprocess.run(
-                    [
-                        "ffmpeg",
-                        "-nostdin",
-                        "-threads",
-                        "1",
-                        "-i",
-                        str(audio_file),
-                        "-f",
-                        "s16le",
-                        "-ac",
-                        "1",
-                        "-acodec",
-                        "pcm_s16le",
-                        "-ar",
-                        "16000",
-                        "-",
-                    ],
-                    check=True,
-                    capture_output=True,
-                ).stdout,
-                np.int16,
-            ).astype(np.float32)
-            / 32768.0
-        )
-        bounds = chunker.chunk(waveform, 16000)
+        samples, payload = resample_16k_pcm16(source / "data" / relative)
+        audio_uri = args.output_root + "/audio16k/" + relative.as_posix()
+        publish_identical(audio_uri, payload)
+        audio_hashes[relative.as_posix()] = hashlib.sha256(samples.tobytes()).hexdigest()
+        # whisper.load_audio passes 16 kHz mono PCM16 through ffmpeg unchanged.
+        waveform = samples.astype("float32") / 32768.0
+        bounds = chunker.chunk(waveform, SAMPLE_RATE)
         if not bounds or any(
-            not (math.isfinite(start) and math.isfinite(end) and 0 <= start < end <= len(waveform) / 16000)
+            not (math.isfinite(start) and math.isfinite(end) and 0 <= start < end <= len(waveform) / SAMPLE_RATE)
             or end - start > 30.001
             for start, end in bounds
         ):
             raise ValueError(f"Invalid MoE SVAD bounds: {row['audio_id']}: {bounds}")
-        audio_uri = args.output_root + "/source/data/" + relative.as_posix()
+        bounds = [[float(start), float(end)] for start, end in bounds]
         entities = [{**entity, "buckets": entity_buckets(entity)} for entity in row["entities"]]
         info = {
             "audio_id": row["audio_id"],
@@ -107,20 +129,19 @@ def prepare(args):
             "svad_bounds": bounds,
             "reference_scope": "parent",
         }
-        rows.append(
-            {
-                "id": row["audio_id"],
-                "text": row["transcripts"]["canonical"],
-                "keywords": [entity["canonical"] for entity in entities],
-                "language": "English",
-                "audio_path": [f"{audio_uri}#{start}:{end}" for start, end in bounds],
-                "duration": len(waveform) / 16000,
-                "n_segments": len(bounds),
-                "parent_audio_path": audio_uri,
-                "extra_info": info,
-                **info,
-            }
-        )
+        canonical = {
+            "id": row["audio_id"],
+            "text": row["transcripts"]["canonical"],
+            "keywords": [entity["canonical"] for entity in entities],
+            "language": "English",
+            "audio_path": [f"{audio_uri}#{start}:{end}" for start, end in bounds],
+            "duration": len(waveform) / SAMPLE_RATE,
+            "n_segments": len(bounds),
+            "parent_audio_path": audio_uri,
+            "extra_info": info,
+            **info,
+        }
+        rows.append(acoustic_reference_row(canonical))
         print(json.dumps({"prepared": len(rows), "segments": len(bounds)}), flush=True)
     normalize = EnglishTextNormalizer()
     audit = {
@@ -135,28 +156,33 @@ def prepare(args):
         "buckets": dict(
             collections.Counter(bucket for row in rows for entity in row["entities"] for bucket in entity["buckets"])
         ),
+        "audio": {
+            "root": args.output_root + "/audio16k",
+            "processing": "soundfile float32, channel mean, soxr VHQ to 16 kHz, PCM_16 WAV",
+            "matches": "Open ASR VoiceCodeBench snapshot used by MoE run_voice_code_bench",
+            "pcm16_sha256": audio_hashes,
+        },
         "segmentation": {
             "method": "MoE.SVadChunker",
             "max_len_sec": 30,
-            "moe_reference": "dc86f4a54",
+            "moe_reference": "25270fcc3",
             "module_sha256": hashlib.sha256(Path(module.__file__).read_bytes()).hexdigest(),
             "model_sha256": hashlib.sha256(
                 (args.moe_chunk_dir / "resource/svad_seq_quant.onnx").read_bytes()
             ).hexdigest(),
             "model_source": "verl plugins/phimm/src/recipe/phimm/utils/svad/resource/svad_seq_quant.onnx",
             "boundary_adjustment": False,
-            "waveform_loader": "whisper.load_audio-equivalent ffmpeg PCM16",
+            "waveform_loader": "16 kHz PCM16 above, as whisper.load_audio returns it",
         },
+        "reference": "acoustic",
         "reference_scope": "parent",
         "segment_references_required": False,
         "entity_boundary_crossings": None,
         "entity_boundary_crossings_unknown": sum(len(row["entities"]) for row in rows),
-        "entity_boundary_crossings_reason": "原数据没有实体时间戳；按主人最新要求不强制对齐，不将未知当作零。",
+        "entity_boundary_crossings_reason": "原数据没有实体时间戳；不强制对齐，不将未知当作零。",
         "normalization_examples": {value: normalize(value) for value in ("212-555-0100", "--dry-run", "SKU-OLV-4832")},
-        "superseded_manifests": [],
+        "superseded_manifests": [OUTPUT_ROOT.replace("_v2", "_v1") + "/data.jsonl"],
     }
-    from recipe.phimm.data.u2_full_reference import publish_identical
-
     for name, payload in (
         ("data.jsonl", "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)),
         ("smoke.jsonl", "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows[:3])),
@@ -170,7 +196,7 @@ def prepare(args):
                 digest.update(chunk)
         if digest.hexdigest() != record["sha256"]:
             raise ValueError("Uploaded source hash mismatch: " + record["path"])
-    print(json.dumps(audit, ensure_ascii=False), flush=True)
+    print(json.dumps({key: value for key, value in audit.items() if key != "audio"}, ensure_ascii=False), flush=True)
 
 
 def display_keyword_counts(reference, hypothesis, keywords):
@@ -195,11 +221,32 @@ def display_keyword_counts(reference, hypothesis, keywords):
 
 
 def score(args):
-    """Rescore every complete recording and pool counts by entity category/bucket."""
+    """Rescore every complete recording and pool counts by entity category/bucket.
+
+    ``n_err``/``n_ref`` and ``kw_*`` follow the manifest reference (acoustic for v2,
+    matching MoE; canonical for v1). ``acoustic_*`` and ``canonical_*`` WER,
+    canonical normalized keywords and display keywords are reported for both manifests.
+    """
     from recipe.phimm.data.u2_full_reference import read_rows
     from recipe.phimm.reward.asr_eval import _english_eval_normalizer, measure_openasr_en_wer, openasr_en_eval
     from recipe.phimm.reward.asr_measure import _keyword_indices, compute_kw_score
     from recipe.phimm.reward.asr_response import get_hyp_text
+
+    def keyword_counts(reference, hypothesis, keywords):
+        normalized = (_english_eval_normalizer(reference), _english_eval_normalizer(hypothesis))
+        normalized_keywords = [_english_eval_normalizer(keyword) for keyword in keywords]
+        counts = compute_kw_score(
+            reference,
+            hypothesis,
+            keywords=normalized_keywords,
+            text_norm="identity",
+            normalized_pair=normalized,
+            include_char=False,
+        )
+        matched = sum(
+            bool(_keyword_indices(normalized[0].split(), [keyword.split()])) for keyword in normalized_keywords
+        )
+        return counts["kw_nerr"], counts["kw_nref"], matched
 
     expected = {row["id"]: row for row in read_rows(args.manifest)}
     results = read_rows(args.results)
@@ -216,56 +263,43 @@ def score(args):
         hypothesis = get_hyp_text(result["output"], version=2609)
         if result["gts"] != row["text"] or len(detail["segment_outputs"]) != row["n_segments"]:
             raise ValueError("Incomplete segments or changed reference: " + identifier)
+        canonical_text = row.get("canonical", row["text"])
         main = openasr_en_eval(result["output"], row["text"], version=2609, extra_info=row)
         acoustic = measure_openasr_en_wer(hypothesis, row["acoustic"])
-        groups["all"].update(
-            {
-                "n_err": main["n_err"],
-                "n_ref": main["n_ref"],
-                "recordings": 1,
-                "acoustic_n_err": acoustic["n_err"],
-                "acoustic_n_ref": acoustic["n_ref"],
-            }
-        )
+        canonical = measure_openasr_en_wer(hypothesis, canonical_text)
+        wer_counts = {
+            "n_err": main["n_err"],
+            "n_ref": main["n_ref"],
+            "recordings": 1,
+            "acoustic_n_err": acoustic["n_err"],
+            "acoustic_n_ref": acoustic["n_ref"],
+            "canonical_n_err": canonical["n_err"],
+            "canonical_n_ref": canonical["n_ref"],
+        }
+        groups["all"].update(wer_counts)
         entities = collections.defaultdict(list)
-        for entity in row["entities"]:
+        for entity, keyword in zip(row["entities"], row["keywords"], strict=True):
             for group in ["all", "type/" + entity["type"], *["bucket/" + bucket for bucket in entity["buckets"]]]:
-                entities[group].append(entity["canonical"])
-        normalized = (_english_eval_normalizer(row["text"]), _english_eval_normalizer(hypothesis))
-        for group, keywords in entities.items():
-            normalized_keywords = [_english_eval_normalizer(keyword) for keyword in keywords]
-            counts = compute_kw_score(
-                row["text"],
-                hypothesis,
-                keywords=normalized_keywords,
-                text_norm="identity",
-                normalized_pair=normalized,
-                include_char=False,
-            )
-            display = display_keyword_counts(row["text"], hypothesis, keywords)
+                entities[group].append((keyword, entity["canonical"]))
+        for group, pairs in entities.items():
+            keywords, canonical_keywords = [pair[0] for pair in pairs], [pair[1] for pair in pairs]
+            kw_err, kw_ref, matched = keyword_counts(row["text"], hypothesis, keywords)
+            canonical_err, canonical_ref, _ = keyword_counts(canonical_text, hypothesis, canonical_keywords)
+            display = display_keyword_counts(canonical_text, hypothesis, canonical_keywords)
             groups[group].update(
                 {
-                    "kw_nerr": counts["kw_nerr"],
-                    "kw_nref": counts["kw_nref"],
+                    "kw_nerr": kw_err,
+                    "kw_nref": kw_ref,
+                    "canonical_kw_nerr": canonical_err,
+                    "canonical_kw_nref": canonical_ref,
                     "display_kw_nerr": display["kw_nerr"],
                     "display_kw_nref": display["kw_nref"],
-                    "entities": len(keywords),
-                    "normalized_matched_entities": sum(
-                        bool(_keyword_indices(normalized[0].split(), [keyword.split()]))
-                        for keyword in normalized_keywords
-                    ),
+                    "entities": len(pairs),
+                    "normalized_matched_entities": matched,
                 }
             )
             if group != "all":
-                groups[group].update(
-                    {
-                        "n_err": main["n_err"],
-                        "n_ref": main["n_ref"],
-                        "recordings": 1,
-                        "acoustic_n_err": acoustic["n_err"],
-                        "acoustic_n_ref": acoustic["n_ref"],
-                    }
-                )
+                groups[group].update(wer_counts)
         predictions.append(
             {
                 "audio_id": identifier,
@@ -279,7 +313,7 @@ def score(args):
     output = {}
     for name, counts in sorted(groups.items()):
         output[name] = dict(counts)
-        for prefix in ("", "acoustic_", "kw_", "display_kw_"):
+        for prefix in ("", "acoustic_", "canonical_", "kw_", "canonical_kw_", "display_kw_"):
             err, ref = (prefix + "nerr", prefix + "nref") if "kw_" in prefix else (prefix + "n_err", prefix + "n_ref")
             if ref in counts:
                 output[name][prefix + "wer"] = counts[err] / counts[ref] if counts[ref] else None

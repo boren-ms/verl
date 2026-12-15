@@ -1,16 +1,22 @@
 # @package data.val_data
+# Matches MoE run_voice_code_bench (sr_openasr*_lid2, openasr_long hfwer_en):
+# - prompt: ASR_PROMPT=verbatim, use_lid=2, lid_format=2, instruction_first, bias_after_audio, i.e.
+#   "Transcribe the audio clip into text. Transcribe verbatim, including all filler words
+#   and disfluencies.<audio>\nThe language is English."
+# - audio: 16 kHz soxr VHQ mono (the Open ASR snapshot), SVAD boundaries computed on it.
+# - reference: the acoustic transcript; keywords are the entities' acoustic spellings.
+#   data.jsonl keeps the canonical transcript in `canonical` for diagnostics.
 - dataset_name: jsonl
   val_batch_size: -1
-  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/voice_code_bench_20261215_v1/data.jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/voice_code_bench_20261215_v2/data.jsonl
   add_task_info:
-    style: display
+    style: verb
     language: English
-    lang_hint: false
+    lang_hint: true
   post_process:
     add_field:
       fields:
         data_source: voice_code_bench
-        prompt: "<audio>\nTranscribe the audio clip into text."
     verl_format:
       prompt_key: prompt
-      extra_keys: [audio_id, entities, entity_types, acoustic, source_revision, svad_bounds, reference_scope]
+      extra_keys: [audio_id, entities, entity_types, acoustic, canonical, reference, source_revision, svad_bounds, reference_scope]
