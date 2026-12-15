@@ -18,5 +18,7 @@
     ]
   ],
   "wordnet": true,
+  "wordfreq_probe": 5.26,
+  "rapidfuzz_probe": 0,
   "ready": true
 }

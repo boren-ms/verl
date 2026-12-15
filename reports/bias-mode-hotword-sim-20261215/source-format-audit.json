@@ -1,0 +1,6 @@
+{
+  "passed": true,
+  "equivalence": "AST identical after canonicalizing top-level import order",
+  "executed_sha256": "0b62255d5ed472a5a926fbcf2ca9c8b49e18e4bf939e0abddbc1f88e5452d5d6",
+  "readable_sha256": "4abf29b871620322031b95a9793e12cd7fb679b9fe3a02b07d632a23ee5296d6"
+}

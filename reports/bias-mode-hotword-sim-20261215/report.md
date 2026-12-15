@@ -1,5 +1,7 @@
 # 现成 bias 上下文模式作为动态热词表：离线 CPU 模拟（2026-12-15）
 
+> 本文保留最初的 legacy 参数网格结论。后续主人已指定 `max_terms: 1000`，新分支只保留 r4/r6；最新 B1/B2/B3 完整 prompt 预算、截断覆盖及解码配置见 `implementation-report.md` 和 `decode-runbook.md`，不再以本文的 T200 推荐作为执行配置。
+
 ## 1. 结论与推荐
 
 - 推荐初次受控解码探针采用 **`max_history: 1000` / `max_terms: 200`**，其余三个 filter 保持默认 true。它在本次所测有限 cap 中取得最大的 v3 严格/宽松覆盖：**48/161、165/283，generated 48/73**；最大 bias 词块 781 token。

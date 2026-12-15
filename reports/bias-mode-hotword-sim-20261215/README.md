@@ -1,6 +1,10 @@
 # 现成 bias 动态热词离线模拟
 
-主报告：`report.md`。完整逐设置指标：`all-metrics.csv`。
+原生 bias 网格报告：`report.md`，完整逐设置指标：`all-metrics.csv`。
+
+最新 R4/R6 实现与主人指定 T1000 结果：`implementation-report.md`、`r4r6-all-metrics.csv`；
+交给 ExpManager 的配置、依赖 bundle、启动前校验和运行命令：`decode-runbook.md`。
+代码提交为 `3068ccb1fcac9af99eaffb6a79ab59119c30faca`，仅本地提交。
 
 ## 范围
 
@@ -28,7 +32,7 @@ prepared pickle 必须来自这些可信冻结来源；不接受不可信 pickle
 
 ## 复现
 
-先用 `zsh -ic bls` 检查 Running 节点资源，不恢复 Paused pool。本次使用 `remax-segcf-a1-n1-critical-0`，所有远程分析绑 CPU120、nice19、ionice3、单线程，EER/OpenLong 串行，`CUDA_VISIBLE_DEVICES=`。不修改或安装到训练环境，使用已有 uv 和 Python 3.12.9。
+先用 `zsh -ic bls` 检查 Running 节点资源，不恢复 Paused pool。本次使用 `remax-segcf-a1-n1-critical-0`，原生bias网格远程分析绑 CPU120；追加R4/R6复算限 CPU120/121、录音间最多2进程，1200项EER统计与原单核版本完全一致。均为nice19、ionice3、各进程单线程，EER/OpenLong 串行，`CUDA_VISIBLE_DEVICES=`。不修改或安装到训练环境，使用已有 uv 和 Python 3.12.9。
 
 将本目录脚本上传 `/tmp/bias-mode-hotword-sim-20261215/`，并确认 `run_cpu.sh` 中三个冻结缓存目录及依赖路径存在后：
 

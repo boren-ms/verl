@@ -1,0 +1,54 @@
+{
+  "runtime": {
+    "node": "remax-segcf-a1-n1-critical-0",
+    "python": "3.12.9",
+    "cpu_affinity": [
+      120
+    ],
+    "nice": 19,
+    "CUDA_VISIBLE_DEVICES": "",
+    "threads": {
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "DOTNET_PROCESSOR_COUNT": "1",
+      "TOKENIZERS_PARALLELISM": "false"
+    },
+    "versions": {
+      "tokenizers": "0.22.2",
+      "transformers": "5.7.0",
+      "nltk": "3.9.2",
+      "wordfreq": "3.1.1",
+      "rapidfuzz": "3.14.3"
+    },
+    "sha256": {
+      "/tmp/bias-r4r6-code/plugins/phimm/src/recipe/phimm/agentic/context_prompt.py": "66d6ac040923ae45a44d0c332588faa0b2dfe524332849dd62fc4b1c5ee10e7a",
+      "/tmp/bias-r4r6-code/plugins/phimm/src/recipe/phimm/agentic/hotword_rules.py": "25703be4ebe1e162d9853c07eba5b445141458220c9c9b28896d0d2563b483d1",
+      "/tmp/bias-r4r6-code/plugins/phimm/src/recipe/phimm/agentic/agent_loop.py": "d35b794fe21e50ccb657f7cefb007b7fdf6d19745934a1b33aac45986f06030c",
+      "/tmp/bias-mode-hotword-sim-20261215/context_prompt_snapshot.py": "47ae104b674736236296e2fffc0e33e500fdbd0cf884b26132d142443f4e3a17",
+      "/tmp/bias-mode-hotword-sim-20261215/simulate_r4r6.py": "0b62255d5ed472a5a926fbcf2ca9c8b49e18e4bf939e0abddbc1f88e5452d5d6",
+      "/tmp/hotword-route-20261215/tokenizer/tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+    }
+  },
+  "suites": {
+    "eer": {
+      "recordings": 125,
+      "prompts": 3889,
+      "maxima_replayed": 50,
+      "passed": true
+    },
+    "openlong": {
+      "recordings": 440,
+      "prompts": 44692,
+      "maxima_replayed": 30,
+      "passed": true
+    }
+  },
+  "eer_audio_boundaries": {
+    "wave_headers": 125,
+    "segments": 3889,
+    "minimum_seconds": 0.26,
+    "eof_sample_differences": 0,
+    "audio_embedding_count_differences": 0
+  }
+}

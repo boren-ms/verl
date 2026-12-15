@@ -1,0 +1,38 @@
+{
+  "v3": {
+    "processing_qwen3_5_audio.py": {
+      "sha256": "673a6f7874a705e47aea9eaf3415219ccbacb46158d56596f3237d8c8ee53d35",
+      "bytes": 10990
+    },
+    "preprocessor_config.json": {
+      "sha256": "0aa526c4f2cf5d1258d522c5b08be56c4a50bba17b2d6c3f1bb4be022e1de04a",
+      "bytes": 381,
+      "config": {
+        "feature_extractor_type": "Qwen3_5AudioFeatureExtractor",
+        "processor_class": "Qwen3_5AudioProcessor",
+        "feature_size": 80,
+        "sampling_rate": 16000,
+        "compression_rate": 8,
+        "padding_value": 0.0
+      }
+    }
+  },
+  "openlong": {
+    "processing_qwen3_5_audio.py": {
+      "sha256": "673a6f7874a705e47aea9eaf3415219ccbacb46158d56596f3237d8c8ee53d35",
+      "bytes": 10990
+    },
+    "preprocessor_config.json": {
+      "sha256": "0aa526c4f2cf5d1258d522c5b08be56c4a50bba17b2d6c3f1bb4be022e1de04a",
+      "bytes": 381,
+      "config": {
+        "feature_extractor_type": "Qwen3_5AudioFeatureExtractor",
+        "processor_class": "Qwen3_5AudioProcessor",
+        "feature_size": 80,
+        "sampling_rate": 16000,
+        "compression_rate": 8,
+        "padding_value": 0.0
+      }
+    }
+  }
+}

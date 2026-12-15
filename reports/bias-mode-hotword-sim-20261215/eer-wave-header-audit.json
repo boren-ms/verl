@@ -1,0 +1,502 @@
+{
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/383412b6-4555-4fd2-bfab-43d7f7eeaddd_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9648480
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST/wav/65446d73-cd58-4070-a229-930a1e38ef0c_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 50939904
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/ed40b7d1-c20d-4cd7-a631-cd3555376fd9_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9735680
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/514a8762-388e-4ce5-af4d-d037ee1d3394_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 11267680
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/146db47b-7949-427c-9869-847ea27ce74c_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 5759680
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/4b80106b-ae31-4a7d-ad24-575914855c33_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9722080
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/5b29d128-7a00-441c-b810-6353e1a04a50_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9830720
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/736a0f5b-f81e-4a66-b9a9-f68cd119fef3_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 7823840
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/a9e21915-a509-488f-b0a6-6f42d62dc75a_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9741120
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/616e0154-08dc-4fcb-a9a1-f518b5f2f192_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9911680
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/bca0f4fb-f005-47d4-9b9c-c9de52edf521_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9729120
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/666847dc-6b00-4c46-ae7c-ba1291c14f75_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 6617920
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/37bb93fb-f668-4c48-8c48-c46481141f09_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9771840
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/eb7b8769-7064-4c63-b1a0-4313cf1ab2bf_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 10770240
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/3ef04a8d-00b3-4360-88fe-64da9b1abc3c_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9530240
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/292e5985-b130-44b7-a8af-4faec1719665_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9716320
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/244250fa-6221-4f49-851f-a78acaa89b91_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9636480
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/66148704-42a4-4339-a886-0e6fec9d9ec0_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9957760
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/9e53c3db-716d-4e96-b08a-c9f666808f6d_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 12399200
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/cf398642-9dc2-44e7-89ae-0494d012f93c_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 4006880
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/25d5502a-b9b1-4c4d-be14-7ebca00fa41e_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9660800
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection/wav/ff8c14fe-abf0-340c-a82a-0019545c3b6f_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 30625792
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/545b5db7-73fa-431e-a4a2-5393995fe3ed_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 10746560
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/OnlineMeetings_CS_Product_FY22_en-US_DTEST/wav/86f83876-5941-4913-bf33-b8d2f9208f86_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 30598144
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/8a6969e1-62b6-43e3-b5d5-d08e7e843e3b_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9738240
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/30a079a0-b238-4194-be61-c8ea04d33ae6_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9802720
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/34bed6a8-9d47-484e-909a-9664586172dd_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 3085920
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/cb0a625c-0830-4a1f-aef5-2dccd02d9e60_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9891840
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/94b2ccb7-276b-4dcd-9a7d-dfbe652fc00a_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 8458720
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/2a9cc5f8-aaf8-4a11-b4da-1d7c1301bd3c_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9905600
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/6c40a8e3-609b-4971-91ca-6bfc4be8d350_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 6448000
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST/wav/6e6ca724-9886-4c66-b892-43d4e176ba66_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 65528832
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/160a5b82-3f1f-4ae7-93e8-7312599a91aa_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9767680
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/b02dfe10-66ae-4fe9-bb12-921b769f5428_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9616960
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/934d10de-41da-4e40-bc84-90f637a86bb5_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 5442560
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/7335a6f5-2432-4970-8117-a3e43cd8213b_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9690560
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/3dd71b86-32ff-4206-a50b-96f5dd365134_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9759680
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/a2fcf901-16f8-4b6e-8177-92a4f482138a_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9615360
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/1efede50-405f-4129-8fb5-964fff8a611b_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9667200
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/b8731b21-3231-4e14-abc1-2c2cd1b9d9bc_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9676160
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/cd9a88c0-12b5-4ea7-afc0-c2d0e37abe4b_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9740480
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/e04dde9a-f3ec-472f-8cb5-89bf4721af2f_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 6289280
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/bc632bde-7031-4421-993f-8f5c3f7f3cfd_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9793760
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/cb9d9956-a4a0-4916-9bca-998b418953eb_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 6880800
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/OnlineMeetings_CS_Product_FY22_en-US_DTEST/wav/aee58127-f487-45b2-aa17-1c778e21bef4_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 57589760
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/da195f98-da9a-4963-b96a-598d52686cf1_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 2822080
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection/wav/2c1279dc-e03b-300d-9a6e-55dc3080b4c9_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 29585408
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/518174d2-5df5-4ded-98bd-a1dd29cda4a2_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9631840
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/9c9fea20-a033-449a-b899-4f8e0859f13b_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9778400
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/1e961a07-5e77-4b8d-a5cc-03c5e909c1b2_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 5536960
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST/wav/36aa26c1-2974-4703-aa49-f688fef6dcd0_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 59032576
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/e7701122-8977-4c6b-b267-78774f3adbaf_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9717440
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/fe12e598-24f2-45a4-b3eb-cb5da6a3819a_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9778240
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/58e35ef1-cddf-4ed2-bf4a-bacea405093c_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 11353760
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/1e26cc0a-1137-42c4-9814-567674dacbe6_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9846240
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/f9973b13-fc7b-44f5-a0ed-fee5053bf6d8_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9671200
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/64978fad-d802-49ed-93e7-a83c1b5e9a49_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9766080
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection/wav/05fb60de-2962-380a-9364-ae01051f0317_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 29679616
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/505bdc99-7271-474f-b099-4b23d74a93c9_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 4627520
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection/wav/b754eb3b-a808-34d3-8906-88f090ff2158_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 30945280
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/e30fe507-a28a-4328-83af-39d6ea753287_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9985440
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection/wav/34f53e15-7845-3553-b1ed-c7e37eee3167_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 28768256
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection/wav/3a7e816a-3d73-302b-8e57-b6e2cafe7ad5_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 28016640
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/fde169cf-baa9-4401-8a28-2786d679886d_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 10329280
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/OnlineMeetings_CS_Product_FY22_en-US_DTEST/wav/b464be77-ad20-4c3a-be3f-ef5a720e02c4_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 29130752
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/3a8aa632-23a2-4e1f-8683-29131c0a3797_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 7699520
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/62cc1d39-8978-4f6e-b4ed-2c150118c58d_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 11448000
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/2f365d9f-04d8-4a77-b59c-33cdb64f5801_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9762720
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/OnlineMeetings_CS_Product_FY22_en-US_DTEST/wav/418e7bb3-ce63-4517-8328-a8bf98aa592a_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 57773056
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/6e0c2976-7a31-44d9-bbe8-c745f177c948_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 7032800
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/b55a5568-a689-46e3-9390-be67801402bf_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9736000
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/a94f0027-0f39-49a6-ae7e-c564523f2037_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9634720
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/a48df110-a078-4a0f-9b13-8bc3363cfcf9_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9770560
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/c6d8ae68-e34a-462f-af32-d81cf893c07d_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 8190880
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/d6db768d-6792-474b-8674-20c6c6d4ebbc_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9449600
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/85c34be7-9f1e-4d58-8d37-0bdf1840467e_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9722240
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/0e345c1f-3785-407c-9c2f-0672b2a6d14d_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 6483840
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/8afd4bd8-2e77-4630-862e-85ba49d71267_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 6553600
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection/wav/2f6a0ce4-4d88-36cc-a564-33c865f3751c_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 30881792
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/2916c5ff-2f52-4f72-9a01-74c871ab28e3_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 8298080
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/51436419-7ed1-4f98-8c45-71bd3b0b547f_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9688000
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/f598b6d9-20c4-49ba-869e-4c68ab2eb784_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9757280
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/2306551b-2303-4db2-8041-535971ed1711_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9625280
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/04977f7d-f1d2-492c-b258-03eba5657aad_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9751200
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/5aec3439-f528-4574-803e-8a911b521542_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9702720
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/5e376dfd-c0ef-4ce2-99d2-ae2e00864601_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 6030880
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/ecee1024-ae53-4a53-bde5-ce9002056123_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9016320
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/50d23c33-c8fd-495f-8d3f-c7d9ebd868ed_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9667200
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/b412126b-0f75-44f0-88d8-2aafb746a2ba_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 8481920
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/56013f30-f924-4835-bdac-5b70440fe0d8_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 7823200
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/0dbe5ccb-e065-447e-823b-237fd6fbfa9e_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9650400
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/bd2773db-5830-45d9-8280-55b1ec9ee84c_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9721760
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/67f228dd-2962-43d9-8cc0-4b977430cee7_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9763840
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST/wav/4c78ebb3-5f3d-4b9a-b7a6-08c0745a5a0c_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 66320384
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/af7441b5-d86e-4cf6-880b-b0a89802097a_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 7757760
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/OnlineMeetings_CS_Shiproom_FY22_en-US_DTEST/wav/210d3d05-4643-4915-9cfc-02beebc006a7_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 56612864
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/3bcd9008-df23-4d4e-8017-12dc12eb61d5_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9724160
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection/wav/ebf9ce68-594a-31b5-9cb9-0994377ecb58_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 32512000
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/4989348c-10ef-47d2-b39c-d327a4f66d97_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 5404640
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/OnlineMeetings_CS_Product_FY22_en-US_DTEST/wav/448ee4e0-0a79-4bb9-b5ab-7909b2524000_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 59448320
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/59f4211f-4991-4084-9360-0c57c80c67b1_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 3289280
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/5d36c2f1-e158-49c9-afb6-c0964ec27186_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9033760
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/5c2f424b-4126-40a1-b993-f063561bb6eb_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 8128960
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/1ebc94fc-df34-4be5-b683-343b7ac4938b_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9786400
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/0b263ddb-977b-488e-8d23-885a42bcaa1f_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 5529696
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection/wav/6d7c0434-0753-33e5-be07-a19f2509aea7_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 29200384
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/768f6f34-0a51-48ef-85f2-f7e920b8e249_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 10166720
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/b45ac059-78a2-4dbf-b4ac-31e0540860e9_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9900000
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/c9a711ac-9b14-42e5-856c-b5514f30dc63_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9937600
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/b8afc8b0-0a32-4a2c-98a1-1bdb5be10217_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9709440
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/95076d16-1140-4a01-b71f-51bd8a46a1e9_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9801440
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/e90a880f-da59-4d55-a96a-d8830c559bbb_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 6922240
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/5c7e18f9-68b8-4149-b64b-0f82f972b7e2_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9982720
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/a0312813-1cde-4b27-b6a7-0cda7f721beb_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9603360
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/350a6b4a-13d0-403f-9b07-b179db40454b_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9703200
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/b56d7618-2d03-4276-b4b4-2ce4db704414_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 11130880
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/f8e050f9-02cf-4af0-b4d3-1704078f79d6_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9618080
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/cc791bd4-9274-4628-8ffd-b274dc311318_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9461280
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/ab5979a3-9976-4d69-ab81-9bf826cae453_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 8095200
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Banking_Entity_FY23Q4_en-US_DTEST/wav/8fc7f6f3-a673-40e9-8730-a9f2878103af_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 7148000
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/f2700c1f-2bc7-4eec-b410-432c5ea6c465_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9654560
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/737af7c4-9baa-4cf0-bc8a-d14f59c8d44a_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 5715360
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/Conversation_OnlineMeetings_DTEST_FY25Q3_en-US_DTEST_OfflineDataCollection/wav/01b2015d-530d-39f7-92ea-f558bb1373e9_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 19568640
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/fd76bb87-8221-4b73-9d36-c6e3510a3743_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 9749120
+  },
+  "az://orngwus2cresco/data/speech/users/ruchaofan/Evaluation/InhouseASR_2605/en-US/CustomerSpeechDomainSet_DTEST_Medical_Entity_FY23Q4_en-US_DTEST/wav/a379e6c5-e2ed-48df-87a7-a51d71b299dc_0.wav": {
+    "sampling_rate": 16000,
+    "frames": 7198080
+  }
+}

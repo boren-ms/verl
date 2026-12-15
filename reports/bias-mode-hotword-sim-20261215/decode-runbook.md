@@ -42,8 +42,8 @@ uv pip install --python /opt/conda/bin/python --target "$RUNTIME/deps" \
   nltk==3.9.2 wordfreq==3.1.1 rapidfuzz==3.14.3
 PYTHONPATH="$RUNTIME/deps" uv run --no-project --python /opt/conda/bin/python \
   -m nltk.downloader -d "$RUNTIME/nltk_data" averaged_perceptron_tagger_eng wordnet
-tar -czf bias-r4r6-runtime.tar.gz -C "$RUNTIME" deps nltk_data
-sha256sum bias-r4r6-runtime.tar.gz
+tar -czf /tmp/bias-r4r6-runtime-complete.tar.gz -C "$RUNTIME" deps nltk_data
+sha256sum /tmp/bias-r4r6-runtime-complete.tar.gz
 ```
 
 把 bundle 分发到每个 Ray 节点的同一绝对目录；也可打进评测镜像，不能只在 driver 的临时目录安装。设置：
@@ -56,7 +56,7 @@ CUDA_VISIBLE_DEVICES= OMP_NUM_THREADS=1 nice -n 19 \
   "$REPO/reports/bias-mode-hotword-sim-20261215/dependency_preflight.py"
 ```
 
-必须看到每个节点 `ready: true`，版本正确且 POS / WordNet 成功。新 B2/B3 配置已将 `NLTK_DATA` 和 `PYTHONPATH` 显式写入 `ray_kwargs.ray_init.runtime_env.env_vars`，避免外部 Ray head 的 worker 没继承 driver shell 环境；仍须在 Ray worker 端再检查一次路径和版本。bundle 的实际打包指纹和双节点成功记录见主报告。无需修改 `pyproject.toml`，也未改变共享镜像或训练环境。
+必须看到每个节点 `ready: true`、退出码0，固定版本、POS / WordNet、wordfreq实际查词、rapidfuzz实际距离运算均成功。新 B2/B3 配置已将 `NLTK_DATA` 和 `PYTHONPATH` 显式写入 `ray_kwargs.ray_init.runtime_env.env_vars`，避免外部 Ray head 的 worker 没继承 driver shell 环境；仍须在 Ray worker 端再检查一次路径和版本。bundle 的实际打包指纹和节点记录见主报告。无需修改 `pyproject.toml`，也未改变共享镜像或训练环境。
 
 ## 4. GPU 启动示例（仅供 ExpManager 执行）
 
@@ -74,6 +74,10 @@ B3 替换成对应 `b3_r6` 配置名与独立实验名。B1 仅在旧代码 chec
 EER 仍用 SpeechInsight 2.28.4 官方 nondisfluency/display 实体口径，检查 GetMetrics SHA256 为 `329cce87466c14b8d97a5bc05d665ebb36080601ac6057617b65aa260d3ad920`。OpenLong 新输出必须用冻结 E7 `bbd5f52d3` normalizer 重新计 D/S/I，不直接采用当前 recipe 在线 normalizer 的 WER；把三份新 jsonl 送回已有 CPU 分析环境，与 `/tmp/hotword-route-20261215/legacy_normalizer/` 及原对齐计数流程同口径复算。所有结果写 `EER/WER A → B（收益 100×(1−B/A)%）`，EER 同时给实体加权和五集等权，OpenLong 三集等权。
 
 ## 5. GPU 时预算（估计，不是本次测量）
+
+最新 CPU 冻结模拟已完成：EER 125条/3889段、OpenLong 440条/44692段；完整结果见 `implementation-report.md`。H1000 足够覆盖全部历史（EER 最大164段，OpenLong 最大298段）。EER 的 B1/B2/B3 严格覆盖为59/54/73（分母161），B3 的4096保护触发1131段（29.08%）；OpenLong 为23435/9264/19702（分母24671），B2/B3保护触发25段（0.06%）/24608段（55.06%）。
+
+**OpenLong B1 启动前必须解决预算决策**：冻结轨迹183段（0.41%）完整prompt超过4096，最高4224；旧代码会抛 `ValueError`，没有自动截断或丢段。只改配置的最小候选是把旧checkout的 `data.max_prompt_length` 提至4224，并核验 `data.max_model_length=4992`（4224+768）和vLLM容量；此方案未执行、未修改配置，须批准并单独标明B1预算与B2/B3不同。若必须严格同为4096，则需要另行授权B1删最旧词适配，不能声称仍是未改动基线；生成轨迹变化也可能出现新的超限。不能静默忽略失败录音后汇报完整集分数。
 
 历史锚点：`../hotword-route-20261215/DESIGN.md`（bonnethead workspace）记录 OpenLong H2 三集在 8×H100 上 40.34 分钟，即 5.38 GPUh/条件。这里没有新的吞吐测量；全部历史长词表增加 prefill，R6 还增加 CPU 采选，不能简单按词表覆盖推算速度。
 

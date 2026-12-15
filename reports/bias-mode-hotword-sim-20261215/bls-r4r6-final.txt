@@ -1,0 +1,23 @@
+== Active pods (prod-westus2-cw-6/boren) ==
+NAME                                           READY   STATUS             RESTARTS   AGE     IP               NODE                           NOMINATED NODE   READINESS GATES
+long-history-n1-critical-0                     2/2     Running            0          8m22s   10.151.77.146    dh115-r258-node-02             <none>           <none>
+rcall-user-rsync-5876588d6b-dbrnw              0/1     ImagePullBackOff   0          6d5h    10.151.93.150    aks-esv3-28845373-vmss00007g   <none>           <none>
+remax-sc23-nosc23-n1-critical-0                2/2     Running            0          22h     10.151.195.220   dh115-r202-node-02             <none>           <none>
+remax-segcf-a1-n1-critical-0                   2/2     Running            0          25h     10.151.71.185    dh110-r005-node-02             <none>           <none>
+remax-segcf-n0-n1-critical-0                   2/2     Running            0          25h     10.151.96.167    dh110-r104-node-01             <none>           <none>
+remax-segcf-n0sc4-n1-critical-0                2/2     Running            0          4m33s   10.151.187.52    dh110-r155-node-02             <none>           <none>
+remax-segcf-n1-n1-critical-0                   2/2     Running            0          25h     10.151.162.97    dh115-r235-node-02             <none>           <none>
+remax-segcf-n1sc4-n1-critical-0                2/2     Running            0          4m20s   10.153.91.151    dh115-r254-node-01             <none>           <none>
+remax-v2d-eurs-bigbatch-n1-critical-0          2/2     Running            0          27h     10.151.178.53    dh115-r239-node-01             <none>           <none>
+s3a-base5b-n4-critical-0                       2/2     Running            0          14m     10.151.197.56    dh115-r145-node-02             <none>           <none>
+s3a-base5b-n4-critical-1                       2/2     Running            0          14m     10.151.102.4     dh110-r103-node-02             <none>           <none>
+s3a-base5b-n4-critical-2                       2/2     Running            0          14m     10.151.99.216    dh110-r104-node-02             <none>           <none>
+s3a-base5b-n4-critical-3                       2/2     Running            0          14m     10.151.121.216   dh115-r196-node-02             <none>           <none>
+s3a-earnings-whole-sc23-fisher-n4-critical-0   2/2     Running            0          13m     10.153.215.68    dh115-r182-node-01             <none>           <none>
+s3a-earnings-whole-sc23-fisher-n4-critical-1   2/2     Running            0          13m     10.151.156.142   dh115-r247-node-02             <none>           <none>
+s3a-earnings-whole-sc23-fisher-n4-critical-2   2/2     Running            0          13m     10.153.153.253   dh115-r209-node-02             <none>           <none>
+s3a-earnings-whole-sc23-fisher-n4-critical-3   2/2     Running            0          13m     10.151.210.53    dh115-r236-node-02             <none>           <none>
+x2-lr2x-n1-critical-0                          2/2     Running            0          6h22m   10.153.101.23    dh115-r149-node-02             <none>           <none>
+
+== Waiting pools, no pods yet (prod-westus2-cw-6/boren) ==
+No waiting pools.

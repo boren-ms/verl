@@ -1,0 +1,12 @@
+== Active pods (prod-westus2-cw-6/boren) ==
+NAME                                    READY   STATUS             RESTARTS   AGE     IP               NODE                           NOMINATED NODE   READINESS GATES
+rcall-user-rsync-5876588d6b-dbrnw       0/1     ImagePullBackOff   0          6d4h    10.151.93.150    aks-esv3-28845373-vmss00007g   <none>           <none>
+remax-sc23-nosc23-n1-critical-0         2/2     Running            0          22h     10.151.195.220   dh115-r202-node-02             <none>           <none>
+remax-segcf-a1-n1-critical-0            2/2     Running            0          24h     10.151.71.185    dh110-r005-node-02             <none>           <none>
+remax-segcf-n0-n1-critical-0            2/2     Running            0          24h     10.151.96.167    dh110-r104-node-01             <none>           <none>
+remax-segcf-n1-n1-critical-0            2/2     Running            0          24h     10.151.162.97    dh115-r235-node-02             <none>           <none>
+remax-v2d-eurs-bigbatch-n1-critical-0   2/2     Running            0          27h     10.151.178.53    dh115-r239-node-01             <none>           <none>
+x2-lr2x-n1-critical-0                   2/2     Running            0          5h38m   10.153.101.23    dh115-r149-node-02             <none>           <none>
+
+== Waiting pools, no pods yet (prod-westus2-cw-6/boren) ==
+No waiting pools.
