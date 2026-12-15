@@ -2,6 +2,7 @@ import unittest
 
 from scripts.e22_hard_segs.pilot_init_audit import config_differences
 from scripts.e22_hard_segs.pilot_compare import region_indices, subset_counts
+from scripts.e22_hard_segs.pilot_monitor import metrics_rows
 from scripts.e22_hard_segs.pilot_preflight import anonymize_run, audio_paths, hard_source, row_audio_paths
 
 
@@ -54,6 +55,10 @@ class PilotTests(unittest.TestCase):
         subset = subset_counts(counts, [1])
         self.assertEqual(subset['rescored_dsi'], counts['rescored_parent_counts'][1])
         self.assertEqual(subset['rescored_wer'], 0.1)
+
+    def test_training_metrics_parser_keeps_actual_steps(self):
+        text = 'config total_steps=300\n(actor) step:2 - timing_s/step:3.5 - actor/lr:2.4e-7\n'
+        self.assertEqual(metrics_rows(text), [{'step': 2, 'timing_s/step': 3.5, 'actor/lr': 2.4e-7}])
 
 
 if __name__ == '__main__':
