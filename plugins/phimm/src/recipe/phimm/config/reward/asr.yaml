@@ -2,6 +2,12 @@
 # Shared scorer presets; reward_map selects them by data_source in either mode.
 
 rewards:
+  val_digitsymbol_en_us:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: en-us
+      compute_eer: false
   val_agent_en_us:
     path: recipe/phimm/reward/asr_inhouse_measure.py
     name: eval_score

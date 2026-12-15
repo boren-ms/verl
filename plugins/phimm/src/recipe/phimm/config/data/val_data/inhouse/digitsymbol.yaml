@@ -1,0 +1,29 @@
+# @package data.val_data
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/digitsymbol_dtest_20261215_v1/en-US/DigitSymbol_Numb3rs_DTEST_FY27Q1_en-US_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+    locale: en-US
+  post_process:
+    add_field:
+      fields:
+        data_source: digitsymbol_numb3rs
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [id, entity_transcription, source_manifest]
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/digitsymbol_dtest_20261215_v1/en-US/In-Car_DTEST_FY27Q1_DigitSymbol_en-US_DTEST_OfflineDataCollection.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+    locale: en-US
+  post_process:
+    add_field:
+      fields:
+        data_source: digitsymbol_incar
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [id, entity_transcription, source_manifest]

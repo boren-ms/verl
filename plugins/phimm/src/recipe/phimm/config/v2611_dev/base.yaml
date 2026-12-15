@@ -144,6 +144,8 @@ trainer:
   val_before_train: false
 
 reward_map:
+  digitsymbol_numb3rs: val_digitsymbol_en_us
+  digitsymbol_incar: val_digitsymbol_en_us
   agent_en_us: val_agent_en_us
   agent_fr_fr: val_agent_fr_fr
   agent_de_de: val_agent_de_de
