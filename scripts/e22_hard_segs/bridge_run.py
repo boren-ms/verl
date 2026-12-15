@@ -82,22 +82,36 @@ def prepare():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--deadline", required=True)
+    parser.add_argument("--skip-prepare", action="store_true")
+    parser.add_argument("--hard-only", action="store_true")
+    parser.add_argument("--segments-only", action="store_true")
     args = parser.parse_args()
     deadline = datetime.datetime.fromisoformat(args.deadline.replace("Z", "+00:00"))
-    prepare()
+    if args.skip_prepare:
+        assert (WORK / "model-proof.json").exists() and (WORK / "sample-audit.json").exists()
+    else:
+        prepare()
     client = JobSubmissionClient("http://localhost:8265")
+    existing = {job.submission_id for job in client.list_jobs()}
     env = {**os.environ, "DATA_PATH": "az://orngwus2cresco/data",
            "USER_HOME_PATH": "az://orngwus2cresco/data/boren",
            "USER_DATA_PATH": "az://orngwus2cresco/data/boren/data",
            "USER_OUTPUT_PATH": "az://orngwus2cresco/data/boren/outputs"}
-    status = {}
-    for config, submission in (("bridge", "e22-bridge-step0-20261215"),
-                               ("bridge_hard", "e22-bridge-hard-20261215")):
+    status_path = WORK / "status.json"
+    status = json.loads(status_path.read_text())["jobs"] if status_path.exists() else {}
+    if args.segments_only:
+        stages = (("bridge_segments", "e22-bridge-segments-20261215"),)
+    elif args.hard_only:
+        stages = (("bridge_hard", "e22-bridge-hard-20261215-r1"),)
+    else:
+        stages = (("bridge", "e22-bridge-step0-20261215"), ("bridge_hard", "e22-bridge-hard-20261215-r1"))
+    for config, submission in stages:
         if now() >= deadline:
             raise SystemExit("预算保护：不再提交后续推理")
-        subprocess.run(["python", "plugins/phimm/submit.py", "--submission-id", submission, "--evaluate",
-                        "--config-path", "/root/code/verl/scripts/e22_hard_segs", "--config-name", config],
-                       env=env, check=True)
+        if submission not in existing:
+            subprocess.run(["python", "plugins/phimm/submit.py", "--submission-id", submission, "--evaluate",
+                            "--config-path", "/root/code/verl/scripts/e22_hard_segs", "--config-name", config],
+                           env=env, check=True)
         while True:
             state = str(client.get_job_status(submission)).lower().rsplit(".", 1)[-1]
             status[submission] = state
@@ -116,7 +130,7 @@ def main():
             if state in ("failed", "stopped"):
                 raise SystemExit("推理异常结束，请核验资源")
             time.sleep(30)
-    print("获批桥接推理均已完成；没有训练", now().isoformat(), flush=True)
+    print("本次指定推理阶段已完成；没有训练", now().isoformat(), flush=True)
 
 
 if __name__ == "__main__":

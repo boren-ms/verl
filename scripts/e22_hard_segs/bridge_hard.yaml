@@ -1,6 +1,11 @@
 defaults:
-  - eval
+  - bridge_probe_base
   - _self_
+
+hydra:
+  searchpath:
+    - file:///root/code/verl/plugins/phimm/src/recipe/phimm/config/v2611_dev/eval
+    - file:///root/code/verl/plugins/phimm/src/recipe/phimm/config
 
 actor_rollout_ref:
   model:

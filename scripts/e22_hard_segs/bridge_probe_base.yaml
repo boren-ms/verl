@@ -1,0 +1,44 @@
+defaults:
+  - eval_base
+  - _self_
+
+actor_rollout_ref:
+  model:
+    path: /root/e22-pilot-bridge/model
+    lora_rank: 0
+  rollout:
+    seed: 20261215
+    n: 16
+    temperature: 1.0
+    top_p: 1.0
+    top_k: -1
+    val_kwargs:
+      n: 16
+      temperature: 1.0
+      top_p: 1.0
+      top_k: -1
+      do_sample: true
+    custom:
+      validation_response_length: 768
+
+data:
+  max_prompt_length: 4096
+  max_response_length: 768
+  max_audio_dur: 60
+  val_batch_size: 16
+  dataloader_num_workers: 0
+
+trainer:
+  nnodes: 1
+  n_gpus_per_node: 8
+  resume_mode: disable
+  logger: [console]
+
+asr:
+  context_aware:
+    enable: false
+
+rewards:
+  e22_hard:
+    path: scripts.e22_hard_segs.score
+    name: score

@@ -24,7 +24,7 @@ from scripts.e22_hard_segs.bridge_run import PUBLISH, WORK, publish
 
 BASELINE = "az://orngwus2cresco/data/boren/outputs/v2611_eval/remax_v2s3a_v4a_final2289_open33_h0/val_data_gen/"
 CURRENT = Path("/root/checkpoints/v2611_eval/e22-bridge-step0-20261215/val_data_gen")
-HARD = Path("/root/checkpoints/v2611_eval/e22-bridge-hard-20261215/val_data_gen")
+HARD = Path("/root/checkpoints/v2611_eval/e22-bridge-hard-20261215-r1/val_data_gen")
 ENGLISH = ("ami_clean", "earnings22-cleaned-aa-chunked", "gigaspeech_clean", "ls_clean", "ls_other",
            "monsoon_en_in", "spgispeech_clean", "voxpopuli-cleaned-aa", "urgent2024")
 LONG = ("earnings21", "earnings22", "coraal")
@@ -344,7 +344,7 @@ def wait_for_submission(submission):
 def main():
     wait_for_submission("e22-bridge-step0-20261215")
     bridge_audit()
-    wait_for_submission("e22-bridge-hard-20261215")
+    wait_for_submission("e22-bridge-hard-20261215-r1")
     hard_audit()
 
 

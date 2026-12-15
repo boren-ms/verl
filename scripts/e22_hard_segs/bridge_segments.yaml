@@ -1,0 +1,39 @@
+defaults:
+  - bridge_probe_base
+  - _self_
+
+hydra:
+  searchpath:
+    - file:///root/code/verl/plugins/phimm/src/recipe/phimm/config/v2611_dev/eval
+    - file:///root/code/verl/plugins/phimm/src/recipe/phimm/config
+
+actor_rollout_ref:
+  model:
+    path: /root/e22-pilot-bridge/model
+  rollout:
+    n: 1
+    val_kwargs:
+      n: 1
+      temperature: 0
+      do_sample: false
+    custom:
+      validation_response_length: 512
+
+data:
+  val_data:
+    - dataset_name: jsonl
+      jsonl_paths: /root/e22-pilot-bridge/bridge-segments.jsonl
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: e22_bridge_segment
+        verl_format:
+          prompt_key: prompt
+          extra_keys: [id, source, session_id, audio_length, locale]
+
+reward_map:
+  e22_bridge_segment: e22_hard
