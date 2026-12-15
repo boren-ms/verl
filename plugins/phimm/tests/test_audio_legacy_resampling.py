@@ -1,4 +1,4 @@
-"""Keep ordinary evaluation audio identical when adding explicit augmentation."""
+"""The torchaudio resampler stays selectable and bit-identical to the earlier verl loader."""
 
 import numpy as np
 import pytest
@@ -18,7 +18,7 @@ def test_plain_audio_keeps_legacy_model_resampling(tmp_path, rate):
     decoded, _ = sf.read(path)
     expected = audio_functional.resample(torch.from_numpy(decoded), rate, 16000).numpy()
 
-    actual, actual_rate = load_audio({"audio_path": str(path)})
+    actual, actual_rate = load_audio({"audio_path": str(path)}, resample_method="torchaudio")
 
     assert actual_rate == 16000
     np.testing.assert_array_equal(actual, expected)
@@ -27,7 +27,7 @@ def test_plain_audio_keeps_legacy_model_resampling(tmp_path, rate):
 def test_target_rate_audio_keeps_original_samples():
     source = np.random.default_rng(42).normal(size=1600)
 
-    actual, rate = resample_audio(source, 16000)
+    actual, rate = resample_audio(source, 16000, method="torchaudio")
 
     assert rate == 16000
     assert actual is source

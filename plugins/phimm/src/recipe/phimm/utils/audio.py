@@ -20,6 +20,12 @@ logger = logging.getLogger(__name__)
 
 TARGET_SAMPLE_RATE = 16000
 MIN_AUDIO_DURATION = 0.16
+# Resampler for audio that is not already 16 kHz, in training and evaluation alike. "poly" is
+# scipy.signal.resample_poly, the MoE LogFbankProcessor / vLLM qwen3_5_audio front end (default since
+# 2026-12-15); "torchaudio" is the earlier verl loader (torchaudio.functional.resample), kept selectable
+# through the resample_method argument for comparisons.
+RESAMPLE_METHODS = ("torchaudio", "poly")
+DEFAULT_RESAMPLE_METHOD = "poly"
 
 # Default to indexed sample reads without retaining whole decoded chunks.
 _chunk_load_mode = "indexed"
@@ -68,19 +74,35 @@ def sf_write(file_path, audio, sr):
         sf.write(f, audio, sr, format=fmt)
 
 
-def resample_audio(x, fs, target_fs=TARGET_SAMPLE_RATE):
-    """Preserve the model loader's resampling; explicit effects use FFmpeg."""
-    if fs != target_fs:
-        import torch
-        import torchaudio.functional as F
+def resample_audio(x, fs, target_fs=TARGET_SAMPLE_RATE, method=None):
+    """Resample to ``target_fs`` with the model loader's resampler; explicit effects use FFmpeg.
 
-        waveform = torch.from_numpy(x.T if x.ndim > 1 else x)
-        x = F.resample(waveform, fs, target_fs).numpy()
+    ``method`` is "torchaudio" (torchaudio.functional.resample) or "poly" (scipy.signal.resample_poly with
+    up/down reduced by their gcd, float32 output, as in MoE and the vLLM qwen3_5_audio front end); None uses
+    DEFAULT_RESAMPLE_METHOD. Both treat a 2-D (samples, channels) input the same way and return
+    (channels, samples).
+    """
+    method = method or DEFAULT_RESAMPLE_METHOD
+    if method not in RESAMPLE_METHODS:
+        raise ValueError(f"Invalid resample_method: {method!r}. Must be one of {RESAMPLE_METHODS}.")
+    if fs != target_fs:
+        waveform = x.T if x.ndim > 1 else x
+        if method == "poly":
+            import scipy.signal
+
+            fs, target_fs = int(fs), int(target_fs)
+            g = np.gcd(fs, target_fs)
+            x = scipy.signal.resample_poly(waveform, target_fs // g, fs // g, axis=-1).astype(np.float32)
+        else:
+            import torch
+            import torchaudio.functional as F
+
+            x = F.resample(torch.from_numpy(waveform), fs, target_fs).numpy()
         fs = target_fs
     return x, fs
 
 
-def limit_audio(x, fs, max_dur=None, min_dur=MIN_AUDIO_DURATION):
+def limit_audio(x, fs, max_dur=None, min_dur=MIN_AUDIO_DURATION, resample_method=None):
     """Resample audio to 16 kHz and limit it to max_dur seconds."""
     assert x.ndim == 1, "Only mono audio is supported."
     x_dur = len(x) / fs
@@ -94,7 +116,7 @@ def limit_audio(x, fs, max_dur=None, min_dur=MIN_AUDIO_DURATION):
         print(f"Truncating audio {x_dur:.2f} ->  {max_dur} seconds.")
         x = x[: int(max_dur * fs)]
 
-    x, fs = resample_audio(x, fs)
+    x, fs = resample_audio(x, fs, method=resample_method)
     assert fs == TARGET_SAMPLE_RATE, f"Sample rate should be {TARGET_SAMPLE_RATE} Hz."
 
     return x, fs
@@ -314,11 +336,11 @@ def _load_chunk(spec):
     return result
 
 
-def _load_audio_source(source):
+def _load_audio_source(source, resample_method=None):
     """Load one source, or concatenate semicolon-separated sources in order."""
     spec = parse_audio_spec(source)
     if spec is not None:
-        data, sr = _load_audio_source(audio_spec_source(spec))
+        data, sr = _load_audio_source(audio_spec_source(spec), resample_method)
         return postprocess_audio(
             data, sr, settings={key: value for key, value in spec.items() if key in AUDIO_AUGMENT_FIELDS}
         )
@@ -339,11 +361,11 @@ def _load_audio_source(source):
     if len(audios) == 1:
         return audios[0]
     if len({sr for _, sr in audios}) > 1:
-        audios = [resample_audio(data, sr) for data, sr in audios]
+        audios = [resample_audio(data, sr, method=resample_method) for data, sr in audios]
     return np.concatenate([data for data, _ in audios]), audios[0][1]
 
 
-def load_raw_audio(x):
+def load_raw_audio(x, resample_method=None):
     """Load audio data from the input dictionary."""
     audio = x.get("audio")
     sr = x.get("sr")
@@ -357,16 +379,19 @@ def load_raw_audio(x):
             return _to_mono(data, audio.get("path") or "embedded audio"), sr
     source = x.get("audio_path") or x.get("audio_file") or x.get("audio_chunk")
     if source:
-        return _load_audio_source(source)
+        return _load_audio_source(source, resample_method)
     raise ValueError("No audio data found in the input dictionary.")
 
 
-def load_audio(x, max_dur=None, min_dur=0.16):
-    """Load one segment and reject durations exceeding its configured limit."""
-    data, fs = load_raw_audio(x)
+def load_audio(x, max_dur=None, min_dur=0.16, resample_method=None):
+    """Load one segment and reject durations exceeding its configured limit.
+
+    ``resample_method`` selects the resampler for non-16 kHz audio (see resample_audio).
+    """
+    data, fs = load_raw_audio(x, resample_method)
     if max_dur is not None and len(data) / fs > max_dur:
         raise ValueError(
             f"Audio segment duration {len(data) / fs:.6f}s exceeds max_audio_dur={max_dur}s; "
             "use shorter segments or set data.max_audio_dur=null"
         )
-    return limit_audio(data, fs, max_dur=max_dur, min_dur=min_dur)
+    return limit_audio(data, fs, max_dur=max_dur, min_dur=min_dur, resample_method=resample_method)

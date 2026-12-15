@@ -35,7 +35,8 @@
 - **新链路和 MoE 一致**：V4A 在新链路上的输出，与 MoE lid2 的 V4A 输出逐条对比，空/非空一致率是 99.99%（37,616/37,621）。
 - 结论比旧分析更强。在带语种提示的协议下，V4A 在 16k 上几乎没有误输出（0.27%），环境声子集是 0.08%（2,579 条里有 2 条）。
   剩下的误输出集中在打嗝、唱歌、狗叫、猫、人声这类接近人声的声音上，误输出率 2–5%。
-  8k 上新链路比 MoE 少一半误输出（2.83% vs 5.99%），差异主要来自 8k→16k 的重采样实现不同。详见“新链路验证”一节。
+  8k 上新链路比 MoE 少一半误输出（2.83% vs 5.99%），差异来自 8k→16k 的重采样实现不同。2026-12-15 起 verl 已改用 resample_poly，
+  8k 的 SI SER 和 MoE 一致（4.58%），见“复现 MoE”第 6 节。
 
 ## 测试集与数据
 
@@ -389,7 +390,7 @@ MoE 的数字都来自 lid2 的 wer.tsv 和 SpeechInsights `UtteranceResults.jso
 - **8k 的差距完全来自重采样。** 只把 8k→16k 的重采样从 torchaudio 换成 MoE 用的 `scipy.signal.resample_poly(x, 2, 1)`，
   其他都不变，V4A 就从 2.14% 变成 4.59%（MoE 4.58%），42000 从 26.48% 变成 36.76%（MoE 36.77%）。
   换句话说，用 torchaudio 重采样时，8k 上的误输出会少很多。这个差异是实现带来的，不代表模型本身变好了。
-  仓库里的重采样代码没有改，要不要改另行决定。
+  之后 verl 的默认重采样已改成 resample_poly（训练和评测都改，见第 6 节），eval yaml 直接跑 8k 就是 4.58%。
 - 收益（1 − B/A）在两条链路上基本一样，见“收益”表。
 
 ### 1. 口径对齐：SpeechInsights 判空规则
@@ -417,7 +418,7 @@ phimm 全部测试在 GPU 节点完整环境下：改动前 1,355 passed，改�
 | s3/15 | 16k | — | 6.41%（2,410） | — | 7.95%（2,990） |
 | V4A | 8k（resample_poly） | 4.58%（1,722） | 4.59%（1,727） | 5.99%（2,253） | 6.01%（2,260） |
 | 42000 | 8k（resample_poly） | 36.77%（13,835） | 36.76%（13,829） | 40.47%（15,227） | 40.41%（15,202） |
-| V4A | 8k（torchaudio，eval yaml 默认） | — | 2.14%（804） | — | 2.83%（1,066） |
+| V4A | 8k（torchaudio，切换前的默认） | — | 2.14%（804） | — | 2.83%（1,066） |
 | 42000 | 8k（torchaudio） | — | 26.48%（9,962） | — | 28.85%（10,852） |
 | s3/15 | 8k（torchaudio） | — | 29.83%（11,223） | — | 33.02%（12,424） |
 
@@ -478,7 +479,7 @@ dtype（全部 BF16）和形状与 s3/15、V4A 的 qwen_hf 完全一致，不需
 
 做法是离线预先重采样：在节点上把 37,621 个 8k wav 读成 float64，调用 `scipy.signal.resample_poly(x, 2, 1)`，存成 16 kHz float32 WAV，
 再生成一份只改了 `audio_path` 的 manifest。verl 读到的是 16 kHz 音频，不会再走 torchaudio。其他条件（权重、提示词、解码、打分）都不变。
-配置是临时的（tmp 下的 `eval_fsd_8k_rp.yaml`），仓库里的重采样代码没有改。两种重采样输出的波形相对差在 1–10% 之间（抽查 5 条）。
+配置是临时的（tmp 下的 `eval_fsd_8k_rp.yaml`），当时仓库里的重采样代码还没有改。两种重采样输出的波形相对差在 1–10% 之间（抽查 5 条）。
 
 | 模型 | torchaudio（eval yaml 默认） | resample_poly | MoE | resample_poly 与 MoE 的逐条一致率 |
 |---|---|---|---|---|
@@ -501,7 +502,63 @@ torchaudio 链路上 V4A 与 MoE 的逐条一致率只有 97.07%，MoE 多出的
 | 8k，SI，torchaudio | A = 42000 | — | 91.93%（9,962 → 804） |
 | 8k，SI，torchaudio | A = s3/15 | — | 92.84%（11,223 → 804） |
 
-### 6. 运行记录与复现命令
+### 6. 切换到 resample_poly（2026-12-15）
+
+**从这个 commit 起，训练和评测的非 16k 音频（含 8k Fisher）都改用 resample_poly，之前的消融和这之后新提交的训练在数据前端上不可比。**
+
+改动在 `recipe/phimm/utils/audio.py:resample_audio`。默认重采样从 `torchaudio.functional.resample` 改成
+`scipy.signal.resample_poly`：up/down 按 gcd 化简（8k→16k 是 2/1，44.1k→16k 是 160/441，48k→16k 是 1/3），输出 float32，
+多声道和原来一样按 (channels, samples) 返回。这和 MoE 的 `LogFbankProcessor`、verl 的 vLLM 插件 `qwen3_5_audio.py` 做法一致。
+旧方法还可以用：`load_audio(..., resample_method="torchaudio")`（`resample_audio` 的参数是 `method`），
+模块常量是 `DEFAULT_RESAMPLE_METHOD`。
+
+调用方：`resample_audio` 只在 `utils/audio.py` 内部调用两处，一处是 `limit_audio`（`load_audio` 的最后一步），
+另一处是 `_load_audio_source`（多个音源采样率不同时拼接）。
+
+| 用途 | 入口 | 是否受影响 |
+|---|---|---|
+| 评测 | `agentic/agent_loop.py` 的 `ASRAgentLoop.generate_row`（`main_asr_eval`） | 是 |
+| 训练（RL） | 同一个 `agentic/agent_loop.py`（`main_asr_remax` 的 rollout 和训练中的验证） | 是 |
+| 训练（SFT） | `sft/dataset.py`（SFT 训练，以及 `sft/evaluate` 解码） | 是 |
+| 预检 | `preflight.py`、`scripts/*/preflight.py` | 是（只做预检） |
+| 部分受影响 | `load_raw_audio` 的直接调用方（`tools/align_mix4_reference.py`、`tools/svad_segment.py`）不做 16k 重采样，只有多个音源采样率不同、需要拼接时才会调用 `resample_audio` | 仅这种情况 |
+| 部分受影响 | 带增强参数（如 `aresample`）的音源先走 FFmpeg；FFmpeg 输出不是 16k 时，后面仍由 `limit_audio` 重采样 | 输出非 16k 时 |
+
+正在跑的 4 组消融（ctrl、fisher、eur_fisher、eur_fisher_mixed）不受影响。每个 pod 的 `/root/code/verl`
+是启动时推上去的代码快照，`submit.py` 直接在 pod 本地这份代码里跑，不会读 GitHub 分支；
+这次也没有往这些 pod 同步代码，没有重启它们。
+
+**两种方法的滤波器差异**（冲激响应实测，`tmp/nonspeech_fsd/resample_cmp/cmp.py`，增益相对 <1 kHz 通带归一化）：
+
+| 频率 | 3.5 kHz | 3.9 kHz | 4.0 kHz | 4.1 kHz | 4.5 kHz | 6 kHz |
+|---|---|---|---|---|---|---|
+| torchaudio | −1.8 dB | −5.3 dB | −6.6 dB | −8.1 dB | −16.8 dB | −54.8 dB |
+| resample_poly | −0.3 dB | −4.0 dB | −6.0 dB | −8.7 dB | −30.6 dB | −65.2 dB |
+
+resample_poly 的通带更平，4 kHz 以上的镜像抑制更强。torchaudio 在 3.5 kHz 就开始衰减，留下的 4–5 kHz 镜像也更多。
+两者输出的相对 RMS 差中位数约 1.3%（24 条 8k 样本）。
+
+**验证**（V4A，`eval_nonspeech_fsd.yaml`，代码就是这个 commit，submission `fsd-v4a_poly-20261215T214336Z`，SI 口径）：
+
+| data_source | MoE | 新链路（resample_poly） | 差（条） | 逐条一致率 | 之前（torchaudio） |
+|---|---|---|---|---|---|
+| 16k | 0.24%（90） | 0.23%（88） | −2 | 99.99% | 0.23%（87） |
+| 8k | 4.58%（1,722） | **4.58%（1,722）** | 0 | 99.87% | 2.14%（804） |
+
+默认口径下，16k 是 0.27%（103 条，MoE 104 条），8k 是 6.00%（2,256 条，MoE 2,253 条）。8k 的结果和第 4 节离线预重采样的实验一致（离线是 1,727 条，
+两次的原始输出逐条相同的有 37,520/37,621 条；差别来自最短时长补齐的先后顺序和运行间抖动）。
+
+16k 音频不经过重采样，输入和之前完全一样。这次和之前的 V4A 运行有 9 条原始输出不同，SI 计数从 87 变成 88。这是运行间的数值抖动：
+同一批里的 8k 音频变了，批次组合也就变了，第 2 节已经看到这种现象。其中 8e830e92 这次输出 `Oh!`，和 MoE 一致。
+
+收益 1 − B/A（SI 口径，A = 42000，B = V4A，都是新链路 resample_poly）：16k 是 95.02%（1,767 → 88；MoE 94.94%），
+8k 是 87.55%（13,829 → 1,722；MoE 也是 87.55%）。以 s3/15 为 A，16k 是 96.35%（2,410 → 88）。
+其中 42000 的 8k 数用的是第 4 节的 resample_poly 运行。
+
+**其他 8k 评测集的历史结果会因此变化。** 凡是含 8k（或 44.1k/48k）音频的评测集，用这个 commit 之后的代码重跑，结果都可能和之前不同，
+和历史数字比较时要注意。
+
+### 7. 运行记录与复现命令
 
 | 运行 | submission id | 说明 |
 |---|---|---|
@@ -510,6 +567,7 @@ torchaudio 链路上 V4A 与 MoE 的逐条一致率只有 97.07%，MoE 多出的
 | 小集，V4A 权重 | `fsd-diff3_v4a-20261215T203124Z` | 3 条差异 + 61 条对照（同样的配置还跑过一次 `…T202000Z`，结果相同） |
 | 小集，MoE RL/2289 权重 | `fsd-diff3_rl2289-20261215T203547Z` | 同上 |
 | 42000 8k resample_poly | `fsd-42000_8k_rp-20261215T204010Z` | 只跑 8k |
+| V4A，代码已切换到 resample_poly | `fsd-v4a_poly-20261215T214336Z` | `eval_nonspeech_fsd.yaml`，16k + 8k，第 6 节 |
 
 节点是 `verl-n1-i0`（1×8 H100）。它原本是暂停状态，恢复后 GPU 是空的，跑完已经重新暂停。整个过程只做评测，没有训练。
 
