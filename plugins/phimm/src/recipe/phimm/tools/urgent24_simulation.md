@@ -70,3 +70,20 @@ python -m recipe.phimm.tools.urgent24_seed_variability_report \
 补齐素材仅替换 WHAM 原始音频，保留 `c623f4a51` 的随机数轨迹、固定 UID/带宽开关与 early→full λ 传递设置。逐条参数及 oracle 为信号诊断对照，不计入三个正式版本；oracle offset 不可用于正式版本。
 
 不足100条且官方WER为0的组只展示绝对WER，收益、相对std及相对阈值标为“未定义”，不能将其当作相对偏差通过；硬门槛组的零基准仍拒绝判定并报错。
+
+## 官方 offset 的 CPU 信号分析
+
+`urgent24_offset_analysis.py --root <缓存目录>`使用官方meta、原始来源provenance、已经通过波形相关验证的offset及波形审计，不使用transcript或WER字段。meta按`csv.QUOTE_NONE`读取，完整性要求1000个唯一ID，避免transcript里的引号被当作CSV跨行引用。只对噪声长于语音的可识别裁剪位置定义`r = offset / (noise_frames - speech_frames)`；短噪声的wrap相位有多解，不冒充唯一的padding offset。
+
+分析前将KS、确定规则及同文件配对信号检验口径归档到`offset_analysis/preregister.json`；相对位置与均匀分布作KS，检查预先列出的常见PRNG/固定位置规则，并输出直方图与关系图。同文件片段比较采用8个独立均匀随机裁剪，指标为RMS、frame energy CV、Silero人声占比、95%频谱滚降及相邻归一化频谱L1变化；无退化组先按noise UID聚合配对差值，再作Wilcoxon与5指标Holm校正，避免重复素材虚增样本量。统一16k投影只用于代理指标，RMS在目标SNR缩放后会抵消，不能由指标差异直接断言ASR更容易。
+
+在已检查负载的远程CPU节点运行下列命令，勿恢复GPU pool。缓存目录包含`meta.tsv`、`provenance.json`、`offsets.json`及`waveforms.json`；信号工具从既有授权Azure归档读取所需原始噪声，逐个核验SHA256，不访问公开下载源。
+
+```bash
+export CUDA_VISIBLE_DEVICES= OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+nice -n 19 ionice -c 3 python plugins/phimm/src/recipe/phimm/tools/urgent24_offset_analysis.py --root "$ROOT"
+nice -n 19 ionice -c 3 python plugins/phimm/src/recipe/phimm/tools/urgent24_offset_signals.py \
+  --root "$ROOT" --workers 2 --archive-prefix "$ARCHIVE/offset_analysis"
+```
+
+只有预注册判据触发才修改采样、恢复专用GPU pool；未触发时保留均匀裁剪并停止，不按WER选择offset或seed。缓存只在同一份输入和参数下续跑；切换输入或代理指标时必须使用新目录。
