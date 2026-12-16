@@ -15,7 +15,6 @@ import pyarrow as pa
 import pyarrow.json as pjson
 from datasets import Dataset, Sequence, Value, concatenate_datasets
 from omegaconf import OmegaConf
-
 from recipe.phimm.data.prompts import get_task_output, get_task_prompt, resolve_language
 from recipe.phimm.utils.languages import LANGUAGES
 from recipe.phimm.utils.shared import (
@@ -24,6 +23,7 @@ from recipe.phimm.utils.shared import (
     get_value,
     rank_print,
 )
+
 from verl.audio_cache import submit_audio_cache_dataset
 from verl.audio_source import (
     AUDIO_AUGMENT_FIELDS,
@@ -346,11 +346,13 @@ def add_field_ds(ds, **kwargs):
     return ds.map(map_fn, **pop_map_kwargs(kwargs))
 
 
-def random_split(ds, *, count=(2, 3), seed=42, enabled=True, num_proc=None):
+def random_split(ds, *, count=(2, 3), seed=42, mode="uniform", jitter=0.2, enabled=True, num_proc=None):
     """Replace audio_path with random percentage ranges during dataset loading.
 
     Sample an inclusive uniform count without inspecting duration. All other
     fields stay unchanged. Partitions are fixed by seed and source-row index.
+    Uniform cuts preserve the original sampling order. Even-jitter cuts vary
+    equally spaced boundaries by at most jitter times the average length.
     """
     if not enabled:
         return ds
@@ -364,6 +366,12 @@ def random_split(ds, *, count=(2, 3), seed=42, enabled=True, num_proc=None):
         raise ValueError("random_split count must be [minimum, maximum] with positive ordered integers")
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise ValueError("random_split seed must be an integer")
+    if mode not in ("uniform", "even_jitter"):
+        raise ValueError("random_split mode must be 'uniform' or 'even_jitter'")
+    if mode == "even_jitter" and (
+        isinstance(jitter, bool) or not isinstance(jitter, int | float) or not 0 <= jitter < 0.5
+    ):
+        raise ValueError("random_split jitter must be in [0, 0.5)")
 
     def split(row, index):
         source = row.get("audio_path")
@@ -371,7 +379,12 @@ def random_split(ds, *, count=(2, 3), seed=42, enabled=True, num_proc=None):
             raise ValueError("random_split requires a non-empty scalar audio_path")
         rng = random.Random(seed + index)
         n = rng.randint(count[0], count[1])
-        bounds = [0.0, *sorted(rng.uniform(0, 100) for _ in range(n - 1)), 100.0]
+        if mode == "uniform":
+            cuts = sorted(rng.uniform(0, 100) for _ in range(n - 1))
+        else:
+            step = 100.0 / n
+            cuts = [index * step + rng.uniform(-jitter, jitter) * step for index in range(1, n)]
+        bounds = [0.0, *cuts, 100.0]
         spec = parse_audio_spec(source)
         selected_source = audio_spec_source(spec) if spec is not None else source
         if ";" in selected_source:

@@ -1,0 +1,14 @@
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/quartr_b2_2nd33_lf10m_20261215_v1/quartr_b2_2nd33_lf10m.jsonl
+  pre_process:
+    random_split:
+      count: [20, 30]
+      mode: even_jitter
+      jitter: 0.2
+      seed: 42
+  add_task_info: {style: verb, language: English, lang_hint: true}
+  post_process:
+    add_field: {fields: {data_source: quartr_b2_2nd33_lf10m_rs2030}}
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [event_id, chunk_index, audio_length, source_subset, source_warnings]

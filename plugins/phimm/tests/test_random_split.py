@@ -1,6 +1,7 @@
 """Verify loading-time partitions preserve complete ASR parent samples."""
 
 import json
+import random
 from pathlib import Path
 
 import datasets
@@ -9,10 +10,11 @@ import pytest
 import soundfile as sf
 import yaml
 from omegaconf import OmegaConf
-
 from recipe.phimm.agentic.dataset import ASRDataset
 from recipe.phimm.data.dataset import augment, process_ds
 from recipe.phimm.utils.audio import load_audio
+
+from verl.audio_source import audio_spec_source, parse_audio_spec
 
 
 def ranges(row):
@@ -95,3 +97,95 @@ def test_min_len_is_not_supported():
     ds = datasets.Dataset.from_list([{"audio_path": "a.wav"}])
     with pytest.raises(TypeError, match="min_len"):
         process_ds(ds, random_split={"min_len": 1})
+
+
+@pytest.mark.parametrize("mode", [None, "uniform"])
+def test_uniform_matches_original_bytes_and_rng_calls(monkeypatch, mode):
+    sources = ["a.wav", "a.wav#1:3", "a.wav;b.wav", json.dumps({"audio_path": "a.wav", "start": 1, "end": 3})]
+    original_random = random.Random
+    expected = []
+    expected_calls = []
+    for index, source in enumerate(sources):
+        rng = original_random(42 + index)
+        count = rng.randint(2, 30)
+        expected_calls.append(("randint", 2, 30))
+        cuts = sorted(rng.uniform(0, 100) for _ in range(count - 1))
+        expected_calls.extend([("uniform", 0, 100)] * (count - 1))
+        bounds = [0.0, *cuts, 100.0]
+        spec = parse_audio_spec(source)
+        selected_source = audio_spec_source(spec) if spec is not None else source
+        if ";" in selected_source:
+            selected_source += "#0%:100%"
+        paths = []
+        for start, end in zip(bounds, bounds[1:], strict=False):
+            path = f"{selected_source}#{start:.12g}%:{end:.12g}%"
+            if spec is not None:
+                settings = {key: value for key, value in spec.items() if key not in {"audio_path", "start", "end"}}
+                path = json.dumps({"audio_path": path, **settings})
+            paths.append(path)
+        expected.append({"audio_path": paths, "text": "unchanged"})
+
+    calls = []
+
+    class RecordingRandom(original_random):
+        def randint(self, start, end):
+            calls.append(("randint", start, end))
+            return super().randint(start, end)
+
+        def uniform(self, start, end):
+            calls.append(("uniform", start, end))
+            return super().uniform(start, end)
+
+    monkeypatch.setattr(random, "Random", RecordingRandom)
+    dataset = datasets.Dataset.from_list([{"audio_path": source, "text": "unchanged"} for source in sources])
+    options = {"count": [2, 30], "seed": 42}
+    if mode is not None:
+        options["mode"] = mode
+    actual = process_ds(dataset, random_split=options).to_list()
+    assert json.dumps(actual).encode() == json.dumps(expected).encode()
+    assert calls == expected_calls
+
+
+@pytest.mark.parametrize("jitter", [0, 0.2, 0.499999])
+def test_even_jitter_order_lengths_and_reloading(jitter):
+    dataset = datasets.Dataset.from_list([{"audio_path": f"{index}.wav", "text": "unchanged"} for index in range(311)])
+    options = {"count": [20, 30], "mode": "even_jitter", "jitter": jitter, "seed": 42}
+    first = process_ds(dataset, random_split=options)
+    assert first.to_list() == process_ds(dataset, random_split=options, num_proc=2).to_list()
+    assert set(len(row["audio_path"]) for row in first) == set(range(20, 31))
+    for row in first:
+        partitions = ranges(row)
+        step = 100.0 / len(partitions)
+        lengths = [end - start for start, end in partitions]
+        assert partitions[0][0] == 0 and partitions[-1][1] == 100
+        assert all(length > 0 for length in lengths)
+        assert all(left[1] == right[0] for left, right in zip(partitions, partitions[1:], strict=False))
+        assert all((1 - 2 * jitter) * step - 1e-9 <= length <= (1 + 2 * jitter) * step + 1e-9 for length in lengths)
+        assert row["text"] == "unchanged"
+        if jitter == 0:
+            assert lengths == pytest.approx([step] * len(lengths), abs=1e-9)
+
+
+@pytest.mark.parametrize("count", [1, 2, 30])
+def test_even_jitter_fixed_count(count):
+    dataset = datasets.Dataset.from_list([{"audio_path": "a.wav"}])
+    row = process_ds(dataset, random_split={"count": [count, count], "mode": "even_jitter"})[0]
+    assert len(row["audio_path"]) == count
+    assert all(end > start for start, end in ranges(row))
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"mode": "typo"},
+        {"mode": None},
+        *[
+            {"mode": "even_jitter", "jitter": value}
+            for value in [-0.1, 0.5, 1, True, None, "0.2", float("nan"), float("inf")]
+        ],
+    ],
+)
+def test_invalid_mode_and_jitter_fail(options):
+    dataset = datasets.Dataset.from_list([{"audio_path": "a.wav"}])
+    with pytest.raises(ValueError, match="random_split (mode|jitter)"):
+        process_ds(dataset, random_split=options)
