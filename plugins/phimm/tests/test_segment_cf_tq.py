@@ -8,13 +8,17 @@ from types import SimpleNamespace
 from typing import Any, Optional
 from unittest.mock import AsyncMock, Mock
 
+import numpy as np
 import pytest
 import torch
 from pydantic import BaseModel
+from tensordict import TensorDict
 from test_agent_loop import agent_loop, multi_turn_loop  # noqa: F401
 from test_segment_cf import cf_loop, options, run_training  # noqa: F401
 
 from recipe.phimm.agentic.scoring import _compute_reward_metrics
+from verl import DataProto
+from verl.trainer.ppo import core_algos
 from verl.trainer.ppo.core_algos import compute_remax_outcome_advantage
 from verl.utils.tensordict_utils import list_of_dict_to_tensordict
 
@@ -100,6 +104,68 @@ def run_worker_training(loop, rows, asr, baseline_score=0.375):
         loop.greedy_baseline = original
     result = asyncio.run(loop.run({"logprobs": True}, asr_validate=False, **forwarded))
     return forwarded, result if isinstance(result, list) else [result]
+
+
+@pytest.fixture
+def advantage_pipeline():
+    """Load production dispatchers without importing GPU trainer dependencies."""
+    root = Path(__file__).resolve().parents[3]
+    namespace = {"core_algos": core_algos, "AdvantageEstimator": core_algos.AdvantageEstimator, "torch": torch}
+    for relative_path, function_name in [
+        ("verl/trainer/ppo/ray_trainer.py", "compute_advantage"),
+        ("verl/trainer/ppo/v1/utils.py", "compute_advantage_for_multi_trajectories"),
+    ]:
+        path = root / relative_path
+        function = next(
+            node
+            for node in ast.parse(path.read_text()).body
+            if isinstance(node, ast.FunctionDef) and node.name == function_name
+        )
+        module = ast.Module(
+            body=[ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")], level=0), function],
+            type_ignores=[],
+        )
+        exec(compile(ast.fix_missing_locations(module), str(path), "exec"), namespace)
+    return namespace["compute_advantage_for_multi_trajectories"]
+
+
+@pytest.mark.parametrize("alpha", [0.0, 0.5, 1.0, 2.0])
+def test_mixed_k_batch_through_production_remax_dispatch(request, tq_runtime, advantage_pipeline, alpha):
+    loop, rows = request.getfixturevalue("cf_loop")
+    baselines, rewards, masks, expected_advantages, keys = [], [], [], [], []
+    baseline = 0.375
+    for count in [1, 2]:
+        forwarded, results = run_worker_training(
+            loop, rows[:count], {"segment_cf": {"enable": True, "alpha": alpha, "beta": 0.5}}, baseline
+        )
+        output_class = tq_runtime[0]["AgentLoopOutput"]
+        outputs = [output_class(**{**vars(output), "metrics": vars(output.metrics)}) for output in results]
+        tq_runtime[1].reset_mock()
+        fields = postprocess(tq_runtime, outputs, reward_baselines=forwarded["reward_baselines"])
+        for index in range(count):
+            extra = fields["extra_fields"][index]["reward_extra_info"]
+            weight = 1.0 if count == 1 else alpha
+            baselines.append(fields["reward_baselines"][index])
+            rewards.append(torch.nn.functional.pad(fields["rm_scores"][index], (0, 2)))
+            masks.append(torch.nn.functional.pad(fields["response_mask"][index], (0, 2)))
+            expected_advantages.append(weight * (extra["score"] - baseline) + 0.5 * extra.get("segcf_d", 0.0))
+            keys.append(f"parent{count}_3_{index}")
+    response_mask = torch.nn.utils.rnn.pad_sequence(masks, batch_first=True)
+    data = DataProto(
+        batch=TensorDict(
+            {
+                "token_level_rewards": torch.nn.utils.rnn.pad_sequence(rewards, batch_first=True),
+                "reward_baselines": torch.stack(baselines),
+                "response_mask": response_mask,
+            },
+            batch_size=[3],
+        ),
+        non_tensor_batch={"uid": np.array(["one", "two", "two"], dtype=object)},
+    )
+    result = advantage_pipeline(data, keys, core_algos.AdvantageEstimator.REMAX)
+    expected = torch.tensor(expected_advantages).unsqueeze(-1) * response_mask
+    assert torch.allclose(result.batch["advantages"], expected, atol=1e-7, rtol=1e-6)
+    assert torch.equal(torch.stack(baselines), torch.tensor([baseline, alpha * baseline, alpha * baseline]))
 
 
 @pytest.mark.parametrize("alpha", [0.0, 0.5, 1.0, 2.0])

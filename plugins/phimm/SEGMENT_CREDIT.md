@@ -1,6 +1,6 @@
 # 反事实逐段奖励（segcf）
 
-更新时间：2026-12-16 14:43 PST（西雅图时间）。本说明及实现使用了 AI 辅助，提交人须逐行审阅并自行运行相关测试后再批准合并。
+更新时间：2026-12-16 14:52 PST（西雅图时间）。本说明及实现使用了 AI 辅助，提交人须逐行审阅并自行运行相关测试后再批准合并。
 
 ## 方法与适用范围
 
@@ -14,6 +14,8 @@ baseline_i = alpha * b
 advantage_i = reward_i - baseline_i = alpha * (G - b) + beta * d_i
 interaction = R(sampled) - R(greedy) - sum(d_i)
 ```
+
+上述 advantage 公式以 `algorithm.use_kl_in_reward=false`、末 token outcome reward 为前提。若启用 reward-KL，最终 advantage 还会包含 KL 奖励项；`segcf_adv_global` 与 `segcf_adv_segment` 两项日志不包含该项，不能当作含 KL 的最终完整 advantage。
 
 所有 R 都通过现有 `score_response` 的同一 scorer 注册项、同一整条父参考、同一份固定 greedy 原始测量值计算。传入的是有序的原始响应列表：不先提取 transcript，不切参考，不使用 aligner，也不重新解码混合链的后续段或重建其 context。混合链的其他段是已经生成的 greedy 响应。
 
@@ -49,6 +51,7 @@ asr:
 ```yaml
 algorithm:
   adv_estimator: remax
+  use_kl_in_reward: false
 asr:
   segment_cf:
     enable: true
@@ -152,8 +155,9 @@ asr:
 
 ## 本次验证结果与文件清单
 
-- 上述八个测试文件：554 passed（63.78s）；新增 alpha=0/0.5/1/2 × K=1/2 × on/off 的 worker baseline→ASR→TQ→真实 ReMax estimator 回归、非零 baseline 手算及日志均值、配置校验，保留独立冻结 helper/真实空段 scorer/错误/deadline 校验。
-- 额外核心 CPU 回归：`OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 CUDA_VISIBLE_DEVICES="" .venv/bin/python -m pytest -q tests/trainer/ppo/test_core_algos_on_cpu.py`，23 passed（5.94s）。合计本轮 CPU 测试 577 项通过，不涉及 GPU 训练。
+- 上述八个插件测试文件（558 项）与核心 `tests/trainer/ppo/test_core_algos_on_cpu.py`（23 项）按此顺序联合运行：581 passed（62.12s）。覆盖 alpha=0/0.5/1/2 × K=1/2 × on/off 的 worker baseline→ASR→TQ→真实 ReMax estimator 回归、非零 baseline 手算及日志均值、配置校验，保留独立冻结 helper/真实空段 scorer/错误/deadline 校验。
+- 永久混合 batch 回归：同一 batch 包含一个 K=1 父样本与一个 K=2 父样本（三段），经生产 worker→ASR→TQ 序列化后加入 padding，再执行生产 `compute_advantage_for_multi_trajectories → compute_advantage → ReMax estimator`，覆盖 alpha=0/0.5/1/2。断言 baseline 精确为 `[b, alpha*b, alpha*b]`，所有有效 token 的 advantage 分别为 G-b 和 alpha*(G-b)+beta*d_i，padding 为零，防止跨父样本广播或缩放串用。为隔离 CPU 环境缺少 peft 的重型导入，两个 dispatcher 从生产源码 AST 原样加载；DataProto、TensorDict 与 estimator 使用实际实现，未启动 Ray/TQ 服务。
+- 核心 CPU 回归单独运行命令：`OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 CUDA_VISIBLE_DEVICES="" .venv/bin/python -m pytest -q tests/trainer/ppo/test_core_algos_on_cpu.py`；本轮已纳入上述联合命令，不涉及 GPU 训练。新混合 batch 用例单独执行亦为 4 passed（6.91s）。
 - rs6 生产方法只读对照：8 passed；两份原 helper 数值对照：共 300 组完全一致。
 - 改动 Python 文件的 ruff、ruff-format、mypy 均通过；git diff --check 通过。完整 pre-commit 已执行，但 docs 时间、license、test layout 的全仓检查存在基线失败；naming 检查还扫入本地 .venv 的第三方 ray 文件。
 - 额外尝试 test_adapter.py：12 项通过，1 项 vLLM 依赖测试未纳入纯 CPU 命令，TransferQueue/trainer 集成导入因当前隔离环境缺 peft 中断；不将这些未完成项目计为通过，也不修改无关 trainer 代码。
