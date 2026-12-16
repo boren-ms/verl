@@ -359,3 +359,59 @@ def test_port_matches_frozen_sc4_agent_loop(agent_loop, count, enabled):  # noqa
         return text, baseline, details
 
     assert asyncio.run(evaluate(False)) == asyncio.run(evaluate(True))
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_segment_rewards_and_chain_metrics_survive_real_tq_postprocess(cf_loop, monkeypatch, enabled):
+    """Follow ASR scores through real TQ serialization, mocking only the queue write."""
+    import torch
+
+    from verl.experimental.agent_loop.agent_loop import AgentLoopOutput
+    from verl.trainer.ppo.v1 import agent_loop_tq
+
+    loop, rows = cf_loop
+    asr = {"segment_cf": {"enable": enabled, "beta": 0.5}}
+    _, sampled = run_training(loop, rows, asr)
+    expected_rewards = [out.reward_score for out in sampled]
+    outputs = [AgentLoopOutput(**{**vars(out), "metrics": vars(out.metrics)}) for out in sampled]
+    worker = agent_loop_tq.AgentLoopWorkerTQBase.__new__(agent_loop_tq.AgentLoopWorkerTQBase)
+    worker.reward_loop_worker_handles = None
+    worker.distillation_enabled = False
+    worker._compute_multi_modal_inputs = lambda output, input_ids: {}
+    worker._compute_position_ids = lambda input_ids, *args: torch.arange(input_ids.shape[-1]).unsqueeze(0)
+    captured = {}
+
+    async def put(**kwargs):
+        captured.update(kwargs)
+
+    monkeypatch.setattr(agent_loop_tq, "async_kv_batch_put_verified", put)
+    asyncio.run(worker._agent_loop_postprocess(outputs, False, uid="parent", session_id=0, global_steps=1))
+    assert captured["keys"] == ["parent_0_0", "parent_0_1"]
+    assert captured["partition_id"] == "train"
+    fields = captured["fields"]
+    rewards = [float(fields["rm_scores"][i][-1]) for i in range(2)]
+    assert rewards == pytest.approx(expected_rewards)
+    extras = list(fields["extra_fields"])
+    first, second = [record["reward_extra_info"] for record in extras]
+    if enabled:
+        assert rewards[0] != rewards[1]
+        assert first["segcf_d"] == 0 and second["segcf_d"] < 0
+        for key in (
+            "segcf_K",
+            "segcf_R_greedy",
+            "segcf_gap",
+            "segcf_sum_d",
+            "segcf_interaction",
+            "segcf_extra_seconds",
+        ):
+            assert first[key] == outputs[0].extra_fields["reward_extra_info"][key]
+            assert key not in second
+        assert first["segcf_K"] == 2
+        metrics = _compute_reward_metrics(
+            {"segcf_K": [first["segcf_K"]], "segcf_extra_seconds": [first["segcf_extra_seconds"]]}
+        )
+        assert metrics["reward-core/segcf_K/mean"] == 2
+        assert metrics["reward-aux/segcf_extra_seconds/sum"] == first["segcf_extra_seconds"]
+    else:
+        assert rewards[0] == rewards[1]
+        assert "segcf_d" not in first and "segcf_K" not in first
