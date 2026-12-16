@@ -114,3 +114,26 @@ nice -n 19 ionice -c 3 python plugins/phimm/src/recipe/phimm/tools/urgent24_offs
 ```
 
 只有预注册判据触发才修改采样、恢复专用GPU pool；未触发时保留均匀裁剪并停止，不按WER选择offset或seed。缓存只在同一份输入和参数下续跑；切换输入或代理指标时必须使用新目录。
+
+## 可商用候选的信号比较
+
+`urgent24_commercial_signal.py` 提供和既有 TUT 审计相同的五指标：16k、512/Hann、hop256、95% rolloff、谱平坦度、frame energy CV、相邻归一化谱 L1 变化，以及固定 Silero ONNX 参数的人声占比。`urgent24_commercial_noise` 只读取已批准的 Freesound 回执和排除 radio 后的 BUT 清单，按官方每条 meta 的 noise UID 使用次数计权，分别展示 TUT、DEMAND、WHAM，而非用整个 TUT 池替代官方目标。BUT 的 `VUT_FIT_Q301/env_meta_full.txt` 声明第二声源为 FM radio，整个房间的 noise 均拒绝；CC BY 并不能自动解决内嵌广播节目的权利。
+
+极短噪声在重采样后不足 1,024 samples 时，明确记录原始长度并用 wrap 扩至 64ms，保证固定 STFT 至少三帧且非平稳度有定义；不把这个技术扩展当作新增独立素材或人工人声标注。其 Silero 结果受最短 250ms speech 阈值限制，不能由这些 clip 的零占比推断真实无语音。已有 TUT 缓存全部 10s，不受此分支影响。
+
+`urgent24_commercial_rir` 将 174 条官方 RIR 放在 `target_only` 目录，绝不当作 A 候选。目标与 BUT 均核验 SHA256；统一 channel0，测量 Schroeder -5 至 -25dB 线性拟合外推 RT60，direct peak 前后 2.5ms 的 DRR，以及 onset 后 50ms 的 C50。记录 T20 拟合优度、尾部能量及潜在截断，不把短 RIR 的外推 RT60 当作未截断真值。pyroomacoustics 以目标 RT60 分位数和三档 source–mic 距离合成；长 RT60 放大房间以避免 image-source order 上限截断。匹配只用三项信号统计的 IQR 缩放距离，可重复选同一候选，输出分配明细和 ECDF；不读取任何预测或 WER，不等于已经通过解码验收。
+
+为保守处理同房间广播残留，BUT RIR 也剔除整个 Q301，仍保留全部测量记录供审计。可加 `--archive-prefix az://.../commercial/signal` 导出所选自生成 RIR 及 `rir_signal_configuration.json`；BUT 保留既有授权 Azure URI，目标官方 RIR 不进入该配置。配置明确标为仅信号匹配、未经 dev 校准和 WER 验证。
+
+```bash
+export CUDA_VISIBLE_DEVICES= OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+nice -n 19 ionice -c 3 python -m recipe.phimm.tools.urgent24_commercial_rir \
+  --root "$ROOT/rir" --official-provenance "$ROOT/original_rir_source_provenance.json" \
+  --but-manifest "$ROOT/but_rirs.jsonl" --synthetic-count 288
+nice -n 19 ionice -c 3 python -m recipe.phimm.tools.urgent24_commercial_noise \
+  --root "$ROOT/noise_stats" --meta "$ROOT/meta.tsv" \
+  --tut-statistics "$ROOT/tut_pool_comparison.jsonl" --official-paths "$ROOT/analysis_sources.json" \
+  --but-eligibility "$ROOT/but_noise_eligibility.json" --freesound-receipts "$ROOT/fetch_receipts.jsonl"
+```
+
+两项任务并发时，先完成 BUT RIR 的双 worker 下载，再并行单 worker 合成与单 worker 噪声统计，避免超过两个 CPU worker。缓存仅供相同输入续跑，候选或协议变更必须换目录。`audit-musan` 对当前可见文件逐项连接其子目录 LICENSE，未知或缺失 notice 不准入；`complete=false` 时不冒称已核验 README 声明的 932 条全集，所有发现记录仍 `approved_for_use=false`，待原始来源身份闭环。

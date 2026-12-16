@@ -230,6 +230,11 @@ def main():
     candidates = commands.add_parser("candidates")
     candidates.add_argument("--audit", type=Path, required=True)
     candidates.add_argument("--output", type=Path, required=True)
+    musan = commands.add_parser("audit-musan")
+    musan.add_argument("--trees", type=Path, nargs="+", required=True)
+    musan.add_argument("--free-sound-license", type=Path, required=True)
+    musan.add_argument("--sound-bible-license", type=Path, required=True)
+    musan.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "audit-fsd":
         result = audit_fsd(args.metadata, args.labels)
@@ -237,6 +242,19 @@ def main():
         from recipe.phimm.tools.urgent24_simulate import read_meta
 
         result = stratified_holdout(read_meta(args.meta), args.seed)
+    elif args.command == "audit-musan":
+        from recipe.phimm.tools.urgent24_commercial_signal import audit_musan_noise
+
+        members = [row["path"] for path in args.trees for row in json.loads(path.read_text())]
+        clips = audit_musan_noise(members, args.free_sound_license.read_text(), args.sound_bible_license.read_text())
+        result = {
+            "observed_wav_count": len(clips),
+            "official_readme_count": 932,
+            "complete": len(clips) == 932,
+            "tier_counts": dict(Counter(row["tier"] for row in clips)),
+            "clips": clips,
+            "approval_note": "逐文件盘点，不等于原始 tar 身份核验完成；不完整清单也不能冒称完整 MUSAN。",
+        }
     else:
         result = select_candidates(json.loads(args.audit.read_text()))
     args.output.parent.mkdir(parents=True, exist_ok=True)
