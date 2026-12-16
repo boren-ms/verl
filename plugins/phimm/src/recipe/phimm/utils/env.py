@@ -1,6 +1,31 @@
 import os
-from pathlib import Path
 import socket
+from pathlib import Path
+
+
+def prepare_ray_env(config):
+    """Share the recipe's worker environment and preserve caller path overrides."""
+    import sysconfig
+
+    import torch
+    from omegaconf import open_dict
+
+    runtime_env = config.ray_kwargs.ray_init.runtime_env
+    with open_dict(runtime_env):
+        runtime_env.env_vars = dict(runtime_env.get("env_vars", {}))
+    env = runtime_env.env_vars
+    with open_dict(env):
+        env.update(EnvMgr().envs())
+        env.VLLM_CUDART_SO_PATH = os.environ.get("VLLM_CUDART_SO_PATH") or str(
+            next(
+                (Path(sysconfig.get_path("purelib")) / "nvidia").glob(
+                    f"*/lib/libcudart.so.{torch.version.cuda.split('.')[0]}"
+                )
+            )
+        )
+        for key in ("DATA_PATH", "USER_HOME_PATH", "USER_DATA_PATH", "USER_OUTPUT_PATH"):
+            if key in os.environ:
+                env[key] = os.environ[key]
 
 
 def get_region():

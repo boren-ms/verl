@@ -1,11 +1,14 @@
 """Exercise atomic shards and restart guards without importing the GPU runtime."""
 
+import ast
+import asyncio
 import importlib.util
 import json
 import sys
+from collections import Counter, defaultdict
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from hydra import compose, initialize_config_dir
@@ -51,9 +54,15 @@ def test_parquet_paths_and_limit(monkeypatch, files):
     dataset.__len__ = Mock(return_value=20)
     loader = Mock(return_value=dataset)
     monkeypatch.setitem(sys.modules, "datasets", SimpleNamespace(load_dataset=loader))
-    monkeypatch.setitem(sys.modules, "recipe.phimm.agentic.dataset", SimpleNamespace(ASRDataset=Mock()))
-    config = OmegaConf.create(dict(batch=dict(parquet_files=files, dataset_yaml=None, limit=7)))
-    assert batch.load_rows(config) == dataset.select.return_value
+    monkeypatch.setitem(
+        sys.modules,
+        "recipe.phimm.agentic.dataset",
+        SimpleNamespace(ASRDataset=type("Dataset", (), {}), group_validation_rows=Mock(return_value=[[0]])),
+    )
+    config = OmegaConf.create(
+        dict(batch=dict(parquet_files=files, dataset_yaml=None, limit=7), data=dict(prompt_key="prompt"))
+    )
+    assert batch.load_rows(config).ds == dataset.select.return_value
     loader.assert_called_once_with("parquet", data_files=files, split="train")
     dataset.select.assert_called_once_with(range(7))
 
@@ -95,11 +104,15 @@ def test_manifest_refuses_changed_config(tmp_path):
 
 def test_restart_ignores_process_local_dataset_fingerprint(tmp_path, monkeypatch):
     class Dataset(list):
-        pass
+        groups = []
+
+        @property
+        def ds(self):
+            return self
 
     for name in ("recipe", "recipe.phimm", "recipe.phimm.main_asr_remax"):
         monkeypatch.setitem(sys.modules, name, SimpleNamespace())
-    monkeypatch.setattr(batch.subprocess, "check_output", lambda *args, **kwargs: "base\n")
+    monkeypatch.setattr(batch, "code_revision", lambda: "base")
     config = OmegaConf.create(dict(batch=dict(output_dir=str(tmp_path), concurrency=1, shard_size=16)))
     for fingerprint in ("first-process", "restarted-process"):
         dataset = Dataset()
@@ -107,7 +120,7 @@ def test_restart_ignores_process_local_dataset_fingerprint(tmp_path, monkeypatch
         monkeypatch.setattr(batch, "load_rows", lambda config, dataset=dataset: dataset)
         batch.main.__wrapped__(config)
     assert json.loads((tmp_path / "manifest.json").read_text())["dataset_size"] == 0
-    dataset.append({})
+    dataset.append(dict(data_source="test", audio_path="a.wav", reward_model=dict(ground_truth="ref")))
     with pytest.raises(ValueError, match="Manifest mismatch"):
         batch.main.__wrapped__(config)
 
@@ -144,3 +157,194 @@ def test_restart_only_recomputes_unfinished_shards(tmp_path):
     )
     actual = [json.loads(line) for path in sorted(tmp_path.glob("*.jsonl")) for line in path.read_text().splitlines()]
     assert actual == rows(0, 64)
+
+
+@pytest.fixture
+def dataset_module(monkeypatch):
+    source = SOURCE.parent.parent / "agentic/dataset.py"
+    definitions = [
+        node
+        for node in ast.parse(source.read_text()).body
+        if isinstance(node, ast.FunctionDef | ast.ClassDef) and node.name in ("group_validation_rows", "ASRDataset")
+    ]
+    namespace = dict(Dataset=object, defaultdict=defaultdict)
+    exec(compile(ast.Module(body=definitions, type_ignores=[]), str(source), "exec"), namespace)
+    module = SimpleNamespace(**namespace)
+    monkeypatch.setitem(sys.modules, "recipe.phimm.agentic.dataset", module)
+    return module
+
+
+class PhysicalRows(list):
+    def select(self, indices):
+        return PhysicalRows(self[index] for index in indices)
+
+
+def source_row(path, start=0):
+    return dict(
+        data_source="test",
+        audio_path=path,
+        prompt=[dict(role="user", content="transcribe")],
+        reward_model=dict(ground_truth="parent reference"),
+        extra_info=dict(parent_audio_path="parent.wav", seg_start=start),
+    )
+
+
+def test_parquet_groups_order_segments_and_preserve_parent_ref(monkeypatch, dataset_module):
+    physical = PhysicalRows([source_row("parent.wav#second", 10), source_row("parent.wav#first", 0)])
+    monkeypatch.setitem(sys.modules, "datasets", SimpleNamespace(load_dataset=Mock(return_value=physical)))
+    config = OmegaConf.create(
+        dict(batch=dict(parquet_files="p.parquet", dataset_yaml=None, limit=-1), data=dict(prompt_key="prompt"))
+    )
+    grouped = batch.load_rows(config)
+    assert len(grouped) == 1
+    assert grouped.groups == [[1, 0]]
+    assert [segment["audio_path"] for segment in grouped[0]["asr_segments"]] == [
+        "parent.wav#first",
+        "parent.wav#second",
+    ]
+    assert grouped[0]["reward_model"]["ground_truth"] == "parent reference"
+
+
+def test_yaml_returns_grouped_dataset_without_second_select(monkeypatch, tmp_path):
+    grouped = object()
+    constructor = Mock(return_value=grouped)
+    monkeypatch.setitem(sys.modules, "datasets", SimpleNamespace(load_dataset=Mock()))
+    monkeypatch.setitem(
+        sys.modules,
+        "recipe.phimm.agentic.dataset",
+        SimpleNamespace(ASRDataset=constructor, group_validation_rows=Mock()),
+    )
+    yaml = tmp_path / "dataset.yaml"
+    yaml.write_text("- dataset_name: jsonl\n")
+    config = OmegaConf.create(
+        dict(batch=dict(parquet_files=None, dataset_yaml=str(yaml), limit=7), data=dict(val_files="unused"))
+    )
+    assert batch.load_rows(config) is grouped
+    assert constructor.call_args.kwargs == dict(max_samples=7)
+
+
+def test_content_digest_detects_changed_reference(dataset_module):
+    dataset = SimpleNamespace(ds=[source_row("a")], groups=[[0]])
+    original = batch.input_digest(dataset)
+    dataset.ds[0]["reward_model"]["ground_truth"] = "changed"
+    assert batch.input_digest(dataset) != original
+
+
+@pytest.mark.parametrize("dirty", [False, True])
+def test_revision_uses_script_repository_and_rejects_dirty(monkeypatch, dirty):
+    command = Mock(side_effect=[" M tracked.py\n" if dirty else "", "base\n"])
+    monkeypatch.setattr(batch.subprocess, "check_output", command)
+    if dirty:
+        with pytest.raises(ValueError, match="Dirty"):
+            batch.code_revision()
+    else:
+        assert batch.code_revision() == "base"
+    assert command.call_args_list[0].args[0][:3] == ["git", "-C", str(SOURCE.resolve().parent)]
+
+
+def test_generation_reuses_agent_raw_segments_scoring_and_adapter(monkeypatch):
+    texts = ["English TXT first", "English TXT second"]
+    remote = AsyncMock(return_value=SimpleNamespace(token_ids=[1]))
+    replica = SimpleNamespace(server_handle=SimpleNamespace(generate=SimpleNamespace(remote=remote)))
+
+    class Agent:
+        def __init__(self, config, adapter, *args, **kwargs):
+            self.adapter = adapter
+
+        async def generate_segments(self, segments, params, *, validate):
+            assert validate and params["temperature"] == 0
+            assert "seed" not in params
+            for segment in segments:
+                await self.adapter.generate(segment["audio_path"], [1], params, [([0] * 16, 8)])
+            return [], texts
+
+    spec = importlib.util.spec_from_file_location("batch_details", SOURCE.parent.parent / "agentic/details.py")
+    details = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(details)
+    scorer = Mock(return_value=dict(score=1, n_segments=2))
+    cleaner = Mock(return_value="cleaned first second")
+    monkeypatch.setitem(
+        sys.modules,
+        "recipe.phimm.agentic.agent_loop",
+        SimpleNamespace(ASRAgentLoop=Agent, DictConfigWrap=lambda config: config),
+    )
+    monkeypatch.setitem(sys.modules, "recipe.phimm.agentic.dataset", SimpleNamespace(ASRDataset=object))
+    monkeypatch.setitem(sys.modules, "recipe.phimm.agentic.details", details)
+    monkeypatch.setitem(sys.modules, "recipe.phimm.agentic.scoring", SimpleNamespace(score_response=scorer))
+    monkeypatch.setitem(sys.modules, "recipe.phimm.reward.asr_response", SimpleNamespace(get_hyp_text=cleaner))
+    config = OmegaConf.create(
+        dict(
+            data=dict(version="v3"),
+            actor_rollout_ref=dict(
+                rollout=dict(val_kwargs=dict(temperature=0, top_p=1, top_k=-1), calculate_log_probs=False)
+            ),
+        )
+    )
+    model = SimpleNamespace(tokenizer=object(), processor=object(), hf_config=SimpleNamespace(model_type="test"))
+    row = {**source_row("parent"), "asr_segments": [dict(audio_path="a"), dict(audio_path="b")]}
+    result = asyncio.run(batch.generate_sample(config, row, replica, model, 5))
+    assert result["raw"] is texts
+    assert result["cleaned"] == "cleaned first second"
+    assert result["audio_duration"] == 4
+    assert result["audio_path"] == ["a", "b"]
+    assert scorer.call_args.args[2] is texts
+    assert scorer.call_args.kwargs["extra_info"]["n_segments"] == 2
+    assert scorer.call_args.args[1]["reward_model"] == row["reward_model"]
+    cleaner.assert_called_once_with(texts, version="v3")
+    assert remote.await_count == 2
+    assert set(remote.call_args.kwargs) == {"request_id", "prompt_ids", "sampling_params", "audio_data"}
+    remote.side_effect = ValueError("bad audio")
+    with pytest.raises(RuntimeError, match=r"Sample 5 audio_path=.*a.*b.*bad audio"):
+        asyncio.run(batch.generate_sample(config, row, replica, model, 5))
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_replica_assignment_once_and_failed_shard_not_published(tmp_path, monkeypatch, failure):
+    batch.atomic_jsonl(tmp_path / "part-000000.jsonl", rows(0, 2))
+    original = (tmp_path / "part-000000.jsonl").read_bytes()
+    calls = []
+
+    async def generate(config, row, replica, model, index):
+        calls.append((replica, index))
+        if failure and index == 4:
+            raise RuntimeError("sample failed")
+        await asyncio.sleep(0)
+        return rows(index, index + 1)[0]
+
+    monkeypatch.setattr(batch, "generate_sample", generate)
+    pending = [
+        (shard, start, end, tmp_path / f"part-{shard:06d}.jsonl")
+        for shard, (start, end) in enumerate(batch.shard_ranges(10, 2))
+        if shard != 0
+    ]
+    run = batch.publish_shards(
+        OmegaConf.create(dict(batch=dict(concurrency=4))), list(range(10)), pending, [0, 1, 2], None
+    )
+    if failure:
+        with pytest.raises(RuntimeError, match="sample failed"):
+            asyncio.run(run)
+        assert not (tmp_path / "part-000002.jsonl").exists()
+    else:
+        asyncio.run(run)
+        assert Counter(index for _, index in calls) == Counter(range(2, 10))
+        assert all(replica == (index // 2) % 3 for replica, index in calls)
+        assert all(batch.complete_shard(path, start, end) for _, start, end, path in pending)
+    assert (tmp_path / "part-000000.jsonl").read_bytes() == original
+
+
+def test_shared_ray_environment_preserves_caller_paths(monkeypatch):
+    spec = importlib.util.spec_from_file_location("batch_env", SOURCE.parent.parent / "utils/env.py")
+    environment = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(environment)
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace())
+    monkeypatch.setattr(environment, "EnvMgr", lambda: SimpleNamespace(envs=lambda: dict(DATA_PATH="default")))
+    monkeypatch.setenv("VLLM_CUDART_SO_PATH", "/verified/libcudart.so")
+    keys = ("DATA_PATH", "USER_HOME_PATH", "USER_DATA_PATH", "USER_OUTPUT_PATH")
+    for key in keys:
+        monkeypatch.setenv(key, f"/custom/{key}")
+    config = OmegaConf.create({"ray_kwargs": {"ray_init": {"runtime_env": {"env_vars": {"KEEP": "existing"}}}}})
+    environment.prepare_ray_env(config)
+    result = config.ray_kwargs.ray_init.runtime_env.env_vars
+    assert result.KEEP == "existing"
+    assert result.VLLM_CUDART_SO_PATH == "/verified/libcudart.so"
+    assert all(result[key] == f"/custom/{key}" for key in keys)

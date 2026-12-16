@@ -2,10 +2,10 @@
 
 import asyncio
 import fcntl
+import hashlib
 import json
 import os
 import subprocess
-import sysconfig
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -57,31 +57,130 @@ def check_manifest(directory, manifest):
 def load_rows(config):
     from datasets import load_dataset
 
-    from recipe.phimm.agentic.dataset import ASRDataset
+    from recipe.phimm.agentic.dataset import ASRDataset, group_validation_rows
 
     if config.batch.parquet_files and config.batch.dataset_yaml:
         raise ValueError("Choose either batch.parquet_files or batch.dataset_yaml")
     if config.batch.parquet_files:
         files = config.batch.parquet_files
-        rows = load_dataset("parquet", data_files=files if isinstance(files, str) else list(files), split="train")
+        physical = load_dataset("parquet", data_files=files if isinstance(files, str) else list(files), split="train")
+        if config.batch.limit > 0:
+            physical = physical.select(range(min(len(physical), config.batch.limit)))
+        rows = ASRDataset.__new__(ASRDataset)
+        rows.ds, rows.prompt_key = physical, config.data.prompt_key
+        rows.groups = group_validation_rows(physical)
     else:
         if config.batch.dataset_yaml:
             config.data.val_data = OmegaConf.load(config.batch.dataset_yaml)
-        rows = ASRDataset(config.data.val_files, None, config.data, max_samples=config.batch.limit).ds
-    if config.batch.limit > 0:
-        rows = rows.select(range(min(len(rows), config.batch.limit)))
+        rows = ASRDataset(config.data.val_files, None, config.data, max_samples=config.batch.limit)
     return rows
+
+
+def input_digest(rows):
+    digest = hashlib.sha256()
+    digest.update(json.dumps(rows.groups).encode())
+    for row in rows.ds:
+        digest.update(
+            json.dumps(
+                [row["data_source"], row["audio_path"], row["reward_model"]["ground_truth"]],
+                ensure_ascii=False,
+                sort_keys=True,
+            ).encode()
+        )
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
+def code_revision():
+    command = ["git", "-C", str(Path(__file__).resolve().parent)]
+    if subprocess.check_output([*command, "status", "--porcelain"], text=True).strip():
+        raise ValueError("Dirty code worktree: commit or remove changes before running")
+    return subprocess.check_output([*command, "rev-parse", "HEAD"], text=True).strip()
+
+
+class ServerAdapter:
+    def __init__(self, replica):
+        self.replica, self.seconds = replica, 0.0
+
+    async def generate(self, request_id, prompt_ids, sampling_params, audio_data):
+        self.seconds += sum(len(waveform) / rate for waveform, rate in audio_data)
+        return await self.replica.server_handle.generate.remote(
+            request_id=request_id, prompt_ids=prompt_ids, sampling_params=sampling_params, audio_data=audio_data
+        )
+
+
+async def generate_sample(config, row, replica, model, index):
+    from recipe.phimm.agentic.agent_loop import ASRAgentLoop, DictConfigWrap
+    from recipe.phimm.agentic.dataset import ASRDataset
+    from recipe.phimm.agentic.details import expand_segments
+    from recipe.phimm.agentic.scoring import score_response
+    from recipe.phimm.reward.asr_response import get_hyp_text
+
+    paths = row["audio_path"]
+    try:
+        segments = expand_segments(row)
+        paths = [segment["audio_path"] for segment in segments]
+        adapter = ServerAdapter(replica)
+        agent = ASRAgentLoop(
+            DictConfigWrap(config),
+            adapter,
+            model.tokenizer,
+            model.processor,
+            ASRDataset,
+            DictConfigWrap(config.data),
+            hf_model_type=model.hf_config.model_type,
+        )
+        params = dict(
+            temperature=config.actor_rollout_ref.rollout.val_kwargs.temperature,
+            top_p=config.actor_rollout_ref.rollout.val_kwargs.top_p,
+            top_k=config.actor_rollout_ref.rollout.val_kwargs.top_k,
+            repetition_penalty=1.0,
+            logprobs=config.actor_rollout_ref.rollout.calculate_log_probs,
+        )
+        _, texts = await agent.generate_segments(segments, params, validate=True)
+        scores = await asyncio.to_thread(
+            score_response,
+            config,
+            {**segments[0], "reward_model": row["reward_model"]},
+            texts,
+            extra_info={**(segments[0].get("extra_info") or {}), "n_segments": len(segments)},
+        )
+        return dict(
+            sample_id=index,
+            source_id=(row.get("extra_info") or {}).get("id"),
+            data_source=row["data_source"],
+            audio_path=paths if len(paths) > 1 or isinstance(row["audio_path"], list) else paths[0],
+            audio_duration=adapter.seconds,
+            ref=row["reward_model"]["ground_truth"],
+            raw=texts if len(texts) > 1 or isinstance(row["audio_path"], list) else texts[0],
+            cleaned=get_hyp_text(texts, version=config.data.version),
+            scores=scores,
+        )
+    except Exception as error:
+        raise RuntimeError(f"Sample {index} audio_path={paths!r}: {error}") from error
+
+
+async def publish_shards(config, rows, pending, replicas, model):
+    async def worker(rank, replica):
+        semaphore = asyncio.Semaphore(max(1, config.batch.concurrency // len(replicas)))
+
+        async def generate(index):
+            async with semaphore:
+                return await generate_sample(config, rows[index], replica, model, index)
+
+        for shard, start, end, path in pending:
+            if shard % len(replicas) == rank:
+                results = await asyncio.gather(*(generate(index) for index in range(start, end)))
+                atomic_jsonl(path, results)
+                print(f"published {path.name} rows={len(results)}", flush=True)
+
+    await asyncio.gather(*(worker(rank, replica) for rank, replica in enumerate(replicas)))
 
 
 async def infer(config, rows, pending):
     import ray
-    import torch
 
-    from recipe.phimm.agentic.sampling import sampling_params_for_row
-    from recipe.phimm.agentic.scoring import score_response
-    from recipe.phimm.reward.asr_response import get_hyp_text
-    from recipe.phimm.utils.audio import load_audio
-    from recipe.phimm.utils.env import EnvMgr
+    from recipe.phimm.utils.env import prepare_ray_env
     from verl.utils.config import omega_conf_to_dataclass
     from verl.workers.rollout.replica import get_rollout_replica_class
 
@@ -96,109 +195,24 @@ async def infer(config, rows, pending):
         raise ValueError("Use replica × TP with rollout DP=PP=n=1")
     if config.asr.context_aware.enable or config.asr.context_aware.validation_source:
         raise ValueError("Context-aware generation is not supported by this physical-row batch tool")
-    environment = OmegaConf.to_container(config.ray_kwargs.ray_init.runtime_env.env_vars, resolve=True)
-    environment.update(EnvMgr().envs())
-    environment["VLLM_CUDART_SO_PATH"] = os.environ.get("VLLM_CUDART_SO_PATH") or str(
-        next(
-            (Path(sysconfig.get_path("purelib")) / "nvidia").glob(
-                f"*/lib/libcudart.so.{torch.version.cuda.split('.')[0]}"
-            )
-        )
-    )
-    os.environ.update(environment)
-    init = OmegaConf.to_container(config.ray_kwargs.ray_init, resolve=True)
-    init["runtime_env"]["env_vars"] = environment
-    ray.init(**init)
+    prepare_ray_env(config)
+    os.environ.update(OmegaConf.to_container(config.ray_kwargs.ray_init.runtime_env.env_vars, resolve=True))
+    ray.init(**OmegaConf.to_container(config.ray_kwargs.ray_init, resolve=True))
     try:
         model = omega_conf_to_dataclass(config.actor_rollout_ref.model)
-        tokenizer, processor = model.tokenizer, model.processor
         replica_class = get_rollout_replica_class(rollout.name)
         replicas = [
             replica_class(rank, rollout, model, gpus_per_node=gpu_count) for rank in range(gpu_count // tensor_parallel)
         ]
         await asyncio.gather(*(replica.init_standalone() for replica in replicas))
-        sampling = sampling_params_for_row(
-            rollout,
-            dict(
-                temperature=rollout.val_kwargs.temperature,
-                top_p=rollout.val_kwargs.top_p,
-                top_k=rollout.val_kwargs.top_k,
-                repetition_penalty=1.0,
-                logprobs=False,
-            ),
-            validate=True,
-        )
-
-        async def generate(row, replica, index):
-            paths = row["audio_path"]
-            segments = paths if isinstance(paths, list) else [paths]
-            if not segments:
-                raise ValueError(f"Empty audio_path for sample {index}")
-            texts, seconds = [], 0.0
-            for segment_index, path in enumerate(segments):
-                segment = {**row, "audio_path": path}
-                if isinstance(paths, list):
-                    segment.pop("audio", None)
-                audio = await asyncio.to_thread(load_audio, segment, config.data.max_audio_dur)
-                seconds += len(audio[0]) / audio[1]
-                chat = processor if getattr(processor, "chat_template", None) else tokenizer
-                text = chat.apply_chat_template(
-                    row[config.data.prompt_key],
-                    add_generation_prompt=True,
-                    tokenize=False,
-                    **dict(config.data.get("apply_chat_template_kwargs", {})),
-                )
-                inputs = await asyncio.to_thread(processor, text=[text], audios=[audio], return_tensors="pt")
-                if len(inputs["input_ids"][0]) > rollout.prompt_length:
-                    raise ValueError(f"Audio prompt exceeds prompt_length for sample {index}")
-                output = await replica.server_handle.generate.remote(
-                    prompt_ids=tokenizer.encode(text, add_special_tokens=False),
-                    sampling_params={**sampling, "seed": rollout.seed + index + segment_index},
-                    request_id=f"batch-{index}-{segment_index}",
-                    audio_data=[audio],
-                    mm_processor_kwargs={"sampling_rate": 16000},
-                )
-                if not output.token_ids or output.stop_reason == "aborted":
-                    raise ValueError(f"Incomplete generation for sample {index}")
-                texts.append(tokenizer.decode(output.token_ids, skip_special_tokens=True))
-            info = {**(row.get("extra_info") or {}), "n_segments": len(segments)}
-            scores = await asyncio.to_thread(score_response, config, row, texts, extra_info=info)
-            return dict(
-                sample_id=index,
-                source_id=info.get("id"),
-                data_source=row["data_source"],
-                audio_path=paths,
-                audio_duration=seconds,
-                ref=row["reward_model"]["ground_truth"],
-                raw=texts if isinstance(paths, list) else texts[0],
-                cleaned=get_hyp_text(texts, version=config.data.version),
-                scores=scores,
-            )
-
-        semaphore = asyncio.Semaphore(config.batch.concurrency)
-
-        async def bounded_generate(row, replica, index, replica_semaphore):
-            async with replica_semaphore, semaphore:
-                return await generate(row, replica, index)
-
-        async def worker(rank, replica):
-            replica_semaphore = asyncio.Semaphore(max(1, config.batch.concurrency // len(replicas)))
-            for shard, start, end, path in pending:
-                if shard % len(replicas) != rank:
-                    continue
-                results = await asyncio.gather(
-                    *(bounded_generate(rows[index], replica, index, replica_semaphore) for index in range(start, end))
-                )
-                atomic_jsonl(path, results)
-                print(f"published {path.name} rows={len(results)}", flush=True)
-
-        await asyncio.gather(*(worker(rank, replica) for rank, replica in enumerate(replicas)))
+        await publish_shards(config, rows, pending, replicas, model)
     finally:
         ray.shutdown()
 
 
 @hydra.main(config_path="../config", config_name="batch_infer_score", version_base=None)
 def main(config):
+    # Import only to register the evaluation config's process-local eval resolver.
     __import__("recipe.phimm.main_asr_remax")
 
     directory = Path(config.batch.output_dir).resolve()
@@ -210,8 +224,16 @@ def main(config):
         rows = load_rows(config)
         resolved = OmegaConf.to_container(config, resolve=True)
         resolved["batch"].pop("output_dir")
-        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-        check_manifest(directory, dict(config=resolved, commit=revision, dataset_size=len(rows)))
+        check_manifest(
+            directory,
+            dict(
+                config=resolved,
+                commit=code_revision(),
+                dirty=False,
+                dataset_size=len(rows),
+                data_sha256=input_digest(rows),
+            ),
+        )
         pending = [
             (shard, start, end, directory / f"part-{shard:06d}.jsonl")
             for shard, (start, end) in enumerate(shard_ranges(len(rows), config.batch.shard_size))

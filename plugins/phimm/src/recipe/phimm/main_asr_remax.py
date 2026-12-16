@@ -1,12 +1,11 @@
 """Selected Qwen ASR recipe on main's agentic V1 PPO/ReMax training stack."""
 
-import os
-import sysconfig
 from pathlib import Path
 
 import hydra
 from omegaconf import OmegaConf, open_dict
-from recipe.phimm.utils.env import EnvMgr
+
+from recipe.phimm.utils.env import prepare_ray_env
 
 OmegaConf.register_new_resolver("eval", lambda expr: eval(expr, {"__builtins__": {}}, {}), replace=True)
 
@@ -17,8 +16,6 @@ def main(config):
         raise ValueError("Set actor_rollout_ref.model.path to a verified HF checkpoint")
     if not config.trainer.experiment_name or config.trainer.experiment_name == "remax_main_base3a_2611r2":
         raise ValueError("Set trainer.experiment_name to a unique reproduction name before launching")
-    import torch
-
     from verl.trainer.main_ppo import TaskRunnerV1, run_ppo
 
     runner_options = {}
@@ -32,23 +29,7 @@ def main(config):
             config.transfer_queue.backend.SimpleStorage.required_node_resource = node_resource
         runner_options["resources"] = {node_resource: 0.001}
 
-    runtime_env = config.ray_kwargs.ray_init.runtime_env
-    with open_dict(runtime_env):
-        runtime_env.env_vars = dict(runtime_env.get("env_vars", {}))
-    env = runtime_env.env_vars
-    with open_dict(env):
-        env.update(EnvMgr().envs())
-        # vLLM 0.24 may otherwise discover TileLang's incomplete cudart stub.
-        env.VLLM_CUDART_SO_PATH = os.environ.get("VLLM_CUDART_SO_PATH") or str(
-            next(
-                (Path(sysconfig.get_path("purelib")) / "nvidia").glob(
-                    f"*/lib/libcudart.so.{torch.version.cuda.split('.')[0]}"
-                )
-            )
-        )
-        for key in ("DATA_PATH", "USER_HOME_PATH", "USER_DATA_PATH", "USER_OUTPUT_PATH"):
-            if key in os.environ:
-                env[key] = os.environ[key]
+    prepare_ray_env(config)
     destination = Path(config.trainer.default_local_dir)
     destination.mkdir(parents=True, exist_ok=True)
     # Custom OmegaConf resolvers are process-local and are not sent to Ray workers.
