@@ -1,0 +1,43 @@
+# @package _global_
+defaults:
+  - remax_2611s3a_org_sc23_v2d_eurs@_global_
+  - /data/train_data/offline_audio/split/segcf_rs6/earnings_fisher@_eur_full_sc23_train
+  - /data/train_data/offline_audio/split/segcf_rs6/fl_org_rs6@_split_fl_train
+  - /data/train_data/offline_audio/split/segcf_rs6/ml1k_rs6@_ml1k_sc23_train
+  - /data/train_data/offline_audio/split/segcf_rs6/quartr_rs6@_eur_full_quartr_sc23_train
+  - _self_
+
+data:
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: earnings_org, sample: 24868, shuffle: true}
+        - {name: earnings_rs6, sample: 22481, shuffle: true}
+        - {name: fl_org, sample: 2712, shuffle: true}
+        - {name: fl_rs6, sample: 1928, shuffle: true}
+        - {name: fisher_org, sample: 25995, shuffle: true}
+        - {name: fisher_rs6, sample: 25994, shuffle: true}
+        - {name: noisy_ls, sample: 20424, shuffle: true}
+        - {name: aishell1_train_top10k, sample: 10000, shuffle: true}
+        - {name: ml1k_org, sample: 11000, shuffle: true}
+        - {name: ml1k_rs6, sample: 11000, shuffle: true}
+        - {name: quartr_b2_1st74_org, sample: 9435, shuffle: true}
+        - {name: quartr_b2_1st74_rs6, sample: 9219, shuffle: true}
+
+reward_map:
+  earnings_rs6: train_librispeech
+  fl_rs6: train_librispeech
+  fisher_rs6: train_librispeech
+  ml1k_rs6: train_librispeech
+  quartr_b2_1st74_rs6: train_librispeech
+
+asr:
+  context_aware:
+    training_source: none
+  expected_training_steps: 1367
+
+trainer:
+  total_epochs: 1
+  total_training_steps: 1367
+  nnodes: 1
+  experiment_name: remax_2611s3a_org_rs6_v2d_eurs_noctx

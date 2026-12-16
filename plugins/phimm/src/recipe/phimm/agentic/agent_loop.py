@@ -18,6 +18,7 @@ from recipe.phimm.agentic.context_prompt import (
 from recipe.phimm.agentic.details import expand_segments, validation_detail
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
+from recipe.phimm.agentic.segment_cf import cf_beta, cf_single_segment, counterfactual_scores
 from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutput, DictConfigWrap, register
@@ -185,7 +186,20 @@ class ASRAgentLoop(AgentLoopBase):
         info.pop("greedy_reward", None)
         info["greedy_hyp"] = text
         result = await asyncio.to_thread(score_response, self.config, row, texts, extra_info=info)
+        if cf_beta({"asr": getattr(self.config, "asr", {})}):
+            result = {**result, "segcf_greedy_texts": list(texts)}
         return text, result
+
+    def _counterfactual(self, row, texts, extra_info, reward):
+        """Use the sc4 counterfactual definition with fixed greedy measurements."""
+        greedy = (extra_info.get("greedy_reward") or {}).get("segcf_greedy_texts")
+        if greedy is None or len(greedy) != len(texts):
+            raise ValueError("segcf requires the greedy baseline's raw segment responses, one per sampled segment")
+
+        def score(candidate):
+            return float(score_response(self.config, row, candidate, extra_info=extra_info)["score"])
+
+        return counterfactual_scores(score, texts, greedy, reward=reward)
 
     async def run(self, sampling_params, **kwargs):
         validate = kwargs["asr_validate"]
@@ -234,9 +248,32 @@ class ASRAgentLoop(AgentLoopBase):
             return output
         # Main's multi-output contract keeps independent prompts/features under
         # uid_session_segment, and applies the same outcome reward to every segment.
+        asr = getattr(self.config, "asr", {})
+        cf = cf_beta({"asr": asr})
+        credit = asr.get("segment_credit") or {}
+        if cf and credit.get("enable", False) and float(credit.get("beta", 1.0)):
+            raise ValueError("asr.segment_cf and asr.segment_credit are mutually exclusive")
+        counterfactual = None
+        if cf and (len(outputs) > 1 or cf_single_segment({"asr": asr})):
+            counterfactual = await asyncio.to_thread(self._counterfactual, score_row, texts, info, result["score"])
         for index, output in enumerate(outputs):
             output.reward_score = float(result["score"])
             output.extra_fields["reward_extra_info"] = reward_info
+            if counterfactual is not None:
+                d = counterfactual["d"][index]
+                output.reward_score += cf * d
+                extra = {**reward_info, "segcf_d": d, "segcf_reward": output.reward_score}
+                if index == 0:
+                    extra.update(
+                        segcf_K=len(outputs),
+                        segcf_R_greedy=counterfactual["R_greedy"],
+                        segcf_gap=counterfactual["gap"],
+                        segcf_sum_d=counterfactual["sum_d"],
+                        segcf_interaction=counterfactual["interaction"],
+                        segcf_abs_interaction=abs(counterfactual["interaction"]),
+                        segcf_extra_seconds=counterfactual["seconds"],
+                    )
+                output.extra_fields["reward_extra_info"] = extra
             output.extra_fields["asr_segment_index"] = index
             output.extra_fields["asr_num_segments"] = len(outputs)
         return outputs if len(outputs) > 1 else outputs[0]

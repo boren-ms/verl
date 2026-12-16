@@ -1,0 +1,12 @@
+# org rs6 even_jitter ±20%；one view；FL固定K6；配额与抽样seed继承sc4。
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/random_rs6_evenjitter_segcf_org_20261216_v1/ml1k_rs6.jsonl.gz
+  add_task_info:
+    style: verb
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ml1k_rs6
+    verl_format:
+      prompt_key: prompt
