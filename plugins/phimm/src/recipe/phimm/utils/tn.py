@@ -1,11 +1,13 @@
 import jiwer.transforms as tr
-from recipe.phimm.utils.open_asr_normalizer import BasicMultilingualTextNormalizer as OpenASRMultilingualNormalizer
-from recipe.phimm.utils.open_asr_normalizer import EnglishTextNormalizer as OpenASREnglishNormalizer
-from recipe.phimm.utils.open_asr_normalizer import PortugueseNormalizer as OpenASRPortugueseNormalizer
-from recipe.phimm.utils.open_asr_normalizer.hf_english_normalizer import _HFEnglishTextNormalizer
-from recipe.phimm.utils.shared import is_list
 from whisper_normalizer.basic import BasicTextNormalizer
 from whisper_normalizer.english import EnglishTextNormalizer
+
+from recipe.phimm.utils.open_asr_normalizer import BasicMultilingualTextNormalizer as OpenASRMultilingualNormalizer
+from recipe.phimm.utils.open_asr_normalizer import EnglishTextNormalizer as LegacyOpenASREnglishNormalizer
+from recipe.phimm.utils.open_asr_normalizer import PortugueseNormalizer as OpenASRPortugueseNormalizer
+from recipe.phimm.utils.open_asr_normalizer.hf_english_normalizer import _HFEnglishTextNormalizer
+from recipe.phimm.utils.open_asr_normalizer.upstream.normalizer import EnglishTextNormalizer as OpenASREnglishNormalizer
+from recipe.phimm.utils.shared import is_list
 
 
 def identity(text):
@@ -50,7 +52,10 @@ TN_DICT = {
     "lower": lower,
     "basic": BasicTextNormalizer(),
     "simple": _SIMPLE_NORM,
+    # Same pinned upstream normalizer as English evaluation (reward/asr_eval.py).
     "openasr_en": OpenASREnglishNormalizer(),
+    # Pre-alignment openasr_en, kept to reproduce earlier experiments.
+    "openasr_en_legacy": LegacyOpenASREnglishNormalizer(),
     "hf_english": _HFEnglishTextNormalizer(),
     "openasr_ml": OpenASRMultilingualNormalizer(),
     "voi_hi": voi_hi,

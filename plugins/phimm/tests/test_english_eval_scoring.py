@@ -175,10 +175,11 @@ def test_baseline_compares_matching_aggregation_only(metric):
         assert "val-core/suite/macro_p_err/mean@1" not in baseline_error_rates(metrics, baseline)
 
 
-def test_legacy_normalizer_and_reward_are_not_replaced():
+def test_legacy_normalizer_is_kept_and_eval_scorer_is_unchanged():
     from recipe.phimm.reward.asr_metrics import normalize_text
 
-    assert normalize_text("ahem", name="openasr_en") == "ahem"
+    assert normalize_text("ahem", name="openasr_en_legacy") == "ahem"
+    assert normalize_text("ahem", name="openasr_en") == ""
     assert measure_openasr_en_wer("ahem", "")["normalized_hyp"] == ""
     assert measure_wer("cashflow wrong", "cash flow right")["n_err"] == 3
     assert measure_openasr_en_wer("cashflow wrong", "cash flow right")["n_err"] == 1
