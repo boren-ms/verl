@@ -139,3 +139,20 @@ nice -n 19 ionice -c 3 python -m recipe.phimm.tools.urgent24_commercial_noise \
 ```
 
 两项任务并发时，先完成 BUT RIR 的双 worker 下载，再并行单 worker 合成与单 worker 噪声统计，避免超过两个 CPU worker。缓存仅供相同输入续跑，候选或协议变更必须换目录。`audit-musan` 对当前可见文件逐项连接其子目录 LICENSE，未知或缺失 notice 不准入；`complete=false` 时不冒称已核验 README 声明的 932 条全集，所有发现记录仍 `approved_for_use=false`，待原始来源身份闭环。
+
+### 官方 FSD50K 分卷 Range 路线
+
+`urgent24_commercial_zenodo` 使用 Zenodo record `4060432` 的原始逐 clip metadata、doc 和 ground_truth；先按 record API 的 MD5/长度验证三个完整小包，再读取音频最后 `.zip` 分卷的中央目录。沿每个 member 的 disk/relative offset，仅转运已选 CC0/CC BY member 的压缩 bytes；最多双请求。本机不解码音频，远程 `materialize` 解压后核验中央目录 CRC32 和未压缩长度，计算 SHA256，生成逐条 provenance 和 CC BY `ATTRIBUTION.md`。不把未核验的 relay 回执作为准入。ZIP 跨卷 member 会继续请求下一卷，中央/本地文件名和压缩方式必须相符；任何 CRC、长度、SHA256 或逐 clip 许可异常均拒绝。
+
+`prepare --root` 需要小包、`licenses/fsd50k_official/` 的解压文本、`zenodo_files.json` 官方文件清单及 dev/eval 最后分卷的 65,536-byte `.tail`。`relay --root` 可按本地回执续传；压缩素材目的地固定为本任务的 `commercial/zenodo/compressed/`，不改动训练素材。音频核验在远程运行：
+
+```bash
+nice -n 19 ionice -c 3 python -m recipe.phimm.tools.urgent24_commercial_zenodo materialize \
+  --root "$ROOT/fsd_official" --receipts "$ROOT/zenodo_relay.jsonl"
+nice -n 19 ionice -c 3 python -m recipe.phimm.tools.urgent24_commercial_noise \
+  --root "$ROOT/noise_official" --meta "$ROOT/meta.tsv" \
+  --tut-statistics "$ROOT/tut_pool_comparison.jsonl" --official-paths "$ROOT/analysis_sources.json" \
+  --but-eligibility "$ROOT/but_noise_eligibility.json" --fsd-manifest "$ROOT/fsd_official/manifest.json"
+```
+
+`urgent24_commercial_plan` 按五指标的 IQR 距离保留每个目标的最近5个候选，IQR 下限依次为 `0.02/250Hz/0.02/0.25/0.05`，人声占比的平方距离权重为4，其余为1；按 `exp(-distance/2)` 归一化抽样。IQR 使用官方 meta 使用次数加权的目标分布。此阶段不读 transcript、预测或 WER；选池权重、SNR offset、late gain 三类旋钮只能由 dev 校准，不能用 test 反馈重选。不同输入必须使用新输出目录。渲染计划保留原始 noise UID 以保持官方来源分组，SCP 指向新素材；RIR donor 用 `commercial_` 独立 UID，原官方 RIR 仅用于 reference 的 early 正规化逆，绝不充当替代 full RIR。

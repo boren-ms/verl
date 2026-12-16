@@ -38,14 +38,14 @@ def measure(record, root, model):
     return {**record, **noise_statistics(waveform[:, 0], sample_rate, model)}
 
 
-def prepare_candidates(but_path, receipts_path):
+def prepare_candidates(but_path, receipts_path, fsd_manifest=None):
     eligibility = json.loads(but_path.read_text())
     rows = []
     for row in eligibility["eligible"]:
         if row["room"] == "VUT_FIT_Q301" or row["license"] != "CC-BY-4.0":
             raise ValueError("Radio-bearing room or unapproved BUT license")
         rows.append({**row, "id": "but_" + Path(row["filename"]).stem, "blob": row["audio_path"], "category": "indoor"})
-    for receipt in map(json.loads, receipts_path.read_text().splitlines()):
+    for receipt in map(json.loads, receipts_path.read_text().splitlines()) if receipts_path else []:
         if not receipt["approved_for_use"]:
             continue
         if license_tier(receipt["license"]) != "A":
@@ -58,6 +58,13 @@ def prepare_candidates(but_path, receipts_path):
                 "sha256": receipt["audio"]["sha256"],
             }
         )
+    if fsd_manifest:
+        for record in json.loads(fsd_manifest.read_text())["clips"]:
+            if not record["approved_for_use"] or license_tier(record["license"]) != "A":
+                raise ValueError("Unverified official FSD50K candidate")
+            if hashlib.sha256(Path(record["path"]).read_bytes()).hexdigest() != record["sha256"]:
+                raise ValueError("Official FSD50K candidate SHA256 mismatch")
+            rows.append({**record, "id": "fsd50k_" + record["id"], "local_path": record["path"]})
     if len({row["id"] for row in rows}) != len(rows):
         raise ValueError("Duplicate noise candidates")
     return rows
@@ -110,7 +117,8 @@ def main():
     parser.add_argument("--tut-statistics", type=Path, required=True)
     parser.add_argument("--official-paths", type=Path, required=True)
     parser.add_argument("--but-eligibility", type=Path, required=True)
-    parser.add_argument("--freesound-receipts", type=Path, required=True)
+    parser.add_argument("--freesound-receipts", type=Path)
+    parser.add_argument("--fsd-manifest", type=Path)
     arguments = parser.parse_args()
     root = arguments.root
     root.mkdir(parents=True, exist_ok=True)
@@ -122,7 +130,9 @@ def main():
         candidates = json.loads(candidates_file.read_text())
     else:
         candidates = []
-        for record in prepare_candidates(arguments.but_eligibility, arguments.freesound_receipts):
+        for record in prepare_candidates(
+            arguments.but_eligibility, arguments.freesound_receipts, arguments.fsd_manifest
+        ):
             candidates.append(measure(record, root, model))
             if len(candidates) % 10 == 0:
                 print(json.dumps({"candidates_measured": len(candidates)}), flush=True)
