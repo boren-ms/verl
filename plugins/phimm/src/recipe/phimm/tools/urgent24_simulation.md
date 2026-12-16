@@ -1,5 +1,7 @@
 # URGENT24 经验分布模拟与 seed WER 对照
 
+`original-transfer` 的 `--late-gain` 只缩放 donor 的 late RIR，目标响应为 `Hdonor_early + gain * (Hdonor_full - Hdonor_early)`；原 reference 的 early 正规化逆及导出的 clean 均不受该旋钮缩放。默认值 1 保持旧版运算路径，0 则仅保留 donor early，审计中的 late/early 能量比包含 gain 的平方。该参数只能在预注册 dev 上校准，不能用 test 选择。
+
 ## 可商用素材准入与独立 holdout
 
 `urgent24_commercial.py` 对 FSD50K 的每个 clip 分别核对许可 URL，不继承数据集整体的 CC BY 标签。

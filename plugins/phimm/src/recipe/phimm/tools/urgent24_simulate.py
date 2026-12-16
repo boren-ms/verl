@@ -259,12 +259,14 @@ def substitute_late_rir(reference, rir, sample_rate, gain=1.0):
     }
 
 
-def transfer_early_to_full(reference, rir, early_rir, regularization=1e-8, reference_early=None):
+def transfer_early_to_full(reference, rir, early_rir, regularization=1e-8, reference_early=None, late_gain=1.0):
     """Transfer an existing early-RIR reference to full RIR without a second convolution."""
     import scipy.fft
 
     if not np.isfinite(regularization) or regularization <= 0:
         raise ValueError("RIR regularization must be finite and positive")
+    if not np.isfinite(late_gain) or late_gain < 0:
+        raise ValueError("RIR late_gain must be finite and nonnegative")
     if reference.ndim != 2 or reference.shape[0] != 1 or reference.shape[-1] == 0:
         raise ValueError("Reference must be a nonempty mono waveform")
     if rir.ndim != 2 or rir.shape[0] != 1 or rir.shape != early_rir.shape or rir.shape[-1] == 0:
@@ -279,8 +281,9 @@ def transfer_early_to_full(reference, rir, early_rir, regularization=1e-8, refer
     if early_energy <= 0 or original_energy <= 0:
         raise ValueError("Early RIR must be nonzero")
     late_rir = rir - early_rir
+    effective_rir = rir if late_gain == 1 else early_rir + late_gain * late_rir
     width = max(rir.shape[-1], original_early.shape[-1])
-    difference = np.pad(rir, ((0, 0), (0, width - rir.shape[-1]))) - np.pad(
+    difference = np.pad(effective_rir, ((0, 0), (0, width - rir.shape[-1]))) - np.pad(
         original_early, ((0, 0), (0, width - original_early.shape[-1]))
     )
     fft_length = scipy.fft.next_fast_len(reference.shape[-1] + 4 * width)
@@ -294,9 +297,9 @@ def transfer_early_to_full(reference, rir, early_rir, regularization=1e-8, refer
         "policy": "original-transfer",
         "regularization": regularization,
         "fft_length": fft_length,
-        "late_to_early_energy": float(np.sum(late_rir**2)) / early_energy,
+        "late_to_early_energy": late_gain**2 * float(np.sum(late_rir**2)) / early_energy,
         "max_transfer_gain": float(np.max(np.abs(1 + transfer))),
-        "late_gain": 1.0,
+        "late_gain": late_gain,
         "reference_early_energy": original_energy,
         "exchanges_rir": reference_early is not None,
     }
@@ -364,10 +367,14 @@ def render_reference(
             if reference_rir_path and reference_rir_path != rir_path:
                 original = official.read_audio(reference_rir_path, force_1ch=True, fs=sample_rate)[0]
                 original_early = official.estimate_early_rir(original, fs=sample_rate)
-                noisy, rir_audit = transfer_early_to_full(reference, rir, early, rir_regularization, original_early)
+                noisy, rir_audit = transfer_early_to_full(
+                    reference, rir, early, rir_regularization, original_early, late_gain=late_gain
+                )
                 reference, _ = transfer_early_to_full(reference, early, early, rir_regularization, original_early)
             else:
-                noisy, rir_audit = transfer_early_to_full(reference, rir, early, rir_regularization)
+                noisy, rir_audit = transfer_early_to_full(
+                    reference, rir, early, rir_regularization, late_gain=late_gain
+                )
         elif rir_policy == "direct-peak":
             original = official.read_audio(reference_rir_path or rir_path, force_1ch=True, fs=sample_rate)[0]
             original_early = official.estimate_early_rir(original, fs=sample_rate)

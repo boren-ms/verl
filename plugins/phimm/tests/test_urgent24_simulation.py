@@ -12,6 +12,7 @@ from recipe.phimm.tools.urgent24_simulate import (
     load_official,
     noise_source,
     read_meta,
+    render_reference,
     rir_source,
     sample_plan,
     sample_stratified_plan,
@@ -283,6 +284,75 @@ def test_original_rir_exchange_uses_reference_early_with_different_lengths():
 def test_original_rir_exchange_rejects_silent_original():
     with pytest.raises(ValueError, match="nonzero"):
         transfer_early_to_full(np.ones((1, 100)), np.ones((1, 10)), np.ones((1, 10)), reference_early=np.zeros((1, 5)))
+
+
+@pytest.mark.parametrize("late_gain", [0, 0.5, 2])
+def test_original_rir_exchange_scales_only_donor_late(late_gain):
+    import scipy.signal
+
+    dry = np.random.default_rng(42).normal(size=(1, 2000))
+    dry[:, :100] = 0
+    dry[:, -100:] = 0
+    original = np.array([[0, -2.0, 0, 0.1]])
+    donor_early = np.zeros((1, 200))
+    donor_early[0, 10] = 1
+    donor_early[0, 30] = 0.2
+    donor_full = donor_early.copy()
+    donor_full[0, 100] = 0.3
+    reference = scipy.signal.convolve(dry, original)[:, : dry.shape[-1]]
+    restored, audit = transfer_early_to_full(
+        reference, donor_full, donor_early, reference_early=original, late_gain=late_gain
+    )
+    expected_rir = donor_early + late_gain * (donor_full - donor_early)
+    expected = scipy.signal.convolve(dry, expected_rir)[:, : dry.shape[-1]]
+    np.testing.assert_allclose(restored, expected, atol=1e-7)
+    assert audit["late_gain"] == late_gain
+    assert audit["late_to_early_energy"] == pytest.approx(late_gain**2 * 0.09 / 1.04)
+
+
+@pytest.mark.parametrize("late_gain", [-1, float("nan"), float("inf")])
+def test_original_rir_transfer_rejects_bad_late_gain(late_gain):
+    with pytest.raises(ValueError, match="late_gain"):
+        transfer_early_to_full(np.ones((1, 100)), np.ones((1, 10)), np.ones((1, 10)), late_gain=late_gain)
+
+
+@pytest.mark.parametrize("reference_rir_path", [None, "original"])
+def test_reference_render_passes_late_gain_to_regularized_inverse(reference_rir_path):
+    from types import SimpleNamespace
+
+    early = np.zeros((1, 200))
+    early[0, 0] = 1
+    full = early.copy()
+    full[0, 100] = 0.3
+    waveforms = {"source": early, "rir": full, "original": early, "noise": np.zeros_like(early)}
+    saved = {}
+    official = SimpleNamespace(
+        read_audio=lambda path, **kwargs: (waveforms[path], 1000),
+        estimate_early_rir=lambda waveform, **kwargs: early,
+        mix_noise=lambda waveform, noise, **kwargs: (waveform, noise),
+        save_audio=lambda waveform, path, sample_rate: saved.update({path: waveform}),
+    )
+    info = {
+        "id": "fileid_0",
+        "fs": "1000",
+        "snr_dB": "0",
+        "augmentation": "none",
+        "clean_path": "clean",
+        "noisy_path": "noisy",
+    }
+    audit = render_reference(
+        official,
+        info,
+        "source",
+        "noise",
+        "rir",
+        late_gain=0.5,
+        rir_policy="original-transfer",
+        reference_rir_path=reference_rir_path,
+    )
+    assert saved["noisy"][0, 100] == pytest.approx(0.135, abs=1e-8)
+    assert saved["clean"][0, 100] == 0
+    assert audit["late_gain"] == 0.5
 
 
 @pytest.mark.parametrize("regularization", [0, -1, float("nan"), float("inf")])
