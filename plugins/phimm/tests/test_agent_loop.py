@@ -26,6 +26,10 @@ def agent_loop(monkeypatch):
             super().__init__(**kwargs)
             self.metrics = SimpleNamespace(**self.metrics)
 
+    class WorkerBase:
+        async def _run_prompt(self, prompt, sampling_params, trajectory, trace=False):
+            return prompt
+
     @contextmanager
     def timer(name, metrics):
         yield
@@ -41,7 +45,7 @@ def agent_loop(monkeypatch):
         },
         "verl.trainer.ppo.v1.agent_loop_tq": {
             "AgentLoopManagerTQ": object,
-            "AgentLoopWorkerTQBase": object,
+            "AgentLoopWorkerTQBase": WorkerBase,
         },
         "verl.utils.profiler": {"simple_timer": timer},
     }

@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import random
+import struct
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -175,6 +176,22 @@ def test_bad_greedy_responses(greedy):
 def test_invalid_beta(beta):
     with pytest.raises(ValueError, match="finite non-negative"):
         cf_beta({"asr": options(beta), "algorithm": {"adv_estimator": "remax"}})
+
+
+@pytest.mark.parametrize("alpha", [-1, float("nan"), float("inf")])
+def test_invalid_alpha(alpha):
+    asr = options()
+    asr["segment_cf"]["alpha"] = alpha
+    with pytest.raises(ValueError, match="alpha must be a finite non-negative"):
+        cf_beta({"asr": asr, "algorithm": {"adv_estimator": "remax"}})
+
+
+def test_both_weights_zero_rejected_only_when_enabled():
+    config = {"asr": {"segment_cf": {"enable": True, "alpha": 0, "beta": 0}}, "algorithm": {"adv_estimator": "remax"}}
+    with pytest.raises(ValueError, match="cannot both be zero"):
+        cf_beta(config)
+    config["asr"]["segment_cf"]["enable"] = False
+    assert cf_beta(config) is None
 
 
 def test_mode_validation_and_legacy_conflict():
@@ -385,11 +402,13 @@ def test_port_matches_frozen_sc4_rewards_and_diagnostics(agent_loop, historical_
             extra = dict(output.extra_fields["reward_extra_info"])
             extra.pop("segcf_extra_seconds", None)
             extra.pop("segcf_extra_score_calls", None)
+            for key in ("segcf_alpha", "segcf_adv_global", "segcf_adv_segment"):
+                extra.pop(key, None)
             if count == 1:
                 detail = json.loads(extra["asr_detail"])
                 detail["extra_info"]["greedy_reward"].pop("segcf_greedy_texts", None)
                 extra["asr_detail"] = json.dumps(detail, ensure_ascii=False)
-            details.append((output.reward_score, extra, output.response_ids))
+            details.append((output.reward_score, extra, output.response_ids, struct.pack("!d", output.reward_score)))
         if count == 1:
             baseline.pop("segcf_greedy_texts", None)
         return text, baseline, details

@@ -1,6 +1,6 @@
 # 反事实逐段奖励（segcf）
 
-更新时间：2026-12-16 14:24 PST（西雅图时间）。本说明及实现使用了 AI 辅助，提交人须逐行审阅并自行运行相关测试后再批准合并。
+更新时间：2026-12-16 14:43 PST（西雅图时间）。本说明及实现使用了 AI 辅助，提交人须逐行审阅并自行运行相关测试后再批准合并。
 
 ## 方法与适用范围
 
@@ -8,15 +8,24 @@
 
 ```text
 d_i = R(greedy[:i] + [sampled_i] + greedy[i+1:]) - R(greedy)
-reward_i = R(sampled) + beta * d_i
+G = R(sampled)
+reward_i = alpha * G + beta * d_i
+baseline_i = alpha * b
+advantage_i = reward_i - baseline_i = alpha * (G - b) + beta * d_i
 interaction = R(sampled) - R(greedy) - sum(d_i)
 ```
 
 所有 R 都通过现有 `score_response` 的同一 scorer 注册项、同一整条父参考、同一份固定 greedy 原始测量值计算。传入的是有序的原始响应列表：不先提取 transcript，不切参考，不使用 aligner，也不重新解码混合链的后续段或重建其 context。混合链的其他段是已经生成的 greedy 响应。
 
-`asr_vote` 在收集 greedy 原始测量值时返回 `score=0` sentinel；它不是公式中的 R(greedy)。本实现重新打分 greedy 整链，保留 lang/fmt 等绝对项。ReMax 的 baseline 仍是原来的收集值，不修改 advantage estimator、response token、logprob、mask 或多段输出协议。
+`asr_vote` 在收集 greedy 原始测量值时返回 `score=0` sentinel；它不是公式中的 R(greedy)。本实现重新打分 greedy 整链，保留 lang/fmt 等绝对项。b 表示 ReMax 原本使用的 baseline 收集值，不能拿重新打分的 R(greedy) 替代 b。对于启用功能的训练 K≥2 样本，`ASRWorker._run_prompt` 在写入 `reward_baselines` 时将 b 乘 alpha；原始 `greedy_reward`（含 scorer 的 fixed greedy 测量值）保持不变。TQ 将这个已缩放 baseline 随每段 reward 一起入队，现有 ReMax estimator 无需修改，即得上式，不使用 baseline override 补偿 reward。
+
+alpha 默认 1.0，beta 默认 0.5：reward 和 baseline 数值/序列化位模式保持原实现一致（仅新增日志字段）。alpha=0 时 reward=beta*d_i、baseline=0，所以 advantage=beta*d_i，不会残留 -b；alpha=0.5 时整链 advantage 变为原来的一半。alpha、beta 必须有限且非负，不能同时为零。
+
+手算回归示例：G=6、b=1.5、重新打分的 R(greedy)=2、两个替换链得分 4 和 1，故 d=[2,-1]。alpha=beta=0.5 时 reward=[4,2.5]、baseline=0.75，真实 ReMax estimator 给出 advantage=[3.25,1.75]；整链分量均值为 2.25，单段分量均值为 0.25。该测试刻意让 b≠R(greedy) 且 b≠0，以防只缩放 reward 或错用重新打分的 greedy。
 
 K=1 时奖励、返回字段和打分次数完全不变；验证也不加逐段奖励。K≥2 时每条 sampled 链额外调用 scorer K+1 次（greedy 整链一次、K 个替换链各一次），不增加生成请求；已计算的 R(sampled) 直接复用。计时只覆盖这些额外的 CPU 打分，不包括解码。
+
+alpha 只作用于启用功能的训练 K≥2 样本，K=1 的 reward 与 baseline 都不乘 alpha，仍是原来的 G 与 b，advantage=G-b；开关关闭和验证路径同样不变。这是为保持单段训练的旧行为，而不是把 alpha 当全局学习率；当 alpha≠1 时，K=1 与 K≥2 的整链 advantage 尺度会不同，混合训练时需明确接受这种权重变化。
 
 ### 通用 TransferQueue 奖励保护
 
@@ -30,6 +39,7 @@ K=1 时奖励、返回字段和打分次数完全不变；验证也不加逐段�
 asr:
   segment_cf:
     enable: false
+    alpha: 1.0
     beta: 0.5
     timeout_seconds: 60.0
 ```
@@ -42,10 +52,11 @@ algorithm:
 asr:
   segment_cf:
     enable: true
+    alpha: 1.0
     beta: 0.5
 ```
 
-支持普通 Hydra override：`asr.segment_cf.enable=true asr.segment_cf.beta=0.5`。beta 必须有限且非负；beta=0 仍保留反事实诊断，但训练 reward 仍为共享 R。非 ReMax、single_segment=true、缺少 greedy 原始段、段数不一致或非法响应类型会报错，不静默回退。
+支持普通 Hydra override：`asr.segment_cf.enable=true asr.segment_cf.alpha=1.0 asr.segment_cf.beta=0.5`；纯 d_i 训练可设 `alpha=0.0 beta=0.5`（完整键名仍为 `asr.segment_cf.alpha/beta`）。alpha、beta 必须有限且非负、不可同时为零；beta=0 且 alpha>0 仍保留反事实诊断，但训练 reward 为 alpha*G。非 ReMax、single_segment=true、缺少 greedy 原始段、段数不一致或非法响应类型会报错，不静默回退。
 
 额外 CPU 打分使用 `asr.segment_cf.timeout_seconds`（默认 60，有限且大于零），从工作线程开始计算计时，在每次 scorer 调用前后检查协作式 deadline；超时就不再启动下一个候选，当前 rollout 按既有 failure 路径结算，不回退共享奖励。scorer 异常附带 uid、K、候选名称（greedy 或从 0 开始的 segment[index]）并保留原始 cause。这里不是单次 scorer 的硬 wall-time 上限：Python 无法安全终止运行中的线程，若单次 scorer 卡住必须等它返回；没有使用 `wait_for` 丢弃仍运行的线程，也不会因本功能的 deadline 提前返回而积累后台孤儿任务。打分仍由既有 asyncio 默认 executor 管理，不增加独立线程池或并发生成。调用 helper 而不显式传 deadline 时保留旧行为。
 
@@ -71,7 +82,10 @@ asr:
 | --- | --- |
 | `reward-core/segcf_d/mean` | 当前收集批次所有参与信用分配的段的 d_i 均值 |
 | `reward-aux/segcf_d/var` | 同一段集合的总体方差（ddof=0），另保留 std/min/max |
-| `segcf_reward` | 实际用于该段训练的 R+beta*d_i |
+| `segcf_reward` | 实际用于该段训练的 alpha*G+beta*d_i |
+| `reward-core/segcf_alpha/mean` | 参与反事实信用分配的段的 alpha 均值 |
+| `reward-core/segcf_adv_global/mean` | 实际整链 advantage 分量 alpha*(G-b) 的段均值 |
+| `reward-core/segcf_adv_segment/mean` | 实际单段 advantage 分量 beta*d_i 的段均值 |
 | `segcf_R_greedy` | 同一 fixed baseline 下重新打分的 R(greedy) |
 | `segcf_gap`、`segcf_sum_d` | R(sampled)-R(greedy)、sum(d_i) |
 | `segcf_interaction`、`segcf_abs_interaction` | gap-sum(d_i) 及其绝对值，符号与原实验一致 |
@@ -79,7 +93,7 @@ asr:
 | `segcf_extra_seconds` | 每条链额外 CPU 打分耗时 |
 | `reward-aux/segcf_extra_score_calls/sum`、`reward-aux/segcf_extra_seconds/sum` | 当前收集批次额外调用次数和耗时之和 |
 
-`segcf_d`、`segcf_reward` 每段记录一次，其余链级字段只挂到第 0 段，避免被 K 倍重复累计。所有字段沿用 `reward-core/.../mean` 和 `reward-aux/.../{std,min,max}` 聚合。并行打分的耗时之和不等于训练 step 的 wall time。只给 segcf 成本字段增加 sum，不改变既有其他 `_seconds` 指标。
+`segcf_d`、`segcf_reward`、`segcf_alpha` 和两个 advantage 分量每段记录一次，其余链级字段只挂到第 0 段，避免被 K 倍重复累计。整链 advantage 分量中的 gap 是 G-b，不能直接使用诊断字段 `segcf_gap=G-R(greedy)`，因为 b 可能是 sentinel，与重新打分的 R(greedy) 不同。两个分量之和就是 ReMax advantage（入队 float32 量化按原 trainer 精度处理）。所有字段沿用 `reward-core/.../mean` 和 `reward-aux/.../{std,min,max}` 聚合。并行打分的耗时之和不等于训练 step 的 wall time。只给 segcf 成本字段增加 sum，不改变既有其他 `_seconds` 指标。
 
 ## A1 / N1 示例及逐项差异
 
@@ -93,6 +107,7 @@ asr:
 | 键 | v2d_eurs | A1 | N1 |
 | --- | --- | --- | --- |
 | `asr.segment_cf.enable` | false | true | true |
+| `asr.segment_cf.alpha` | 1.0（未生效） | 1.0 | 1.0 |
 | `asr.segment_cf.beta` | 0.5（未生效） | 0.5 | 0.5 |
 | `asr.segment_cf.timeout_seconds` | 60（未生效） | 60（协作式） | 60（协作式） |
 | `asr.context_aware.training_source` | generated | generated | none |
@@ -108,7 +123,7 @@ asr:
 
 ### 与原实验实现的差异
 
-- 数学定义、同一 scorer/父参考/fixed greedy 测量值、interaction 符号、ReMax baseline 和默认 K=1 行为一致。
+- 默认 alpha=1 时数学定义、同一 scorer/父参考/fixed greedy 测量值、interaction 符号、ReMax baseline 和 K=1 行为一致；新增 alpha≠1 允许分别缩放 K≥2 的整链 reward 与 baseline，证明见方法部分。
 - 开关键名与 `811721a3d` 及 rs6 的 `asr.segment_cf.enable/beta` 一致，默认关闭、beta=0.5；明确拒绝原来的 `single_segment=true` 实验选项，K=1 始终不变。
 - 新增 d_i 的显式总体方差、额外 scorer 调用次数及 step 总数；耗时 sum 仅限 segcf，不给原有其他耗时指标增加新键。
 - 新增入口处配置检查、ReMax 限制和段列表/类型校验；缺 baseline 或段数不匹配直接报错。
@@ -125,8 +140,8 @@ asr:
 - 重复工作检查：已在 `verl-project/verl` 搜索 open PR 的 `segcf in:body`、`segment counterfactual`，在 `boren-ms/verl` 搜索 `segcf`、`counterfactual segment`，未找到相同 PR。没有关联 issue 编号；fork 禁用 issues，上游 segcf issue 搜索无结果，因此没有可执行 `gh issue view <number>` 的编号。ExpManager 的训练专用移植不另开 PR，由协调者对齐。
 - CPU 测试命令：`OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 CUDA_VISIBLE_DEVICES="" .venv/bin/python -m pytest -q plugins/phimm/tests/test_segment_cf.py plugins/phimm/tests/test_segment_cf_tq.py plugins/phimm/tests/test_agent_loop.py plugins/phimm/tests/test_native_recipe.py plugins/phimm/tests/test_segment_reward.py plugins/phimm/tests/test_asr_metrics.py plugins/phimm/tests/test_context_prompt.py plugins/phimm/tests/test_reference_context.py`。
 - 独立原实现数值对照：以 seed=0、K=1/2/3/5/6/10 各 25 组、含相邻段 interaction 的固定 scorer，分别对照 `811721a3d` 和 rs6 `c30d0a17248bddd6841a3396e20e154240484cf6` Git 对象中的原 `counterfactual_scores`，除计时和新增计数外共 300 组结果完全一致。
-- agent-loop 协议对照：复用 rs6 的 frozen sc4 `c0718b9d1` fixture，永久覆盖 K=1/2/6/10、on/off 八组真实 `asr_vote` 对照；另对 rs6 的实际生产方法做了同样八组对照。比较 reward、baseline、response IDs 和全部原诊断字段，仅排除耗时、新增调用计数及 K=1 有意移除的 greedy texts 元数据（包括 detail 中的副本）。旧侧现独立加载冻结且校验 SHA256 的历史 helper，不再注入待测 helper；另有 150 组含空段及相邻段 interaction 的永久数值对照。这些 agent-loop 层对照不代替 TQ 后处理验证。
-- 相对 rs6：d_i 数学定义与开关键名完全一致；额外增加方差、成本计数与 sum、入口/类型/互斥检查。beta=0 在 rs6 中跳过反事实计算，本实现仍产生诊断但奖励仍是共享 R；K=1 不保存 greedy texts、single_segment=true 报错，以满足正式功能的 K=1 严格不变契约。
+- agent-loop 协议对照：复用 rs6 的 frozen sc4 `c0718b9d1` fixture，永久覆盖默认 alpha=1 下 K=1/2/6/10、on/off 八组真实 `asr_vote` 对照；另对 rs6 的实际生产方法做了同样八组对照。比较 reward（包括浮点字节）、baseline、response IDs 和全部原诊断字段，仅排除耗时、新增调用计数、alpha/advantage 三个新增日志字段及 K=1 有意移除的 greedy texts 元数据（包括 detail 中的副本）。旧侧现独立加载冻结且校验 SHA256 的历史 helper，不再注入待测 helper；另有 150 组含空段及相邻段 interaction 的永久数值对照。这些 agent-loop 层对照不代替 TQ 后处理验证。
+- 相对 rs6：d_i 数学定义与原开关键名完全一致；额外增加 alpha（默认 1）、K≥2 的 baseline 同步缩放、实际 advantage 分量日志、方差、成本计数与 sum、入口/类型/互斥检查。beta=0 在 rs6 中跳过反事实计算，本实现仍产生诊断，默认 alpha=1 时奖励仍是共享 R；K=1 不保存 greedy texts、single_segment=true 报错，以满足正式功能的 K=1 严格不变契约。
 - review 之后新增 `test_segment_cf_tq.py`：从真实 ASR 输出到生产 TQ 后处理、生产 `AgentLoopOutput.as_dict` 和真实 `list_of_dict_to_tensordict` 序列化，再检查待入队 `rm_scores`、各段 d_i、链级字段及成本只计一次，覆盖 K=1/2、on/off 和一般独立评分/零奖励/未评分回填。通过 AST 隔离完整生产类/方法，仅 mock 队列写入及未启用的 score/teacher/multimodal runtime 边界；不宣称启动了 Ray/TQ 服务。将同一测试加载的 TQ 源码只读替换成旧 `c30d0a172` 后，得到预期的 3 failed、3 passed；当前修复下 6 passed，确认不是仅测试上游奖励赋值。
 - Python 环境由 `uv` 单独创建，torch 为 CPU wheel，限制 OMP/MKL 单线程；没有使用 GPU 或远程训练资源。相关测试与 lint 最终结果在 PR 描述记录。
 - 仓库全局 pre-commit 的 docs 时间、license、test layout 检查存在与本改动无关的基线失败；逐项路径和命令记录在 PR 描述，不修改无关文件来掩盖问题。目标分支的现有 CPU workflow 仅匹配 main/v0.*，不会自动跑此插件测试；应由维护者的 CPU 环境运行上述命令，不能将“没有 checks”视为已通过。
@@ -137,7 +152,8 @@ asr:
 
 ## 本次验证结果与文件清单
 
-- 上述八个测试文件：533 passed（60.24s）；新增 TQ 序列化集成、独立冻结 helper、真实空段 scorer、带上下文错误及协作式 deadline 校验均包含在内。
+- 上述八个测试文件：554 passed（63.78s）；新增 alpha=0/0.5/1/2 × K=1/2 × on/off 的 worker baseline→ASR→TQ→真实 ReMax estimator 回归、非零 baseline 手算及日志均值、配置校验，保留独立冻结 helper/真实空段 scorer/错误/deadline 校验。
+- 额外核心 CPU 回归：`OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 CUDA_VISIBLE_DEVICES="" .venv/bin/python -m pytest -q tests/trainer/ppo/test_core_algos_on_cpu.py`，23 passed（5.94s）。合计本轮 CPU 测试 577 项通过，不涉及 GPU 训练。
 - rs6 生产方法只读对照：8 passed；两份原 helper 数值对照：共 300 组完全一致。
 - 改动 Python 文件的 ruff、ruff-format、mypy 均通过；git diff --check 通过。完整 pre-commit 已执行，但 docs 时间、license、test layout 的全仓检查存在基线失败；naming 检查还扫入本地 .venv 的第三方 ray 文件。
 - 额外尝试 test_adapter.py：12 项通过，1 项 vLLM 依赖测试未纳入纯 CPU 命令，TransferQueue/trainer 集成导入因当前隔离环境缺 peft 中断；不将这些未完成项目计为通过，也不修改无关 trainer 代码。
@@ -147,14 +163,15 @@ asr:
 | 文件 | 用途 |
 | --- | --- |
 | plugins/phimm/src/recipe/phimm/agentic/segment_cf.py | 配置校验和反事实打分 |
-| plugins/phimm/src/recipe/phimm/agentic/agent_loop.py | baseline 原始响应及逐段奖励集成 |
+| plugins/phimm/src/recipe/phimm/agentic/agent_loop.py | baseline 原始响应、alpha 同步缩放及逐段奖励/advantage 指标 |
 | plugins/phimm/src/recipe/phimm/agentic/scoring.py | d_i 方差及成本求和 |
 | plugins/phimm/src/recipe/phimm/main_asr_remax.py | 入口 fail-fast |
 | plugins/phimm/src/recipe/phimm/config/v2611_dev/base.yaml | 默认关闭的正式配置 |
 | plugins/phimm/src/recipe/phimm/config/v2611_dev/earnings/prompt_ctx/remax_2611s3a_org_sc23_v2d_eurs_segcf.yaml | A1 示例 |
 | plugins/phimm/src/recipe/phimm/config/v2611_dev/earnings/prompt_ctx/remax_2611s3a_org_sc23_v2d_eurs_segcf_noctx.yaml | N1 示例 |
 | plugins/phimm/tests/test_segment_cf.py | 手算、契约、独立 frozen 对照与打分错误/deadline |
-| plugins/phimm/tests/test_segment_cf_tq.py | ASR→TQ→TensorDict 入队字段及通用逐段奖励回归 |
+| plugins/phimm/tests/test_agent_loop.py | 隔离 worker 调度边界，保留生产 baseline 准备逻辑 |
+| plugins/phimm/tests/test_segment_cf_tq.py | ASRWorker→ASR→TQ→TensorDict→ReMax 及通用逐段奖励回归 |
 | plugins/phimm/tests/fixtures/segcf_c0718b9d1_agent_loop.txt | rs6 已使用的原实现快照 |
 | plugins/phimm/tests/fixtures/segcf_c0718b9d1_segment_cf.txt | 独立历史 helper，校验 SHA256 |
 | verl/trainer/ppo/v1/agent_loop_tq.py | 通用已评分输出保护，仅回填 None |

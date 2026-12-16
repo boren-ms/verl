@@ -4,6 +4,11 @@ import math
 import time
 
 
+def cf_alpha(config):
+    """Return the whole-chain reward and baseline weight (only used for enabled K>=2)."""
+    return float(((config.get("asr") or {}).get("segment_cf") or {}).get("alpha", 1.0))
+
+
 def cf_beta(config):
     """Return the enabled counterfactual weight, or None without changing legacy behavior."""
     asr = config.get("asr") if hasattr(config, "get") else getattr(config, "asr", None)
@@ -21,6 +26,11 @@ def cf_beta(config):
     beta = float(options.get("beta", 0.5))
     if not math.isfinite(beta) or beta < 0:
         raise ValueError("asr.segment_cf.beta must be a finite non-negative number")
+    alpha = cf_alpha(config)
+    if not math.isfinite(alpha) or alpha < 0:
+        raise ValueError("asr.segment_cf.alpha must be a finite non-negative number")
+    if alpha == 0 and beta == 0:
+        raise ValueError("asr.segment_cf.alpha and beta cannot both be zero")
     timeout = float(options.get("timeout_seconds", 60.0))
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("asr.segment_cf.timeout_seconds must be a finite positive number")

@@ -57,8 +57,12 @@ def test_segcf_recipes_only_change_credit_context_budget_and_topology(compose_re
 
 def test_counterfactual_credit_has_native_overrides_and_defaults_off(compose_recipe):
     assert compose_recipe().asr.segment_cf.enable is False
-    config = compose_recipe(overrides=["asr.segment_cf.enable=true", "asr.segment_cf.beta=0.25"])
+    assert compose_recipe().asr.segment_cf.alpha == 1.0
+    config = compose_recipe(
+        overrides=["asr.segment_cf.enable=true", "asr.segment_cf.alpha=0.5", "asr.segment_cf.beta=0.25"]
+    )
     assert config.asr.segment_cf.enable is True
+    assert config.asr.segment_cf.alpha == 0.5
     assert config.asr.segment_cf.beta == 0.25
 
 
