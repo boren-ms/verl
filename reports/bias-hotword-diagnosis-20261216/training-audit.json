@@ -1,0 +1,389 @@
+{
+  "v3": {
+    "context": {
+      "enable": true,
+      "validation_source": "generated",
+      "mode": "text",
+      "prefix": null,
+      "max_history": 2,
+      "chain_size": -1,
+      "max_terms": -1,
+      "filter_common": true,
+      "filter_numbers": true,
+      "filter_fillers": true,
+      "common_words": [],
+      "training_source": "generated"
+    },
+    "epochs": 1,
+    "expected_rows": 233740,
+    "expected_steps": 1826,
+    "total_training_steps": 1826,
+    "source_rows_per_epoch": 233740,
+    "configured_bias_instruction_rows": 0,
+    "sources": [
+      {
+        "name": "earnings_org",
+        "sample_per_epoch": 24868,
+        "renderer": {
+          "style": "verb",
+          "language": "English",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/earnings_org.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "fisher_org",
+        "sample_per_epoch": 25995,
+        "renderer": {
+          "style": "verb",
+          "language": "English",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_org.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "earnings_sc23",
+        "sample_per_epoch": 22481,
+        "renderer": {
+          "style": "verb",
+          "language": "English",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/earnings_sc23.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "fisher_sc23",
+        "sample_per_epoch": 25994,
+        "renderer": {
+          "style": "verb",
+          "language": "English",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_sc23.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "fl_org",
+        "sample_per_epoch": 2712,
+        "renderer": {
+          "style": "verb",
+          "language": "English",
+          "lang_hint": true,
+          "target_only": false
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fl_org.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "fl_sc23",
+        "sample_per_epoch": 1928,
+        "renderer": {
+          "style": "verb",
+          "language": "English",
+          "lang_hint": true,
+          "target_only": false
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fl_sc23.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "noisy_ls",
+        "sample_per_epoch": 20424,
+        "renderer": {
+          "style": "verb",
+          "language": "English",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/verl/gen_cached/ls_raw_rp_edge_nodigits_aug_audio_rir_but_v1/data.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "aishell1_train_top10k",
+        "sample_per_epoch": 10000,
+        "renderer": {
+          "style": "verb",
+          "language": "Chinese",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/aishell1_refine_2611r2_20261110/train_top20000.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "earnings_org_display",
+        "sample_per_epoch": 24868,
+        "renderer": {
+          "style": "display",
+          "language": "English",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/earnings_org.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "fisher_org_display",
+        "sample_per_epoch": 25995,
+        "renderer": {
+          "style": "display",
+          "language": "English",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_org.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "earnings_sc23_display",
+        "sample_per_epoch": 22481,
+        "renderer": {
+          "style": "display",
+          "language": "English",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/earnings_sc23.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "fisher_sc23_display",
+        "sample_per_epoch": 25994,
+        "renderer": {
+          "style": "display",
+          "language": "English",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_sc23.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      }
+    ],
+    "dependencies": {
+      "config/v2611_dev/earnings/prompt_ctx/remax_2611s3a_org_sc23_v3.yaml": "c01231f46758aec95c2521c0eceac540055c0f62c1aa010b3a861c96290e012f",
+      "config/v2611_dev/earnings/prompt_ctx/gspo_base.yaml": "32962d5a3ee11c747438c11a0cd875ee46af2c40ca2bf6322716216ca8153e5c",
+      "config/v2611_dev/base.yaml": "f39662eaed8a762ec94c6be8c48d9dcbd3f80e25c4c286a569d2afae3f43ac5e",
+      "config/data/train_data/noisy/ls_rir_verb_langhint.yaml": "076396784c619854af7089e57a11bfbe975f32a7c1b2aaaaa4357853ef442c5e",
+      "config/data/train_data/aishell/aishell1_train_top10k_2611r2_verb_langhint.yaml": "66ebd39d0462d629491695e6fbc87a3c976a6c65f59b85154527be015a3671fe",
+      "config/data/train_data/offline_audio/split/train_org.yaml": "d59be95c8e7386d5d1f8c5873806a035222f5a45e433cf7bcdade7d0d1ae6194",
+      "config/data/train_data/offline_audio/split/train_sc23.yaml": "e4ea94ec97b1f1a3237865955c9f13a38517ccba528a1a032cb77a17244005d2",
+      "config/data/train_data/offline_audio/split/fl_org_sc23.yaml": "8489ce2bc89e064c264b416ea0163b1e64f13a52af56964c63fe07744aaa4b6c",
+      "config/data/train_data/offline_audio/split/train_org_sc23_display_additional.yaml": "bd5ca1df0809743f4a465bb6d89113c1a66259c28c171c86aad01d874aece2b6",
+      "config/data/val_data/openasr/openlong_seg_verb_langhint_zip.yaml": "4bea46ddbc9810dfe0f4bf2b01f039d481d1f61d917e7317e689bbd83842cfa9",
+      "config/data/val_data/openasr/zh_aishell_urgent2024_verb_langhint_zip.yaml": "df4ae42724c4873dccd9fe010048906f53ed2c9280c0f45759b8a74c3d17c090",
+      "config/data/val_data/openasr/es_mls_verb_langhint_zip.yaml": "da69abc709e83a22015d773f70728a55cc438b73fe6e43af3208e8eb52000bec"
+    }
+  },
+  "v2d_eurs": {
+    "context": {
+      "enable": true,
+      "validation_source": "generated",
+      "mode": "text",
+      "prefix": null,
+      "max_history": 2,
+      "chain_size": -1,
+      "max_terms": -1,
+      "filter_common": true,
+      "filter_numbers": true,
+      "filter_fillers": true,
+      "common_words": [],
+      "training_source": "generated"
+    },
+    "epochs": 2,
+    "expected_rows": 175056,
+    "expected_steps": 2734,
+    "total_training_steps": 2734,
+    "source_rows_per_epoch": 175056,
+    "configured_bias_instruction_rows": 0,
+    "sources": [
+      {
+        "name": "earnings_org",
+        "sample_per_epoch": 24868,
+        "renderer": {
+          "style": "verb",
+          "language": "English",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/2611v2s3a_eur_full_verb_v1/earnings_org.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "fisher_org",
+        "sample_per_epoch": 25995,
+        "renderer": {
+          "style": "verb",
+          "language": "English",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_org.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "earnings_sc23",
+        "sample_per_epoch": 22481,
+        "renderer": {
+          "style": "verb",
+          "language": "English",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/2611v2s3a_eur_full_verb_v1/earnings_sc23.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "fisher_sc23",
+        "sample_per_epoch": 25994,
+        "renderer": {
+          "style": "verb",
+          "language": "English",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_sc23.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "fl_org",
+        "sample_per_epoch": 2712,
+        "renderer": {
+          "style": "verb",
+          "language": "English",
+          "lang_hint": true,
+          "target_only": false
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fl_org.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "fl_sc23",
+        "sample_per_epoch": 1928,
+        "renderer": {
+          "style": "verb",
+          "language": "English",
+          "lang_hint": true,
+          "target_only": false
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fl_sc23.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "noisy_ls",
+        "sample_per_epoch": 20424,
+        "renderer": {
+          "style": "verb",
+          "language": "English",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/verl/gen_cached/ls_raw_rp_edge_nodigits_aug_audio_rir_but_v1/data.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "aishell1_train_top10k",
+        "sample_per_epoch": 10000,
+        "renderer": {
+          "style": "verb",
+          "language": "Chinese",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/aishell1_refine_2611r2_20261110/train_top20000.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "ml1k_org",
+        "sample_per_epoch": 11000,
+        "renderer": {
+          "style": "verb",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/speech/users/boren/foreign_language_1k_09e24427354c1064/train_1k.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "ml1k_sc23",
+        "sample_per_epoch": 11000,
+        "renderer": {
+          "style": "verb",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/multilingual_1k_sc23_20261201_v1/multilingual_1k_sc23.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "quartr_b2_1st74_org",
+        "sample_per_epoch": 9435,
+        "renderer": {
+          "style": "verb",
+          "language": "English",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/2611v2s3a_eur_full_verb_v1/quartr_b2_1st74_org.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      },
+      {
+        "name": "quartr_b2_1st74_sc23",
+        "sample_per_epoch": 9219,
+        "renderer": {
+          "style": "verb",
+          "language": "English",
+          "lang_hint": true
+        },
+        "manifest": "az://orngwus2cresco/data/boren/data/Training/2611v2s3a_eur_full_verb_v1/quartr_b2_1st74_sc23.jsonl",
+        "overwrites_original_prompt": true,
+        "configured_bias_prompts": 0
+      }
+    ],
+    "dependencies": {
+      "config/v2611_dev/earnings/prompt_ctx/remax_2611s3a_org_sc23_v2d_eurs.yaml": "985d7028c779bf2475b8fb00833e2b03e1dc9004c8cd1d8939213fb9a2621927",
+      "config/v2611_dev/earnings/prompt_ctx/remax_2611s3a_org_sc23_v2d.yaml": "84cfdb0511783b6fa9f6830f646bb2b3968a4f1f14d1c7e9de56c76cd24610cb",
+      "config/v2611_dev/earnings/prompt_ctx/remax_2611s3a_org_sc23_v2a.yaml": "7e65d6a8f33051b4d80c8399f30214788b9145e99aa68ea8093785645eefd166",
+      "config/v2611_dev/earnings/prompt_ctx/gspo_base.yaml": "32962d5a3ee11c747438c11a0cd875ee46af2c40ca2bf6322716216ca8153e5c",
+      "config/v2611_dev/base.yaml": "f39662eaed8a762ec94c6be8c48d9dcbd3f80e25c4c286a569d2afae3f43ac5e",
+      "config/data/train_data/noisy/ls_rir_verb_langhint.yaml": "076396784c619854af7089e57a11bfbe975f32a7c1b2aaaaa4357853ef442c5e",
+      "config/data/train_data/aishell/aishell1_train_top10k_2611r2_verb_langhint.yaml": "66ebd39d0462d629491695e6fbc87a3c976a6c65f59b85154527be015a3671fe",
+      "config/data/train_data/offline_audio/split/train_org.yaml": "d59be95c8e7386d5d1f8c5873806a035222f5a45e433cf7bcdade7d0d1ae6194",
+      "config/data/train_data/offline_audio/split/train_sc23.yaml": "e4ea94ec97b1f1a3237865955c9f13a38517ccba528a1a032cb77a17244005d2",
+      "config/data/train_data/offline_audio/split/fl_org_sc23.yaml": "8489ce2bc89e064c264b416ea0163b1e64f13a52af56964c63fe07744aaa4b6c",
+      "config/data/train_data/offline_audio/split/ml1k_org.yaml": "40cee940e6df1e37e477e4ee7e2122c74dbad417c22a745eef5c8462c172451b",
+      "config/data/train_data/offline_audio/split/ml1k_sc23.yaml": "41354a0e868162b13a5829c82783432541b535e799bbc230d2549a8d9f4c48a2",
+      "config/data/train_data/offline_audio/split/quartr_b2_1st74_org.yaml": "c1ca6e384f2578455e2782161197001ffa52cc3015ac3611897036b14c9d66c2",
+      "config/data/train_data/offline_audio/split/quartr_b2_1st74_sc23.yaml": "07303cc0b7c41219c7b43d990cc097bce594a1127fb5087421658a0b9ae8798a",
+      "config/data/val_data/openasr/openlong_seg_verb_langhint_zip.yaml": "4bea46ddbc9810dfe0f4bf2b01f039d481d1f61d917e7317e689bbd83842cfa9",
+      "config/data/val_data/openasr/zh_aishell_urgent2024_verb_langhint_zip.yaml": "df4ae42724c4873dccd9fe010048906f53ed2c9280c0f45759b8a74c3d17c090",
+      "config/data/val_data/openasr/es_mls_verb_langhint_zip.yaml": "da69abc709e83a22015d773f70728a55cc438b73fe6e43af3208e8eb52000bec",
+      "config/data/train_data/offline_audio/eur_full/train_org_euros_v1.yaml": "29f0777918e356ada4538dcb7811cd0d42ab598f046029653096d3b5e9f20ed5",
+      "config/data/train_data/offline_audio/eur_full/train_sc23_euros_v1.yaml": "9292343cf3fc6360f64bd4a333382a73b2940c7668d07742593dfe8ff14f2986",
+      "config/data/train_data/offline_audio/eur_full/quartr_b2_1st74_org_euros_v1.yaml": "2773678b29bc12b0690c943ff1d5dab3c3f226f14edae26c901ce7cd4ebdd445",
+      "config/data/train_data/offline_audio/eur_full/quartr_b2_1st74_sc23_euros_v1.yaml": "f3e3c5d146a2ea8b98ddbcb998566aa12be153fa1ede02804c17dcd69af018d4"
+    }
+  },
+  "data/prompts.py": {
+    "sha256": "fc08e9d660cdfd3e95e03d6d58bca44b35176af2864ca42f2def8dc6f990b4dd",
+    "instruction_literal_count": 0
+  },
+  "data/dataset.py": {
+    "sha256": "4dbeadbe431fc855d7edbfe1320fc4e437865f4fea6d3857ea4eff99354846d6",
+    "instruction_literal_count": 0
+  },
+  "agentic/context_prompt.py": {
+    "sha256": "66d6ac040923ae45a44d0c332588faa0b2dfe524332849dd62fc4b1c5ee10e7a",
+    "instruction_literal_count": 2
+  }
+}

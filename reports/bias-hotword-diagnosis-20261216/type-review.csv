@@ -1,0 +1,67 @@
+reference,display,datasets,tags,occurrences
+aaron,aaron,product,PName / 无法一一映射,"{'B1': 1, 'B2': 2, 'B3': 2}"
+adhd,ADHD,medical,NE,"{'B1': 4, 'B2': 4, 'B3': 4}"
+adina,Adina,product,PName,"{'B1': 1, 'B2': 1, 'B3': 1}"
+asps,ASPS,medical,NE,"{'B1': 1, 'B2': 1, 'B3': 1}"
+bank of america,Bank of America,banking,NE,{'B3': 1}
+bob,Bob,product,PName,"{'B1': 1, 'B2': 1, 'B3': 1}"
+brad,Brad,medical,NE:name,"{'B1': 1, 'B2': 1, 'B3': 1}"
+brazilian butt lift,Brazilian butt lift,medical,NE,{'B3': 1}
+carlos,carlos,meetings,无法一一映射,"{'B1': 1, 'B2': 1, 'B3': 1}"
+carol,Carol,product,PName,"{'B1': 1, 'B2': 1, 'B3': 1}"
+cha,Cha,product,PName,"{'B1': 1, 'B2': 1}"
+clint,clint,meetings,无法一一映射,"{'B1': 1, 'B2': 1, 'B3': 1}"
+cody,cody,medical,无法一一映射,"{'B1': 1, 'B2': 1, 'B3': 1}"
+colins,colins,meetings,无法一一映射,{'B1': 1}
+daniella,Daniella,banking,NE:name,"{'B1': 1, 'B2': 1, 'B3': 1}"
+decay,decay,medical,NE,"{'B1': 1, 'B3': 1}"
+diagnosis,diagnosis,medical,NE,"{'B1': 2, 'B3': 2}"
+doctor,doctor,medical,NE,"{'B2': 1, 'B3': 1}"
+doctor hammond,Doctor Hammond,medical,NE:name,"{'B2': 1, 'B3': 1}"
+doctor neinstein,doctor neinstein,medical,无法一一映射,"{'B2': 2, 'B3': 2}"
+doctor rogers,Doctor Rogers,medical,NE:name,"{'B1': 1, 'B2': 1, 'B3': 1}"
+doctor schlegel,doctor schlegel,medical,无法一一映射,"{'B2': 3, 'B3': 3}"
+doctor sieber,Doctor Sieber,medical,NE:name,"{'B2': 1, 'B3': 1}"
+dong,dong,product,无法一一映射,"{'B1': 1, 'B2': 1, 'B3': 1}"
+emergency fund,emergency fund,banking,NE,{'B3': 1}
+ernie,Ernie,banking,NE:name,"{'B1': 1, 'B2': 1, 'B3': 1}"
+fertility,fertility,medical,NE,"{'B1': 1, 'B3': 1}"
+fillers,fillers,medical,NE,"{'B1': 1, 'B2': 1, 'B3': 1}"
+genes,genes,medical,NE,"{'B1': 1, 'B3': 1}"
+health professional radio,Health Professional Radio,medical,NE,"{'B1': 3, 'B2': 3, 'B3': 3}"
+hotz,Hotz,meetings,PName,"{'B1': 4, 'B2': 4, 'B3': 4}"
+infection,infection,medical,无法一一映射,"{'B1': 1, 'B3': 1}"
+infertility,infertility,medical,NE,"{'B1': 1, 'B2': 1, 'B3': 1}"
+interest rate,interest rate,banking,NE,{'B3': 1}
+iron lung,Iron lung,medical,NE,{'B3': 3}
+joints,joints,medical,NE,"{'B1': 1, 'B3': 1}"
+krishna,Krishna,product,PName,"{'B1': 1, 'B2': 1, 'B3': 1}"
+lending,lending,banking,NE,"{'B1': 1, 'B3': 1}"
+llpa,LLPA,banking,NE,"{'B1': 1, 'B2': 1, 'B3': 1}"
+louis,louis,shiproom,无法一一映射,"{'B1': 1, 'B2': 1, 'B3': 1}"
+male patients,Male patients,medical,NE,{'B3': 1}
+mary,Mary,medical,NE:name,"{'B1': 1, 'B2': 1, 'B3': 1}"
+matt,matt,medical,无法一一映射,"{'B1': 1, 'B2': 1, 'B3': 1}"
+melanie,Melanie,medical,NE:name,"{'B1': 1, 'B2': 1, 'B3': 1}"
+mortgage,mortgage,banking,NE,"{'B1': 1, 'B2': 1, 'B3': 1}"
+mri,MRI,medical,NE,"{'B1': 2, 'B2': 2, 'B3': 2}"
+muscle,muscle,medical,无法一一映射,"{'B1': 1, 'B3': 1}"
+pain,pain,medical,NE,"{'B1': 1, 'B2': 1, 'B3': 1}"
+patient,patient,medical,无法一一映射,"{'B1': 1, 'B3': 1}"
+patients,patients,medical,NE / 无法一一映射,"{'B1': 4, 'B3': 4}"
+patrick,Patrick,banking,NE:name,"{'B1': 1, 'B2': 1, 'B3': 1}"
+paul,Paul,medical,NE:name,"{'B1': 1, 'B2': 1, 'B3': 1}"
+peri implantitis,peri implantitis,medical,无法一一映射,"{'B1': 1, 'B2': 1, 'B3': 1}"
+prostate enlargement,prostate enlargement,medical,NE,{'B3': 1}
+rheumatology,rheumatology,medical,NE,"{'B1': 1, 'B2': 1, 'B3': 1}"
+ryan,ryan,shiproom,无法一一映射,"{'B1': 1, 'B2': 1, 'B3': 1}"
+shawn,Shawn,shiproom,PName,"{'B1': 1, 'B2': 1, 'B3': 1}"
+sid,Sid,medical,NE:name,"{'B1': 1, 'B2': 1, 'B3': 1}"
+sociopaths,sociopaths,medical,NE,"{'B1': 1, 'B2': 1, 'B3': 1}"
+thomas,Thomas,product,PName,"{'B1': 2, 'B2': 2, 'B3': 2}"
+total knee,total knee,medical,NE,{'B3': 1}
+ureteroscopy,ureteroscopy,medical,NE,"{'B1': 1, 'B2': 1, 'B3': 1}"
+urinary dysfunction,urinary dysfunction,medical,NE,{'B3': 1}
+uveitis,uveitis,medical,无法一一映射,"{'B1': 1, 'B2': 1, 'B3': 1}"
+well,Well,product,PName,{'B3': 1}
+xd,xd,shiproom,PName / 无法一一映射,"{'B1': 4, 'B2': 4, 'B3': 3}"

@@ -1,0 +1,13 @@
+test_aliases_keep_one_position (test_diagnosis.DiagnosisTests.test_aliases_keep_one_position) ... ok
+test_commas_inside_terms (test_diagnosis.DiagnosisTests.test_commas_inside_terms) ... ok
+test_lure_has_priority_and_h2_is_only_candidate (test_diagnosis.DiagnosisTests.test_lure_has_priority_and_h2_is_only_candidate) ... ok
+test_no_cross_entry_phrase (test_diagnosis.DiagnosisTests.test_no_cross_entry_phrase) ... ok
+test_phrase_not_subword (test_diagnosis.DiagnosisTests.test_phrase_not_subword) ... ok
+test_reference_supports_ne_and_pname (test_diagnosis.DiagnosisTests.test_reference_supports_ne_and_pname) ... ok
+test_transitions_balance (test_diagnosis.DiagnosisTests.test_transitions_balance) ... ok
+test_zero_and_unknown_buckets (test_diagnosis.DiagnosisTests.test_zero_and_unknown_buckets) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.001s
+
+OK

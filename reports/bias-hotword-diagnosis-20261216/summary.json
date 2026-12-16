@@ -1,0 +1,5308 @@
+{
+  "B1": {
+    "label": "B1",
+    "total": {
+      "entities": 8584,
+      "A_errors": 736,
+      "B_errors": 768,
+      "fixed": 52,
+      "new": 84
+    },
+    "transitions": {
+      "持续错误": 684,
+      "持续正确": 7764,
+      "无词修复": 29,
+      "有词修复": 23,
+      "无词且A_H2支持的新增错候选": 5,
+      "其他无词新增错": 44,
+      "抄错词候选": 34,
+      "有正确词仍新增错": 1
+    },
+    "strict": {
+      "covered": {
+        "entities": 2447,
+        "A_errors": 66,
+        "B_errors": 47,
+        "fixed": 23,
+        "new": 4
+      },
+      "uncovered": {
+        "entities": 6137,
+        "A_errors": 670,
+        "B_errors": 721,
+        "fixed": 29,
+        "new": 80
+      },
+      "baseline_error_coverage": 66,
+      "failed": {
+        "与A相同": 40,
+        "删除": 3
+      }
+    },
+    "loose": {
+      "covered": {
+        "entities": 4603,
+        "A_errors": 210,
+        "B_errors": 202,
+        "fixed": 42,
+        "new": 34
+      },
+      "uncovered": {
+        "entities": 3981,
+        "A_errors": 526,
+        "B_errors": 566,
+        "fixed": 10,
+        "new": 50
+      },
+      "baseline_error_coverage": 210,
+      "failed": {
+        "与A相同": 146,
+        "其他拼写": 19,
+        "删除": 3
+      }
+    },
+    "literal_strict": {
+      "covered": {
+        "entities": 2099,
+        "A_errors": 55,
+        "B_errors": 43,
+        "fixed": 17,
+        "new": 5
+      },
+      "uncovered": {
+        "entities": 6485,
+        "A_errors": 681,
+        "B_errors": 725,
+        "fixed": 35,
+        "new": 79
+      },
+      "transitions": {
+        "无词修复": 35,
+        "无词且A_H2支持的新增错候选": 5,
+        "其他无词新增错": 44,
+        "抄错词候选": 34,
+        "有词修复": 17,
+        "有正确词仍新增错": 1
+      },
+      "failed": {
+        "与A相同": 36,
+        "删除": 2
+      },
+      "covered_unique_recording_entities": 47,
+      "covered_recordings": 37,
+      "baseline_error_coverage": 55
+    },
+    "casefold_literal": {
+      "covered": {
+        "entities": 2448,
+        "A_errors": 65,
+        "B_errors": 48,
+        "fixed": 22,
+        "new": 5
+      },
+      "uncovered": {
+        "entities": 6136,
+        "A_errors": 671,
+        "B_errors": 720,
+        "fixed": 30,
+        "new": 79
+      },
+      "transitions": {
+        "无词修复": 30,
+        "有词修复": 22,
+        "无词且A_H2支持的新增错候选": 5,
+        "其他无词新增错": 44,
+        "抄错词候选": 34,
+        "有正确词仍新增错": 1
+      },
+      "failed": {
+        "与A相同": 40,
+        "删除": 3
+      },
+      "covered_unique_recording_entities": 57,
+      "covered_recordings": 45,
+      "baseline_error_coverage": 65
+    },
+    "replay": {
+      "A错总数": 736,
+      "历史oracle": 161,
+      "实际覆盖历史oracle": 58,
+      "重放A覆盖历史oracle": 54,
+      "重放A覆盖总数": 65,
+      "实际覆盖总数": 66,
+      "实际新得覆盖": 16,
+      "实际丢失覆盖": 15,
+      "实际覆盖但无历史oracle": 8
+    },
+    "bins": {
+      "prompt_terms": {
+        "201–400": {
+          "entities": 21,
+          "A_errors": 21,
+          "B_errors": 11,
+          "fixed": 10,
+          "new": 0
+        },
+        "101–200": {
+          "entities": 21,
+          "A_errors": 21,
+          "B_errors": 19,
+          "fixed": 2,
+          "new": 0
+        },
+        "51–100": {
+          "entities": 7,
+          "A_errors": 7,
+          "B_errors": 5,
+          "fixed": 2,
+          "new": 0
+        },
+        "401–1000": {
+          "entities": 14,
+          "A_errors": 14,
+          "B_errors": 5,
+          "fixed": 9,
+          "new": 0
+        },
+        "21–50": {
+          "entities": 3,
+          "A_errors": 3,
+          "B_errors": 3,
+          "fixed": 0,
+          "new": 0
+        }
+      },
+      "position": {
+        "201–1000": {
+          "entities": 9,
+          "A_errors": 9,
+          "B_errors": 3,
+          "fixed": 6,
+          "new": 0
+        },
+        "26–50": {
+          "entities": 12,
+          "A_errors": 12,
+          "B_errors": 9,
+          "fixed": 3,
+          "new": 0
+        },
+        "11–25": {
+          "entities": 8,
+          "A_errors": 8,
+          "B_errors": 6,
+          "fixed": 2,
+          "new": 0
+        },
+        "0–10": {
+          "entities": 14,
+          "A_errors": 14,
+          "B_errors": 12,
+          "fixed": 2,
+          "new": 0
+        },
+        "51–100": {
+          "entities": 13,
+          "A_errors": 13,
+          "B_errors": 5,
+          "fixed": 8,
+          "new": 0
+        },
+        "101–200": {
+          "entities": 10,
+          "A_errors": 10,
+          "B_errors": 8,
+          "fixed": 2,
+          "new": 0
+        }
+      },
+      "age_segments": {
+        "11–50": {
+          "entities": 12,
+          "A_errors": 12,
+          "B_errors": 5,
+          "fixed": 7,
+          "new": 0
+        },
+        "2–2": {
+          "entities": 10,
+          "A_errors": 10,
+          "B_errors": 8,
+          "fixed": 2,
+          "new": 0
+        },
+        "0–1": {
+          "entities": 19,
+          "A_errors": 19,
+          "B_errors": 15,
+          "fixed": 4,
+          "new": 0
+        },
+        "3–5": {
+          "entities": 15,
+          "A_errors": 15,
+          "B_errors": 8,
+          "fixed": 7,
+          "new": 0
+        },
+        "未知": {
+          "entities": 1,
+          "A_errors": 1,
+          "B_errors": 1,
+          "fixed": 0,
+          "new": 0
+        },
+        "6–10": {
+          "entities": 8,
+          "A_errors": 8,
+          "B_errors": 6,
+          "fixed": 2,
+          "new": 0
+        },
+        ">50": {
+          "entities": 1,
+          "A_errors": 1,
+          "B_errors": 0,
+          "fixed": 1,
+          "new": 0
+        }
+      },
+      "prior_count": {
+        "1–1": {
+          "entities": 18,
+          "A_errors": 18,
+          "B_errors": 11,
+          "fixed": 7,
+          "new": 0
+        },
+        "5–10": {
+          "entities": 19,
+          "A_errors": 19,
+          "B_errors": 15,
+          "fixed": 4,
+          "new": 0
+        },
+        "0–0": {
+          "entities": 1,
+          "A_errors": 1,
+          "B_errors": 1,
+          "fixed": 0,
+          "new": 0
+        },
+        "3–4": {
+          "entities": 16,
+          "A_errors": 16,
+          "B_errors": 10,
+          "fixed": 6,
+          "new": 0
+        },
+        "2–2": {
+          "entities": 11,
+          "A_errors": 11,
+          "B_errors": 5,
+          "fixed": 6,
+          "new": 0
+        },
+        ">10": {
+          "entities": 1,
+          "A_errors": 1,
+          "B_errors": 1,
+          "fixed": 0,
+          "new": 0
+        }
+      },
+      "dataset": {
+        "shiproom": {
+          "entities": 7,
+          "A_errors": 7,
+          "B_errors": 1,
+          "fixed": 6,
+          "new": 0
+        },
+        "medical": {
+          "entities": 37,
+          "A_errors": 37,
+          "B_errors": 32,
+          "fixed": 5,
+          "new": 0
+        },
+        "banking": {
+          "entities": 6,
+          "A_errors": 6,
+          "B_errors": 5,
+          "fixed": 1,
+          "new": 0
+        },
+        "meetings": {
+          "entities": 7,
+          "A_errors": 7,
+          "B_errors": 2,
+          "fixed": 5,
+          "new": 0
+        },
+        "product": {
+          "entities": 9,
+          "A_errors": 9,
+          "B_errors": 3,
+          "fixed": 6,
+          "new": 0
+        }
+      }
+    },
+    "deletion": {
+      "dataset": {
+        "medical": {
+          "A": 473,
+          "B1": 505
+        },
+        "shiproom": {
+          "A": 504,
+          "B1": 541
+        },
+        "banking": {
+          "A": 421,
+          "B1": 430
+        },
+        "meetings": {
+          "A": 296,
+          "B1": 314
+        },
+        "product": {
+          "A": 317,
+          "B1": 339
+        }
+      },
+      "boundary": {
+        "段中": {
+          "A": 1721,
+          "B1": 1820
+        },
+        "段首5词": {
+          "B1": 122,
+          "A": 106
+        },
+        "段尾5词": {
+          "A": 184,
+          "B1": 187
+        }
+      },
+      "entity": {
+        "False": {
+          "A": 1905,
+          "B1": 2022
+        },
+        "True": {
+          "A": 106,
+          "B1": 107
+        }
+      },
+      "prompt_terms": {
+        "21–50": {
+          "A": 105,
+          "B1": 111
+        },
+        "51–100": {
+          "A": 200,
+          "B1": 209
+        },
+        "101–200": {
+          "A": 350,
+          "B1": 366
+        },
+        "201–400": {
+          "A": 483,
+          "B1": 514
+        },
+        "401–1000": {
+          "A": 802,
+          "B1": 858
+        },
+        "0–20": {
+          "A": 71,
+          "B1": 71
+        }
+      }
+    },
+    "placement": {
+      "uncertain": 44,
+      "disagreement": 4,
+      "error_coverage_using_B_placement": 66,
+      "certain_error_coverage": 61
+    },
+    "per_dataset": {
+      "banking": {
+        "entities": 1824,
+        "A_errors": 131,
+        "B_errors": 147,
+        "fixed": 7,
+        "new": 23
+      },
+      "medical": {
+        "entities": 5989,
+        "A_errors": 377,
+        "B_errors": 393,
+        "fixed": 26,
+        "new": 42
+      },
+      "shiproom": {
+        "entities": 186,
+        "A_errors": 88,
+        "B_errors": 90,
+        "fixed": 6,
+        "new": 8
+      },
+      "product": {
+        "entities": 177,
+        "A_errors": 57,
+        "B_errors": 52,
+        "fixed": 7,
+        "new": 2
+      },
+      "meetings": {
+        "entities": 408,
+        "A_errors": 83,
+        "B_errors": 86,
+        "fixed": 6,
+        "new": 9
+      }
+    },
+    "extended": {
+      "strict": {
+        "covered": {
+          "entities": 2447,
+          "A_errors": 66,
+          "B_errors": 47,
+          "fixed": 23,
+          "new": 4
+        },
+        "uncovered": {
+          "entities": 6137,
+          "A_errors": 670,
+          "B_errors": 721,
+          "fixed": 29,
+          "new": 80
+        },
+        "transitions": {
+          "无词修复": 29,
+          "有词修复": 23,
+          "无词且A_H2支持的新增错候选": 5,
+          "其他无词新增错": 44,
+          "抄错词候选": 34,
+          "有正确词仍新增错": 1
+        },
+        "failed": {
+          "与A相同": 40,
+          "删除": 3
+        },
+        "covered_unique_recording_entities": 58,
+        "covered_recordings": 45
+      },
+      "phrase_strict": {
+        "covered": {
+          "entities": 2536,
+          "A_errors": 68,
+          "B_errors": 50,
+          "fixed": 23,
+          "new": 5
+        },
+        "uncovered": {
+          "entities": 6048,
+          "A_errors": 668,
+          "B_errors": 718,
+          "fixed": 29,
+          "new": 79
+        },
+        "transitions": {
+          "无词修复": 29,
+          "有词修复": 23,
+          "无词且A_H2支持的新增错候选": 4,
+          "其他无词新增错": 44,
+          "抄错词候选": 34,
+          "有正确词仍新增错": 2
+        },
+        "failed": {
+          "与A相同": 42,
+          "删除": 3
+        },
+        "covered_unique_recording_entities": 60,
+        "covered_recordings": 46
+      },
+      "literal_strict": {
+        "covered": {
+          "entities": 2099,
+          "A_errors": 55,
+          "B_errors": 43,
+          "fixed": 17,
+          "new": 5
+        },
+        "uncovered": {
+          "entities": 6485,
+          "A_errors": 681,
+          "B_errors": 725,
+          "fixed": 35,
+          "new": 79
+        },
+        "transitions": {
+          "无词修复": 35,
+          "无词且A_H2支持的新增错候选": 5,
+          "其他无词新增错": 44,
+          "抄错词候选": 34,
+          "有词修复": 17,
+          "有正确词仍新增错": 1
+        },
+        "failed": {
+          "与A相同": 36,
+          "删除": 2
+        },
+        "covered_unique_recording_entities": 47,
+        "covered_recordings": 37
+      },
+      "casefold_literal": {
+        "covered": {
+          "entities": 2448,
+          "A_errors": 65,
+          "B_errors": 48,
+          "fixed": 22,
+          "new": 5
+        },
+        "uncovered": {
+          "entities": 6136,
+          "A_errors": 671,
+          "B_errors": 720,
+          "fixed": 30,
+          "new": 79
+        },
+        "transitions": {
+          "无词修复": 30,
+          "有词修复": 22,
+          "无词且A_H2支持的新增错候选": 5,
+          "其他无词新增错": 44,
+          "抄错词候选": 34,
+          "有正确词仍新增错": 1
+        },
+        "failed": {
+          "与A相同": 40,
+          "删除": 3
+        },
+        "covered_unique_recording_entities": 57,
+        "covered_recordings": 45
+      },
+      "literal_phrase": {
+        "covered": {
+          "entities": 2538,
+          "A_errors": 67,
+          "B_errors": 51,
+          "fixed": 22,
+          "new": 6
+        },
+        "uncovered": {
+          "entities": 6046,
+          "A_errors": 669,
+          "B_errors": 717,
+          "fixed": 30,
+          "new": 78
+        },
+        "transitions": {
+          "无词修复": 30,
+          "有词修复": 22,
+          "无词且A_H2支持的新增错候选": 4,
+          "其他无词新增错": 44,
+          "抄错词候选": 34,
+          "有正确词仍新增错": 2
+        },
+        "failed": {
+          "与A相同": 42,
+          "删除": 3
+        },
+        "covered_unique_recording_entities": 59,
+        "covered_recordings": 46
+      },
+      "raw_canonical_entry": {
+        "covered": {
+          "entities": 2425,
+          "A_errors": 65,
+          "B_errors": 47,
+          "fixed": 22,
+          "new": 4
+        },
+        "uncovered": {
+          "entities": 6159,
+          "A_errors": 671,
+          "B_errors": 721,
+          "fixed": 30,
+          "new": 80
+        },
+        "transitions": {
+          "无词修复": 30,
+          "有词修复": 22,
+          "无词且A_H2支持的新增错候选": 5,
+          "其他无词新增错": 44,
+          "抄错词候选": 34,
+          "有正确词仍新增错": 1
+        },
+        "failed": {
+          "与A相同": 40,
+          "删除": 3
+        },
+        "covered_unique_recording_entities": 57,
+        "covered_recordings": 45
+      },
+      "loose": {
+        "covered": {
+          "entities": 4603,
+          "A_errors": 210,
+          "B_errors": 202,
+          "fixed": 42,
+          "new": 34
+        },
+        "uncovered": {
+          "entities": 3981,
+          "A_errors": 526,
+          "B_errors": 566,
+          "fixed": 10,
+          "new": 50
+        },
+        "transitions": {
+          "有词修复": 42,
+          "有正确词仍新增错": 25,
+          "抄错词候选": 34,
+          "其他无词新增错": 25,
+          "无词修复": 10
+        },
+        "failed": {
+          "与A相同": 146,
+          "其他拼写": 19,
+          "删除": 3
+        },
+        "covered_unique_recording_entities": 186,
+        "covered_recordings": 87
+      },
+      "bins": {
+        "strict": {
+          "prompt_terms": {
+            "201–400": {
+              "entities": 21,
+              "A_errors": 21,
+              "B_errors": 11,
+              "fixed": 10,
+              "new": 0,
+              "recordings": 19,
+              "unique_entities": 19
+            },
+            "101–200": {
+              "entities": 21,
+              "A_errors": 21,
+              "B_errors": 19,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 19,
+              "unique_entities": 18
+            },
+            "51–100": {
+              "entities": 7,
+              "A_errors": 7,
+              "B_errors": 5,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 6,
+              "unique_entities": 6
+            },
+            "401–1000": {
+              "entities": 14,
+              "A_errors": 14,
+              "B_errors": 5,
+              "fixed": 9,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 11
+            },
+            "21–50": {
+              "entities": 3,
+              "A_errors": 3,
+              "B_errors": 3,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 3,
+              "unique_entities": 3
+            }
+          },
+          "position": {
+            "201–1000": {
+              "entities": 9,
+              "A_errors": 9,
+              "B_errors": 3,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 7,
+              "unique_entities": 7
+            },
+            "26–50": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 9,
+              "fixed": 3,
+              "new": 0,
+              "recordings": 11,
+              "unique_entities": 11
+            },
+            "11–25": {
+              "entities": 8,
+              "A_errors": 8,
+              "B_errors": 6,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 7
+            },
+            "0–10": {
+              "entities": 14,
+              "A_errors": 14,
+              "B_errors": 12,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 13,
+              "unique_entities": 12
+            },
+            "51–100": {
+              "entities": 13,
+              "A_errors": 13,
+              "B_errors": 5,
+              "fixed": 8,
+              "new": 0,
+              "recordings": 11,
+              "unique_entities": 11
+            },
+            "101–200": {
+              "entities": 10,
+              "A_errors": 10,
+              "B_errors": 8,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 10,
+              "unique_entities": 10
+            }
+          },
+          "age_segments": {
+            "11–50": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 5,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 10
+            },
+            "2–2": {
+              "entities": 10,
+              "A_errors": 10,
+              "B_errors": 8,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 9
+            },
+            "0–1": {
+              "entities": 19,
+              "A_errors": 19,
+              "B_errors": 15,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 16,
+              "unique_entities": 16
+            },
+            "3–5": {
+              "entities": 15,
+              "A_errors": 15,
+              "B_errors": 8,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 13,
+              "unique_entities": 13
+            },
+            "未知": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 1,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            },
+            "6–10": {
+              "entities": 8,
+              "A_errors": 8,
+              "B_errors": 6,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 8
+            },
+            ">50": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 0,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            }
+          },
+          "prior_count": {
+            "1–1": {
+              "entities": 18,
+              "A_errors": 18,
+              "B_errors": 11,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 17,
+              "unique_entities": 16
+            },
+            "5–10": {
+              "entities": 19,
+              "A_errors": 19,
+              "B_errors": 15,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 14,
+              "unique_entities": 14
+            },
+            "0–0": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 1,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            },
+            "3–4": {
+              "entities": 16,
+              "A_errors": 16,
+              "B_errors": 10,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 14,
+              "unique_entities": 13
+            },
+            "2–2": {
+              "entities": 11,
+              "A_errors": 11,
+              "B_errors": 5,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 11
+            },
+            ">10": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 1,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            }
+          },
+          "age_segments_alias": {
+            "11–50": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 5,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 10
+            },
+            "2–2": {
+              "entities": 10,
+              "A_errors": 10,
+              "B_errors": 8,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 9
+            },
+            "0–1": {
+              "entities": 19,
+              "A_errors": 19,
+              "B_errors": 15,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 16,
+              "unique_entities": 16
+            },
+            "3–5": {
+              "entities": 15,
+              "A_errors": 15,
+              "B_errors": 8,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 13,
+              "unique_entities": 13
+            },
+            "未知": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 1,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            },
+            "6–10": {
+              "entities": 8,
+              "A_errors": 8,
+              "B_errors": 6,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 8
+            },
+            ">50": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 0,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            }
+          },
+          "prior_count_alias": {
+            "1–1": {
+              "entities": 19,
+              "A_errors": 19,
+              "B_errors": 12,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 18,
+              "unique_entities": 17
+            },
+            "5–10": {
+              "entities": 19,
+              "A_errors": 19,
+              "B_errors": 15,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 14,
+              "unique_entities": 14
+            },
+            "0–0": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 1,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            },
+            "3–4": {
+              "entities": 14,
+              "A_errors": 14,
+              "B_errors": 10,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 13,
+              "unique_entities": 12
+            },
+            ">10": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 1,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            },
+            "2–2": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 4,
+              "fixed": 8,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 11
+            }
+          },
+          "dataset": {
+            "shiproom": {
+              "entities": 7,
+              "A_errors": 7,
+              "B_errors": 1,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 5,
+              "unique_entities": 4
+            },
+            "medical": {
+              "entities": 37,
+              "A_errors": 37,
+              "B_errors": 32,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 27,
+              "unique_entities": 27
+            },
+            "banking": {
+              "entities": 6,
+              "A_errors": 6,
+              "B_errors": 5,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 6,
+              "unique_entities": 6
+            },
+            "meetings": {
+              "entities": 7,
+              "A_errors": 7,
+              "B_errors": 2,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 4
+            },
+            "product": {
+              "entities": 9,
+              "A_errors": 9,
+              "B_errors": 3,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 3,
+              "unique_entities": 8
+            }
+          },
+          "entity_type": {
+            "产品/技术缩写": {
+              "entities": 4,
+              "A_errors": 4,
+              "B_errors": 0,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 1
+            },
+            "医学术语/诊疗": {
+              "entities": 25,
+              "A_errors": 25,
+              "B_errors": 23,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 18,
+              "unique_entities": 18
+            },
+            "人名": {
+              "entities": 28,
+              "A_errors": 28,
+              "B_errors": 13,
+              "fixed": 15,
+              "new": 0,
+              "recordings": 19,
+              "unique_entities": 24
+            },
+            "产品/器械": {
+              "entities": 2,
+              "A_errors": 2,
+              "B_errors": 2,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 2,
+              "unique_entities": 1
+            },
+            "金融术语": {
+              "entities": 3,
+              "A_errors": 3,
+              "B_errors": 2,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 3,
+              "unique_entities": 3
+            },
+            "机构/组织": {
+              "entities": 4,
+              "A_errors": 4,
+              "B_errors": 3,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 2
+            }
+          }
+        },
+        "phrase_strict": {
+          "prompt_terms": {
+            "201–400": {
+              "entities": 21,
+              "A_errors": 21,
+              "B_errors": 11,
+              "fixed": 10,
+              "new": 0,
+              "recordings": 19,
+              "unique_entities": 19
+            },
+            "101–200": {
+              "entities": 22,
+              "A_errors": 22,
+              "B_errors": 20,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 20,
+              "unique_entities": 19
+            },
+            "51–100": {
+              "entities": 8,
+              "A_errors": 8,
+              "B_errors": 6,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 7,
+              "unique_entities": 7
+            },
+            "401–1000": {
+              "entities": 14,
+              "A_errors": 14,
+              "B_errors": 5,
+              "fixed": 9,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 11
+            },
+            "21–50": {
+              "entities": 3,
+              "A_errors": 3,
+              "B_errors": 3,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 3,
+              "unique_entities": 3
+            }
+          },
+          "position": {
+            "201–1000": {
+              "entities": 9,
+              "A_errors": 9,
+              "B_errors": 3,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 7,
+              "unique_entities": 7
+            },
+            "26–50": {
+              "entities": 14,
+              "A_errors": 14,
+              "B_errors": 9,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 12,
+              "unique_entities": 12
+            },
+            "0–10": {
+              "entities": 15,
+              "A_errors": 15,
+              "B_errors": 13,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 14,
+              "unique_entities": 13
+            },
+            "11–25": {
+              "entities": 8,
+              "A_errors": 8,
+              "B_errors": 6,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 7
+            },
+            "51–100": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 6,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 12,
+              "unique_entities": 12
+            },
+            "101–200": {
+              "entities": 10,
+              "A_errors": 10,
+              "B_errors": 8,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 10,
+              "unique_entities": 10
+            }
+          },
+          "age_segments": {
+            "11–50": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 5,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 10
+            },
+            "2–2": {
+              "entities": 10,
+              "A_errors": 10,
+              "B_errors": 8,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 9
+            },
+            "0–1": {
+              "entities": 20,
+              "A_errors": 20,
+              "B_errors": 16,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 17,
+              "unique_entities": 17
+            },
+            "3–5": {
+              "entities": 16,
+              "A_errors": 16,
+              "B_errors": 9,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 14,
+              "unique_entities": 14
+            },
+            "未知": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 1,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            },
+            "6–10": {
+              "entities": 8,
+              "A_errors": 8,
+              "B_errors": 6,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 8
+            },
+            ">50": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 0,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            }
+          },
+          "prior_count": {
+            "1–1": {
+              "entities": 20,
+              "A_errors": 20,
+              "B_errors": 13,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 19,
+              "unique_entities": 18
+            },
+            "5–10": {
+              "entities": 19,
+              "A_errors": 19,
+              "B_errors": 15,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 14,
+              "unique_entities": 14
+            },
+            "0–0": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 1,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            },
+            "3–4": {
+              "entities": 16,
+              "A_errors": 16,
+              "B_errors": 10,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 14,
+              "unique_entities": 13
+            },
+            "2–2": {
+              "entities": 11,
+              "A_errors": 11,
+              "B_errors": 5,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 11
+            },
+            ">10": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 1,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            }
+          },
+          "age_segments_alias": {
+            "11–50": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 5,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 10
+            },
+            "2–2": {
+              "entities": 10,
+              "A_errors": 10,
+              "B_errors": 8,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 9
+            },
+            "0–1": {
+              "entities": 20,
+              "A_errors": 20,
+              "B_errors": 16,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 17,
+              "unique_entities": 17
+            },
+            "3–5": {
+              "entities": 16,
+              "A_errors": 16,
+              "B_errors": 9,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 14,
+              "unique_entities": 14
+            },
+            "未知": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 1,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            },
+            "6–10": {
+              "entities": 8,
+              "A_errors": 8,
+              "B_errors": 6,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 8
+            },
+            ">50": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 0,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            }
+          },
+          "prior_count_alias": {
+            "1–1": {
+              "entities": 21,
+              "A_errors": 21,
+              "B_errors": 14,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 20,
+              "unique_entities": 19
+            },
+            "5–10": {
+              "entities": 19,
+              "A_errors": 19,
+              "B_errors": 15,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 14,
+              "unique_entities": 14
+            },
+            "0–0": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 1,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            },
+            "3–4": {
+              "entities": 14,
+              "A_errors": 14,
+              "B_errors": 10,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 13,
+              "unique_entities": 12
+            },
+            ">10": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 1,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            },
+            "2–2": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 4,
+              "fixed": 8,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 11
+            }
+          },
+          "dataset": {
+            "shiproom": {
+              "entities": 7,
+              "A_errors": 7,
+              "B_errors": 1,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 5,
+              "unique_entities": 4
+            },
+            "medical": {
+              "entities": 39,
+              "A_errors": 39,
+              "B_errors": 34,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 28,
+              "unique_entities": 29
+            },
+            "banking": {
+              "entities": 6,
+              "A_errors": 6,
+              "B_errors": 5,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 6,
+              "unique_entities": 6
+            },
+            "meetings": {
+              "entities": 7,
+              "A_errors": 7,
+              "B_errors": 2,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 4
+            },
+            "product": {
+              "entities": 9,
+              "A_errors": 9,
+              "B_errors": 3,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 3,
+              "unique_entities": 8
+            }
+          },
+          "entity_type": {
+            "产品/技术缩写": {
+              "entities": 4,
+              "A_errors": 4,
+              "B_errors": 0,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 1
+            },
+            "医学术语/诊疗": {
+              "entities": 25,
+              "A_errors": 25,
+              "B_errors": 23,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 18,
+              "unique_entities": 18
+            },
+            "人名": {
+              "entities": 30,
+              "A_errors": 30,
+              "B_errors": 15,
+              "fixed": 15,
+              "new": 0,
+              "recordings": 21,
+              "unique_entities": 26
+            },
+            "产品/器械": {
+              "entities": 2,
+              "A_errors": 2,
+              "B_errors": 2,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 2,
+              "unique_entities": 1
+            },
+            "金融术语": {
+              "entities": 3,
+              "A_errors": 3,
+              "B_errors": 2,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 3,
+              "unique_entities": 3
+            },
+            "机构/组织": {
+              "entities": 4,
+              "A_errors": 4,
+              "B_errors": 3,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 2
+            }
+          }
+        }
+      },
+      "deletion_transitions": {
+        "new": 223,
+        "recovered": 105,
+        "A_total": 2011,
+        "B_total": 2129,
+        "unmapped": 0
+      },
+      "new_deletion_breakdowns": {
+        "dataset": {
+          "medical": {
+            "new": 54,
+            "recovered": 22
+          },
+          "shiproom": {
+            "new": 68,
+            "recovered": 31
+          },
+          "banking": {
+            "new": 23,
+            "recovered": 14
+          },
+          "meetings": {
+            "new": 44,
+            "recovered": 26
+          },
+          "product": {
+            "new": 34,
+            "recovered": 12
+          }
+        },
+        "entity": {
+          "False": {
+            "new": 211,
+            "recovered": 94
+          },
+          "True": {
+            "new": 12,
+            "recovered": 11
+          }
+        },
+        "boundary": {
+          "段首5词": {
+            "new": 23,
+            "recovered": 7
+          },
+          "段中": {
+            "new": 187,
+            "recovered": 88
+          },
+          "段尾5词": {
+            "new": 13,
+            "recovered": 10
+          }
+        },
+        "prompt_terms": {
+          "101–200": {
+            "new": 33,
+            "recovered": 17
+          },
+          "401–1000": {
+            "new": 113,
+            "recovered": 57
+          },
+          "201–400": {
+            "new": 52,
+            "recovered": 21
+          },
+          "51–100": {
+            "new": 15,
+            "recovered": 6
+          },
+          "21–50": {
+            "new": 10,
+            "recovered": 4
+          }
+        }
+      },
+      "segment_counts_by_length": {
+        "0–20": 165,
+        "21–50": 185,
+        "51–100": 383,
+        "101–200": 803,
+        "201–400": 1046,
+        "401–1000": 1307
+      },
+      "dataset_rates": {
+        "banking": {
+          "entities": 1824,
+          "A_errors": 131,
+          "B_errors": 147,
+          "fixed": 7,
+          "new": 23
+        },
+        "medical": {
+          "entities": 5989,
+          "A_errors": 377,
+          "B_errors": 393,
+          "fixed": 26,
+          "new": 42
+        },
+        "shiproom": {
+          "entities": 186,
+          "A_errors": 88,
+          "B_errors": 90,
+          "fixed": 6,
+          "new": 8
+        },
+        "product": {
+          "entities": 177,
+          "A_errors": 57,
+          "B_errors": 52,
+          "fixed": 7,
+          "new": 2
+        },
+        "meetings": {
+          "entities": 408,
+          "A_errors": 83,
+          "B_errors": 86,
+          "fixed": 6,
+          "new": 9
+        }
+      },
+      "coverage_additions": {
+        "phrase_beyond_entry": 2,
+        "phrase_fixes_beyond_entry": 0
+      },
+      "scoring_caveats": {
+        "baseline_already_contains_reference": 9,
+        "still_wrong_but_contains_correct_phrase": 8,
+        "still_wrong_spacing_only": 4,
+        "fixed_but_A_already_contained_phrase": 1
+      },
+      "covered_error_entity_frequency": {
+        "xd": 4,
+        "uveitis": 1,
+        "matt": 1,
+        "doctor rogers": 1,
+        "ernie": 1,
+        "adhd": 4,
+        "colins": 1,
+        "fillers": 1,
+        "mri": 2,
+        "sid": 1,
+        "ryan": 1,
+        "mortgage": 1,
+        "patients": 4,
+        "paul": 1,
+        "asps": 1,
+        "patrick": 1,
+        "decay": 1,
+        "adina": 1,
+        "thomas": 2,
+        "cha": 1,
+        "sociopaths": 1,
+        "louis": 1,
+        "ureteroscopy": 1,
+        "health professional radio": 3,
+        "carlos": 1,
+        "rheumatology": 1,
+        "diagnosis": 2,
+        "carol": 1,
+        "bob": 1,
+        "krishna": 1,
+        "daniella": 1,
+        "mary": 1,
+        "llpa": 1,
+        "infection": 1,
+        "patient": 1,
+        "peri implantitis": 1,
+        "brad": 1,
+        "pain": 1,
+        "lending": 1,
+        "genes": 1,
+        "joints": 1,
+        "fertility": 1,
+        "shawn": 1,
+        "cody": 1,
+        "clint": 1,
+        "dong": 1,
+        "aaron": 1,
+        "muscle": 1,
+        "infertility": 1,
+        "melanie": 1,
+        "hotz": 4
+      },
+      "historical_opportunities": {
+        "prior_oracle": 161,
+        "prior_oracle_loose": 283,
+        "prior_generated": 73,
+        "strict_in_prior_generated": 57,
+        "loose_in_prior_oracle": 192
+      },
+      "history_h2_uncovered": {
+        "entities": 451,
+        "A_errors": 6,
+        "B_errors": 15,
+        "fixed": 0,
+        "new": 9
+      },
+      "no_prompt_first_segment": {
+        "entities": 647,
+        "A_errors": 73,
+        "B_errors": 73,
+        "fixed": 0,
+        "new": 0
+      },
+      "first_segment_output_differences": 12,
+      "new_error_categories": {
+        "correct_in_prompt": 5,
+        "correct_absent": 79,
+        "lure": 34,
+        "lure_and_correct_present": 3,
+        "lure_repeats_same_entity_previous_error": 9,
+        "lure_morphology_only": 6
+      }
+    }
+  },
+  "B2": {
+    "label": "B2",
+    "total": {
+      "entities": 8584,
+      "A_errors": 736,
+      "B_errors": 752,
+      "fixed": 48,
+      "new": 64
+    },
+    "transitions": {
+      "持续错误": 688,
+      "持续正确": 7784,
+      "有词修复": 34,
+      "无词修复": 14,
+      "无词且A_H2支持的新增错候选": 6,
+      "其他无词新增错": 23,
+      "抄错词候选": 35
+    },
+    "strict": {
+      "covered": {
+        "entities": 1550,
+        "A_errors": 62,
+        "B_errors": 29,
+        "fixed": 34,
+        "new": 1
+      },
+      "uncovered": {
+        "entities": 7034,
+        "A_errors": 674,
+        "B_errors": 723,
+        "fixed": 14,
+        "new": 63
+      },
+      "baseline_error_coverage": 62,
+      "failed": {
+        "与A相同": 24,
+        "其他拼写": 1,
+        "删除": 3
+      }
+    },
+    "loose": {
+      "covered": {
+        "entities": 2546,
+        "A_errors": 166,
+        "B_errors": 155,
+        "fixed": 40,
+        "new": 29
+      },
+      "uncovered": {
+        "entities": 6038,
+        "A_errors": 570,
+        "B_errors": 597,
+        "fixed": 8,
+        "new": 35
+      },
+      "baseline_error_coverage": 166,
+      "failed": {
+        "与A相同": 96,
+        "其他拼写": 27,
+        "删除": 3
+      }
+    },
+    "literal_strict": {
+      "covered": {
+        "entities": 1108,
+        "A_errors": 49,
+        "B_errors": 23,
+        "fixed": 27,
+        "new": 1
+      },
+      "uncovered": {
+        "entities": 7476,
+        "A_errors": 687,
+        "B_errors": 729,
+        "fixed": 21,
+        "new": 63
+      },
+      "transitions": {
+        "有词修复": 27,
+        "无词修复": 21,
+        "无词且A_H2支持的新增错候选": 6,
+        "其他无词新增错": 23,
+        "抄错词候选": 35
+      },
+      "failed": {
+        "与A相同": 20,
+        "其他拼写": 1,
+        "删除": 1
+      },
+      "covered_unique_recording_entities": 40,
+      "covered_recordings": 32,
+      "baseline_error_coverage": 49
+    },
+    "casefold_literal": {
+      "covered": {
+        "entities": 1560,
+        "A_errors": 62,
+        "B_errors": 30,
+        "fixed": 34,
+        "new": 2
+      },
+      "uncovered": {
+        "entities": 7024,
+        "A_errors": 674,
+        "B_errors": 722,
+        "fixed": 14,
+        "new": 62
+      },
+      "transitions": {
+        "有词修复": 34,
+        "无词修复": 14,
+        "无词且A_H2支持的新增错候选": 6,
+        "其他无词新增错": 23,
+        "抄错词候选": 35
+      },
+      "failed": {
+        "与A相同": 24,
+        "其他拼写": 1,
+        "删除": 3
+      },
+      "covered_unique_recording_entities": 53,
+      "covered_recordings": 42,
+      "baseline_error_coverage": 62
+    },
+    "replay": {
+      "A错总数": 736,
+      "历史oracle": 161,
+      "实际覆盖历史oracle": 51,
+      "重放A覆盖历史oracle": 54,
+      "重放A覆盖总数": 65,
+      "实际覆盖总数": 62,
+      "实际新得覆盖": 2,
+      "实际丢失覆盖": 5,
+      "实际覆盖但无历史oracle": 11
+    },
+    "bins": {
+      "prompt_terms": {
+        "21–50": {
+          "entities": 14,
+          "A_errors": 14,
+          "B_errors": 7,
+          "fixed": 7,
+          "new": 0
+        },
+        "101–200": {
+          "entities": 14,
+          "A_errors": 14,
+          "B_errors": 5,
+          "fixed": 9,
+          "new": 0
+        },
+        "51–100": {
+          "entities": 22,
+          "A_errors": 22,
+          "B_errors": 10,
+          "fixed": 12,
+          "new": 0
+        },
+        "201–400": {
+          "entities": 6,
+          "A_errors": 6,
+          "B_errors": 1,
+          "fixed": 5,
+          "new": 0
+        },
+        "401–1000": {
+          "entities": 2,
+          "A_errors": 2,
+          "B_errors": 1,
+          "fixed": 1,
+          "new": 0
+        },
+        "0–20": {
+          "entities": 4,
+          "A_errors": 4,
+          "B_errors": 4,
+          "fixed": 0,
+          "new": 0
+        }
+      },
+      "position": {
+        "11–25": {
+          "entities": 21,
+          "A_errors": 21,
+          "B_errors": 6,
+          "fixed": 15,
+          "new": 0
+        },
+        "0–10": {
+          "entities": 19,
+          "A_errors": 19,
+          "B_errors": 13,
+          "fixed": 6,
+          "new": 0
+        },
+        "101–200": {
+          "entities": 6,
+          "A_errors": 6,
+          "B_errors": 2,
+          "fixed": 4,
+          "new": 0
+        },
+        "26–50": {
+          "entities": 9,
+          "A_errors": 9,
+          "B_errors": 4,
+          "fixed": 5,
+          "new": 0
+        },
+        "51–100": {
+          "entities": 7,
+          "A_errors": 7,
+          "B_errors": 3,
+          "fixed": 4,
+          "new": 0
+        }
+      },
+      "age_segments": {
+        "未知": {
+          "entities": 9,
+          "A_errors": 9,
+          "B_errors": 1,
+          "fixed": 8,
+          "new": 0
+        },
+        "11–50": {
+          "entities": 12,
+          "A_errors": 12,
+          "B_errors": 5,
+          "fixed": 7,
+          "new": 0
+        },
+        "2–2": {
+          "entities": 9,
+          "A_errors": 9,
+          "B_errors": 7,
+          "fixed": 2,
+          "new": 0
+        },
+        "0–1": {
+          "entities": 16,
+          "A_errors": 16,
+          "B_errors": 10,
+          "fixed": 6,
+          "new": 0
+        },
+        "3–5": {
+          "entities": 11,
+          "A_errors": 11,
+          "B_errors": 3,
+          "fixed": 8,
+          "new": 0
+        },
+        "6–10": {
+          "entities": 4,
+          "A_errors": 4,
+          "B_errors": 2,
+          "fixed": 2,
+          "new": 0
+        },
+        ">50": {
+          "entities": 1,
+          "A_errors": 1,
+          "B_errors": 0,
+          "fixed": 1,
+          "new": 0
+        }
+      },
+      "prior_count": {
+        "0–0": {
+          "entities": 9,
+          "A_errors": 9,
+          "B_errors": 1,
+          "fixed": 8,
+          "new": 0
+        },
+        "1–1": {
+          "entities": 16,
+          "A_errors": 16,
+          "B_errors": 8,
+          "fixed": 8,
+          "new": 0
+        },
+        "3–4": {
+          "entities": 14,
+          "A_errors": 14,
+          "B_errors": 7,
+          "fixed": 7,
+          "new": 0
+        },
+        "5–10": {
+          "entities": 13,
+          "A_errors": 13,
+          "B_errors": 8,
+          "fixed": 5,
+          "new": 0
+        },
+        "2–2": {
+          "entities": 10,
+          "A_errors": 10,
+          "B_errors": 4,
+          "fixed": 6,
+          "new": 0
+        }
+      },
+      "dataset": {
+        "medical": {
+          "entities": 34,
+          "A_errors": 34,
+          "B_errors": 20,
+          "fixed": 14,
+          "new": 0
+        },
+        "shiproom": {
+          "entities": 7,
+          "A_errors": 7,
+          "B_errors": 1,
+          "fixed": 6,
+          "new": 0
+        },
+        "banking": {
+          "entities": 5,
+          "A_errors": 5,
+          "B_errors": 2,
+          "fixed": 3,
+          "new": 0
+        },
+        "product": {
+          "entities": 10,
+          "A_errors": 10,
+          "B_errors": 4,
+          "fixed": 6,
+          "new": 0
+        },
+        "meetings": {
+          "entities": 6,
+          "A_errors": 6,
+          "B_errors": 1,
+          "fixed": 5,
+          "new": 0
+        }
+      }
+    },
+    "deletion": {
+      "dataset": {
+        "medical": {
+          "A": 473,
+          "B2": 484
+        },
+        "shiproom": {
+          "A": 504,
+          "B2": 544
+        },
+        "banking": {
+          "A": 421,
+          "B2": 429
+        },
+        "meetings": {
+          "A": 296,
+          "B2": 305
+        },
+        "product": {
+          "A": 317,
+          "B2": 331
+        }
+      },
+      "boundary": {
+        "段中": {
+          "A": 1721,
+          "B2": 1787
+        },
+        "段首5词": {
+          "B2": 116,
+          "A": 106
+        },
+        "段尾5词": {
+          "A": 184,
+          "B2": 190
+        }
+      },
+      "entity": {
+        "False": {
+          "A": 1905,
+          "B2": 1991
+        },
+        "True": {
+          "A": 106,
+          "B2": 102
+        }
+      },
+      "prompt_terms": {
+        "0–20": {
+          "A": 218,
+          "B2": 220
+        },
+        "21–50": {
+          "A": 332,
+          "B2": 345
+        },
+        "51–100": {
+          "A": 485,
+          "B2": 509
+        },
+        "101–200": {
+          "A": 452,
+          "B2": 459
+        },
+        "201–400": {
+          "A": 499,
+          "B2": 530
+        },
+        "401–1000": {
+          "A": 25,
+          "B2": 30
+        }
+      }
+    },
+    "placement": {
+      "uncertain": 44,
+      "disagreement": 4,
+      "error_coverage_using_B_placement": 62,
+      "certain_error_coverage": 58
+    },
+    "per_dataset": {
+      "banking": {
+        "entities": 1824,
+        "A_errors": 131,
+        "B_errors": 142,
+        "fixed": 7,
+        "new": 18
+      },
+      "medical": {
+        "entities": 5989,
+        "A_errors": 377,
+        "B_errors": 387,
+        "fixed": 21,
+        "new": 31
+      },
+      "shiproom": {
+        "entities": 186,
+        "A_errors": 88,
+        "B_errors": 88,
+        "fixed": 8,
+        "new": 8
+      },
+      "product": {
+        "entities": 177,
+        "A_errors": 57,
+        "B_errors": 52,
+        "fixed": 6,
+        "new": 1
+      },
+      "meetings": {
+        "entities": 408,
+        "A_errors": 83,
+        "B_errors": 83,
+        "fixed": 6,
+        "new": 6
+      }
+    },
+    "extended": {
+      "strict": {
+        "covered": {
+          "entities": 1550,
+          "A_errors": 62,
+          "B_errors": 29,
+          "fixed": 34,
+          "new": 1
+        },
+        "uncovered": {
+          "entities": 7034,
+          "A_errors": 674,
+          "B_errors": 723,
+          "fixed": 14,
+          "new": 63
+        },
+        "transitions": {
+          "有词修复": 34,
+          "无词修复": 14,
+          "无词且A_H2支持的新增错候选": 6,
+          "其他无词新增错": 23,
+          "抄错词候选": 35
+        },
+        "failed": {
+          "与A相同": 24,
+          "其他拼写": 1,
+          "删除": 3
+        },
+        "covered_unique_recording_entities": 53,
+        "covered_recordings": 42
+      },
+      "phrase_strict": {
+        "covered": {
+          "entities": 1602,
+          "A_errors": 62,
+          "B_errors": 29,
+          "fixed": 34,
+          "new": 1
+        },
+        "uncovered": {
+          "entities": 6982,
+          "A_errors": 674,
+          "B_errors": 723,
+          "fixed": 14,
+          "new": 63
+        },
+        "transitions": {
+          "有词修复": 34,
+          "无词修复": 14,
+          "无词且A_H2支持的新增错候选": 6,
+          "其他无词新增错": 23,
+          "抄错词候选": 35
+        },
+        "failed": {
+          "与A相同": 24,
+          "其他拼写": 1,
+          "删除": 3
+        },
+        "covered_unique_recording_entities": 53,
+        "covered_recordings": 42
+      },
+      "literal_strict": {
+        "covered": {
+          "entities": 1108,
+          "A_errors": 49,
+          "B_errors": 23,
+          "fixed": 27,
+          "new": 1
+        },
+        "uncovered": {
+          "entities": 7476,
+          "A_errors": 687,
+          "B_errors": 729,
+          "fixed": 21,
+          "new": 63
+        },
+        "transitions": {
+          "有词修复": 27,
+          "无词修复": 21,
+          "无词且A_H2支持的新增错候选": 6,
+          "其他无词新增错": 23,
+          "抄错词候选": 35
+        },
+        "failed": {
+          "与A相同": 20,
+          "其他拼写": 1,
+          "删除": 1
+        },
+        "covered_unique_recording_entities": 40,
+        "covered_recordings": 32
+      },
+      "casefold_literal": {
+        "covered": {
+          "entities": 1560,
+          "A_errors": 62,
+          "B_errors": 30,
+          "fixed": 34,
+          "new": 2
+        },
+        "uncovered": {
+          "entities": 7024,
+          "A_errors": 674,
+          "B_errors": 722,
+          "fixed": 14,
+          "new": 62
+        },
+        "transitions": {
+          "有词修复": 34,
+          "无词修复": 14,
+          "无词且A_H2支持的新增错候选": 6,
+          "其他无词新增错": 23,
+          "抄错词候选": 35
+        },
+        "failed": {
+          "与A相同": 24,
+          "其他拼写": 1,
+          "删除": 3
+        },
+        "covered_unique_recording_entities": 53,
+        "covered_recordings": 42
+      },
+      "literal_phrase": {
+        "covered": {
+          "entities": 1612,
+          "A_errors": 62,
+          "B_errors": 30,
+          "fixed": 34,
+          "new": 2
+        },
+        "uncovered": {
+          "entities": 6972,
+          "A_errors": 674,
+          "B_errors": 722,
+          "fixed": 14,
+          "new": 62
+        },
+        "transitions": {
+          "有词修复": 34,
+          "无词修复": 14,
+          "无词且A_H2支持的新增错候选": 6,
+          "其他无词新增错": 23,
+          "抄错词候选": 35
+        },
+        "failed": {
+          "与A相同": 24,
+          "其他拼写": 1,
+          "删除": 3
+        },
+        "covered_unique_recording_entities": 53,
+        "covered_recordings": 42
+      },
+      "raw_canonical_entry": {
+        "covered": {
+          "entities": 1549,
+          "A_errors": 62,
+          "B_errors": 29,
+          "fixed": 34,
+          "new": 1
+        },
+        "uncovered": {
+          "entities": 7035,
+          "A_errors": 674,
+          "B_errors": 723,
+          "fixed": 14,
+          "new": 63
+        },
+        "transitions": {
+          "有词修复": 34,
+          "无词修复": 14,
+          "无词且A_H2支持的新增错候选": 6,
+          "其他无词新增错": 23,
+          "抄错词候选": 35
+        },
+        "failed": {
+          "与A相同": 24,
+          "其他拼写": 1,
+          "删除": 3
+        },
+        "covered_unique_recording_entities": 53,
+        "covered_recordings": 42
+      },
+      "loose": {
+        "covered": {
+          "entities": 2546,
+          "A_errors": 166,
+          "B_errors": 155,
+          "fixed": 40,
+          "new": 29
+        },
+        "uncovered": {
+          "entities": 6038,
+          "A_errors": 570,
+          "B_errors": 597,
+          "fixed": 8,
+          "new": 35
+        },
+        "transitions": {
+          "有词修复": 40,
+          "无词修复": 8,
+          "有正确词仍新增错": 15,
+          "抄错词候选": 35,
+          "其他无词新增错": 12,
+          "无词且A_H2支持的新增错候选": 2
+        },
+        "failed": {
+          "与A相同": 96,
+          "其他拼写": 27,
+          "删除": 3
+        },
+        "covered_unique_recording_entities": 144,
+        "covered_recordings": 74
+      },
+      "bins": {
+        "strict": {
+          "prompt_terms": {
+            "21–50": {
+              "entities": 14,
+              "A_errors": 14,
+              "B_errors": 7,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 10,
+              "unique_entities": 10
+            },
+            "101–200": {
+              "entities": 14,
+              "A_errors": 14,
+              "B_errors": 5,
+              "fixed": 9,
+              "new": 0,
+              "recordings": 12,
+              "unique_entities": 12
+            },
+            "51–100": {
+              "entities": 22,
+              "A_errors": 22,
+              "B_errors": 10,
+              "fixed": 12,
+              "new": 0,
+              "recordings": 19,
+              "unique_entities": 19
+            },
+            "201–400": {
+              "entities": 6,
+              "A_errors": 6,
+              "B_errors": 1,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 6,
+              "unique_entities": 5
+            },
+            "401–1000": {
+              "entities": 2,
+              "A_errors": 2,
+              "B_errors": 1,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 2
+            },
+            "0–20": {
+              "entities": 4,
+              "A_errors": 4,
+              "B_errors": 4,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 4
+            }
+          },
+          "position": {
+            "11–25": {
+              "entities": 21,
+              "A_errors": 21,
+              "B_errors": 6,
+              "fixed": 15,
+              "new": 0,
+              "recordings": 18,
+              "unique_entities": 18
+            },
+            "0–10": {
+              "entities": 19,
+              "A_errors": 19,
+              "B_errors": 13,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 16,
+              "unique_entities": 16
+            },
+            "101–200": {
+              "entities": 6,
+              "A_errors": 6,
+              "B_errors": 2,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 5
+            },
+            "26–50": {
+              "entities": 9,
+              "A_errors": 9,
+              "B_errors": 4,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 9
+            },
+            "51–100": {
+              "entities": 7,
+              "A_errors": 7,
+              "B_errors": 3,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 7,
+              "unique_entities": 7
+            }
+          },
+          "age_segments": {
+            "未知": {
+              "entities": 9,
+              "A_errors": 9,
+              "B_errors": 1,
+              "fixed": 8,
+              "new": 0,
+              "recordings": 6,
+              "unique_entities": 6
+            },
+            "11–50": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 5,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 10
+            },
+            "2–2": {
+              "entities": 9,
+              "A_errors": 9,
+              "B_errors": 7,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 8
+            },
+            "0–1": {
+              "entities": 16,
+              "A_errors": 16,
+              "B_errors": 10,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 15,
+              "unique_entities": 14
+            },
+            "3–5": {
+              "entities": 11,
+              "A_errors": 11,
+              "B_errors": 3,
+              "fixed": 8,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 9
+            },
+            "6–10": {
+              "entities": 4,
+              "A_errors": 4,
+              "B_errors": 2,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 4
+            },
+            ">50": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 0,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            }
+          },
+          "prior_count": {
+            "0–0": {
+              "entities": 9,
+              "A_errors": 9,
+              "B_errors": 1,
+              "fixed": 8,
+              "new": 0,
+              "recordings": 6,
+              "unique_entities": 6
+            },
+            "1–1": {
+              "entities": 16,
+              "A_errors": 16,
+              "B_errors": 8,
+              "fixed": 8,
+              "new": 0,
+              "recordings": 15,
+              "unique_entities": 14
+            },
+            "3–4": {
+              "entities": 14,
+              "A_errors": 14,
+              "B_errors": 7,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 12,
+              "unique_entities": 11
+            },
+            "5–10": {
+              "entities": 13,
+              "A_errors": 13,
+              "B_errors": 8,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 9
+            },
+            "2–2": {
+              "entities": 10,
+              "A_errors": 10,
+              "B_errors": 4,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 10
+            }
+          },
+          "age_segments_alias": {
+            "6–10": {
+              "entities": 5,
+              "A_errors": 5,
+              "B_errors": 2,
+              "fixed": 3,
+              "new": 0,
+              "recordings": 5,
+              "unique_entities": 5
+            },
+            "0–1": {
+              "entities": 17,
+              "A_errors": 17,
+              "B_errors": 10,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 16,
+              "unique_entities": 15
+            },
+            "3–5": {
+              "entities": 15,
+              "A_errors": 15,
+              "B_errors": 3,
+              "fixed": 12,
+              "new": 0,
+              "recordings": 13,
+              "unique_entities": 13
+            },
+            "11–50": {
+              "entities": 14,
+              "A_errors": 14,
+              "B_errors": 5,
+              "fixed": 9,
+              "new": 0,
+              "recordings": 10,
+              "unique_entities": 12
+            },
+            "2–2": {
+              "entities": 10,
+              "A_errors": 10,
+              "B_errors": 8,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 9
+            },
+            ">50": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 0,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            }
+          },
+          "prior_count_alias": {
+            "1–1": {
+              "entities": 21,
+              "A_errors": 21,
+              "B_errors": 8,
+              "fixed": 13,
+              "new": 0,
+              "recordings": 20,
+              "unique_entities": 18
+            },
+            "2–2": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 5,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 11,
+              "unique_entities": 12
+            },
+            "3–4": {
+              "entities": 15,
+              "A_errors": 15,
+              "B_errors": 6,
+              "fixed": 9,
+              "new": 0,
+              "recordings": 14,
+              "unique_entities": 13
+            },
+            "5–10": {
+              "entities": 14,
+              "A_errors": 14,
+              "B_errors": 9,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 10,
+              "unique_entities": 10
+            }
+          },
+          "dataset": {
+            "medical": {
+              "entities": 34,
+              "A_errors": 34,
+              "B_errors": 20,
+              "fixed": 14,
+              "new": 0,
+              "recordings": 25,
+              "unique_entities": 25
+            },
+            "shiproom": {
+              "entities": 7,
+              "A_errors": 7,
+              "B_errors": 1,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 5,
+              "unique_entities": 4
+            },
+            "banking": {
+              "entities": 5,
+              "A_errors": 5,
+              "B_errors": 2,
+              "fixed": 3,
+              "new": 0,
+              "recordings": 5,
+              "unique_entities": 5
+            },
+            "product": {
+              "entities": 10,
+              "A_errors": 10,
+              "B_errors": 4,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 8
+            },
+            "meetings": {
+              "entities": 6,
+              "A_errors": 6,
+              "B_errors": 1,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 3,
+              "unique_entities": 3
+            }
+          },
+          "entity_type": {
+            "人名": {
+              "entities": 37,
+              "A_errors": 37,
+              "B_errors": 13,
+              "fixed": 24,
+              "new": 0,
+              "recordings": 25,
+              "unique_entities": 29
+            },
+            "产品/技术缩写": {
+              "entities": 4,
+              "A_errors": 4,
+              "B_errors": 0,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 1
+            },
+            "医学术语/诊疗": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 9,
+              "fixed": 3,
+              "new": 0,
+              "recordings": 10,
+              "unique_entities": 9
+            },
+            "产品/器械": {
+              "entities": 2,
+              "A_errors": 2,
+              "B_errors": 2,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 2,
+              "unique_entities": 1
+            },
+            "金融术语": {
+              "entities": 2,
+              "A_errors": 2,
+              "B_errors": 1,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 2,
+              "unique_entities": 2
+            },
+            "机构/组织": {
+              "entities": 4,
+              "A_errors": 4,
+              "B_errors": 2,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 2
+            },
+            "普通称谓/其他": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 1,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            }
+          }
+        },
+        "phrase_strict": {
+          "prompt_terms": {
+            "21–50": {
+              "entities": 14,
+              "A_errors": 14,
+              "B_errors": 7,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 10,
+              "unique_entities": 10
+            },
+            "101–200": {
+              "entities": 14,
+              "A_errors": 14,
+              "B_errors": 5,
+              "fixed": 9,
+              "new": 0,
+              "recordings": 12,
+              "unique_entities": 12
+            },
+            "51–100": {
+              "entities": 22,
+              "A_errors": 22,
+              "B_errors": 10,
+              "fixed": 12,
+              "new": 0,
+              "recordings": 19,
+              "unique_entities": 19
+            },
+            "201–400": {
+              "entities": 6,
+              "A_errors": 6,
+              "B_errors": 1,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 6,
+              "unique_entities": 5
+            },
+            "401–1000": {
+              "entities": 2,
+              "A_errors": 2,
+              "B_errors": 1,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 2
+            },
+            "0–20": {
+              "entities": 4,
+              "A_errors": 4,
+              "B_errors": 4,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 4
+            }
+          },
+          "position": {
+            "11–25": {
+              "entities": 21,
+              "A_errors": 21,
+              "B_errors": 6,
+              "fixed": 15,
+              "new": 0,
+              "recordings": 18,
+              "unique_entities": 18
+            },
+            "0–10": {
+              "entities": 19,
+              "A_errors": 19,
+              "B_errors": 13,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 16,
+              "unique_entities": 16
+            },
+            "101–200": {
+              "entities": 6,
+              "A_errors": 6,
+              "B_errors": 2,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 5
+            },
+            "26–50": {
+              "entities": 9,
+              "A_errors": 9,
+              "B_errors": 4,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 9
+            },
+            "51–100": {
+              "entities": 7,
+              "A_errors": 7,
+              "B_errors": 3,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 7,
+              "unique_entities": 7
+            }
+          },
+          "age_segments": {
+            "未知": {
+              "entities": 9,
+              "A_errors": 9,
+              "B_errors": 1,
+              "fixed": 8,
+              "new": 0,
+              "recordings": 6,
+              "unique_entities": 6
+            },
+            "11–50": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 5,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 10
+            },
+            "2–2": {
+              "entities": 9,
+              "A_errors": 9,
+              "B_errors": 7,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 8
+            },
+            "0–1": {
+              "entities": 16,
+              "A_errors": 16,
+              "B_errors": 10,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 15,
+              "unique_entities": 14
+            },
+            "3–5": {
+              "entities": 11,
+              "A_errors": 11,
+              "B_errors": 3,
+              "fixed": 8,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 9
+            },
+            "6–10": {
+              "entities": 4,
+              "A_errors": 4,
+              "B_errors": 2,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 4
+            },
+            ">50": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 0,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            }
+          },
+          "prior_count": {
+            "0–0": {
+              "entities": 9,
+              "A_errors": 9,
+              "B_errors": 1,
+              "fixed": 8,
+              "new": 0,
+              "recordings": 6,
+              "unique_entities": 6
+            },
+            "1–1": {
+              "entities": 16,
+              "A_errors": 16,
+              "B_errors": 8,
+              "fixed": 8,
+              "new": 0,
+              "recordings": 15,
+              "unique_entities": 14
+            },
+            "3–4": {
+              "entities": 14,
+              "A_errors": 14,
+              "B_errors": 7,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 12,
+              "unique_entities": 11
+            },
+            "5–10": {
+              "entities": 13,
+              "A_errors": 13,
+              "B_errors": 8,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 9
+            },
+            "2–2": {
+              "entities": 10,
+              "A_errors": 10,
+              "B_errors": 4,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 10
+            }
+          },
+          "age_segments_alias": {
+            "6–10": {
+              "entities": 5,
+              "A_errors": 5,
+              "B_errors": 2,
+              "fixed": 3,
+              "new": 0,
+              "recordings": 5,
+              "unique_entities": 5
+            },
+            "0–1": {
+              "entities": 17,
+              "A_errors": 17,
+              "B_errors": 10,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 16,
+              "unique_entities": 15
+            },
+            "3–5": {
+              "entities": 15,
+              "A_errors": 15,
+              "B_errors": 3,
+              "fixed": 12,
+              "new": 0,
+              "recordings": 13,
+              "unique_entities": 13
+            },
+            "11–50": {
+              "entities": 14,
+              "A_errors": 14,
+              "B_errors": 5,
+              "fixed": 9,
+              "new": 0,
+              "recordings": 10,
+              "unique_entities": 12
+            },
+            "2–2": {
+              "entities": 10,
+              "A_errors": 10,
+              "B_errors": 8,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 9
+            },
+            ">50": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 0,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            }
+          },
+          "prior_count_alias": {
+            "1–1": {
+              "entities": 21,
+              "A_errors": 21,
+              "B_errors": 8,
+              "fixed": 13,
+              "new": 0,
+              "recordings": 20,
+              "unique_entities": 18
+            },
+            "2–2": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 5,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 11,
+              "unique_entities": 12
+            },
+            "3–4": {
+              "entities": 15,
+              "A_errors": 15,
+              "B_errors": 6,
+              "fixed": 9,
+              "new": 0,
+              "recordings": 14,
+              "unique_entities": 13
+            },
+            "5–10": {
+              "entities": 14,
+              "A_errors": 14,
+              "B_errors": 9,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 10,
+              "unique_entities": 10
+            }
+          },
+          "dataset": {
+            "medical": {
+              "entities": 34,
+              "A_errors": 34,
+              "B_errors": 20,
+              "fixed": 14,
+              "new": 0,
+              "recordings": 25,
+              "unique_entities": 25
+            },
+            "shiproom": {
+              "entities": 7,
+              "A_errors": 7,
+              "B_errors": 1,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 5,
+              "unique_entities": 4
+            },
+            "banking": {
+              "entities": 5,
+              "A_errors": 5,
+              "B_errors": 2,
+              "fixed": 3,
+              "new": 0,
+              "recordings": 5,
+              "unique_entities": 5
+            },
+            "product": {
+              "entities": 10,
+              "A_errors": 10,
+              "B_errors": 4,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 8
+            },
+            "meetings": {
+              "entities": 6,
+              "A_errors": 6,
+              "B_errors": 1,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 3,
+              "unique_entities": 3
+            }
+          },
+          "entity_type": {
+            "人名": {
+              "entities": 37,
+              "A_errors": 37,
+              "B_errors": 13,
+              "fixed": 24,
+              "new": 0,
+              "recordings": 25,
+              "unique_entities": 29
+            },
+            "产品/技术缩写": {
+              "entities": 4,
+              "A_errors": 4,
+              "B_errors": 0,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 1
+            },
+            "医学术语/诊疗": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 9,
+              "fixed": 3,
+              "new": 0,
+              "recordings": 10,
+              "unique_entities": 9
+            },
+            "产品/器械": {
+              "entities": 2,
+              "A_errors": 2,
+              "B_errors": 2,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 2,
+              "unique_entities": 1
+            },
+            "金融术语": {
+              "entities": 2,
+              "A_errors": 2,
+              "B_errors": 1,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 2,
+              "unique_entities": 2
+            },
+            "机构/组织": {
+              "entities": 4,
+              "A_errors": 4,
+              "B_errors": 2,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 2
+            },
+            "普通称谓/其他": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 1,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            }
+          }
+        }
+      },
+      "deletion_transitions": {
+        "new": 175,
+        "recovered": 93,
+        "A_total": 2011,
+        "B_total": 2093,
+        "unmapped": 0
+      },
+      "new_deletion_breakdowns": {
+        "dataset": {
+          "medical": {
+            "new": 33,
+            "recovered": 22
+          },
+          "shiproom": {
+            "new": 61,
+            "recovered": 21
+          },
+          "banking": {
+            "new": 23,
+            "recovered": 15
+          },
+          "meetings": {
+            "new": 33,
+            "recovered": 24
+          },
+          "product": {
+            "new": 25,
+            "recovered": 11
+          }
+        },
+        "entity": {
+          "False": {
+            "new": 168,
+            "recovered": 82
+          },
+          "True": {
+            "new": 7,
+            "recovered": 11
+          }
+        },
+        "boundary": {
+          "段首5词": {
+            "new": 19,
+            "recovered": 9
+          },
+          "段中": {
+            "new": 137,
+            "recovered": 71
+          },
+          "段尾5词": {
+            "new": 19,
+            "recovered": 13
+          }
+        },
+        "prompt_terms": {
+          "21–50": {
+            "new": 26,
+            "recovered": 13
+          },
+          "101–200": {
+            "new": 35,
+            "recovered": 28
+          },
+          "201–400": {
+            "new": 58,
+            "recovered": 27
+          },
+          "51–100": {
+            "new": 46,
+            "recovered": 22
+          },
+          "0–20": {
+            "new": 5,
+            "recovered": 3
+          },
+          "401–1000": {
+            "new": 5
+          }
+        }
+      },
+      "segment_counts_by_length": {
+        "0–20": 427,
+        "21–50": 699,
+        "51–100": 1063,
+        "101–200": 897,
+        "201–400": 755,
+        "401–1000": 48
+      },
+      "dataset_rates": {
+        "banking": {
+          "entities": 1824,
+          "A_errors": 131,
+          "B_errors": 142,
+          "fixed": 7,
+          "new": 18
+        },
+        "medical": {
+          "entities": 5989,
+          "A_errors": 377,
+          "B_errors": 387,
+          "fixed": 21,
+          "new": 31
+        },
+        "shiproom": {
+          "entities": 186,
+          "A_errors": 88,
+          "B_errors": 88,
+          "fixed": 8,
+          "new": 8
+        },
+        "product": {
+          "entities": 177,
+          "A_errors": 57,
+          "B_errors": 52,
+          "fixed": 6,
+          "new": 1
+        },
+        "meetings": {
+          "entities": 408,
+          "A_errors": 83,
+          "B_errors": 83,
+          "fixed": 6,
+          "new": 6
+        }
+      },
+      "coverage_additions": {
+        "phrase_beyond_entry": 0,
+        "phrase_fixes_beyond_entry": 0
+      },
+      "scoring_caveats": {
+        "baseline_already_contains_reference": 8,
+        "still_wrong_but_contains_correct_phrase": 7,
+        "still_wrong_spacing_only": 2,
+        "fixed_but_A_already_contained_phrase": 1
+      },
+      "covered_error_entity_frequency": {
+        "doctor schlegel": 3,
+        "xd": 4,
+        "uveitis": 1,
+        "matt": 1,
+        "doctor rogers": 1,
+        "ernie": 1,
+        "adhd": 4,
+        "aaron": 2,
+        "fillers": 1,
+        "mri": 2,
+        "sid": 1,
+        "ryan": 1,
+        "mortgage": 1,
+        "paul": 1,
+        "doctor sieber": 1,
+        "asps": 1,
+        "patrick": 1,
+        "doctor neinstein": 2,
+        "adina": 1,
+        "thomas": 2,
+        "cha": 1,
+        "sociopaths": 1,
+        "louis": 1,
+        "ureteroscopy": 1,
+        "health professional radio": 3,
+        "carlos": 1,
+        "doctor": 1,
+        "rheumatology": 1,
+        "carol": 1,
+        "bob": 1,
+        "krishna": 1,
+        "daniella": 1,
+        "mary": 1,
+        "llpa": 1,
+        "peri implantitis": 1,
+        "brad": 1,
+        "pain": 1,
+        "doctor hammond": 1,
+        "shawn": 1,
+        "cody": 1,
+        "clint": 1,
+        "dong": 1,
+        "infertility": 1,
+        "melanie": 1,
+        "hotz": 4
+      },
+      "historical_opportunities": {
+        "prior_oracle": 161,
+        "prior_oracle_loose": 283,
+        "prior_generated": 73,
+        "strict_in_prior_generated": 48,
+        "loose_in_prior_oracle": 157
+      },
+      "history_h2_uncovered": {
+        "entities": 1116,
+        "A_errors": 12,
+        "B_errors": 20,
+        "fixed": 0,
+        "new": 8
+      },
+      "no_prompt_first_segment": {
+        "entities": 647,
+        "A_errors": 73,
+        "B_errors": 73,
+        "fixed": 0,
+        "new": 0
+      },
+      "first_segment_output_differences": 13,
+      "new_error_categories": {
+        "correct_in_prompt": 1,
+        "correct_absent": 63,
+        "lure": 35,
+        "lure_and_correct_present": 1,
+        "lure_repeats_same_entity_previous_error": 14,
+        "lure_morphology_only": 6
+      }
+    }
+  },
+  "B3": {
+    "label": "B3",
+    "total": {
+      "entities": 8584,
+      "A_errors": 736,
+      "B_errors": 751,
+      "fixed": 46,
+      "new": 61
+    },
+    "transitions": {
+      "持续错误": 690,
+      "持续正确": 7787,
+      "有词修复": 32,
+      "有正确词仍新增错": 2,
+      "其他无词新增错": 22,
+      "无词修复": 14,
+      "抄错词候选": 36,
+      "无词且A_H2支持的新增错候选": 1
+    },
+    "strict": {
+      "covered": {
+        "entities": 3180,
+        "A_errors": 85,
+        "B_errors": 58,
+        "fixed": 32,
+        "new": 5
+      },
+      "uncovered": {
+        "entities": 5404,
+        "A_errors": 651,
+        "B_errors": 693,
+        "fixed": 14,
+        "new": 56
+      },
+      "baseline_error_coverage": 85,
+      "failed": {
+        "与A相同": 45,
+        "其他拼写": 5,
+        "删除": 3
+      }
+    },
+    "loose": {
+      "covered": {
+        "entities": 4657,
+        "A_errors": 229,
+        "B_errors": 218,
+        "fixed": 42,
+        "new": 31
+      },
+      "uncovered": {
+        "entities": 3927,
+        "A_errors": 507,
+        "B_errors": 533,
+        "fixed": 4,
+        "new": 30
+      },
+      "baseline_error_coverage": 229,
+      "failed": {
+        "与A相同": 149,
+        "其他拼写": 35,
+        "删除": 3
+      }
+    },
+    "literal_strict": {
+      "covered": {
+        "entities": 2771,
+        "A_errors": 71,
+        "B_errors": 50,
+        "fixed": 25,
+        "new": 4
+      },
+      "uncovered": {
+        "entities": 5813,
+        "A_errors": 665,
+        "B_errors": 701,
+        "fixed": 21,
+        "new": 57
+      },
+      "transitions": {
+        "有词修复": 25,
+        "无词修复": 21,
+        "有正确词仍新增错": 1,
+        "其他无词新增错": 23,
+        "抄错词候选": 36,
+        "无词且A_H2支持的新增错候选": 1
+      },
+      "failed": {
+        "与A相同": 40,
+        "删除": 2,
+        "其他拼写": 4
+      },
+      "covered_unique_recording_entities": 59,
+      "covered_recordings": 44,
+      "baseline_error_coverage": 71
+    },
+    "casefold_literal": {
+      "covered": {
+        "entities": 3188,
+        "A_errors": 85,
+        "B_errors": 58,
+        "fixed": 32,
+        "new": 5
+      },
+      "uncovered": {
+        "entities": 5396,
+        "A_errors": 651,
+        "B_errors": 693,
+        "fixed": 14,
+        "new": 56
+      },
+      "transitions": {
+        "有词修复": 32,
+        "有正确词仍新增错": 2,
+        "其他无词新增错": 22,
+        "无词修复": 14,
+        "抄错词候选": 36,
+        "无词且A_H2支持的新增错候选": 1
+      },
+      "failed": {
+        "与A相同": 45,
+        "其他拼写": 5,
+        "删除": 3
+      },
+      "covered_unique_recording_entities": 72,
+      "covered_recordings": 53,
+      "baseline_error_coverage": 85
+    },
+    "replay": {
+      "A错总数": 736,
+      "历史oracle": 161,
+      "实际覆盖历史oracle": 70,
+      "重放A覆盖历史oracle": 54,
+      "重放A覆盖总数": 65,
+      "实际覆盖总数": 85,
+      "实际新得覆盖": 27,
+      "实际丢失覆盖": 7,
+      "实际覆盖但无历史oracle": 15
+    },
+    "bins": {
+      "prompt_terms": {
+        "101–200": {
+          "entities": 16,
+          "A_errors": 16,
+          "B_errors": 12,
+          "fixed": 4,
+          "new": 0
+        },
+        "201–400": {
+          "entities": 30,
+          "A_errors": 30,
+          "B_errors": 20,
+          "fixed": 10,
+          "new": 0
+        },
+        "401–1000": {
+          "entities": 33,
+          "A_errors": 33,
+          "B_errors": 15,
+          "fixed": 18,
+          "new": 0
+        },
+        "51–100": {
+          "entities": 4,
+          "A_errors": 4,
+          "B_errors": 4,
+          "fixed": 0,
+          "new": 0
+        },
+        "21–50": {
+          "entities": 2,
+          "A_errors": 2,
+          "B_errors": 2,
+          "fixed": 0,
+          "new": 0
+        }
+      },
+      "position": {
+        "101–200": {
+          "entities": 19,
+          "A_errors": 19,
+          "B_errors": 9,
+          "fixed": 10,
+          "new": 0
+        },
+        "0–10": {
+          "entities": 12,
+          "A_errors": 12,
+          "B_errors": 9,
+          "fixed": 3,
+          "new": 0
+        },
+        "51–100": {
+          "entities": 20,
+          "A_errors": 20,
+          "B_errors": 12,
+          "fixed": 8,
+          "new": 0
+        },
+        "201–1000": {
+          "entities": 15,
+          "A_errors": 15,
+          "B_errors": 7,
+          "fixed": 8,
+          "new": 0
+        },
+        "11–25": {
+          "entities": 7,
+          "A_errors": 7,
+          "B_errors": 6,
+          "fixed": 1,
+          "new": 0
+        },
+        "26–50": {
+          "entities": 12,
+          "A_errors": 12,
+          "B_errors": 10,
+          "fixed": 2,
+          "new": 0
+        }
+      },
+      "age_segments": {
+        "未知": {
+          "entities": 8,
+          "A_errors": 8,
+          "B_errors": 1,
+          "fixed": 7,
+          "new": 0
+        },
+        "11–50": {
+          "entities": 12,
+          "A_errors": 12,
+          "B_errors": 5,
+          "fixed": 7,
+          "new": 0
+        },
+        "2–2": {
+          "entities": 12,
+          "A_errors": 12,
+          "B_errors": 11,
+          "fixed": 1,
+          "new": 0
+        },
+        "0–1": {
+          "entities": 25,
+          "A_errors": 25,
+          "B_errors": 20,
+          "fixed": 5,
+          "new": 0
+        },
+        "3–5": {
+          "entities": 20,
+          "A_errors": 20,
+          "B_errors": 11,
+          "fixed": 9,
+          "new": 0
+        },
+        "6–10": {
+          "entities": 8,
+          "A_errors": 8,
+          "B_errors": 5,
+          "fixed": 3,
+          "new": 0
+        }
+      },
+      "prior_count": {
+        "0–0": {
+          "entities": 8,
+          "A_errors": 8,
+          "B_errors": 1,
+          "fixed": 7,
+          "new": 0
+        },
+        "1–1": {
+          "entities": 26,
+          "A_errors": 26,
+          "B_errors": 17,
+          "fixed": 9,
+          "new": 0
+        },
+        "5–10": {
+          "entities": 19,
+          "A_errors": 19,
+          "B_errors": 15,
+          "fixed": 4,
+          "new": 0
+        },
+        "3–4": {
+          "entities": 15,
+          "A_errors": 15,
+          "B_errors": 10,
+          "fixed": 5,
+          "new": 0
+        },
+        "2–2": {
+          "entities": 15,
+          "A_errors": 15,
+          "B_errors": 8,
+          "fixed": 7,
+          "new": 0
+        },
+        ">10": {
+          "entities": 2,
+          "A_errors": 2,
+          "B_errors": 2,
+          "fixed": 0,
+          "new": 0
+        }
+      },
+      "dataset": {
+        "medical": {
+          "entities": 54,
+          "A_errors": 54,
+          "B_errors": 38,
+          "fixed": 16,
+          "new": 0
+        },
+        "shiproom": {
+          "entities": 6,
+          "A_errors": 6,
+          "B_errors": 2,
+          "fixed": 4,
+          "new": 0
+        },
+        "banking": {
+          "entities": 9,
+          "A_errors": 9,
+          "B_errors": 6,
+          "fixed": 3,
+          "new": 0
+        },
+        "product": {
+          "entities": 10,
+          "A_errors": 10,
+          "B_errors": 5,
+          "fixed": 5,
+          "new": 0
+        },
+        "meetings": {
+          "entities": 6,
+          "A_errors": 6,
+          "B_errors": 2,
+          "fixed": 4,
+          "new": 0
+        }
+      }
+    },
+    "deletion": {
+      "dataset": {
+        "medical": {
+          "A": 473,
+          "B3": 493
+        },
+        "shiproom": {
+          "A": 504,
+          "B3": 527
+        },
+        "banking": {
+          "A": 421,
+          "B3": 430
+        },
+        "meetings": {
+          "A": 296,
+          "B3": 313
+        },
+        "product": {
+          "A": 317,
+          "B3": 345
+        }
+      },
+      "boundary": {
+        "段中": {
+          "A": 1721,
+          "B3": 1791
+        },
+        "段首5词": {
+          "B3": 129,
+          "A": 106
+        },
+        "段尾5词": {
+          "A": 184,
+          "B3": 188
+        }
+      },
+      "entity": {
+        "False": {
+          "A": 1905,
+          "B3": 2007
+        },
+        "True": {
+          "A": 106,
+          "B3": 101
+        }
+      },
+      "prompt_terms": {
+        "51–100": {
+          "A": 103,
+          "B3": 108
+        },
+        "101–200": {
+          "A": 220,
+          "B3": 223
+        },
+        "201–400": {
+          "A": 411,
+          "B3": 430
+        },
+        "401–1000": {
+          "A": 1176,
+          "B3": 1245
+        },
+        "0–20": {
+          "A": 62,
+          "B3": 62
+        },
+        "21–50": {
+          "A": 39,
+          "B3": 40
+        }
+      }
+    },
+    "placement": {
+      "uncertain": 44,
+      "disagreement": 2,
+      "error_coverage_using_B_placement": 85,
+      "certain_error_coverage": 80
+    },
+    "per_dataset": {
+      "banking": {
+        "entities": 1824,
+        "A_errors": 131,
+        "B_errors": 141,
+        "fixed": 8,
+        "new": 18
+      },
+      "medical": {
+        "entities": 5989,
+        "A_errors": 377,
+        "B_errors": 382,
+        "fixed": 23,
+        "new": 28
+      },
+      "shiproom": {
+        "entities": 186,
+        "A_errors": 88,
+        "B_errors": 90,
+        "fixed": 5,
+        "new": 7
+      },
+      "product": {
+        "entities": 177,
+        "A_errors": 57,
+        "B_errors": 53,
+        "fixed": 5,
+        "new": 1
+      },
+      "meetings": {
+        "entities": 408,
+        "A_errors": 83,
+        "B_errors": 85,
+        "fixed": 5,
+        "new": 7
+      }
+    },
+    "extended": {
+      "strict": {
+        "covered": {
+          "entities": 3180,
+          "A_errors": 85,
+          "B_errors": 58,
+          "fixed": 32,
+          "new": 5
+        },
+        "uncovered": {
+          "entities": 5404,
+          "A_errors": 651,
+          "B_errors": 693,
+          "fixed": 14,
+          "new": 56
+        },
+        "transitions": {
+          "有词修复": 32,
+          "有正确词仍新增错": 2,
+          "其他无词新增错": 22,
+          "无词修复": 14,
+          "抄错词候选": 36,
+          "无词且A_H2支持的新增错候选": 1
+        },
+        "failed": {
+          "与A相同": 45,
+          "其他拼写": 5,
+          "删除": 3
+        },
+        "covered_unique_recording_entities": 72,
+        "covered_recordings": 53
+      },
+      "phrase_strict": {
+        "covered": {
+          "entities": 3224,
+          "A_errors": 86,
+          "B_errors": 59,
+          "fixed": 32,
+          "new": 5
+        },
+        "uncovered": {
+          "entities": 5360,
+          "A_errors": 650,
+          "B_errors": 692,
+          "fixed": 14,
+          "new": 56
+        },
+        "transitions": {
+          "有词修复": 32,
+          "有正确词仍新增错": 2,
+          "其他无词新增错": 22,
+          "无词修复": 14,
+          "抄错词候选": 36,
+          "无词且A_H2支持的新增错候选": 1
+        },
+        "failed": {
+          "与A相同": 46,
+          "其他拼写": 5,
+          "删除": 3
+        },
+        "covered_unique_recording_entities": 73,
+        "covered_recordings": 54
+      },
+      "literal_strict": {
+        "covered": {
+          "entities": 2771,
+          "A_errors": 71,
+          "B_errors": 50,
+          "fixed": 25,
+          "new": 4
+        },
+        "uncovered": {
+          "entities": 5813,
+          "A_errors": 665,
+          "B_errors": 701,
+          "fixed": 21,
+          "new": 57
+        },
+        "transitions": {
+          "有词修复": 25,
+          "无词修复": 21,
+          "有正确词仍新增错": 1,
+          "其他无词新增错": 23,
+          "抄错词候选": 36,
+          "无词且A_H2支持的新增错候选": 1
+        },
+        "failed": {
+          "与A相同": 40,
+          "删除": 2,
+          "其他拼写": 4
+        },
+        "covered_unique_recording_entities": 59,
+        "covered_recordings": 44
+      },
+      "casefold_literal": {
+        "covered": {
+          "entities": 3188,
+          "A_errors": 85,
+          "B_errors": 58,
+          "fixed": 32,
+          "new": 5
+        },
+        "uncovered": {
+          "entities": 5396,
+          "A_errors": 651,
+          "B_errors": 693,
+          "fixed": 14,
+          "new": 56
+        },
+        "transitions": {
+          "有词修复": 32,
+          "有正确词仍新增错": 2,
+          "其他无词新增错": 22,
+          "无词修复": 14,
+          "抄错词候选": 36,
+          "无词且A_H2支持的新增错候选": 1
+        },
+        "failed": {
+          "与A相同": 45,
+          "其他拼写": 5,
+          "删除": 3
+        },
+        "covered_unique_recording_entities": 72,
+        "covered_recordings": 53
+      },
+      "literal_phrase": {
+        "covered": {
+          "entities": 3228,
+          "A_errors": 86,
+          "B_errors": 59,
+          "fixed": 32,
+          "new": 5
+        },
+        "uncovered": {
+          "entities": 5356,
+          "A_errors": 650,
+          "B_errors": 692,
+          "fixed": 14,
+          "new": 56
+        },
+        "transitions": {
+          "有词修复": 32,
+          "有正确词仍新增错": 2,
+          "其他无词新增错": 22,
+          "无词修复": 14,
+          "抄错词候选": 36,
+          "无词且A_H2支持的新增错候选": 1
+        },
+        "failed": {
+          "与A相同": 46,
+          "其他拼写": 5,
+          "删除": 3
+        },
+        "covered_unique_recording_entities": 73,
+        "covered_recordings": 54
+      },
+      "raw_canonical_entry": {
+        "covered": {
+          "entities": 3179,
+          "A_errors": 85,
+          "B_errors": 58,
+          "fixed": 32,
+          "new": 5
+        },
+        "uncovered": {
+          "entities": 5405,
+          "A_errors": 651,
+          "B_errors": 693,
+          "fixed": 14,
+          "new": 56
+        },
+        "transitions": {
+          "有词修复": 32,
+          "有正确词仍新增错": 2,
+          "其他无词新增错": 22,
+          "无词修复": 14,
+          "抄错词候选": 36,
+          "无词且A_H2支持的新增错候选": 1
+        },
+        "failed": {
+          "与A相同": 45,
+          "其他拼写": 5,
+          "删除": 3
+        },
+        "covered_unique_recording_entities": 72,
+        "covered_recordings": 53
+      },
+      "loose": {
+        "covered": {
+          "entities": 4657,
+          "A_errors": 229,
+          "B_errors": 218,
+          "fixed": 42,
+          "new": 31
+        },
+        "uncovered": {
+          "entities": 3927,
+          "A_errors": 507,
+          "B_errors": 533,
+          "fixed": 4,
+          "new": 30
+        },
+        "transitions": {
+          "有词修复": 42,
+          "有正确词仍新增错": 13,
+          "抄错词候选": 36,
+          "其他无词新增错": 12,
+          "无词修复": 4
+        },
+        "failed": {
+          "与A相同": 149,
+          "其他拼写": 35,
+          "删除": 3
+        },
+        "covered_unique_recording_entities": 197,
+        "covered_recordings": 89
+      },
+      "bins": {
+        "strict": {
+          "prompt_terms": {
+            "101–200": {
+              "entities": 16,
+              "A_errors": 16,
+              "B_errors": 12,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 13,
+              "unique_entities": 14
+            },
+            "201–400": {
+              "entities": 30,
+              "A_errors": 30,
+              "B_errors": 20,
+              "fixed": 10,
+              "new": 0,
+              "recordings": 25,
+              "unique_entities": 26
+            },
+            "401–1000": {
+              "entities": 33,
+              "A_errors": 33,
+              "B_errors": 15,
+              "fixed": 18,
+              "new": 0,
+              "recordings": 24,
+              "unique_entities": 26
+            },
+            "51–100": {
+              "entities": 4,
+              "A_errors": 4,
+              "B_errors": 4,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 4
+            },
+            "21–50": {
+              "entities": 2,
+              "A_errors": 2,
+              "B_errors": 2,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 2,
+              "unique_entities": 2
+            }
+          },
+          "position": {
+            "101–200": {
+              "entities": 19,
+              "A_errors": 19,
+              "B_errors": 9,
+              "fixed": 10,
+              "new": 0,
+              "recordings": 18,
+              "unique_entities": 18
+            },
+            "0–10": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 9,
+              "fixed": 3,
+              "new": 0,
+              "recordings": 11,
+              "unique_entities": 11
+            },
+            "51–100": {
+              "entities": 20,
+              "A_errors": 20,
+              "B_errors": 12,
+              "fixed": 8,
+              "new": 0,
+              "recordings": 18,
+              "unique_entities": 18
+            },
+            "201–1000": {
+              "entities": 15,
+              "A_errors": 15,
+              "B_errors": 7,
+              "fixed": 8,
+              "new": 0,
+              "recordings": 12,
+              "unique_entities": 13
+            },
+            "11–25": {
+              "entities": 7,
+              "A_errors": 7,
+              "B_errors": 6,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 7,
+              "unique_entities": 7
+            },
+            "26–50": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 10,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 11,
+              "unique_entities": 10
+            }
+          },
+          "age_segments": {
+            "未知": {
+              "entities": 8,
+              "A_errors": 8,
+              "B_errors": 1,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 5,
+              "unique_entities": 5
+            },
+            "11–50": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 5,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 10
+            },
+            "2–2": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 11,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 10,
+              "unique_entities": 10
+            },
+            "0–1": {
+              "entities": 25,
+              "A_errors": 25,
+              "B_errors": 20,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 21,
+              "unique_entities": 22
+            },
+            "3–5": {
+              "entities": 20,
+              "A_errors": 20,
+              "B_errors": 11,
+              "fixed": 9,
+              "new": 0,
+              "recordings": 18,
+              "unique_entities": 18
+            },
+            "6–10": {
+              "entities": 8,
+              "A_errors": 8,
+              "B_errors": 5,
+              "fixed": 3,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 8
+            }
+          },
+          "prior_count": {
+            "0–0": {
+              "entities": 8,
+              "A_errors": 8,
+              "B_errors": 1,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 5,
+              "unique_entities": 5
+            },
+            "1–1": {
+              "entities": 26,
+              "A_errors": 26,
+              "B_errors": 17,
+              "fixed": 9,
+              "new": 0,
+              "recordings": 22,
+              "unique_entities": 22
+            },
+            "5–10": {
+              "entities": 19,
+              "A_errors": 19,
+              "B_errors": 15,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 14,
+              "unique_entities": 14
+            },
+            "3–4": {
+              "entities": 15,
+              "A_errors": 15,
+              "B_errors": 10,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 13,
+              "unique_entities": 12
+            },
+            "2–2": {
+              "entities": 15,
+              "A_errors": 15,
+              "B_errors": 8,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 13,
+              "unique_entities": 15
+            },
+            ">10": {
+              "entities": 2,
+              "A_errors": 2,
+              "B_errors": 2,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 2,
+              "unique_entities": 2
+            }
+          },
+          "age_segments_alias": {
+            "6–10": {
+              "entities": 9,
+              "A_errors": 9,
+              "B_errors": 5,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 9
+            },
+            "0–1": {
+              "entities": 26,
+              "A_errors": 26,
+              "B_errors": 20,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 22,
+              "unique_entities": 23
+            },
+            "3–5": {
+              "entities": 24,
+              "A_errors": 24,
+              "B_errors": 11,
+              "fixed": 13,
+              "new": 0,
+              "recordings": 21,
+              "unique_entities": 22
+            },
+            "11–50": {
+              "entities": 13,
+              "A_errors": 13,
+              "B_errors": 5,
+              "fixed": 8,
+              "new": 0,
+              "recordings": 10,
+              "unique_entities": 11
+            },
+            "2–2": {
+              "entities": 13,
+              "A_errors": 13,
+              "B_errors": 12,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 11,
+              "unique_entities": 11
+            }
+          },
+          "prior_count_alias": {
+            "1–1": {
+              "entities": 44,
+              "A_errors": 44,
+              "B_errors": 29,
+              "fixed": 15,
+              "new": 0,
+              "recordings": 33,
+              "unique_entities": 36
+            },
+            "2–2": {
+              "entities": 16,
+              "A_errors": 16,
+              "B_errors": 9,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 14,
+              "unique_entities": 16
+            },
+            "3–4": {
+              "entities": 13,
+              "A_errors": 13,
+              "B_errors": 7,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 12,
+              "unique_entities": 11
+            },
+            "5–10": {
+              "entities": 10,
+              "A_errors": 10,
+              "B_errors": 6,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 8
+            },
+            ">10": {
+              "entities": 2,
+              "A_errors": 2,
+              "B_errors": 2,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 2,
+              "unique_entities": 2
+            }
+          },
+          "dataset": {
+            "medical": {
+              "entities": 54,
+              "A_errors": 54,
+              "B_errors": 38,
+              "fixed": 16,
+              "new": 0,
+              "recordings": 33,
+              "unique_entities": 39
+            },
+            "shiproom": {
+              "entities": 6,
+              "A_errors": 6,
+              "B_errors": 2,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 5,
+              "unique_entities": 4
+            },
+            "banking": {
+              "entities": 9,
+              "A_errors": 9,
+              "B_errors": 6,
+              "fixed": 3,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 9
+            },
+            "product": {
+              "entities": 10,
+              "A_errors": 10,
+              "B_errors": 5,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 8
+            },
+            "meetings": {
+              "entities": 6,
+              "A_errors": 6,
+              "B_errors": 2,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 3,
+              "unique_entities": 3
+            }
+          },
+          "entity_type": {
+            "人名": {
+              "entities": 36,
+              "A_errors": 36,
+              "B_errors": 14,
+              "fixed": 22,
+              "new": 0,
+              "recordings": 25,
+              "unique_entities": 28
+            },
+            "产品/技术缩写": {
+              "entities": 3,
+              "A_errors": 3,
+              "B_errors": 1,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 3,
+              "unique_entities": 1
+            },
+            "医学术语/诊疗": {
+              "entities": 29,
+              "A_errors": 29,
+              "B_errors": 25,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 21,
+              "unique_entities": 22
+            },
+            "产品/器械": {
+              "entities": 5,
+              "A_errors": 5,
+              "B_errors": 4,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 3,
+              "unique_entities": 2
+            },
+            "金融术语": {
+              "entities": 5,
+              "A_errors": 5,
+              "B_errors": 4,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 5
+            },
+            "机构/组织": {
+              "entities": 5,
+              "A_errors": 5,
+              "B_errors": 3,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 5,
+              "unique_entities": 3
+            },
+            "普通词/其他": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 1,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            },
+            "普通称谓/其他": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 1,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            }
+          }
+        },
+        "phrase_strict": {
+          "prompt_terms": {
+            "101–200": {
+              "entities": 16,
+              "A_errors": 16,
+              "B_errors": 12,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 13,
+              "unique_entities": 14
+            },
+            "201–400": {
+              "entities": 30,
+              "A_errors": 30,
+              "B_errors": 20,
+              "fixed": 10,
+              "new": 0,
+              "recordings": 25,
+              "unique_entities": 26
+            },
+            "401–1000": {
+              "entities": 33,
+              "A_errors": 33,
+              "B_errors": 15,
+              "fixed": 18,
+              "new": 0,
+              "recordings": 24,
+              "unique_entities": 26
+            },
+            "51–100": {
+              "entities": 5,
+              "A_errors": 5,
+              "B_errors": 5,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 5,
+              "unique_entities": 5
+            },
+            "21–50": {
+              "entities": 2,
+              "A_errors": 2,
+              "B_errors": 2,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 2,
+              "unique_entities": 2
+            }
+          },
+          "position": {
+            "101–200": {
+              "entities": 19,
+              "A_errors": 19,
+              "B_errors": 9,
+              "fixed": 10,
+              "new": 0,
+              "recordings": 18,
+              "unique_entities": 18
+            },
+            "0–10": {
+              "entities": 14,
+              "A_errors": 14,
+              "B_errors": 11,
+              "fixed": 3,
+              "new": 0,
+              "recordings": 13,
+              "unique_entities": 13
+            },
+            "51–100": {
+              "entities": 20,
+              "A_errors": 20,
+              "B_errors": 12,
+              "fixed": 8,
+              "new": 0,
+              "recordings": 18,
+              "unique_entities": 18
+            },
+            "201–1000": {
+              "entities": 15,
+              "A_errors": 15,
+              "B_errors": 7,
+              "fixed": 8,
+              "new": 0,
+              "recordings": 12,
+              "unique_entities": 13
+            },
+            "11–25": {
+              "entities": 5,
+              "A_errors": 5,
+              "B_errors": 4,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 5,
+              "unique_entities": 5
+            },
+            "26–50": {
+              "entities": 13,
+              "A_errors": 13,
+              "B_errors": 11,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 12,
+              "unique_entities": 11
+            }
+          },
+          "age_segments": {
+            "未知": {
+              "entities": 8,
+              "A_errors": 8,
+              "B_errors": 1,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 5,
+              "unique_entities": 5
+            },
+            "11–50": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 5,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 10
+            },
+            "2–2": {
+              "entities": 12,
+              "A_errors": 12,
+              "B_errors": 11,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 10,
+              "unique_entities": 10
+            },
+            "0–1": {
+              "entities": 26,
+              "A_errors": 26,
+              "B_errors": 21,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 22,
+              "unique_entities": 23
+            },
+            "3–5": {
+              "entities": 20,
+              "A_errors": 20,
+              "B_errors": 11,
+              "fixed": 9,
+              "new": 0,
+              "recordings": 18,
+              "unique_entities": 18
+            },
+            "6–10": {
+              "entities": 8,
+              "A_errors": 8,
+              "B_errors": 5,
+              "fixed": 3,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 8
+            }
+          },
+          "prior_count": {
+            "0–0": {
+              "entities": 8,
+              "A_errors": 8,
+              "B_errors": 1,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 5,
+              "unique_entities": 5
+            },
+            "1–1": {
+              "entities": 27,
+              "A_errors": 27,
+              "B_errors": 18,
+              "fixed": 9,
+              "new": 0,
+              "recordings": 23,
+              "unique_entities": 23
+            },
+            "5–10": {
+              "entities": 19,
+              "A_errors": 19,
+              "B_errors": 15,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 14,
+              "unique_entities": 14
+            },
+            "3–4": {
+              "entities": 15,
+              "A_errors": 15,
+              "B_errors": 10,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 13,
+              "unique_entities": 12
+            },
+            "2–2": {
+              "entities": 15,
+              "A_errors": 15,
+              "B_errors": 8,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 13,
+              "unique_entities": 15
+            },
+            ">10": {
+              "entities": 2,
+              "A_errors": 2,
+              "B_errors": 2,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 2,
+              "unique_entities": 2
+            }
+          },
+          "age_segments_alias": {
+            "6–10": {
+              "entities": 9,
+              "A_errors": 9,
+              "B_errors": 5,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 9
+            },
+            "0–1": {
+              "entities": 27,
+              "A_errors": 27,
+              "B_errors": 21,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 23,
+              "unique_entities": 24
+            },
+            "3–5": {
+              "entities": 24,
+              "A_errors": 24,
+              "B_errors": 11,
+              "fixed": 13,
+              "new": 0,
+              "recordings": 21,
+              "unique_entities": 22
+            },
+            "11–50": {
+              "entities": 13,
+              "A_errors": 13,
+              "B_errors": 5,
+              "fixed": 8,
+              "new": 0,
+              "recordings": 10,
+              "unique_entities": 11
+            },
+            "2–2": {
+              "entities": 13,
+              "A_errors": 13,
+              "B_errors": 12,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 11,
+              "unique_entities": 11
+            }
+          },
+          "prior_count_alias": {
+            "1–1": {
+              "entities": 45,
+              "A_errors": 45,
+              "B_errors": 30,
+              "fixed": 15,
+              "new": 0,
+              "recordings": 34,
+              "unique_entities": 37
+            },
+            "2–2": {
+              "entities": 16,
+              "A_errors": 16,
+              "B_errors": 9,
+              "fixed": 7,
+              "new": 0,
+              "recordings": 14,
+              "unique_entities": 16
+            },
+            "3–4": {
+              "entities": 13,
+              "A_errors": 13,
+              "B_errors": 7,
+              "fixed": 6,
+              "new": 0,
+              "recordings": 12,
+              "unique_entities": 11
+            },
+            "5–10": {
+              "entities": 10,
+              "A_errors": 10,
+              "B_errors": 6,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 9,
+              "unique_entities": 8
+            },
+            ">10": {
+              "entities": 2,
+              "A_errors": 2,
+              "B_errors": 2,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 2,
+              "unique_entities": 2
+            }
+          },
+          "dataset": {
+            "medical": {
+              "entities": 55,
+              "A_errors": 55,
+              "B_errors": 39,
+              "fixed": 16,
+              "new": 0,
+              "recordings": 34,
+              "unique_entities": 40
+            },
+            "shiproom": {
+              "entities": 6,
+              "A_errors": 6,
+              "B_errors": 2,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 5,
+              "unique_entities": 4
+            },
+            "banking": {
+              "entities": 9,
+              "A_errors": 9,
+              "B_errors": 6,
+              "fixed": 3,
+              "new": 0,
+              "recordings": 8,
+              "unique_entities": 9
+            },
+            "product": {
+              "entities": 10,
+              "A_errors": 10,
+              "B_errors": 5,
+              "fixed": 5,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 8
+            },
+            "meetings": {
+              "entities": 6,
+              "A_errors": 6,
+              "B_errors": 2,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 3,
+              "unique_entities": 3
+            }
+          },
+          "entity_type": {
+            "人名": {
+              "entities": 36,
+              "A_errors": 36,
+              "B_errors": 14,
+              "fixed": 22,
+              "new": 0,
+              "recordings": 25,
+              "unique_entities": 28
+            },
+            "产品/技术缩写": {
+              "entities": 3,
+              "A_errors": 3,
+              "B_errors": 1,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 3,
+              "unique_entities": 1
+            },
+            "医学术语/诊疗": {
+              "entities": 30,
+              "A_errors": 30,
+              "B_errors": 26,
+              "fixed": 4,
+              "new": 0,
+              "recordings": 22,
+              "unique_entities": 23
+            },
+            "产品/器械": {
+              "entities": 5,
+              "A_errors": 5,
+              "B_errors": 4,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 3,
+              "unique_entities": 2
+            },
+            "金融术语": {
+              "entities": 5,
+              "A_errors": 5,
+              "B_errors": 4,
+              "fixed": 1,
+              "new": 0,
+              "recordings": 4,
+              "unique_entities": 5
+            },
+            "机构/组织": {
+              "entities": 5,
+              "A_errors": 5,
+              "B_errors": 3,
+              "fixed": 2,
+              "new": 0,
+              "recordings": 5,
+              "unique_entities": 3
+            },
+            "普通词/其他": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 1,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            },
+            "普通称谓/其他": {
+              "entities": 1,
+              "A_errors": 1,
+              "B_errors": 1,
+              "fixed": 0,
+              "new": 0,
+              "recordings": 1,
+              "unique_entities": 1
+            }
+          }
+        }
+      },
+      "deletion_transitions": {
+        "new": 207,
+        "recovered": 110,
+        "A_total": 2011,
+        "B_total": 2108,
+        "unmapped": 0
+      },
+      "new_deletion_breakdowns": {
+        "dataset": {
+          "medical": {
+            "new": 39,
+            "recovered": 19
+          },
+          "shiproom": {
+            "new": 62,
+            "recovered": 39
+          },
+          "banking": {
+            "new": 25,
+            "recovered": 16
+          },
+          "meetings": {
+            "new": 43,
+            "recovered": 26
+          },
+          "product": {
+            "new": 38,
+            "recovered": 10
+          }
+        },
+        "entity": {
+          "False": {
+            "new": 199,
+            "recovered": 97
+          },
+          "True": {
+            "new": 8,
+            "recovered": 13
+          }
+        },
+        "boundary": {
+          "段首5词": {
+            "new": 27,
+            "recovered": 4
+          },
+          "段中": {
+            "new": 164,
+            "recovered": 94
+          },
+          "段尾5词": {
+            "new": 16,
+            "recovered": 12
+          }
+        },
+        "prompt_terms": {
+          "101–200": {
+            "new": 14,
+            "recovered": 11
+          },
+          "401–1000": {
+            "new": 149,
+            "recovered": 80
+          },
+          "201–400": {
+            "new": 35,
+            "recovered": 16
+          },
+          "21–50": {
+            "new": 1
+          },
+          "51–100": {
+            "new": 8,
+            "recovered": 3
+          }
+        }
+      },
+      "segment_counts_by_length": {
+        "0–20": 136,
+        "21–50": 77,
+        "51–100": 183,
+        "101–200": 427,
+        "201–400": 948,
+        "401–1000": 2118
+      },
+      "dataset_rates": {
+        "banking": {
+          "entities": 1824,
+          "A_errors": 131,
+          "B_errors": 141,
+          "fixed": 8,
+          "new": 18
+        },
+        "medical": {
+          "entities": 5989,
+          "A_errors": 377,
+          "B_errors": 382,
+          "fixed": 23,
+          "new": 28
+        },
+        "shiproom": {
+          "entities": 186,
+          "A_errors": 88,
+          "B_errors": 90,
+          "fixed": 5,
+          "new": 7
+        },
+        "product": {
+          "entities": 177,
+          "A_errors": 57,
+          "B_errors": 53,
+          "fixed": 5,
+          "new": 1
+        },
+        "meetings": {
+          "entities": 408,
+          "A_errors": 83,
+          "B_errors": 85,
+          "fixed": 5,
+          "new": 7
+        }
+      },
+      "coverage_additions": {
+        "phrase_beyond_entry": 1,
+        "phrase_fixes_beyond_entry": 0
+      },
+      "scoring_caveats": {
+        "baseline_already_contains_reference": 12,
+        "still_wrong_but_contains_correct_phrase": 11,
+        "still_wrong_spacing_only": 3,
+        "fixed_but_A_already_contained_phrase": 1
+      },
+      "covered_error_entity_frequency": {
+        "doctor schlegel": 3,
+        "xd": 3,
+        "uveitis": 1,
+        "matt": 1,
+        "doctor rogers": 1,
+        "prostate enlargement": 1,
+        "ernie": 1,
+        "adhd": 4,
+        "aaron": 2,
+        "fillers": 1,
+        "mri": 2,
+        "sid": 1,
+        "ryan": 1,
+        "mortgage": 1,
+        "patients": 4,
+        "male patients": 1,
+        "paul": 1,
+        "iron lung": 3,
+        "doctor sieber": 1,
+        "brazilian butt lift": 1,
+        "asps": 1,
+        "patrick": 1,
+        "doctor neinstein": 2,
+        "decay": 1,
+        "adina": 1,
+        "thomas": 2,
+        "well": 1,
+        "sociopaths": 1,
+        "louis": 1,
+        "emergency fund": 1,
+        "bank of america": 1,
+        "ureteroscopy": 1,
+        "health professional radio": 3,
+        "carlos": 1,
+        "doctor": 1,
+        "rheumatology": 1,
+        "diagnosis": 2,
+        "carol": 1,
+        "bob": 1,
+        "krishna": 1,
+        "daniella": 1,
+        "mary": 1,
+        "interest rate": 1,
+        "llpa": 1,
+        "total knee": 1,
+        "infection": 1,
+        "patient": 1,
+        "peri implantitis": 1,
+        "brad": 1,
+        "pain": 1,
+        "lending": 1,
+        "genes": 1,
+        "joints": 1,
+        "doctor hammond": 1,
+        "fertility": 1,
+        "shawn": 1,
+        "cody": 1,
+        "clint": 1,
+        "dong": 1,
+        "muscle": 1,
+        "infertility": 1,
+        "melanie": 1,
+        "urinary dysfunction": 1,
+        "hotz": 4
+      },
+      "historical_opportunities": {
+        "prior_oracle": 161,
+        "prior_oracle_loose": 283,
+        "prior_generated": 73,
+        "strict_in_prior_generated": 67,
+        "loose_in_prior_oracle": 211
+      },
+      "history_h2_uncovered": {
+        "entities": 40,
+        "A_errors": 0,
+        "B_errors": 3,
+        "fixed": 0,
+        "new": 3
+      },
+      "no_prompt_first_segment": {
+        "entities": 647,
+        "A_errors": 73,
+        "B_errors": 73,
+        "fixed": 0,
+        "new": 0
+      },
+      "first_segment_output_differences": 9,
+      "new_error_categories": {
+        "correct_in_prompt": 5,
+        "correct_absent": 56,
+        "lure": 36,
+        "lure_and_correct_present": 3,
+        "lure_repeats_same_entity_previous_error": 12,
+        "lure_morphology_only": 9
+      }
+    }
+  }
+}
