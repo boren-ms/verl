@@ -89,9 +89,19 @@ def test_stratified_plan_keeps_sentence_groups(meta):
 
 
 def test_stratified_noise_offset_diagnostic(meta):
-    planned = sample_stratified_plan(meta, 3, {row["noise_uid"] for row in meta}, keep_noise_uid=True)
+    noise_uids = {row["noise_uid"] for row in meta}
+    planned = sample_stratified_plan(meta, 3, noise_uids, keep_noise_uid=True)
+    randomized = sample_stratified_plan(meta, 3, noise_uids)
     assert [row["noise_uid"] for row in planned] == [row["noise_uid"] for row in meta]
     assert all("noise_crop_seed" in row for row in planned)
+    for diagnostic, original in zip(planned, randomized, strict=True):
+        assert {key: value for key, value in diagnostic.items() if key != "noise_uid"} == {
+            key: value for key, value in original.items() if key != "noise_uid"
+        }
+
+
+def test_noise_source_wham_filename():
+    assert noise_source("file226_033600000_loc07_day1") == "WHAM"
 
 
 def test_stratified_missing_noise_pool_rejected(meta):

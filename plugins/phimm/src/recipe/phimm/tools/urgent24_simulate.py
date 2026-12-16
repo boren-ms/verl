@@ -126,7 +126,7 @@ def noise_source(uid):
     if uid.startswith("tut_urban_acoustic_scenes_2018_eval_"):
         return "TUT"
     if re.fullmatch(r"file\d+_.*", uid):
-        return "QUT"
+        return "WHAM"
     if re.fullmatch(r".+_ch\d+", uid):
         return "DEMAND"
     return uid.split("_", 1)[0]
@@ -169,7 +169,8 @@ def sample_stratified_plan(rows, seed, noise_uids, keep_noise_uid=False):
         candidates = noise_pools[noise_source(original["noise_uid"])]
         if not candidates or original["noise_uid"] not in noise_uids:
             raise ValueError(f"Missing noise source pool: {original['noise_uid']}")
-        row["noise_uid"] = original["noise_uid"] if keep_noise_uid else str(rng.choice(candidates))
+        sampled_noise_uid = str(rng.choice(candidates))
+        row["noise_uid"] = original["noise_uid"] if keep_noise_uid else sampled_noise_uid
         row["reference_rir_uid"] = original["rir_uid"]
         if original["rir_uid"] != "none":
             row["rir_uid"] = str(rng.choice(sorted(rir_pools[rir_source(original["rir_uid"])])))
