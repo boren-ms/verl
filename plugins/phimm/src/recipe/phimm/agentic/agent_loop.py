@@ -18,6 +18,7 @@ from recipe.phimm.agentic.context_prompt import (
 from recipe.phimm.agentic.details import expand_segments, validation_detail
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
+from recipe.phimm.agentic.segment_cf import cf_beta, counterfactual_scores
 from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutput, DictConfigWrap, register
@@ -172,6 +173,7 @@ class ASRAgentLoop(AgentLoopBase):
         return prompts
 
     async def greedy_baseline(self, row):
+        beta = cf_beta(self.config)
         params = dict(temperature=0.0, top_p=1.0, top_k=-1, logprobs=False)
         rows = expand_segments(row)
         # validate=True selects greedy decoding limits. This is still a
@@ -185,9 +187,12 @@ class ASRAgentLoop(AgentLoopBase):
         info.pop("greedy_reward", None)
         info["greedy_hyp"] = text
         result = await asyncio.to_thread(score_response, self.config, row, texts, extra_info=info)
+        if beta is not None and len(rows) > 1:
+            result["segcf_greedy_texts"] = texts
         return text, result
 
     async def run(self, sampling_params, **kwargs):
+        beta = cf_beta(self.config)
         validate = kwargs["asr_validate"]
         rows = expand_segments(kwargs, kwargs["asr_segments"])
         outputs, texts = await self.generate_segments(
@@ -234,9 +239,37 @@ class ASRAgentLoop(AgentLoopBase):
             return output
         # Main's multi-output contract keeps independent prompts/features under
         # uid_session_segment, and applies the same outcome reward to every segment.
+        counterfactual = None
+        if beta is not None and len(outputs) > 1:
+            greedy = info.get("greedy_reward") or {}
+            if "segcf_greedy_texts" not in greedy:
+                raise ValueError("Counterfactual credit requires the greedy baseline's raw segment responses")
+
+            def score(texts):
+                return score_response(self.config, score_row, texts, extra_info=info)["score"]
+
+            counterfactual = await asyncio.to_thread(
+                counterfactual_scores, score, texts, greedy["segcf_greedy_texts"], reward=result["score"]
+            )
         for index, output in enumerate(outputs):
             output.reward_score = float(result["score"])
             output.extra_fields["reward_extra_info"] = reward_info
+            if counterfactual is not None:
+                delta = counterfactual["d"][index]
+                output.reward_score += beta * delta
+                extra = {**reward_info, "segcf_d": delta, "segcf_reward": output.reward_score}
+                if index == 0:
+                    extra.update(
+                        segcf_K=len(outputs),
+                        segcf_R_greedy=counterfactual["R_greedy"],
+                        segcf_gap=counterfactual["gap"],
+                        segcf_sum_d=counterfactual["sum_d"],
+                        segcf_interaction=counterfactual["interaction"],
+                        segcf_abs_interaction=abs(counterfactual["interaction"]),
+                        segcf_extra_score_calls=counterfactual["score_calls"],
+                        segcf_extra_seconds=counterfactual["seconds"],
+                    )
+                output.extra_fields["reward_extra_info"] = extra
             output.extra_fields["asr_segment_index"] = index
             output.extra_fields["asr_num_segments"] = len(outputs)
         return outputs if len(outputs) > 1 else outputs[0]

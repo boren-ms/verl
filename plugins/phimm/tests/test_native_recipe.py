@@ -24,6 +24,44 @@ def compose_recipe():
     return load
 
 
+@pytest.mark.parametrize("no_context", [False, True])
+def test_segcf_recipes_only_change_credit_context_budget_and_topology(compose_recipe, no_context):
+    from recipe.phimm.agentic.context_prompt import context_options, context_source
+
+    name = "remax_2611s3a_org_sc23_v2d_eurs"
+    baseline = compose_recipe(kind="earnings/prompt_ctx", name=name)
+    candidate = compose_recipe(kind="earnings/prompt_ctx", name=name + "_segcf" + ("_noctx" if no_context else ""))
+    expected = OmegaConf.merge(
+        baseline,
+        {
+            "asr": {"segment_cf": {"enable": True, "beta": 0.5}, "expected_training_steps": 1367},
+            "trainer": {
+                "total_epochs": 1,
+                "total_training_steps": 1367,
+                "nnodes": 1,
+                "experiment_name": candidate.trainer.experiment_name,
+            },
+        },
+    )
+    if no_context:
+        expected.asr.context_aware.training_source = "none"
+    assert OmegaConf.to_container(candidate, resolve=True) == OmegaConf.to_container(expected, resolve=True)
+    assert candidate.data.train_batch_size == baseline.data.train_batch_size == 128
+    assert candidate.trainer.n_gpus_per_node == 8
+    assert candidate.actor_rollout_ref.actor.optim.lr == 2.4e-6
+    assert candidate.actor_rollout_ref.actor.optim.lr_scheduler_type == "constant"
+    context = context_options(candidate.asr)
+    assert context_source(context, training=False, global_steps=0) == "generated"
+    assert context_source(context, training=True, global_steps=0) == ("none" if no_context else "generated")
+
+
+def test_counterfactual_credit_has_native_overrides_and_defaults_off(compose_recipe):
+    assert compose_recipe().asr.segment_cf.enable is False
+    config = compose_recipe(overrides=["asr.segment_cf.enable=true", "asr.segment_cf.beta=0.25"])
+    assert config.asr.segment_cf.enable is True
+    assert config.asr.segment_cf.beta == 0.25
+
+
 @pytest.mark.parametrize("mode", ["text", "bias"])
 @pytest.mark.parametrize("window", [1, 3, 1000])
 def test_context_response_window_supports_native_overrides(compose_recipe, mode, window):

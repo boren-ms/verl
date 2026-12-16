@@ -28,6 +28,8 @@ validation limits. Historical reproduction reports remain unchanged.
 See [REFERENCE_CONTEXT.md](REFERENCE_CONTEXT.md) for parallel segment rollout
 with fixed preceding-reference context and its offline data preparation.
 
+反事实逐段奖励（默认关闭）、A1/N1 示例配置和 CPU 测试说明见 [SEGMENT_CREDIT.md](SEGMENT_CREDIT.md)。
+
 Install into the existing GPU environment without replacing its dependencies:
 
 ```bash

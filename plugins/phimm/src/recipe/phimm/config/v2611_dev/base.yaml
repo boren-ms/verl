@@ -247,6 +247,9 @@ reward_map:
   hiin_dictation_dtest_l_d_fy23q2_hi_in_dtest: val_inhouse_all
 
 asr:
+  segment_cf:
+    enable: false
+    beta: 0.5
   validation_baseline:
     suites:
       agent:
