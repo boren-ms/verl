@@ -181,8 +181,8 @@ class ContextPrompt:
         if not isinstance(max_terms, int) or isinstance(max_terms, bool) or (max_terms != -1 and max_terms < 1):
             raise ValueError("asr.context_aware.max_terms must be -1 or a positive integer")
         self.mode = mode
-        if bias_selector not in {"r4", "r6"}:
-            raise ValueError("asr.context_aware.bias_selector must be r4 or r6")
+        if bias_selector not in {"r4", "r4p1", "r4p2", "r4p3", "r4w40", "r4w45", "r6", "r6w40", "r6w45"}:
+            raise ValueError("asr.context_aware.bias_selector must be r4, r4p1/2/3, r4w40/45, r6 or r6w40/45")
         self.tokenizer = tokenizer
         self.selector = None
         if mode == "bias":

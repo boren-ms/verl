@@ -1,0 +1,19 @@
+test_alias_removal (test_filters.FilterTests.test_alias_removal) ... ok
+test_conflict_and_majority (test_filters.FilterTests.test_conflict_and_majority) ... ok
+test_current_only_does_not_vote (test_filters.FilterTests.test_current_only_does_not_vote) ... ok
+test_induced_components (test_filters.FilterTests.test_induced_components) ... ok
+test_ngram_no_cross_segments (test_filters.FilterTests.test_ngram_no_cross_segments) ... ok
+test_r4plus_general_rules (test_filters.FilterTests.test_r4plus_general_rules) ... ok
+test_r4plus_lowercase_link_rejected (test_filters.FilterTests.test_r4plus_lowercase_link_rejected) ... ok
+test_r6_word_source (test_filters.FilterTests.test_r6_word_source) ... ok
+test_soundex (test_filters.FilterTests.test_soundex) ... ok
+test_spelling_distance (test_filters.FilterTests.test_spelling_distance) ... ok
+test_strict_phrase (test_filters.FilterTests.test_strict_phrase) ... ok
+test_vote_tie_and_zero (test_filters.FilterTests.test_vote_tie_and_zero) ... ok
+test_word_selector_words_only_and_recency (test_filters.FilterTests.test_word_selector_words_only_and_recency) ... ok
+test_word_threshold_and_coverage (test_filters.FilterTests.test_word_threshold_and_coverage) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 1.675s
+
+OK

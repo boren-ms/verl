@@ -1,0 +1,1676 @@
+{
+  "rows": [
+    {
+      "label": "A",
+      "rule": "r4",
+      "covered": 54,
+      "covered_by": {
+        "medical": 30,
+        "shiproom": 5,
+        "banking": 3,
+        "meetings": 6,
+        "product": 10
+      },
+      "covered_iii": 52,
+      "covered_iii_by": {
+        "shiproom": 5,
+        "medical": 28,
+        "banking": 3,
+        "product": 10,
+        "meetings": 6
+      },
+      "covered_ii": 2,
+      "covered_ii_by": {
+        "medical": 2,
+        "shiproom": 0,
+        "banking": 0,
+        "meetings": 0,
+        "product": 0
+      },
+      "wrong_ii": 55,
+      "wrong_ii_by": {
+        "medical": 27,
+        "shiproom": 2,
+        "banking": 9,
+        "meetings": 16,
+        "product": 1
+      },
+      "wrong_ii_history": 77,
+      "wrong_ii_history_by": {
+        "medical": 34,
+        "shiproom": 4,
+        "banking": 16,
+        "meetings": 18,
+        "product": 5
+      },
+      "kept_fixes": 32,
+      "kept_fixes_by": {
+        "medical": 13,
+        "shiproom": 5,
+        "banking": 3,
+        "product": 6,
+        "meetings": 5
+      },
+      "removed_lures": 3,
+      "removed_lures_by": {
+        "banking": 2,
+        "medical": 1,
+        "product": 0,
+        "shiproom": 0,
+        "meetings": 0
+      },
+      "mean_raw_terms": 119.75469272306505,
+      "max_raw_terms": 451,
+      "mean_raw_tokens": 513.1051684237593,
+      "max_raw_tokens": 1879,
+      "mean_full_tokens": 530.0730264849576,
+      "max_full_tokens": 1896,
+      "mean_fitted_terms": 119.75469272306505,
+      "max_fitted_terms": 451,
+      "mean_fitted_tokens": 513.1051684237593,
+      "max_fitted_tokens": 1879,
+      "fitted_iii": 52,
+      "fitted_covered": 54,
+      "over4096": 0,
+      "over1000": 0,
+      "fitted_drops": 0,
+      "all_history": {
+        "opportunities": 2718,
+        "covered": 1295
+      },
+      "estimate": {
+        "equal": 22.341683201883146,
+        "weighted": 8.74883504193849,
+        "errors": {
+          "banking": 140,
+          "medical": 387,
+          "shiproom": 89,
+          "product": 52,
+          "meetings": 83
+        }
+      },
+      "coverage_ceiling": {
+        "equal": 20.57227533897185,
+        "weighted": 7.945013979496738,
+        "errors": {
+          "banking": 128,
+          "medical": 347,
+          "shiproom": 83,
+          "product": 47,
+          "meetings": 77
+        }
+      },
+      "token_cut_segments": 0,
+      "token_cut_terms": 0,
+      "cap_cut_terms": 0
+    },
+    {
+      "label": "A",
+      "rule": "r4p1",
+      "covered": 63,
+      "covered_by": {
+        "medical": 36,
+        "shiproom": 5,
+        "banking": 6,
+        "meetings": 6,
+        "product": 10
+      },
+      "covered_iii": 61,
+      "covered_iii_by": {
+        "shiproom": 5,
+        "medical": 34,
+        "banking": 6,
+        "product": 10,
+        "meetings": 6
+      },
+      "covered_ii": 2,
+      "covered_ii_by": {
+        "medical": 2,
+        "shiproom": 0,
+        "banking": 0,
+        "meetings": 0,
+        "product": 0
+      },
+      "wrong_ii": 57,
+      "wrong_ii_by": {
+        "medical": 28,
+        "shiproom": 2,
+        "banking": 10,
+        "meetings": 16,
+        "product": 1
+      },
+      "wrong_ii_history": 79,
+      "wrong_ii_history_by": {
+        "medical": 35,
+        "shiproom": 4,
+        "banking": 17,
+        "meetings": 18,
+        "product": 5
+      },
+      "kept_fixes": 32,
+      "kept_fixes_by": {
+        "medical": 13,
+        "shiproom": 5,
+        "banking": 3,
+        "product": 6,
+        "meetings": 5
+      },
+      "removed_lures": 3,
+      "removed_lures_by": {
+        "banking": 2,
+        "medical": 1,
+        "product": 0,
+        "shiproom": 0,
+        "meetings": 0
+      },
+      "mean_raw_terms": 291.709951144253,
+      "max_raw_terms": 1247,
+      "mean_raw_tokens": 1330.7780920545126,
+      "max_raw_tokens": 5549,
+      "mean_full_tokens": 1347.745950115711,
+      "max_full_tokens": 5566,
+      "mean_fitted_terms": 285.8719465158138,
+      "max_fitted_terms": 962,
+      "mean_fitted_tokens": 1304.160966829519,
+      "max_fitted_tokens": 4096,
+      "fitted_iii": 61,
+      "fitted_covered": 63,
+      "over4096": 167,
+      "over1000": 114,
+      "fitted_drops": 22704,
+      "all_history": {
+        "opportunities": 2718,
+        "covered": 1775
+      },
+      "estimate": {
+        "equal": 22.341683201883146,
+        "weighted": 8.74883504193849,
+        "errors": {
+          "banking": 140,
+          "medical": 387,
+          "shiproom": 89,
+          "product": 52,
+          "meetings": 83
+        }
+      },
+      "coverage_ceiling": {
+        "equal": 20.51934386811739,
+        "weighted": 7.840167753960857,
+        "errors": {
+          "banking": 125,
+          "medical": 341,
+          "shiproom": 83,
+          "product": 47,
+          "meetings": 77
+        }
+      },
+      "token_cut_segments": 167,
+      "token_cut_terms": 12421,
+      "cap_cut_terms": 10283
+    },
+    {
+      "label": "A",
+      "rule": "r4p2",
+      "covered": 64,
+      "covered_by": {
+        "medical": 37,
+        "shiproom": 5,
+        "banking": 6,
+        "meetings": 6,
+        "product": 10
+      },
+      "covered_iii": 62,
+      "covered_iii_by": {
+        "shiproom": 5,
+        "medical": 35,
+        "banking": 6,
+        "product": 10,
+        "meetings": 6
+      },
+      "covered_ii": 2,
+      "covered_ii_by": {
+        "medical": 2,
+        "shiproom": 0,
+        "banking": 0,
+        "meetings": 0,
+        "product": 0
+      },
+      "wrong_ii": 57,
+      "wrong_ii_by": {
+        "medical": 28,
+        "shiproom": 2,
+        "banking": 10,
+        "meetings": 16,
+        "product": 1
+      },
+      "wrong_ii_history": 79,
+      "wrong_ii_history_by": {
+        "medical": 35,
+        "shiproom": 4,
+        "banking": 17,
+        "meetings": 18,
+        "product": 5
+      },
+      "kept_fixes": 32,
+      "kept_fixes_by": {
+        "medical": 13,
+        "shiproom": 5,
+        "banking": 3,
+        "product": 6,
+        "meetings": 5
+      },
+      "removed_lures": 3,
+      "removed_lures_by": {
+        "banking": 2,
+        "medical": 1,
+        "product": 0,
+        "shiproom": 0,
+        "meetings": 0
+      },
+      "mean_raw_terms": 304.452815633839,
+      "max_raw_terms": 1296,
+      "mean_raw_tokens": 1378.601182823348,
+      "max_raw_tokens": 5724,
+      "mean_full_tokens": 1395.5690408845462,
+      "max_full_tokens": 5741,
+      "mean_fitted_terms": 297.04165595268705,
+      "max_fitted_terms": 970,
+      "mean_fitted_tokens": 1345.1979943430188,
+      "max_fitted_tokens": 4096,
+      "fitted_iii": 62,
+      "fitted_covered": 64,
+      "over4096": 194,
+      "over1000": 142,
+      "fitted_drops": 28822,
+      "all_history": {
+        "opportunities": 2718,
+        "covered": 1914
+      },
+      "estimate": {
+        "equal": 22.341683201883146,
+        "weighted": 8.74883504193849,
+        "errors": {
+          "banking": 140,
+          "medical": 387,
+          "shiproom": 89,
+          "product": 52,
+          "meetings": 83
+        }
+      },
+      "coverage_ceiling": {
+        "equal": 20.516004412448662,
+        "weighted": 7.82851817334576,
+        "errors": {
+          "banking": 125,
+          "medical": 340,
+          "shiproom": 83,
+          "product": 47,
+          "meetings": 77
+        }
+      },
+      "token_cut_segments": 194,
+      "token_cut_terms": 13121,
+      "cap_cut_terms": 15701
+    },
+    {
+      "label": "A",
+      "rule": "r4p3",
+      "covered": 68,
+      "covered_by": {
+        "medical": 41,
+        "shiproom": 5,
+        "banking": 6,
+        "meetings": 6,
+        "product": 10
+      },
+      "covered_iii": 66,
+      "covered_iii_by": {
+        "shiproom": 5,
+        "medical": 39,
+        "banking": 6,
+        "product": 10,
+        "meetings": 6
+      },
+      "covered_ii": 2,
+      "covered_ii_by": {
+        "medical": 2,
+        "shiproom": 0,
+        "banking": 0,
+        "meetings": 0,
+        "product": 0
+      },
+      "wrong_ii": 57,
+      "wrong_ii_by": {
+        "medical": 28,
+        "shiproom": 2,
+        "banking": 10,
+        "meetings": 16,
+        "product": 1
+      },
+      "wrong_ii_history": 79,
+      "wrong_ii_history_by": {
+        "medical": 35,
+        "shiproom": 4,
+        "banking": 17,
+        "meetings": 18,
+        "product": 5
+      },
+      "kept_fixes": 32,
+      "kept_fixes_by": {
+        "medical": 13,
+        "shiproom": 5,
+        "banking": 3,
+        "product": 6,
+        "meetings": 5
+      },
+      "removed_lures": 3,
+      "removed_lures_by": {
+        "banking": 2,
+        "medical": 1,
+        "product": 0,
+        "shiproom": 0,
+        "meetings": 0
+      },
+      "mean_raw_terms": 379.9048598611468,
+      "max_raw_terms": 1671,
+      "mean_raw_tokens": 1752.9681151967086,
+      "max_raw_tokens": 7584,
+      "mean_full_tokens": 1769.9359732579069,
+      "max_full_tokens": 7601,
+      "mean_fitted_terms": 347.9449730007714,
+      "max_fitted_terms": 953,
+      "mean_fitted_tokens": 1605.8989457444072,
+      "max_fitted_tokens": 4096,
+      "fitted_iii": 66,
+      "fitted_covered": 68,
+      "over4096": 446,
+      "over1000": 352,
+      "fitted_drops": 124292,
+      "all_history": {
+        "opportunities": 2718,
+        "covered": 2111
+      },
+      "estimate": {
+        "equal": 22.341683201883146,
+        "weighted": 8.74883504193849,
+        "errors": {
+          "banking": 140,
+          "medical": 387,
+          "shiproom": 89,
+          "product": 52,
+          "meetings": 83
+        }
+      },
+      "coverage_ceiling": {
+        "equal": 20.502646589773757,
+        "weighted": 7.781919850885368,
+        "errors": {
+          "banking": 125,
+          "medical": 336,
+          "shiproom": 83,
+          "product": 47,
+          "meetings": 77
+        }
+      },
+      "token_cut_segments": 446,
+      "token_cut_terms": 37280,
+      "cap_cut_terms": 87012
+    },
+    {
+      "label": "A",
+      "rule": "r6",
+      "covered": 75,
+      "covered_by": {
+        "medical": 48,
+        "shiproom": 5,
+        "banking": 6,
+        "meetings": 6,
+        "product": 10
+      },
+      "covered_iii": 73,
+      "covered_iii_by": {
+        "shiproom": 5,
+        "medical": 46,
+        "banking": 6,
+        "product": 10,
+        "meetings": 6
+      },
+      "covered_ii": 2,
+      "covered_ii_by": {
+        "medical": 2,
+        "shiproom": 0,
+        "banking": 0,
+        "meetings": 0,
+        "product": 0
+      },
+      "wrong_ii": 60,
+      "wrong_ii_by": {
+        "medical": 30,
+        "shiproom": 2,
+        "banking": 10,
+        "meetings": 16,
+        "product": 2
+      },
+      "wrong_ii_history": 82,
+      "wrong_ii_history_by": {
+        "medical": 37,
+        "shiproom": 4,
+        "banking": 18,
+        "meetings": 18,
+        "product": 5
+      },
+      "kept_fixes": 32,
+      "kept_fixes_by": {
+        "medical": 13,
+        "shiproom": 5,
+        "banking": 3,
+        "product": 6,
+        "meetings": 5
+      },
+      "removed_lures": 2,
+      "removed_lures_by": {
+        "banking": 1,
+        "medical": 1,
+        "product": 0,
+        "shiproom": 0,
+        "meetings": 0
+      },
+      "mean_raw_terms": 659.5746978657753,
+      "max_raw_terms": 2622,
+      "mean_raw_tokens": 2930.148367189509,
+      "max_raw_tokens": 11942,
+      "mean_full_tokens": 2947.116225250707,
+      "max_full_tokens": 11959,
+      "mean_fitted_terms": 512.3638467472358,
+      "max_fitted_terms": 1000,
+      "mean_fitted_tokens": 2243.5417845204424,
+      "max_fitted_tokens": 4096,
+      "fitted_iii": 71,
+      "fitted_covered": 73,
+      "over4096": 1035,
+      "over1000": 941,
+      "fitted_drops": 572503,
+      "all_history": {
+        "opportunities": 2718,
+        "covered": 2642
+      },
+      "estimate": {
+        "equal": 22.35264811416385,
+        "weighted": 8.760484622553587,
+        "errors": {
+          "banking": 141,
+          "medical": 387,
+          "shiproom": 89,
+          "product": 52,
+          "meetings": 83
+        }
+      },
+      "coverage_ceiling": {
+        "equal": 20.479270400092677,
+        "weighted": 7.700372786579683,
+        "errors": {
+          "banking": 125,
+          "medical": 329,
+          "shiproom": 83,
+          "product": 47,
+          "meetings": 77
+        }
+      },
+      "token_cut_segments": 1016,
+      "token_cut_terms": 59630,
+      "cap_cut_terms": 512873
+    },
+    {
+      "label": "A",
+      "rule": "r4p1+F3k2",
+      "covered": 59,
+      "covered_by": {
+        "medical": 32,
+        "shiproom": 5,
+        "banking": 6,
+        "meetings": 6,
+        "product": 10
+      },
+      "covered_iii": 57,
+      "covered_iii_by": {
+        "shiproom": 5,
+        "medical": 30,
+        "banking": 6,
+        "product": 10,
+        "meetings": 6
+      },
+      "covered_ii": 2,
+      "covered_ii_by": {
+        "medical": 2,
+        "shiproom": 0,
+        "banking": 0,
+        "meetings": 0,
+        "product": 0
+      },
+      "wrong_ii": 55,
+      "wrong_ii_by": {
+        "medical": 27,
+        "shiproom": 2,
+        "banking": 9,
+        "meetings": 16,
+        "product": 1
+      },
+      "wrong_ii_history": 72,
+      "wrong_ii_history_by": {
+        "medical": 31,
+        "shiproom": 4,
+        "banking": 17,
+        "meetings": 18,
+        "product": 2
+      },
+      "kept_fixes": 32,
+      "kept_fixes_by": {
+        "medical": 13,
+        "shiproom": 5,
+        "banking": 3,
+        "product": 6,
+        "meetings": 5
+      },
+      "removed_lures": 3,
+      "removed_lures_by": {
+        "banking": 2,
+        "medical": 1,
+        "product": 0,
+        "shiproom": 0,
+        "meetings": 0
+      },
+      "mean_raw_terms": 285.02931344818717,
+      "max_raw_terms": 1211,
+      "mean_raw_tokens": 1296.4265878117767,
+      "max_raw_tokens": 5337,
+      "mean_full_tokens": 1313.394445872975,
+      "max_full_tokens": 5354,
+      "mean_fitted_terms": 280.6932373360761,
+      "max_fitted_terms": 963,
+      "mean_fitted_tokens": 1276.5687837490357,
+      "max_fitted_tokens": 4096,
+      "fitted_iii": 57,
+      "fitted_covered": 59,
+      "over4096": 150,
+      "over1000": 93,
+      "fitted_drops": 16863,
+      "all_history": {
+        "opportunities": 2718,
+        "covered": 1765
+      },
+      "estimate": {
+        "equal": 22.341683201883146,
+        "weighted": 8.74883504193849,
+        "errors": {
+          "banking": 140,
+          "medical": 387,
+          "shiproom": 89,
+          "product": 52,
+          "meetings": 83
+        }
+      },
+      "coverage_ceiling": {
+        "equal": 20.53270169079229,
+        "weighted": 7.886766076421249,
+        "errors": {
+          "banking": 125,
+          "medical": 345,
+          "shiproom": 83,
+          "product": 47,
+          "meetings": 77
+        }
+      },
+      "token_cut_segments": 150,
+      "token_cut_terms": 9964,
+      "cap_cut_terms": 6899
+    },
+    {
+      "label": "A",
+      "rule": "r4p2+F3k2",
+      "covered": 60,
+      "covered_by": {
+        "medical": 33,
+        "shiproom": 5,
+        "banking": 6,
+        "meetings": 6,
+        "product": 10
+      },
+      "covered_iii": 58,
+      "covered_iii_by": {
+        "shiproom": 5,
+        "medical": 31,
+        "banking": 6,
+        "product": 10,
+        "meetings": 6
+      },
+      "covered_ii": 2,
+      "covered_ii_by": {
+        "medical": 2,
+        "shiproom": 0,
+        "banking": 0,
+        "meetings": 0,
+        "product": 0
+      },
+      "wrong_ii": 55,
+      "wrong_ii_by": {
+        "medical": 27,
+        "shiproom": 2,
+        "banking": 9,
+        "meetings": 16,
+        "product": 1
+      },
+      "wrong_ii_history": 72,
+      "wrong_ii_history_by": {
+        "medical": 31,
+        "shiproom": 4,
+        "banking": 17,
+        "meetings": 18,
+        "product": 2
+      },
+      "kept_fixes": 32,
+      "kept_fixes_by": {
+        "medical": 13,
+        "shiproom": 5,
+        "banking": 3,
+        "product": 6,
+        "meetings": 5
+      },
+      "removed_lures": 3,
+      "removed_lures_by": {
+        "banking": 2,
+        "medical": 1,
+        "product": 0,
+        "shiproom": 0,
+        "meetings": 0
+      },
+      "mean_raw_terms": 297.68629467729494,
+      "max_raw_terms": 1259,
+      "mean_raw_tokens": 1343.895088711751,
+      "max_raw_tokens": 5508,
+      "mean_full_tokens": 1360.8629467729493,
+      "max_full_tokens": 5525,
+      "mean_fitted_terms": 291.970172280792,
+      "max_fitted_terms": 971,
+      "mean_fitted_tokens": 1318.0393417330934,
+      "max_fitted_tokens": 4096,
+      "fitted_iii": 58,
+      "fitted_covered": 60,
+      "over4096": 170,
+      "over1000": 123,
+      "fitted_drops": 22230,
+      "all_history": {
+        "opportunities": 2718,
+        "covered": 1904
+      },
+      "estimate": {
+        "equal": 22.341683201883146,
+        "weighted": 8.74883504193849,
+        "errors": {
+          "banking": 140,
+          "medical": 387,
+          "shiproom": 89,
+          "product": 52,
+          "meetings": 83
+        }
+      },
+      "coverage_ceiling": {
+        "equal": 20.529362235123564,
+        "weighted": 7.875116495806151,
+        "errors": {
+          "banking": 125,
+          "medical": 344,
+          "shiproom": 83,
+          "product": 47,
+          "meetings": 77
+        }
+      },
+      "token_cut_segments": 170,
+      "token_cut_terms": 10811,
+      "cap_cut_terms": 11419
+    },
+    {
+      "label": "A",
+      "rule": "r4p3+F3k2",
+      "covered": 64,
+      "covered_by": {
+        "medical": 37,
+        "shiproom": 5,
+        "banking": 6,
+        "meetings": 6,
+        "product": 10
+      },
+      "covered_iii": 62,
+      "covered_iii_by": {
+        "shiproom": 5,
+        "medical": 35,
+        "banking": 6,
+        "product": 10,
+        "meetings": 6
+      },
+      "covered_ii": 2,
+      "covered_ii_by": {
+        "medical": 2,
+        "shiproom": 0,
+        "banking": 0,
+        "meetings": 0,
+        "product": 0
+      },
+      "wrong_ii": 55,
+      "wrong_ii_by": {
+        "medical": 27,
+        "shiproom": 2,
+        "banking": 9,
+        "meetings": 16,
+        "product": 1
+      },
+      "wrong_ii_history": 72,
+      "wrong_ii_history_by": {
+        "medical": 31,
+        "shiproom": 4,
+        "banking": 17,
+        "meetings": 18,
+        "product": 2
+      },
+      "kept_fixes": 32,
+      "kept_fixes_by": {
+        "medical": 13,
+        "shiproom": 5,
+        "banking": 3,
+        "product": 6,
+        "meetings": 5
+      },
+      "removed_lures": 3,
+      "removed_lures_by": {
+        "banking": 2,
+        "medical": 1,
+        "product": 0,
+        "shiproom": 0,
+        "meetings": 0
+      },
+      "mean_raw_terms": 372.0943687323219,
+      "max_raw_terms": 1627,
+      "mean_raw_tokens": 1712.0071997942916,
+      "max_raw_tokens": 7322,
+      "mean_full_tokens": 1728.97505785549,
+      "max_full_tokens": 7339,
+      "mean_fitted_terms": 343.83363332476216,
+      "max_fitted_terms": 955,
+      "mean_fitted_tokens": 1581.9246592954487,
+      "max_fitted_tokens": 4096,
+      "fitted_iii": 62,
+      "fitted_covered": 64,
+      "over4096": 427,
+      "over1000": 328,
+      "fitted_drops": 109906,
+      "all_history": {
+        "opportunities": 2718,
+        "covered": 2101
+      },
+      "estimate": {
+        "equal": 22.341683201883146,
+        "weighted": 8.74883504193849,
+        "errors": {
+          "banking": 140,
+          "medical": 387,
+          "shiproom": 89,
+          "product": 52,
+          "meetings": 83
+        }
+      },
+      "coverage_ceiling": {
+        "equal": 20.516004412448662,
+        "weighted": 7.82851817334576,
+        "errors": {
+          "banking": 125,
+          "medical": 340,
+          "shiproom": 83,
+          "product": 47,
+          "meetings": 77
+        }
+      },
+      "token_cut_segments": 427,
+      "token_cut_terms": 33601,
+      "cap_cut_terms": 76305
+    },
+    {
+      "label": "B2",
+      "rule": "r4",
+      "covered": 51,
+      "covered_by": {
+        "medical": 27,
+        "banking": 3,
+        "shiproom": 5,
+        "meetings": 6,
+        "product": 10
+      },
+      "covered_iii": 48,
+      "covered_iii_by": {
+        "banking": 3,
+        "medical": 24,
+        "shiproom": 5,
+        "product": 10,
+        "meetings": 6
+      },
+      "covered_ii": 3,
+      "covered_ii_by": {
+        "medical": 3,
+        "banking": 0,
+        "meetings": 0,
+        "shiproom": 0,
+        "product": 0
+      },
+      "wrong_ii": 71,
+      "wrong_ii_by": {
+        "medical": 32,
+        "banking": 15,
+        "meetings": 16,
+        "shiproom": 5,
+        "product": 3
+      },
+      "wrong_ii_history": 75,
+      "wrong_ii_history_by": {
+        "medical": 31,
+        "banking": 17,
+        "meetings": 18,
+        "shiproom": 4,
+        "product": 5
+      },
+      "kept_fixes": 34,
+      "kept_fixes_by": {
+        "medical": 14,
+        "banking": 3,
+        "shiproom": 6,
+        "product": 6,
+        "meetings": 5
+      },
+      "removed_lures": 0,
+      "removed_lures_by": {
+        "banking": 0,
+        "medical": 0,
+        "shiproom": 0,
+        "meetings": 0,
+        "product": 0
+      },
+      "mean_raw_terms": 120.04448444330161,
+      "max_raw_terms": 459,
+      "mean_raw_tokens": 514.6461815376704,
+      "max_raw_tokens": 1900,
+      "mean_full_tokens": 531.6140395988687,
+      "max_full_tokens": 1917,
+      "mean_fitted_terms": 120.04448444330161,
+      "max_fitted_terms": 459,
+      "mean_fitted_tokens": 514.6461815376704,
+      "max_fitted_tokens": 1900,
+      "fitted_iii": 48,
+      "fitted_covered": 51,
+      "over4096": 0,
+      "over1000": 0,
+      "fitted_drops": 0,
+      "all_history": {
+        "opportunities": 2710,
+        "covered": 1307
+      },
+      "estimate": {
+        "equal": 22.256086144724115,
+        "weighted": 8.760484622553587,
+        "errors": {
+          "banking": 142,
+          "medical": 387,
+          "shiproom": 88,
+          "product": 52,
+          "meetings": 83
+        }
+      },
+      "coverage_ceiling": {
+        "equal": 20.582293705978024,
+        "weighted": 7.979962721342032,
+        "errors": {
+          "banking": 128,
+          "medical": 350,
+          "shiproom": 83,
+          "product": 47,
+          "meetings": 77
+        }
+      },
+      "token_cut_segments": 0,
+      "token_cut_terms": 0,
+      "cap_cut_terms": 0
+    },
+    {
+      "label": "B2",
+      "rule": "r4p1",
+      "covered": 60,
+      "covered_by": {
+        "medical": 33,
+        "banking": 6,
+        "shiproom": 5,
+        "meetings": 6,
+        "product": 10
+      },
+      "covered_iii": 57,
+      "covered_iii_by": {
+        "banking": 6,
+        "medical": 30,
+        "shiproom": 5,
+        "product": 10,
+        "meetings": 6
+      },
+      "covered_ii": 3,
+      "covered_ii_by": {
+        "medical": 3,
+        "banking": 0,
+        "meetings": 0,
+        "shiproom": 0,
+        "product": 0
+      },
+      "wrong_ii": 72,
+      "wrong_ii_by": {
+        "medical": 32,
+        "banking": 16,
+        "meetings": 16,
+        "shiproom": 5,
+        "product": 3
+      },
+      "wrong_ii_history": 77,
+      "wrong_ii_history_by": {
+        "medical": 32,
+        "banking": 18,
+        "meetings": 18,
+        "shiproom": 4,
+        "product": 5
+      },
+      "kept_fixes": 34,
+      "kept_fixes_by": {
+        "medical": 14,
+        "banking": 3,
+        "shiproom": 6,
+        "product": 6,
+        "meetings": 5
+      },
+      "removed_lures": 0,
+      "removed_lures_by": {
+        "banking": 0,
+        "medical": 0,
+        "shiproom": 0,
+        "meetings": 0,
+        "product": 0
+      },
+      "mean_raw_terms": 291.022370789406,
+      "max_raw_terms": 1257,
+      "mean_raw_tokens": 1331.212393931602,
+      "max_raw_tokens": 5633,
+      "mean_full_tokens": 1348.1802519928,
+      "max_full_tokens": 5650,
+      "mean_fitted_terms": 285.1676523527899,
+      "max_fitted_terms": 960,
+      "mean_fitted_tokens": 1304.5932116225251,
+      "max_fitted_tokens": 4096,
+      "fitted_iii": 57,
+      "fitted_covered": 60,
+      "over4096": 167,
+      "over1000": 109,
+      "fitted_drops": 22769,
+      "all_history": {
+        "opportunities": 2710,
+        "covered": 1783
+      },
+      "estimate": {
+        "equal": 22.256086144724115,
+        "weighted": 8.760484622553587,
+        "errors": {
+          "banking": 142,
+          "medical": 387,
+          "shiproom": 88,
+          "product": 52,
+          "meetings": 83
+        }
+      },
+      "coverage_ceiling": {
+        "equal": 20.529362235123564,
+        "weighted": 7.875116495806151,
+        "errors": {
+          "banking": 125,
+          "medical": 344,
+          "shiproom": 83,
+          "product": 47,
+          "meetings": 77
+        }
+      },
+      "token_cut_segments": 167,
+      "token_cut_terms": 12931,
+      "cap_cut_terms": 9838
+    },
+    {
+      "label": "B2",
+      "rule": "r4p2",
+      "covered": 61,
+      "covered_by": {
+        "medical": 34,
+        "banking": 6,
+        "shiproom": 5,
+        "meetings": 6,
+        "product": 10
+      },
+      "covered_iii": 58,
+      "covered_iii_by": {
+        "banking": 6,
+        "medical": 31,
+        "shiproom": 5,
+        "product": 10,
+        "meetings": 6
+      },
+      "covered_ii": 3,
+      "covered_ii_by": {
+        "medical": 3,
+        "banking": 0,
+        "meetings": 0,
+        "shiproom": 0,
+        "product": 0
+      },
+      "wrong_ii": 72,
+      "wrong_ii_by": {
+        "medical": 32,
+        "banking": 16,
+        "meetings": 16,
+        "shiproom": 5,
+        "product": 3
+      },
+      "wrong_ii_history": 77,
+      "wrong_ii_history_by": {
+        "medical": 32,
+        "banking": 18,
+        "meetings": 18,
+        "shiproom": 4,
+        "product": 5
+      },
+      "kept_fixes": 34,
+      "kept_fixes_by": {
+        "medical": 14,
+        "banking": 3,
+        "shiproom": 6,
+        "product": 6,
+        "meetings": 5
+      },
+      "removed_lures": 0,
+      "removed_lures_by": {
+        "banking": 0,
+        "medical": 0,
+        "shiproom": 0,
+        "meetings": 0,
+        "product": 0
+      },
+      "mean_raw_terms": 303.66649524299305,
+      "max_raw_terms": 1305,
+      "mean_raw_tokens": 1378.6551812805349,
+      "max_raw_tokens": 5804,
+      "mean_full_tokens": 1395.6230393417331,
+      "max_full_tokens": 5821,
+      "mean_fitted_terms": 296.30599125739263,
+      "max_fitted_terms": 969,
+      "mean_fitted_tokens": 1345.5289277449215,
+      "max_fitted_tokens": 4096,
+      "fitted_iii": 58,
+      "fitted_covered": 61,
+      "over4096": 188,
+      "over1000": 138,
+      "fitted_drops": 28625,
+      "all_history": {
+        "opportunities": 2710,
+        "covered": 1911
+      },
+      "estimate": {
+        "equal": 22.256086144724115,
+        "weighted": 8.760484622553587,
+        "errors": {
+          "banking": 142,
+          "medical": 387,
+          "shiproom": 88,
+          "product": 52,
+          "meetings": 83
+        }
+      },
+      "coverage_ceiling": {
+        "equal": 20.52602277945484,
+        "weighted": 7.8634669151910535,
+        "errors": {
+          "banking": 125,
+          "medical": 343,
+          "shiproom": 83,
+          "product": 47,
+          "meetings": 77
+        }
+      },
+      "token_cut_segments": 188,
+      "token_cut_terms": 13633,
+      "cap_cut_terms": 14992
+    },
+    {
+      "label": "B2",
+      "rule": "r4p3",
+      "covered": 65,
+      "covered_by": {
+        "medical": 38,
+        "banking": 6,
+        "shiproom": 5,
+        "meetings": 6,
+        "product": 10
+      },
+      "covered_iii": 62,
+      "covered_iii_by": {
+        "banking": 6,
+        "medical": 35,
+        "shiproom": 5,
+        "product": 10,
+        "meetings": 6
+      },
+      "covered_ii": 3,
+      "covered_ii_by": {
+        "medical": 3,
+        "banking": 0,
+        "meetings": 0,
+        "shiproom": 0,
+        "product": 0
+      },
+      "wrong_ii": 72,
+      "wrong_ii_by": {
+        "medical": 32,
+        "banking": 16,
+        "meetings": 16,
+        "shiproom": 5,
+        "product": 3
+      },
+      "wrong_ii_history": 77,
+      "wrong_ii_history_by": {
+        "medical": 32,
+        "banking": 18,
+        "meetings": 18,
+        "shiproom": 4,
+        "product": 5
+      },
+      "kept_fixes": 34,
+      "kept_fixes_by": {
+        "medical": 14,
+        "banking": 3,
+        "shiproom": 6,
+        "product": 6,
+        "meetings": 5
+      },
+      "removed_lures": 0,
+      "removed_lures_by": {
+        "banking": 0,
+        "medical": 0,
+        "shiproom": 0,
+        "meetings": 0,
+        "product": 0
+      },
+      "mean_raw_terms": 378.00102854204164,
+      "max_raw_terms": 1668,
+      "mean_raw_tokens": 1747.5430701979944,
+      "max_raw_tokens": 7640,
+      "mean_full_tokens": 1764.5109282591925,
+      "max_full_tokens": 7657,
+      "mean_fitted_terms": 346.9454872717922,
+      "max_fitted_terms": 952,
+      "mean_fitted_tokens": 1604.4913859604012,
+      "max_fitted_tokens": 4096,
+      "fitted_iii": 62,
+      "fitted_covered": 65,
+      "over4096": 440,
+      "over1000": 345,
+      "fitted_drops": 120775,
+      "all_history": {
+        "opportunities": 2710,
+        "covered": 2106
+      },
+      "estimate": {
+        "equal": 22.256086144724115,
+        "weighted": 8.760484622553587,
+        "errors": {
+          "banking": 142,
+          "medical": 387,
+          "shiproom": 88,
+          "product": 52,
+          "meetings": 83
+        }
+      },
+      "coverage_ceiling": {
+        "equal": 20.512664956779936,
+        "weighted": 7.816868592730661,
+        "errors": {
+          "banking": 125,
+          "medical": 339,
+          "shiproom": 83,
+          "product": 47,
+          "meetings": 77
+        }
+      },
+      "token_cut_segments": 440,
+      "token_cut_terms": 37383,
+      "cap_cut_terms": 83392
+    },
+    {
+      "label": "B2",
+      "rule": "r6",
+      "covered": 72,
+      "covered_by": {
+        "medical": 45,
+        "banking": 6,
+        "shiproom": 5,
+        "meetings": 6,
+        "product": 10
+      },
+      "covered_iii": 69,
+      "covered_iii_by": {
+        "banking": 6,
+        "medical": 42,
+        "shiproom": 5,
+        "product": 10,
+        "meetings": 6
+      },
+      "covered_ii": 3,
+      "covered_ii_by": {
+        "medical": 3,
+        "banking": 0,
+        "meetings": 0,
+        "shiproom": 0,
+        "product": 0
+      },
+      "wrong_ii": 75,
+      "wrong_ii_by": {
+        "medical": 34,
+        "banking": 16,
+        "meetings": 16,
+        "shiproom": 5,
+        "product": 4
+      },
+      "wrong_ii_history": 80,
+      "wrong_ii_history_by": {
+        "medical": 34,
+        "banking": 19,
+        "meetings": 18,
+        "shiproom": 4,
+        "product": 5
+      },
+      "kept_fixes": 34,
+      "kept_fixes_by": {
+        "medical": 14,
+        "banking": 3,
+        "shiproom": 6,
+        "product": 6,
+        "meetings": 5
+      },
+      "removed_lures": 0,
+      "removed_lures_by": {
+        "banking": 0,
+        "medical": 0,
+        "shiproom": 0,
+        "meetings": 0,
+        "product": 0
+      },
+      "mean_raw_terms": 654.9197737207509,
+      "max_raw_terms": 2595,
+      "mean_raw_tokens": 2907.7552069940857,
+      "max_raw_tokens": 11881,
+      "mean_full_tokens": 2924.723065055284,
+      "max_full_tokens": 11898,
+      "mean_fitted_terms": 511.34687580354847,
+      "max_fitted_terms": 1000,
+      "mean_fitted_tokens": 2237.8693751607098,
+      "max_fitted_tokens": 4096,
+      "fitted_iii": 68,
+      "fitted_covered": 71,
+      "over4096": 1022,
+      "over1000": 927,
+      "fitted_drops": 558355,
+      "all_history": {
+        "opportunities": 2710,
+        "covered": 2635
+      },
+      "estimate": {
+        "equal": 22.256086144724115,
+        "weighted": 8.760484622553587,
+        "errors": {
+          "banking": 142,
+          "medical": 387,
+          "shiproom": 88,
+          "product": 52,
+          "meetings": 83
+        }
+      },
+      "coverage_ceiling": {
+        "equal": 20.489288767098852,
+        "weighted": 7.735321528424977,
+        "errors": {
+          "banking": 125,
+          "medical": 332,
+          "shiproom": 83,
+          "product": 47,
+          "meetings": 77
+        }
+      },
+      "token_cut_segments": 1000,
+      "token_cut_terms": 58176,
+      "cap_cut_terms": 500179
+    },
+    {
+      "label": "B2",
+      "rule": "r4p1+F3k2",
+      "covered": 60,
+      "covered_by": {
+        "medical": 33,
+        "banking": 6,
+        "shiproom": 5,
+        "meetings": 6,
+        "product": 10
+      },
+      "covered_iii": 57,
+      "covered_iii_by": {
+        "banking": 6,
+        "medical": 30,
+        "shiproom": 5,
+        "product": 10,
+        "meetings": 6
+      },
+      "covered_ii": 3,
+      "covered_ii_by": {
+        "medical": 3,
+        "banking": 0,
+        "meetings": 0,
+        "shiproom": 0,
+        "product": 0
+      },
+      "wrong_ii": 71,
+      "wrong_ii_by": {
+        "medical": 32,
+        "banking": 16,
+        "meetings": 16,
+        "shiproom": 4,
+        "product": 3
+      },
+      "wrong_ii_history": 76,
+      "wrong_ii_history_by": {
+        "medical": 32,
+        "banking": 18,
+        "meetings": 18,
+        "shiproom": 3,
+        "product": 5
+      },
+      "kept_fixes": 34,
+      "kept_fixes_by": {
+        "medical": 14,
+        "banking": 3,
+        "shiproom": 6,
+        "product": 6,
+        "meetings": 5
+      },
+      "removed_lures": 0,
+      "removed_lures_by": {
+        "banking": 0,
+        "medical": 0,
+        "shiproom": 0,
+        "meetings": 0,
+        "product": 0
+      },
+      "mean_raw_terms": 287.9282591925945,
+      "max_raw_terms": 1244,
+      "mean_raw_tokens": 1313.8506042684494,
+      "max_raw_tokens": 5544,
+      "mean_full_tokens": 1330.8184623296477,
+      "max_full_tokens": 5561,
+      "mean_fitted_terms": 282.8174337876061,
+      "max_fitted_terms": 961,
+      "mean_fitted_tokens": 1290.5476986371818,
+      "max_fitted_tokens": 4096,
+      "fitted_iii": 57,
+      "fitted_covered": 60,
+      "over4096": 159,
+      "over1000": 101,
+      "fitted_drops": 19876,
+      "all_history": {
+        "opportunities": 2710,
+        "covered": 1783
+      },
+      "estimate": {
+        "equal": 22.256086144724115,
+        "weighted": 8.760484622553587,
+        "errors": {
+          "banking": 142,
+          "medical": 387,
+          "shiproom": 88,
+          "product": 52,
+          "meetings": 83
+        }
+      },
+      "coverage_ceiling": {
+        "equal": 20.529362235123564,
+        "weighted": 7.875116495806151,
+        "errors": {
+          "banking": 125,
+          "medical": 344,
+          "shiproom": 83,
+          "product": 47,
+          "meetings": 77
+        }
+      },
+      "token_cut_segments": 159,
+      "token_cut_terms": 11431,
+      "cap_cut_terms": 8445
+    },
+    {
+      "label": "B2",
+      "rule": "r4p2+F3k2",
+      "covered": 61,
+      "covered_by": {
+        "medical": 34,
+        "banking": 6,
+        "shiproom": 5,
+        "meetings": 6,
+        "product": 10
+      },
+      "covered_iii": 58,
+      "covered_iii_by": {
+        "banking": 6,
+        "medical": 31,
+        "shiproom": 5,
+        "product": 10,
+        "meetings": 6
+      },
+      "covered_ii": 3,
+      "covered_ii_by": {
+        "medical": 3,
+        "banking": 0,
+        "meetings": 0,
+        "shiproom": 0,
+        "product": 0
+      },
+      "wrong_ii": 71,
+      "wrong_ii_by": {
+        "medical": 32,
+        "banking": 16,
+        "meetings": 16,
+        "shiproom": 4,
+        "product": 3
+      },
+      "wrong_ii_history": 76,
+      "wrong_ii_history_by": {
+        "medical": 32,
+        "banking": 18,
+        "meetings": 18,
+        "shiproom": 3,
+        "product": 5
+      },
+      "kept_fixes": 34,
+      "kept_fixes_by": {
+        "medical": 14,
+        "banking": 3,
+        "shiproom": 6,
+        "product": 6,
+        "meetings": 5
+      },
+      "removed_lures": 0,
+      "removed_lures_by": {
+        "banking": 0,
+        "medical": 0,
+        "shiproom": 0,
+        "meetings": 0,
+        "product": 0
+      },
+      "mean_raw_terms": 300.5464129596297,
+      "max_raw_terms": 1292,
+      "mean_raw_tokens": 1361.1743378760607,
+      "max_raw_tokens": 5715,
+      "mean_full_tokens": 1378.142195937259,
+      "max_full_tokens": 5732,
+      "mean_fitted_terms": 294.00874260735407,
+      "max_fitted_terms": 969,
+      "mean_fitted_tokens": 1331.6855232707637,
+      "max_fitted_tokens": 4096,
+      "fitted_iii": 58,
+      "fitted_covered": 61,
+      "over4096": 173,
+      "over1000": 129,
+      "fitted_drops": 25425,
+      "all_history": {
+        "opportunities": 2710,
+        "covered": 1911
+      },
+      "estimate": {
+        "equal": 22.256086144724115,
+        "weighted": 8.760484622553587,
+        "errors": {
+          "banking": 142,
+          "medical": 387,
+          "shiproom": 88,
+          "product": 52,
+          "meetings": 83
+        }
+      },
+      "coverage_ceiling": {
+        "equal": 20.52602277945484,
+        "weighted": 7.8634669151910535,
+        "errors": {
+          "banking": 125,
+          "medical": 343,
+          "shiproom": 83,
+          "product": 47,
+          "meetings": 77
+        }
+      },
+      "token_cut_segments": 173,
+      "token_cut_terms": 12192,
+      "cap_cut_terms": 13233
+    },
+    {
+      "label": "B2",
+      "rule": "r4p3+F3k2",
+      "covered": 65,
+      "covered_by": {
+        "medical": 38,
+        "banking": 6,
+        "shiproom": 5,
+        "meetings": 6,
+        "product": 10
+      },
+      "covered_iii": 62,
+      "covered_iii_by": {
+        "banking": 6,
+        "medical": 35,
+        "shiproom": 5,
+        "product": 10,
+        "meetings": 6
+      },
+      "covered_ii": 3,
+      "covered_ii_by": {
+        "medical": 3,
+        "banking": 0,
+        "meetings": 0,
+        "shiproom": 0,
+        "product": 0
+      },
+      "wrong_ii": 71,
+      "wrong_ii_by": {
+        "medical": 32,
+        "banking": 16,
+        "meetings": 16,
+        "shiproom": 4,
+        "product": 3
+      },
+      "wrong_ii_history": 76,
+      "wrong_ii_history_by": {
+        "medical": 32,
+        "banking": 18,
+        "meetings": 18,
+        "shiproom": 3,
+        "product": 5
+      },
+      "kept_fixes": 34,
+      "kept_fixes_by": {
+        "medical": 14,
+        "banking": 3,
+        "shiproom": 6,
+        "product": 6,
+        "meetings": 5
+      },
+      "removed_lures": 0,
+      "removed_lures_by": {
+        "banking": 0,
+        "medical": 0,
+        "shiproom": 0,
+        "meetings": 0,
+        "product": 0
+      },
+      "mean_raw_terms": 374.6379532013371,
+      "max_raw_terms": 1654,
+      "mean_raw_tokens": 1728.4492157366933,
+      "max_raw_tokens": 7544,
+      "mean_full_tokens": 1745.4170737978916,
+      "max_full_tokens": 7561,
+      "mean_fitted_terms": 345.2165080997686,
+      "max_fitted_terms": 952,
+      "mean_fitted_tokens": 1592.9614296734378,
+      "max_fitted_tokens": 4096,
+      "fitted_iii": 62,
+      "fitted_covered": 65,
+      "over4096": 432,
+      "over1000": 334,
+      "fitted_drops": 114420,
+      "all_history": {
+        "opportunities": 2710,
+        "covered": 2106
+      },
+      "estimate": {
+        "equal": 22.256086144724115,
+        "weighted": 8.760484622553587,
+        "errors": {
+          "banking": 142,
+          "medical": 387,
+          "shiproom": 88,
+          "product": 52,
+          "meetings": 83
+        }
+      },
+      "coverage_ceiling": {
+        "equal": 20.512664956779936,
+        "weighted": 7.816868592730661,
+        "errors": {
+          "banking": 125,
+          "medical": 339,
+          "shiproom": 83,
+          "product": 47,
+          "meetings": 77
+        }
+      },
+      "token_cut_segments": 432,
+      "token_cut_terms": 35274,
+      "cap_cut_terms": 79146
+    }
+  ],
+  "variants": [
+    "r4",
+    "r4p1",
+    "r4p2",
+    "r4p3",
+    "r6"
+  ],
+  "rule_code_sha256": "eb521660e234ae12dc276b107a7904fcb745598f02697329f2f897fd5a1e2600"
+}

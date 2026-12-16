@@ -1,0 +1,2708 @@
+[
+  {
+    "dataset": "shiproom",
+    "recording": "65446d73-cd58-4070-a229-930a1e38ef0c",
+    "entity_index": 9,
+    "segment": 37,
+    "reference": "xd",
+    "display_reference": "xd",
+    "A_hypothesis": "",
+    "B_hypothesis": "xd",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "产品/技术缩写",
+    "position": 142,
+    "prompt_terms": 144,
+    "prompt_spelling": "XD",
+    "placement_uncertain": true,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 37,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [
+      [
+        "XD"
+      ]
+    ],
+    "similar_spellings": [
+      "xd"
+    ],
+    "variants": 1,
+    "prompt_tokens": 574
+  },
+  {
+    "dataset": "medical",
+    "recording": "ed40b7d1-c20d-4cd7-a631-cd3555376fd9",
+    "entity_index": 30,
+    "segment": 5,
+    "reference": "uveitis",
+    "display_reference": "uveitis",
+    "A_hypothesis": "so uveitis",
+    "B_hypothesis": "so uveitis",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "医学术语/诊疗",
+    "position": 13,
+    "prompt_terms": 35,
+    "prompt_spelling": "uveitis",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 2,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [
+      [
+        "uveitis"
+      ]
+    ],
+    "similar_spellings": [
+      "uveitis"
+    ],
+    "variants": 1,
+    "prompt_tokens": 153
+  },
+  {
+    "dataset": "medical",
+    "recording": "666847dc-6b00-4c46-ae7c-ba1291c14f75",
+    "entity_index": 74,
+    "segment": 9,
+    "reference": "doctor rogers",
+    "display_reference": "Doctor Rogers",
+    "A_hypothesis": "so doctor rogers",
+    "B_hypothesis": "so doctor rogers",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 8,
+    "prompt_terms": 63,
+    "prompt_spelling": "Doctor Rogers",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 1,
+    "B2_history_correct": true,
+    "historical_spelling_count": 3,
+    "similar_entries": [
+      [
+        "Doctor Rogers"
+      ],
+      [
+        "Dr. Rogers",
+        "doctor rogers",
+        "dr rogers"
+      ]
+    ],
+    "similar_spellings": [
+      "doctor rogers",
+      "dr rogers"
+    ],
+    "variants": 2,
+    "prompt_tokens": 317
+  },
+  {
+    "dataset": "medical",
+    "recording": "37bb93fb-f668-4c48-8c48-c46481141f09",
+    "entity_index": 74,
+    "segment": 11,
+    "reference": "prostate enlargement",
+    "display_reference": "prostate enlargement",
+    "A_hypothesis": "so prostate enlargement",
+    "B_hypothesis": "so prostate enlargement",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "医学术语/诊疗",
+    "position": null,
+    "prompt_terms": 60,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 292,
+    "unselected_keys": [],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 7,
+        "output": "So anytime we see any problems with the lower urinary system, anything to do with urination, either it's a problem with the pipe or it's a problem with the pump. That's the basics. And then when you break it down further, it's either you're peeing too much or you're not peeing enough. So not peeing enough means your bladder is slowing down, the pump's not working well, and it can't push the urine through. Or not peeing enough could be the pipe starting to close down. And that could be prostate enlargement, what you often see with the with men. And women can have also narrow urethra. The other side of the coin is peeing too much."
+      }
+    ]
+  },
+  {
+    "dataset": "banking",
+    "recording": "3ef04a8d-00b3-4360-88fe-64da9b1abc3c",
+    "entity_index": 16,
+    "segment": 7,
+    "reference": "ernie",
+    "display_reference": "Ernie",
+    "A_hypothesis": "like",
+    "B_hypothesis": "ernie",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 10,
+    "prompt_terms": 27,
+    "prompt_spelling": "Ernie",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 3,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [
+      [
+        "Ernie"
+      ]
+    ],
+    "similar_spellings": [
+      "ernie"
+    ],
+    "variants": 1,
+    "prompt_tokens": 117
+  },
+  {
+    "dataset": "medical",
+    "recording": "244250fa-6221-4f49-851f-a78acaa89b91",
+    "entity_index": 19,
+    "segment": 4,
+    "reference": "adhd",
+    "display_reference": "ADHD",
+    "A_hypothesis": "add",
+    "B_hypothesis": "add",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "医学术语/诊疗",
+    "position": 1,
+    "prompt_terms": 22,
+    "prompt_spelling": "ADHD",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": 1,
+    "B2_history_correct": true,
+    "historical_spelling_count": 6,
+    "similar_entries": [
+      [
+        "ADHD"
+      ]
+    ],
+    "similar_spellings": [
+      "adhd"
+    ],
+    "variants": 1,
+    "prompt_tokens": 112
+  },
+  {
+    "dataset": "medical",
+    "recording": "244250fa-6221-4f49-851f-a78acaa89b91",
+    "entity_index": 22,
+    "segment": 6,
+    "reference": "adhd",
+    "display_reference": "ADHD",
+    "A_hypothesis": "add",
+    "B_hypothesis": "add",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "医学术语/诊疗",
+    "position": 8,
+    "prompt_terms": 28,
+    "prompt_spelling": "ADHD",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": 2,
+    "B2_history_correct": true,
+    "historical_spelling_count": 7,
+    "similar_entries": [
+      [
+        "ADHD"
+      ]
+    ],
+    "similar_spellings": [
+      "adhd"
+    ],
+    "variants": 1,
+    "prompt_tokens": 149
+  },
+  {
+    "dataset": "medical",
+    "recording": "244250fa-6221-4f49-851f-a78acaa89b91",
+    "entity_index": 23,
+    "segment": 6,
+    "reference": "adhd",
+    "display_reference": "ADHD",
+    "A_hypothesis": "add",
+    "B_hypothesis": "add",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "医学术语/诊疗",
+    "position": 8,
+    "prompt_terms": 28,
+    "prompt_spelling": "ADHD",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": 2,
+    "B2_history_correct": true,
+    "historical_spelling_count": 7,
+    "similar_entries": [
+      [
+        "ADHD"
+      ]
+    ],
+    "similar_spellings": [
+      "adhd"
+    ],
+    "variants": 1,
+    "prompt_tokens": 149
+  },
+  {
+    "dataset": "product",
+    "recording": "86f83876-5941-4913-bf33-b8d2f9208f86",
+    "entity_index": 16,
+    "segment": 52,
+    "reference": "aaron",
+    "display_reference": "Aaron",
+    "A_hypothesis": "erin",
+    "B_hypothesis": "aaron",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 136,
+    "prompt_terms": 147,
+    "prompt_spelling": "Aaron's / aaron",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 49,
+    "B2_history_correct": false,
+    "historical_spelling_count": 0,
+    "similar_entries": [
+      [
+        "Aaron's",
+        "aaron"
+      ]
+    ],
+    "similar_spellings": [
+      "aaron",
+      "aaron's"
+    ],
+    "variants": 1,
+    "prompt_tokens": 600
+  },
+  {
+    "dataset": "medical",
+    "recording": "8a6969e1-62b6-43e3-b5d5-d08e7e843e3b",
+    "entity_index": 80,
+    "segment": 12,
+    "reference": "doctor mobin master",
+    "display_reference": "Doctor Mobin Master",
+    "A_hypothesis": "dr mobenmaster",
+    "B_hypothesis": "dr movenmaster",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "待人工分类",
+    "position": null,
+    "prompt_terms": 76,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "其他拼写",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": false,
+    "historical_spelling_count": 0,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 389,
+    "missing_reason": "B2自身历史从未出现完整正确写法",
+    "B2_history_examples": []
+  },
+  {
+    "dataset": "medical",
+    "recording": "8a6969e1-62b6-43e3-b5d5-d08e7e843e3b",
+    "entity_index": 87,
+    "segment": 13,
+    "reference": "mri",
+    "display_reference": "MRI",
+    "A_hypothesis": "mr",
+    "B_hypothesis": "mr",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "产品/器械",
+    "position": 33,
+    "prompt_terms": 80,
+    "prompt_spelling": "MRI",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": 4,
+    "B2_history_correct": true,
+    "historical_spelling_count": 6,
+    "similar_entries": [
+      [
+        "MRI"
+      ]
+    ],
+    "similar_spellings": [
+      "mri"
+    ],
+    "variants": 1,
+    "prompt_tokens": 406
+  },
+  {
+    "dataset": "medical",
+    "recording": "94b2ccb7-276b-4dcd-9a7d-dfbe652fc00a",
+    "entity_index": 40,
+    "segment": 8,
+    "reference": "sid",
+    "display_reference": "Sid",
+    "A_hypothesis": "cid",
+    "B_hypothesis": "sid",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 17,
+    "prompt_terms": 50,
+    "prompt_spelling": "Sid",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 2,
+    "B2_history_correct": true,
+    "historical_spelling_count": 3,
+    "similar_entries": [
+      [
+        "Sid"
+      ]
+    ],
+    "similar_spellings": [
+      "sid"
+    ],
+    "variants": 1,
+    "prompt_tokens": 255
+  },
+  {
+    "dataset": "shiproom",
+    "recording": "6e6ca724-9886-4c66-b892-43d4e176ba66",
+    "entity_index": 12,
+    "segment": 107,
+    "reference": "xd",
+    "display_reference": "xd",
+    "A_hypothesis": "xt",
+    "B_hypothesis": "xd",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "产品/技术缩写",
+    "position": 80,
+    "prompt_terms": 207,
+    "prompt_spelling": "XD",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 37,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [
+      [
+        "XD"
+      ]
+    ],
+    "similar_spellings": [
+      "xd"
+    ],
+    "variants": 1,
+    "prompt_tokens": 848
+  },
+  {
+    "dataset": "medical",
+    "recording": "b02dfe10-66ae-4fe9-bb12-921b769f5428",
+    "entity_index": 79,
+    "segment": 7,
+    "reference": "patients",
+    "display_reference": "patients",
+    "A_hypothesis": "patient",
+    "B_hypothesis": "patient",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "医学术语/诊疗",
+    "position": null,
+    "prompt_terms": 61,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 5,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 307,
+    "unselected_keys": [
+      "personalized"
+    ],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 2,
+        "output": "Personalized medicine is really in its infancy at this point, and it really has not been that long since the first personalized medicine was developed. So, and this is really just now coming into myeloma. So what we're trying to do is really personalize treatments for patients based on their own characteristics, whether they're genomic characteristics, whether they're"
+      },
+      {
+        "segment": 3,
+        "output": "immuno characteristics, whether their their age or certain comorbidities or diseases that they may have alongside of multiple myeloma. So these are these are the frontiers of personalized medicine emerging in multiple myeloma. And the goal of this type of therapy, I think, is to bring patients therapies that are going to work best for them. And this has always been a goal of the MMRF because we know that multiple myeloma is not a single disease, but it's really different in every patient. I'm actually a treating physician and I see patients in my clinic with blood cancers and"
+      },
+      {
+        "segment": 4,
+        "output": "You know, it's very true. No 2 patients are the same. You know, they come with different, you know, comorbid diseases, different social circumstances, you know, on top of their tumors, which is which are often genetically unique. So it's so important as we move forward in the treatment of this disease that we tailor each treatment to each individual patient, their personal circumstances, their medical circumstances, and their tumor biology. I think personalized medicine is a goal in the treatment of oncology overall. And and you know, myeloma is no exception. As I mentioned, you know, every patient has unique genetic factors in their tumor that determine their prognosis, their"
+      }
+    ]
+  },
+  {
+    "dataset": "medical",
+    "recording": "b02dfe10-66ae-4fe9-bb12-921b769f5428",
+    "entity_index": 161,
+    "segment": 18,
+    "reference": "patients",
+    "display_reference": "patients",
+    "A_hypothesis": "modified",
+    "B_hypothesis": "modified",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "医学术语/诊疗",
+    "position": null,
+    "prompt_terms": 80,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 9,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 379,
+    "unselected_keys": [
+      "genomics",
+      "personalized",
+      "subtypes"
+    ],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 8,
+        "output": "So genomics in multiple myeloma is something that the MMRF has been working on for a number of years. And we were the first organization to fully sequence the myeloma genome, and that was 10 years ago now. So our subsequent work sequencing the myeloma DNA of over 1100 newly diagnosed myeloma patients in our COMPASS study, and we're following them for eight years. This has really helped define at least 8 to 12 myeloma subtypes. And high-risk disease is a very important subtype that we're working on quite hard right now. And this has underlined the fact that myeloma is different in every patient. And because of this, patient data needs to"
+      },
+      {
+        "segment": 10,
+        "output": "benefit to the to a myeloma patient. And we have a trial called MyDrug that is actually testing that theory. To gather the data that we are requiring to understand the profile of individual patients of myeloma and see and compare you through that databases"
+      },
+      {
+        "segment": 12,
+        "output": "ways that genomics can help find better treatments for myeloma patients is really by looking at large data sets of patients, looking at their genomics and seeing what types of genomic alterations they may have, seeing what types of therapies they took and and determining whether or not those therapies actually helped that patient or did not help that patient. One of the things in myeloma that is of great concern is that there are many, many different types of therapy and also combinations of therapy and sometimes it can be very difficult to find the right"
+      }
+    ]
+  },
+  {
+    "dataset": "medical",
+    "recording": "934d10de-41da-4e40-bc84-90f637a86bb5",
+    "entity_index": 20,
+    "segment": 7,
+    "reference": "male patients",
+    "display_reference": "Male patients",
+    "A_hypothesis": "no patients",
+    "B_hypothesis": "no patients",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "医学术语/诊疗",
+    "position": null,
+    "prompt_terms": 34,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 2,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 169,
+    "unselected_keys": [],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 2,
+        "output": "I think it is. It's just it's it's slow. It's it's super slow. I mean, I don't I I think things have gotten busier post-COVID just because people have more time and more money. But I think there is for sure still some stigma there that's kind of slowly, you know, we're slowly turning through that. And Dr. Horton, how about you? What's your opinion? Is the stigma shifting? It's it's really tough to say. I really think it's personality dependent, but I know I was thinking back in preparation for this video, you know, how many male patients have I done in the last year and"
+      },
+      {
+        "segment": 4,
+        "output": "feel comfortable enough to do that, you know, in general? Do you think we'll ever get there? You know, it's it's tough to say. I especially the older male patients universally if they're above age 50, they say I don't want to look like Kenny Rogers, you know, when he had he had a lot of surgery and you know, there's Lionel Richie, his face like he still looks great, but his face looks a little bit different and they they just don't want to look done. And I think they're they're very worried about looking like"
+      }
+    ]
+  },
+  {
+    "dataset": "medical",
+    "recording": "7335a6f5-2432-4970-8117-a3e43cd8213b",
+    "entity_index": 45,
+    "segment": 8,
+    "reference": "adhd",
+    "display_reference": "ADHD",
+    "A_hypothesis": "add",
+    "B_hypothesis": "add",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "医学术语/诊疗",
+    "position": 2,
+    "prompt_terms": 65,
+    "prompt_spelling": "ADHD",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": 1,
+    "B2_history_correct": true,
+    "historical_spelling_count": 9,
+    "similar_entries": [
+      [
+        "ADHD"
+      ]
+    ],
+    "similar_spellings": [
+      "adhd"
+    ],
+    "variants": 1,
+    "prompt_tokens": 314
+  },
+  {
+    "dataset": "medical",
+    "recording": "3dd71b86-32ff-4206-a50b-96f5dd365134",
+    "entity_index": 3,
+    "segment": 6,
+    "reference": "paul",
+    "display_reference": "Paul",
+    "A_hypothesis": "i'll",
+    "B_hypothesis": "i'll",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 18,
+    "prompt_terms": 21,
+    "prompt_spelling": "Paul",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": 5,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [
+      [
+        "Paul"
+      ]
+    ],
+    "similar_spellings": [
+      "paul"
+    ],
+    "variants": 1,
+    "prompt_tokens": 82
+  },
+  {
+    "dataset": "medical",
+    "recording": "3dd71b86-32ff-4206-a50b-96f5dd365134",
+    "entity_index": 6,
+    "segment": 8,
+    "reference": "iron lung",
+    "display_reference": "Iron lung",
+    "A_hypothesis": "college",
+    "B_hypothesis": "college",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "产品/器械",
+    "position": null,
+    "prompt_terms": 24,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 93,
+    "unselected_keys": [],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 6,
+        "output": "I enjoy, I enjoy the struggle. I enjoy the challenges. I enjoy the people. Was there a point where you could no longer breathe outside of the iron lung? Well, it's a constant. I'm having to think about breathing. Okay. If I were to think about, I'll take a breath. Okay. Like that. Okay. And and it takes a lot of energy. I was determined to go on to college."
+      }
+    ]
+  },
+  {
+    "dataset": "medical",
+    "recording": "3dd71b86-32ff-4206-a50b-96f5dd365134",
+    "entity_index": 8,
+    "segment": 12,
+    "reference": "iron lung",
+    "display_reference": "iron lung",
+    "A_hypothesis": "own luck",
+    "B_hypothesis": "own luck",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "产品/器械",
+    "position": null,
+    "prompt_terms": 38,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 148,
+    "unselected_keys": [],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 6,
+        "output": "I enjoy, I enjoy the struggle. I enjoy the challenges. I enjoy the people. Was there a point where you could no longer breathe outside of the iron lung? Well, it's a constant. I'm having to think about breathing. Okay. If I were to think about, I'll take a breath. Okay. Like that. Okay. And and it takes a lot of energy. I was determined to go on to college."
+      }
+    ]
+  },
+  {
+    "dataset": "medical",
+    "recording": "3dd71b86-32ff-4206-a50b-96f5dd365134",
+    "entity_index": 9,
+    "segment": 14,
+    "reference": "iron lung",
+    "display_reference": "iron lung",
+    "A_hypothesis": "hard look",
+    "B_hypothesis": "hard look",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "产品/器械",
+    "position": null,
+    "prompt_terms": 41,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 158,
+    "unselected_keys": [],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 6,
+        "output": "I enjoy, I enjoy the struggle. I enjoy the challenges. I enjoy the people. Was there a point where you could no longer breathe outside of the iron lung? Well, it's a constant. I'm having to think about breathing. Okay. If I were to think about, I'll take a breath. Okay. Like that. Okay. And and it takes a lot of energy. I was determined to go on to college."
+      }
+    ]
+  },
+  {
+    "dataset": "medical",
+    "recording": "1efede50-405f-4129-8fb5-964fff8a611b",
+    "entity_index": 54,
+    "segment": 9,
+    "reference": "asps",
+    "display_reference": "ASPS",
+    "A_hypothesis": "asp has",
+    "B_hypothesis": "asps",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "机构/组织",
+    "position": 25,
+    "prompt_terms": 85,
+    "prompt_spelling": "ASPS",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 4,
+    "B2_history_correct": true,
+    "historical_spelling_count": 3,
+    "similar_entries": [
+      [
+        "ASPS"
+      ]
+    ],
+    "similar_spellings": [
+      "asps"
+    ],
+    "variants": 1,
+    "prompt_tokens": 484
+  },
+  {
+    "dataset": "medical",
+    "recording": "1efede50-405f-4129-8fb5-964fff8a611b",
+    "entity_index": 92,
+    "segment": 16,
+    "reference": "patients",
+    "display_reference": "patients",
+    "A_hypothesis": "",
+    "B_hypothesis": "",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "医学术语/诊疗",
+    "position": null,
+    "prompt_terms": 107,
+    "prompt_spelling": "",
+    "placement_uncertain": true,
+    "prior_generated": true,
+    "failure_kind": "删除",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 15,
+    "similar_entries": [
+      [
+        "Patient"
+      ]
+    ],
+    "similar_spellings": [
+      "patient"
+    ],
+    "variants": 1,
+    "prompt_tokens": 578,
+    "unselected_keys": [
+      "buttocks",
+      "plastic surgeons",
+      "surgeon",
+      "surgeon's"
+    ],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 10,
+        "output": "You have to start with an individual that's well trained, that has the appropriate equipment, the appropriate location to do the surgery, and has an ethical code that we're required to follow. Secondly, you want to go to a practitioner that's done the operation before. As any newer procedure, newer trend kind of catches on, there can be a learning curve and you don't want to necessarily be part of that learning curve. And so you want to make sure you're having conversations with your patients on or with your physician"
+      },
+      {
+        "segment": 14,
+        "output": "finds its own niche in some ways. And I think each practice in some ways attracts those patients that that they perform procedures that those patients are looking for. Anytime there's something that's new, again, there's a learning curve and American Society of Plastic Surgeon members know that we need to make sure we have the education, the skill set, and the information before doing those. And so I think I commend the practices that were careful and thoughtful before integrating that into their practice to make sure it's safe for their patients. Doctor Woods and Doctor Chidi, this is an interesting procedure where it's really, I mean, I never learned it in my training. I don't think you ever learned it in your training."
+      },
+      {
+        "segment": 15,
+        "output": "I don't know many procedures that became so ubiquitous that patients demanded that no one's ever done before. We're kind of working backwards. Yeah, the I think you're exactly right. I think the patient demand has been something that has really been really driven the procedure. And I also think things like social media and just the kind of continual presence of being able to find things online has really driven a lot of these newer procedures and"
+      }
+    ]
+  },
+  {
+    "dataset": "banking",
+    "recording": "b8731b21-3231-4e14-abc1-2c2cd1b9d9bc",
+    "entity_index": 55,
+    "segment": 17,
+    "reference": "patrick",
+    "display_reference": "Patrick",
+    "A_hypothesis": "certainly has",
+    "B_hypothesis": "certainly has",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 2,
+    "prompt_terms": 108,
+    "prompt_spelling": "Patrick",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": 1,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [
+      [
+        "Patrick"
+      ]
+    ],
+    "similar_spellings": [
+      "patrick"
+    ],
+    "variants": 1,
+    "prompt_tokens": 471
+  },
+  {
+    "dataset": "medical",
+    "recording": "cd9a88c0-12b5-4ea7-afc0-c2d0e37abe4b",
+    "entity_index": 68,
+    "segment": 12,
+    "reference": "doctor neinstein",
+    "display_reference": "doctor neinstein",
+    "A_hypothesis": "doctor nineteen",
+    "B_hypothesis": "dr neinstein",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 52,
+    "prompt_terms": 52,
+    "prompt_spelling": "Dr. Neinstein / doctor neinstein / dr neinstein",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": 12,
+    "B2_history_correct": false,
+    "historical_spelling_count": 0,
+    "similar_entries": [
+      [
+        "Dr. Neinstein",
+        "doctor neinstein",
+        "dr neinstein"
+      ]
+    ],
+    "similar_spellings": [
+      "doctor neinstein",
+      "dr neinstein"
+    ],
+    "variants": 1,
+    "prompt_tokens": 255
+  },
+  {
+    "dataset": "medical",
+    "recording": "cd9a88c0-12b5-4ea7-afc0-c2d0e37abe4b",
+    "entity_index": 84,
+    "segment": 16,
+    "reference": "doctor neinstein",
+    "display_reference": "doctor neinstein",
+    "A_hypothesis": "doctor nice you",
+    "B_hypothesis": "dr neinstein",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 19,
+    "prompt_terms": 67,
+    "prompt_spelling": "Dr. Neinstein / doctor neinstein / dr neinstein",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": 4,
+    "B2_history_correct": false,
+    "historical_spelling_count": 0,
+    "similar_entries": [
+      [
+        "Dr. Neinstein",
+        "doctor neinstein",
+        "dr neinstein"
+      ]
+    ],
+    "similar_spellings": [
+      "doctor neinstein",
+      "dr neinstein"
+    ],
+    "variants": 1,
+    "prompt_tokens": 320
+  },
+  {
+    "dataset": "medical",
+    "recording": "cb9d9956-a4a0-4916-9bca-998b418953eb",
+    "entity_index": 65,
+    "segment": 7,
+    "reference": "decay",
+    "display_reference": "decay",
+    "A_hypothesis": "so decay",
+    "B_hypothesis": "so decay",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "医学术语/诊疗",
+    "position": null,
+    "prompt_terms": 61,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 7,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 316,
+    "unselected_keys": [
+      "america's",
+      "american",
+      "thanks"
+    ],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 0,
+        "output": "An adult mouth typically contains 32 teeth, but did you know by the age 50, the average American has already lost eight permanent teeth? It's America's silent oral health epidemic, tooth decay. And our next guest is desperate to save her smile. Hi, my name is Sharla. I just turned 45 and I've had my fair share of dental decay through the years. I've had a few cavities, a crown, and I actually have a front tooth implant. Recently, I've learned that I need a crown."
+      },
+      {
+        "segment": 3,
+        "output": "Thank you. Thanks for having us. So Dr. Kaplan, when it comes to dentistry through the decades, what do we need to know? It's important to know that 7% of Americans have lost at least one permanent tooth by age 17 due to tooth decay. That number increases to 60% for those in their mid 30s to early 40s. In our 40s, receding gums become more problematic and often this is the result of years of aggressive brushing. Exposed roots and increased sensitivity can lead to an increased risk in tooth decay. In our 50s, decreased saliva"
+      },
+      {
+        "segment": 4,
+        "output": "also called dry mouth, becomes an issue due to hormonal changes. And as we know, saliva is crucial to teeth health. And I have another scary stat. Nearly one in five adults 65 and older have lost all of their teeth. I mean, that is that's staggering. Dr. Kaplan, clearly decay is a huge concern. What more can you tell us about that? Just like our bones, our teeth lose density over time and this can lead to decay and wear them down. And tooth decay is damage to a tooth surface or enamel, and this is caused by plaque acids."
+      }
+    ]
+  },
+  {
+    "dataset": "product",
+    "recording": "aee58127-f487-45b2-aa17-1c778e21bef4",
+    "entity_index": 10,
+    "segment": 33,
+    "reference": "adina",
+    "display_reference": "Adina",
+    "A_hypothesis": "avina",
+    "B_hypothesis": "avena",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 116,
+    "prompt_terms": 152,
+    "prompt_spelling": "Adina",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "其他拼写",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": 24,
+    "B2_history_correct": true,
+    "historical_spelling_count": 2,
+    "similar_entries": [
+      [
+        "Adina"
+      ]
+    ],
+    "similar_spellings": [
+      "adina"
+    ],
+    "variants": 1,
+    "prompt_tokens": 602
+  },
+  {
+    "dataset": "product",
+    "recording": "aee58127-f487-45b2-aa17-1c778e21bef4",
+    "entity_index": 34,
+    "segment": 94,
+    "reference": "thomas",
+    "display_reference": "Thomas",
+    "A_hypothesis": "kind",
+    "B_hypothesis": "kind",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 68,
+    "prompt_terms": 345,
+    "prompt_spelling": "Thomas",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": 11,
+    "B2_history_correct": true,
+    "historical_spelling_count": 4,
+    "similar_entries": [
+      [
+        "Thanks"
+      ],
+      [
+        "Thomas"
+      ],
+      [
+        "Teams"
+      ]
+    ],
+    "similar_spellings": [
+      "teams",
+      "thanks",
+      "thomas"
+    ],
+    "variants": 3,
+    "prompt_tokens": 1428
+  },
+  {
+    "dataset": "product",
+    "recording": "aee58127-f487-45b2-aa17-1c778e21bef4",
+    "entity_index": 40,
+    "segment": 110,
+    "reference": "cha",
+    "display_reference": "Cha",
+    "A_hypothesis": "chad",
+    "B_hypothesis": "cha",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 191,
+    "prompt_terms": 409,
+    "prompt_spelling": "Cha",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 39,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [
+      [
+        "Cha"
+      ]
+    ],
+    "similar_spellings": [
+      "cha"
+    ],
+    "variants": 1,
+    "prompt_tokens": 1702
+  },
+  {
+    "dataset": "product",
+    "recording": "aee58127-f487-45b2-aa17-1c778e21bef4",
+    "entity_index": 41,
+    "segment": 118,
+    "reference": "thomas",
+    "display_reference": "Thomas",
+    "A_hypothesis": "keep",
+    "B_hypothesis": "keep",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 112,
+    "prompt_terms": 418,
+    "prompt_spelling": "Thomas's / thomas",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": 24,
+    "B2_history_correct": true,
+    "historical_spelling_count": 4,
+    "similar_entries": [
+      [
+        "Thanks"
+      ],
+      [
+        "Thomas's",
+        "thomas"
+      ],
+      [
+        "Thomas"
+      ],
+      [
+        "Teams"
+      ]
+    ],
+    "similar_spellings": [
+      "teams",
+      "thanks",
+      "thomas",
+      "thomas's"
+    ],
+    "variants": 4,
+    "prompt_tokens": 1737
+  },
+  {
+    "dataset": "medical",
+    "recording": "518174d2-5df5-4ded-98bd-a1dd29cda4a2",
+    "entity_index": 36,
+    "segment": 8,
+    "reference": "cade foundation",
+    "display_reference": "cade foundation",
+    "A_hypothesis": "kay foundation",
+    "B_hypothesis": "cave foundation",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "待人工分类",
+    "position": null,
+    "prompt_terms": 73,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "其他拼写",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": false,
+    "historical_spelling_count": 0,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 383,
+    "missing_reason": "B2自身历史从未出现完整正确写法",
+    "B2_history_examples": []
+  },
+  {
+    "dataset": "medical",
+    "recording": "518174d2-5df5-4ded-98bd-a1dd29cda4a2",
+    "entity_index": 42,
+    "segment": 10,
+    "reference": "cade",
+    "display_reference": "cade",
+    "A_hypothesis": "caid",
+    "B_hypothesis": "caid",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "待人工分类",
+    "position": null,
+    "prompt_terms": 78,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": false,
+    "historical_spelling_count": 0,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 403,
+    "missing_reason": "B2自身历史从未出现完整正确写法",
+    "B2_history_examples": []
+  },
+  {
+    "dataset": "medical",
+    "recording": "9c9fea20-a033-449a-b899-4f8e0859f13b",
+    "entity_index": 39,
+    "segment": 7,
+    "reference": "sociopaths",
+    "display_reference": "sociopaths",
+    "A_hypothesis": "how many sociopaths",
+    "B_hypothesis": "how many sociopaths",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "医学术语/诊疗",
+    "position": 5,
+    "prompt_terms": 15,
+    "prompt_spelling": "sociopaths",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 2,
+    "B2_history_correct": true,
+    "historical_spelling_count": 2,
+    "similar_entries": [
+      [
+        "sociopaths"
+      ]
+    ],
+    "similar_spellings": [
+      "sociopaths"
+    ],
+    "variants": 1,
+    "prompt_tokens": 72
+  },
+  {
+    "dataset": "shiproom",
+    "recording": "36aa26c1-2974-4703-aa49-f688fef6dcd0",
+    "entity_index": 49,
+    "segment": 129,
+    "reference": "louis",
+    "display_reference": "louis",
+    "A_hypothesis": "so",
+    "B_hypothesis": "louis",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 12,
+    "prompt_terms": 366,
+    "prompt_spelling": "Louis",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 3,
+    "B2_history_correct": true,
+    "historical_spelling_count": 2,
+    "similar_entries": [
+      [
+        "Louis"
+      ]
+    ],
+    "similar_spellings": [
+      "louis"
+    ],
+    "variants": 1,
+    "prompt_tokens": 1419
+  },
+  {
+    "dataset": "banking",
+    "recording": "e7701122-8977-4c6b-b267-78774f3adbaf",
+    "entity_index": 9,
+    "segment": 1,
+    "reference": "emergency fund",
+    "display_reference": "emergency fund",
+    "A_hypothesis": "emergency funding",
+    "B_hypothesis": "emergency funding",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "金融术语",
+    "position": null,
+    "prompt_terms": 19,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 84,
+    "unselected_keys": [],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 0,
+        "output": "Hi, I'm Ernie. And I'm Ben. And this is Budget Nerds. You are not alone. No, you are not. And today we're going to be talking about emergency funds. Specifically, are emergency funds even necessary? So Ben, I'm going to hand it over to you. Answer the question for us. Put it to rest. Are they necessary? It's complicated. Oh man. Yeah, this is something that happens a lot with YNEvers because conventional wisdom, pretty much any money guru talk about out there talks about the importance of an emergency fund and"
+      }
+    ]
+  },
+  {
+    "dataset": "banking",
+    "recording": "58e35ef1-cddf-4ed2-bf4a-bacea405093c",
+    "entity_index": 31,
+    "segment": 6,
+    "reference": "bank of america",
+    "display_reference": "Bank of America",
+    "A_hypothesis": "like bank of america",
+    "B_hypothesis": "like bank of america",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "机构/组织",
+    "position": null,
+    "prompt_terms": 42,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 2,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 161,
+    "unselected_keys": [],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 4,
+        "output": "So the first bet that I actually made when I joined the firm when we had this exact conversation is a company called Branch and they started off doing lending in Kenya, then expanded to Tanzania, then Nigeria, then Mexico, now India. And the nice thing is that for many of the customers that they're getting, they are displacing nothing. And even though you can't divide by zero, it's nice to be 1000 times better than the incumbent. But the incumbent for many for many of these regions is literally nothing. It's holding cash. The incumbent in the US, it's like, well, I have a Bank of America account. I'd like them to change these four or five things, but it works. So who cares? A better bank or a better startup bank comes along. I'm not going to switch."
+      },
+      {
+        "segment": 5,
+        "output": "And then if I want loans, well, Bank of America is going to have lower cost of capital. They're going to have lower rates anyway. That's all out the window in Nigeria. So Branch is lending to people with no bank account and no credit score. Like how can how can you how can a business like that possibly run responsibly? Well, the the answer is is of course this gizmo. So they do a couple things. I mean, one, I mean, if you think about what is a credit score, it's basically willingness and ability to repay. So how do you determine willingness? Well, that's effectively it's kind of a psychometric trait. Are you honest? And one of the best ways of doing that is just induction. I'll loan you a dollar if you pay it back. I'll loan you $2.00 if you pay it back. I'll loan you $4."
+      }
+    ]
+  },
+  {
+    "dataset": "medical",
+    "recording": "e30fe507-a28a-4328-83af-39d6ea753287",
+    "entity_index": 103,
+    "segment": 16,
+    "reference": "ureteroscopy",
+    "display_reference": "ureteroscopy",
+    "A_hypothesis": "urethroscopy",
+    "B_hypothesis": "ureteroscopy",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "医学术语/诊疗",
+    "position": 6,
+    "prompt_terms": 106,
+    "prompt_spelling": "ureteroscopy",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 1,
+    "B2_history_correct": true,
+    "historical_spelling_count": 8,
+    "similar_entries": [
+      [
+        "ureteral"
+      ],
+      [
+        "ureteroscopy"
+      ]
+    ],
+    "similar_spellings": [
+      "ureteral",
+      "ureteroscopy"
+    ],
+    "variants": 2,
+    "prompt_tokens": 657
+  },
+  {
+    "dataset": "medical",
+    "recording": "e30fe507-a28a-4328-83af-39d6ea753287",
+    "entity_index": 138,
+    "segment": 21,
+    "reference": "health professional radio",
+    "display_reference": "Health Professional Radio",
+    "A_hypothesis": "healthprofessionalradio",
+    "B_hypothesis": "healthprofessionalradio",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "机构/组织",
+    "position": 6,
+    "prompt_terms": 121,
+    "prompt_spelling": "Health Professional Radio",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": true,
+    "age_segments_alias": 1,
+    "B2_history_correct": true,
+    "historical_spelling_count": 4,
+    "similar_entries": [
+      [
+        "Health Professional Radio"
+      ]
+    ],
+    "similar_spellings": [
+      "health professional radio"
+    ],
+    "variants": 1,
+    "prompt_tokens": 725
+  },
+  {
+    "dataset": "meetings",
+    "recording": "3a7e816a-3d73-302b-8e57-b6e2cafe7ad5",
+    "entity_index": 32,
+    "segment": 68,
+    "reference": "carlos",
+    "display_reference": "carlos",
+    "A_hypothesis": "and carlos",
+    "B_hypothesis": "and carlos",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 35,
+    "prompt_terms": 124,
+    "prompt_spelling": "Carlos",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 15,
+    "B2_history_correct": true,
+    "historical_spelling_count": 8,
+    "similar_entries": [
+      [
+        "Carlos"
+      ]
+    ],
+    "similar_spellings": [
+      "carlos"
+    ],
+    "variants": 1,
+    "prompt_tokens": 601
+  },
+  {
+    "dataset": "medical",
+    "recording": "fde169cf-baa9-4401-8a28-2786d679886d",
+    "entity_index": 169,
+    "segment": 19,
+    "reference": "health professional radio",
+    "display_reference": "Health Professional Radio",
+    "A_hypothesis": "healthprofessionalradio",
+    "B_hypothesis": "health professional radio",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "机构/组织",
+    "position": 86,
+    "prompt_terms": 102,
+    "prompt_spelling": "Health Professional Radio",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 19,
+    "B2_history_correct": true,
+    "historical_spelling_count": 2,
+    "similar_entries": [
+      [
+        "Health Professional Radio"
+      ]
+    ],
+    "similar_spellings": [
+      "health professional radio"
+    ],
+    "variants": 1,
+    "prompt_tokens": 508
+  },
+  {
+    "dataset": "medical",
+    "recording": "2f365d9f-04d8-4a77-b59c-33cdb64f5801",
+    "entity_index": 18,
+    "segment": 2,
+    "reference": "rheumatology",
+    "display_reference": "rheumatology",
+    "A_hypothesis": "rheumatologists",
+    "B_hypothesis": "rheumatologists",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "医学术语/诊疗",
+    "position": 3,
+    "prompt_terms": 11,
+    "prompt_spelling": "rheumatology",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": 1,
+    "B2_history_correct": true,
+    "historical_spelling_count": 4,
+    "similar_entries": [
+      [
+        "rheumatology"
+      ]
+    ],
+    "similar_spellings": [
+      "rheumatology"
+    ],
+    "variants": 1,
+    "prompt_tokens": 66
+  },
+  {
+    "dataset": "medical",
+    "recording": "2f365d9f-04d8-4a77-b59c-33cdb64f5801",
+    "entity_index": 54,
+    "segment": 7,
+    "reference": "diagnosis",
+    "display_reference": "diagnosis",
+    "A_hypothesis": "so",
+    "B_hypothesis": "so",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "医学术语/诊疗",
+    "position": null,
+    "prompt_terms": 38,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [
+      [
+        "diagnostics"
+      ],
+      [
+        "diagnose"
+      ]
+    ],
+    "similar_spellings": [
+      "diagnose",
+      "diagnostics"
+    ],
+    "variants": 2,
+    "prompt_tokens": 220,
+    "unselected_keys": [
+      "rheumatologist"
+    ],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 2,
+        "output": "And then you realize later it's not, it's something else masquerading. You've done all the wrong tests. It and that's what rheumatologists are for. That's why we have rheumatologists is so they can take apart those sort of those challenging cases. So it is it is difficult. If it wasn't difficult, you know, we wouldn't have delays to diagnosis and I probably wouldn't have a job, you know, talking on podcasts and stuff. So it is it is difficult. It's it it does require a lot of time and practice and seeing these patients to really get into it. So definitely definitely refer out to rheumatology as as able really."
+      }
+    ]
+  },
+  {
+    "dataset": "medical",
+    "recording": "2f365d9f-04d8-4a77-b59c-33cdb64f5801",
+    "entity_index": 90,
+    "segment": 15,
+    "reference": "diagnosis",
+    "display_reference": "diagnosis",
+    "A_hypothesis": "or",
+    "B_hypothesis": "or",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "医学术语/诊疗",
+    "position": null,
+    "prompt_terms": 67,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 6,
+    "similar_entries": [
+      [
+        "diagnose"
+      ],
+      [
+        "diagnostics"
+      ]
+    ],
+    "similar_spellings": [
+      "diagnose",
+      "diagnostics"
+    ],
+    "variants": 2,
+    "prompt_tokens": 338,
+    "unselected_keys": [
+      "physio",
+      "rheumatologist"
+    ],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 7,
+        "output": "OK. And I suspect the earlier I can refer I can refer someone to rheumatology, the better. Correct. Yeah. So pretty much the biggest the biggest predictor of poor outcome would be delayed diagnosis. So the longer someone waits, the worse their outcome is going to be pretty much across any outcome you can think of. So early diagnosis is definitely key and then starting on the correct medications. It's obviously important not to over refer, so you don't refer every patient, but definitely really trying to work into getting the right patients to rheumatology as early as possible is definitely the way forwards."
+      },
+      {
+        "segment": 8,
+        "output": "And and and how long does it usually take till a patient is referred? So how long does it take from physiotherapy to on average, do you mean? Yeah, I I can remember that you mentioned something about how many years it takes till a patient with a rheumatological disease is is usually diagnosed properly. Oh, I see. Yeah. Yeah. That was quite a high number. Yeah. So rheumatoid arthritis, we're pretty good. That's average is about six to nine months. But axial spondyloarthritis it's about eight and a half years delay to diagnosis. So that's from symptom onset to diagnosis."
+      },
+      {
+        "segment": 9,
+        "output": "And as you mentioned, men are a little bit less, so it's about seven and a half years, and women are a bit higher, so they're about 8.2 years. They're waiting for diagnosis. And they, on average, will see see six different clinicians in that time. So theoretically, five clinicians are missing that disease or misdiagnosing that disease on average. And those are averages. So some patients are diagnosed very quickly and some patients are diagnosed extremely slowly to average that out. And then you take something like lupus, a connective tissue disorder, and that can be anywhere between 11 and 15 years depending on where you look as a as a delay. So yeah, horrendous. You know, if you took"
+      }
+    ]
+  },
+  {
+    "dataset": "product",
+    "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+    "entity_index": 14,
+    "segment": 48,
+    "reference": "carol",
+    "display_reference": "Carol",
+    "A_hypothesis": "carl",
+    "B_hypothesis": "carol",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 94,
+    "prompt_terms": 172,
+    "prompt_spelling": "Carol's / carol",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 27,
+    "B2_history_correct": true,
+    "historical_spelling_count": 2,
+    "similar_entries": [
+      [
+        "Carol's",
+        "carol"
+      ],
+      [
+        "Carol"
+      ]
+    ],
+    "similar_spellings": [
+      "carol",
+      "carol's"
+    ],
+    "variants": 2,
+    "prompt_tokens": 702
+  },
+  {
+    "dataset": "product",
+    "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+    "entity_index": 19,
+    "segment": 56,
+    "reference": "bob",
+    "display_reference": "Bob",
+    "A_hypothesis": "the",
+    "B_hypothesis": "bob",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 42,
+    "prompt_terms": 187,
+    "prompt_spelling": "Bob",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 13,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [
+      [
+        "Bob"
+      ]
+    ],
+    "similar_spellings": [
+      "bob"
+    ],
+    "variants": 1,
+    "prompt_tokens": 772
+  },
+  {
+    "dataset": "product",
+    "recording": "418e7bb3-ce63-4517-8328-a8bf98aa592a",
+    "entity_index": 29,
+    "segment": 105,
+    "reference": "krishna",
+    "display_reference": "Krishna",
+    "A_hypothesis": "krishanth",
+    "B_hypothesis": "krishna",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 33,
+    "prompt_terms": 309,
+    "prompt_spelling": "Krishna",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 6,
+    "B2_history_correct": true,
+    "historical_spelling_count": 2,
+    "similar_entries": [
+      [
+        "Krishna"
+      ]
+    ],
+    "similar_spellings": [
+      "krishna"
+    ],
+    "variants": 1,
+    "prompt_tokens": 1330
+  },
+  {
+    "dataset": "medical",
+    "recording": "d6db768d-6792-474b-8674-20c6c6d4ebbc",
+    "entity_index": 147,
+    "segment": 18,
+    "reference": "mary",
+    "display_reference": "Mary",
+    "A_hypothesis": "and mary",
+    "B_hypothesis": "mary",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 3,
+    "prompt_terms": 58,
+    "prompt_spelling": "Mary",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 1,
+    "B2_history_correct": true,
+    "historical_spelling_count": 2,
+    "similar_entries": [
+      [
+        "Mary"
+      ]
+    ],
+    "similar_spellings": [
+      "mary"
+    ],
+    "variants": 1,
+    "prompt_tokens": 255
+  },
+  {
+    "dataset": "banking",
+    "recording": "85c34be7-9f1e-4d58-8d37-0bdf1840467e",
+    "entity_index": 17,
+    "segment": 2,
+    "reference": "interest rate",
+    "display_reference": "interest rate",
+    "A_hypothesis": "interest",
+    "B_hypothesis": "interest",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "金融术语",
+    "position": null,
+    "prompt_terms": 18,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 2,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 77,
+    "unselected_keys": [
+      "adjusters"
+    ],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 0,
+        "output": "Not gonna make sense. But it makes sense to your mortgage loan originator. It makes sense to your lender. They can walk you through it. At a minimum, you can pull it up and be like, oh crap. So there isn't like one interest rate that's posted in the Wall Street Journal every day. No. No, it doesn't work that way. It doesn't work that way. There is an MBS market that is traded that gives us an idea of what mortgage rates should be. And then there's various pricing adjusters that have to then be included"
+      },
+      {
+        "segment": 1,
+        "output": "into your pricing. Now when they adjust it, is it to like offset a cost? Is it so someone gets paid on the back end? Is it so someone's not getting ripped off? You know what I'm saying? Offsets risk. That's what it comes down to. An LLPA is a risk adjuster, right? So it's been deemed that John, if you are going to, you already own your house and your house has a bunch of equity. You already have a mortgage, but you want to obtain a new home loan. You want to take some of that equity out. That's called a cash out refinance. It is deemed that a cash out refinance is more risky than a purchase. So the interest rate, John Coleman,"
+      }
+    ]
+  },
+  {
+    "dataset": "banking",
+    "recording": "85c34be7-9f1e-4d58-8d37-0bdf1840467e",
+    "entity_index": 62,
+    "segment": 13,
+    "reference": "llpa",
+    "display_reference": "LLPA",
+    "A_hypothesis": "lpa",
+    "B_hypothesis": "llpa",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "金融术语",
+    "position": 24,
+    "prompt_terms": 88,
+    "prompt_spelling": "LLPA",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 3,
+    "B2_history_correct": true,
+    "historical_spelling_count": 5,
+    "similar_entries": [
+      [
+        "LLPAs"
+      ],
+      [
+        "LLPA"
+      ]
+    ],
+    "similar_spellings": [
+      "llpa",
+      "llpas"
+    ],
+    "variants": 2,
+    "prompt_tokens": 403
+  },
+  {
+    "dataset": "medical",
+    "recording": "2306551b-2303-4db2-8041-535971ed1711",
+    "entity_index": 40,
+    "segment": 4,
+    "reference": "infection",
+    "display_reference": "infection",
+    "A_hypothesis": "so yeah that that kind of infection",
+    "B_hypothesis": "so yeah that that kind of infection",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "医学术语/诊疗",
+    "position": null,
+    "prompt_terms": 25,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 2,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 118,
+    "unselected_keys": [],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 1,
+        "output": "There are cases where you cannot place an implant. So let's talk about that. What are the, how long should someone wait if they have an infected tooth? I mean, waiting too long obviously is bad. The loss of bone is bad. You don't want to wait at all if you if you can. And I understand there's always circumstances that are with every patient, whether it's a financial thing or a timing thing or whatever it may be. But I mean, the longer you wait, it's just the more of a risk you take of where you know that infection could get bigger. It could, you know, remove, I guess, for lack of a better term, resorb more bone structure in the area to make it where an implant isn't able to be placed the same day or there's just more cleanup. So your healing is going to be"
+      },
+      {
+        "segment": 3,
+        "output": "what the bone's like and how bad is the infection. Is it worse than it looked like it was? And then other procedures that might need to go along with that is what I'm saying. In my day, we were told never to place an implant in someone who smokes a cigarette. You know, there were a lot of other cautions given to us. That doesn't seem to be the case today. What what what what is the success rate of implants and what what patients seem to have problems with with implants? The loss of the implant, implantitis, which is bone loss and essentially a form of gum disease or breakdown of the supporting tissues around the implant. That's possible. How much of that do you see? For sure."
+      }
+    ]
+  },
+  {
+    "dataset": "medical",
+    "recording": "2306551b-2303-4db2-8041-535971ed1711",
+    "entity_index": 52,
+    "segment": 6,
+    "reference": "patient",
+    "display_reference": "patient",
+    "A_hypothesis": "patient's",
+    "B_hypothesis": "patient's",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "医学术语/诊疗",
+    "position": null,
+    "prompt_terms": 37,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 3,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 173,
+    "unselected_keys": [],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 0,
+        "output": "You know, I've seen you can run a Lyme panel as well and get Lyme, you know, Borrelia and different variations of Borrelia in there. I see parasites. This is stuff that's not readily apparent to the dentist or the patient. And again, it's in hindsight, but the more we know about this and the more data we collect when we take these teeth out and find this out, these are all anaerobic, these are anaerobic conditions. So a lot of them, a lot of these bugs are anaerobes and and you know, anaerobes are in the mouth already, but not at the concentration that they are necessarily around a root canal tooth. So and then of course you need bone for the implant placement, right? So a lot of these bacteria are causing necrosis and loss of bone."
+      },
+      {
+        "segment": 1,
+        "output": "There are cases where you cannot place an implant. So let's talk about that. What are the, how long should someone wait if they have an infected tooth? I mean, waiting too long obviously is bad. The loss of bone is bad. You don't want to wait at all if you if you can. And I understand there's always circumstances that are with every patient, whether it's a financial thing or a timing thing or whatever it may be. But I mean, the longer you wait, it's just the more of a risk you take of where you know that infection could get bigger. It could, you know, remove, I guess, for lack of a better term, resorb more bone structure in the area to make it where an implant isn't able to be placed the same day or there's just more cleanup. So your healing is going to be"
+      },
+      {
+        "segment": 5,
+        "output": "And that is the person who's placing the implant should be also doing the restoration. They should be doing it from start to finish. Totally. I I I agree. I think what makes a good implantologist makes a good dentist is knowing what to do when things go awry. Going to your part, there's there's gonna be a lot of reasons why an implant fails and some of it is a systemic issue with a patient that we just don't know and everybody heals differently. Sometimes it's"
+      }
+    ]
+  },
+  {
+    "dataset": "medical",
+    "recording": "2306551b-2303-4db2-8041-535971ed1711",
+    "entity_index": 118,
+    "segment": 15,
+    "reference": "peri implantitis",
+    "display_reference": "peri implantitis",
+    "A_hypothesis": "periimplantitis",
+    "B_hypothesis": "peri implantitis",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "医学术语/诊疗",
+    "position": 44,
+    "prompt_terms": 65,
+    "prompt_spelling": "peri-implantitis / peri implantitis",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 1,
+    "B2_history_correct": true,
+    "historical_spelling_count": 2,
+    "similar_entries": [
+      [
+        "peri-implantitis",
+        "peri implantitis"
+      ]
+    ],
+    "similar_spellings": [
+      "peri implantitis"
+    ],
+    "variants": 1,
+    "prompt_tokens": 300
+  },
+  {
+    "dataset": "medical",
+    "recording": "5e376dfd-c0ef-4ce2-99d2-ae2e00864601",
+    "entity_index": 54,
+    "segment": 10,
+    "reference": "doctor jampolis",
+    "display_reference": "Doctor Jampolis",
+    "A_hypothesis": "dr janpolis",
+    "B_hypothesis": "dr janpolos",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "待人工分类",
+    "position": null,
+    "prompt_terms": 51,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "其他拼写",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": false,
+    "historical_spelling_count": 0,
+    "similar_entries": [
+      [
+        "Dr. Janpolos",
+        "doctor janpolos",
+        "dr janpolos"
+      ]
+    ],
+    "similar_spellings": [
+      "doctor janpolos",
+      "dr janpolos"
+    ],
+    "variants": 1,
+    "prompt_tokens": 280,
+    "missing_reason": "B2自身历史从未出现完整正确写法",
+    "B2_history_examples": []
+  },
+  {
+    "dataset": "medical",
+    "recording": "50d23c33-c8fd-495f-8d3f-c7d9ebd868ed",
+    "entity_index": 73,
+    "segment": 10,
+    "reference": "pain",
+    "display_reference": "pain",
+    "A_hypothesis": "so pain",
+    "B_hypothesis": "so pain",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "医学术语/诊疗",
+    "position": 16,
+    "prompt_terms": 73,
+    "prompt_spelling": "Pain",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 2,
+    "B2_history_correct": true,
+    "historical_spelling_count": 8,
+    "similar_entries": [
+      [
+        "Pain"
+      ]
+    ],
+    "similar_spellings": [
+      "pain"
+    ],
+    "variants": 1,
+    "prompt_tokens": 411
+  },
+  {
+    "dataset": "medical",
+    "recording": "b412126b-0f75-44f0-88d8-2aafb746a2ba",
+    "entity_index": 14,
+    "segment": 2,
+    "reference": "mri",
+    "display_reference": "MRI",
+    "A_hypothesis": "",
+    "B_hypothesis": "",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "产品/器械",
+    "position": 17,
+    "prompt_terms": 19,
+    "prompt_spelling": "MRI",
+    "placement_uncertain": true,
+    "prior_generated": true,
+    "failure_kind": "删除",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": 2,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [
+      [
+        "MRI"
+      ]
+    ],
+    "similar_spellings": [
+      "mri"
+    ],
+    "variants": 1,
+    "prompt_tokens": 89
+  },
+  {
+    "dataset": "medical",
+    "recording": "0dbe5ccb-e065-447e-823b-237fd6fbfa9e",
+    "entity_index": 29,
+    "segment": 4,
+    "reference": "genes",
+    "display_reference": "genes",
+    "A_hypothesis": "so",
+    "B_hypothesis": "so",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "医学术语/诊疗",
+    "position": null,
+    "prompt_terms": 25,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 3,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 107,
+    "unselected_keys": [
+      "geneticists"
+    ],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 1,
+        "output": "We thought in the 1980s and 90s that we knew what the genes that cause cancer were about. They had played roles in certain signaling pathways in the cell. That's true, but it turned out there were vast classes of genes we were missing. And if you looked at a lot of tumors and you read out their whole DNA and you started correlating where the mutations were, you could find whole new classes of genes based on those mutations."
+      }
+    ]
+  },
+  {
+    "dataset": "medical",
+    "recording": "bd2773db-5830-45d9-8280-55b1ec9ee84c",
+    "entity_index": 108,
+    "segment": 17,
+    "reference": "joints",
+    "display_reference": "joints",
+    "A_hypothesis": "so",
+    "B_hypothesis": "so",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "医学术语/诊疗",
+    "position": null,
+    "prompt_terms": 61,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 3,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 295,
+    "unselected_keys": [
+      "rheumatics",
+      "they're"
+    ],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 3,
+        "output": "to sort of put it really simply. So you've got this disorder and instead of reacting to an injury or an or a bacteria or a virus or something, it starts reacting against your healthy tissues. So as physios, we would see that mostly manifesting itself as affecting the musculoskeletal system, muscles, bones, joints, but a lot of them will affect multiple other systems as well. So the gastric system, eyes, lungs, skin, you name any system in the body, then then rheumatology conditions start to affect it. So they can become quite complicated. As you mentioned in your introduction, they do mask"
+      },
+      {
+        "segment": 9,
+        "output": "multiple joint pains. So obviously rather than just a knee or just an ankle, if they've got multiple joint pains across knees, ankles, feet, hands, et cetera, and the more joints, the more likely. And and then the tendon issues as well, as you mentioned. So things like Achilles tendon pain, lateral hip pain, tennis elbow, those kinds of conditions. And then you would increase your suspicion if more more than of those occur together. So if you've got multiple joint pain and tendon pain, or if you've got back pain and tendon pain, then you would start to increase your suspicion of thinking something potentially rheumatological is going on rather than just an injury. And there are other things"
+      },
+      {
+        "segment": 10,
+        "output": "things as well, you know, duration, onset. If someone's if someone's fallen down the stairs, they might have pain in multiple joints, but that's probably not a rheumatology condition. They've just fallen down the stairs. So there there are onset things as well that can help guide you, and we can come to talk about those in a bit more detail as well."
+      }
+    ]
+  },
+  {
+    "dataset": "shiproom",
+    "recording": "4c78ebb3-5f3d-4b9a-b7a6-08c0745a5a0c",
+    "entity_index": 37,
+    "segment": 163,
+    "reference": "xd",
+    "display_reference": "XD",
+    "A_hypothesis": "xie",
+    "B_hypothesis": "xd",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "产品/技术缩写",
+    "position": 160,
+    "prompt_terms": 323,
+    "prompt_spelling": "XD",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 61,
+    "B2_history_correct": true,
+    "historical_spelling_count": 3,
+    "similar_entries": [
+      [
+        "XD"
+      ]
+    ],
+    "similar_spellings": [
+      "xd"
+    ],
+    "variants": 1,
+    "prompt_tokens": 1365
+  },
+  {
+    "dataset": "shiproom",
+    "recording": "210d3d05-4643-4915-9cfc-02beebc006a7",
+    "entity_index": 10,
+    "segment": 40,
+    "reference": "xd",
+    "display_reference": "XD",
+    "A_hypothesis": "xt",
+    "B_hypothesis": "xd",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "产品/技术缩写",
+    "position": 35,
+    "prompt_terms": 144,
+    "prompt_spelling": "XD",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 4,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [
+      [
+        "XD"
+      ]
+    ],
+    "similar_spellings": [
+      "xd"
+    ],
+    "variants": 1,
+    "prompt_tokens": 552
+  },
+  {
+    "dataset": "medical",
+    "recording": "3bcd9008-df23-4d4e-8017-12dc12eb61d5",
+    "entity_index": 9,
+    "segment": 1,
+    "reference": "cody",
+    "display_reference": "cody",
+    "A_hypothesis": "",
+    "B_hypothesis": "",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 2,
+    "prompt_terms": 20,
+    "prompt_spelling": "Cody",
+    "placement_uncertain": true,
+    "prior_generated": true,
+    "failure_kind": "删除",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": 1,
+    "B2_history_correct": true,
+    "historical_spelling_count": 3,
+    "similar_entries": [
+      [
+        "Cody"
+      ]
+    ],
+    "similar_spellings": [
+      "cody"
+    ],
+    "variants": 1,
+    "prompt_tokens": 113
+  },
+  {
+    "dataset": "meetings",
+    "recording": "ebf9ce68-594a-31b5-9cb9-0994377ecb58",
+    "entity_index": 14,
+    "segment": 19,
+    "reference": "clint",
+    "display_reference": "clint",
+    "A_hypothesis": "",
+    "B_hypothesis": "clint",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 13,
+    "prompt_terms": 108,
+    "prompt_spelling": "Clint",
+    "placement_uncertain": true,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 2,
+    "B2_history_correct": true,
+    "historical_spelling_count": 4,
+    "similar_entries": [
+      [
+        "Clint"
+      ],
+      [
+        "Clint's",
+        "clint"
+      ]
+    ],
+    "similar_spellings": [
+      "clint",
+      "clint's"
+    ],
+    "variants": 2,
+    "prompt_tokens": 478
+  },
+  {
+    "dataset": "product",
+    "recording": "448ee4e0-0a79-4bb9-b5ab-7909b2524000",
+    "entity_index": 5,
+    "segment": 21,
+    "reference": "dong",
+    "display_reference": "dong",
+    "A_hypothesis": "don",
+    "B_hypothesis": "",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 65,
+    "prompt_terms": 76,
+    "prompt_spelling": "Dong",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "删除",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": 17,
+    "B2_history_correct": true,
+    "historical_spelling_count": 2,
+    "similar_entries": [
+      [
+        "Dong"
+      ]
+    ],
+    "similar_spellings": [
+      "dong"
+    ],
+    "variants": 1,
+    "prompt_tokens": 296
+  },
+  {
+    "dataset": "product",
+    "recording": "448ee4e0-0a79-4bb9-b5ab-7909b2524000",
+    "entity_index": 26,
+    "segment": 112,
+    "reference": "aaron",
+    "display_reference": "aaron",
+    "A_hypothesis": "are",
+    "B_hypothesis": "aaron",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 23,
+    "prompt_terms": 313,
+    "prompt_spelling": "Aaron",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 6,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [
+      [
+        "Aaron"
+      ]
+    ],
+    "similar_spellings": [
+      "aaron"
+    ],
+    "variants": 1,
+    "prompt_tokens": 1288
+  },
+  {
+    "dataset": "medical",
+    "recording": "c9a711ac-9b14-42e5-856c-b5514f30dc63",
+    "entity_index": 98,
+    "segment": 11,
+    "reference": "muscle",
+    "display_reference": "muscle",
+    "A_hypothesis": "their",
+    "B_hypothesis": "their",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "医学术语/诊疗",
+    "position": null,
+    "prompt_terms": 63,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 5,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 269,
+    "unselected_keys": [
+      "incisions"
+    ],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 8,
+        "output": "OK, so we just had a chance to see what the inside of our knees look like on X-ray. Now the point of showing what the difference is, Doctor Reddish, between getting the total knee versus the partial knee in terms of the incision size. This is a vast difference. Yes, it's the skin incisions a lot different and the muscle incision is different. So when we're looking at a total knee incision, it goes from up into the quadriceps."
+      },
+      {
+        "segment": 9,
+        "output": "all the way down to where it attaches the tibial tubercle. That's the typical length of the incision. We have to cut that much because we have to cut through the quadriceps muscle all the way around the kneecap, take the kneecap, flip it upside down, dislocate it out of the way so the end of the bone sticks out where we can work on it. Whereas with a partial knee, we're going to the bad side of the knee, making an incision as you see right here. We don't cut through any muscle. We don't flip the kneecap over. Just work through a small window to do the work with"
+      },
+      {
+        "segment": 10,
+        "output": "smaller instruments. I guess I'm stating the obvious here, but I'll let you do it more eloquently. This has got to create a difference in recovery time. Oh yes, it's it's it's it's really surprising to me how quickly partial knees can get over this. They have pain certainly for a few days after a partial knee that where they'll need some medication, but they don't have to do formal physical therapy because we haven't scarred up the muscle up here and we haven't removed"
+      }
+    ]
+  },
+  {
+    "dataset": "medical",
+    "recording": "a0312813-1cde-4b27-b6a7-0cda7f721beb",
+    "entity_index": 18,
+    "segment": 7,
+    "reference": "infertility",
+    "display_reference": "infertility",
+    "A_hypothesis": "fertility",
+    "B_hypothesis": "infertility",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "医学术语/诊疗",
+    "position": 8,
+    "prompt_terms": 39,
+    "prompt_spelling": "infertility",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 1,
+    "B2_history_correct": true,
+    "historical_spelling_count": 5,
+    "similar_entries": [
+      [
+        "infertility"
+      ]
+    ],
+    "similar_spellings": [
+      "infertility"
+    ],
+    "variants": 1,
+    "prompt_tokens": 211
+  },
+  {
+    "dataset": "medical",
+    "recording": "350a6b4a-13d0-403f-9b07-b179db40454b",
+    "entity_index": 60,
+    "segment": 14,
+    "reference": "urinary dysfunction",
+    "display_reference": "urinary dysfunction",
+    "A_hypothesis": "urinary function",
+    "B_hypothesis": "urinary function",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "医学术语/诊疗",
+    "position": null,
+    "prompt_terms": 63,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": false,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 286,
+    "unselected_keys": [],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 10,
+        "output": "I read somewhere that around 30 to 40% of people with Parkinson's have some sort of urinary dysfunction. What how does that compare to the general population? So it's it's it's these particular type symptoms, it is higher than the general population, but that is also what's reported."
+      }
+    ]
+  },
+  {
+    "dataset": "medical",
+    "recording": "ab5979a3-9976-4d69-ab81-9bf826cae453",
+    "entity_index": 21,
+    "segment": 5,
+    "reference": "patients",
+    "display_reference": "patients",
+    "A_hypothesis": "patient's",
+    "B_hypothesis": "patient's",
+    "B_error": true,
+    "strict": false,
+    "entity_type": "医学术语/诊疗",
+    "position": null,
+    "prompt_terms": 32,
+    "prompt_spelling": "",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": true,
+    "age_segments_alias": null,
+    "B2_history_correct": true,
+    "historical_spelling_count": 1,
+    "similar_entries": [],
+    "similar_spellings": [],
+    "variants": 0,
+    "prompt_tokens": 156,
+    "unselected_keys": [],
+    "missing_reason": "候选抽取未保留完整正确写法",
+    "B2_history_examples": [
+      {
+        "segment": 4,
+        "output": "or if it's lasting three or four days, it's just it's it's just too angry. So we tail that back a little bit. But I'm not concerned about a bit of increased swelling. Pretty comparable, sorry. Yeah, exactly. Pretty comparable to any any other disease as well. Like that's what I usually tell patients, like the 24 hour rule. If it lasts longer, then then you probably overdid it and you have a little flare up. So exactly pretty similar to what you just mentioned. Exactly. And I think it's about, you know, not being I often say to physios, you know, don't be scared of it, of of making their symptoms a little bit worse. I think, you know, if you take an Achilles tendon problem, high load,"
+      }
+    ]
+  },
+  {
+    "dataset": "medical",
+    "recording": "737af7c4-9baa-4cf0-bc8a-d14f59c8d44a",
+    "entity_index": 95,
+    "segment": 11,
+    "reference": "health professional radio",
+    "display_reference": "Health Professional Radio",
+    "A_hypothesis": "healthprofessionalradio",
+    "B_hypothesis": "healthprofessionalradio",
+    "B_error": true,
+    "strict": true,
+    "entity_type": "机构/组织",
+    "position": 13,
+    "prompt_terms": 68,
+    "prompt_spelling": "Health Professional Radio",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "与A相同",
+    "reference_phrase_in_B_alignment": false,
+    "B_spacing_only": true,
+    "age_segments_alias": 1,
+    "B2_history_correct": true,
+    "historical_spelling_count": 3,
+    "similar_entries": [
+      [
+        "Health Professional Radio"
+      ]
+    ],
+    "similar_spellings": [
+      "health professional radio"
+    ],
+    "variants": 1,
+    "prompt_tokens": 325
+  },
+  {
+    "dataset": "meetings",
+    "recording": "01b2015d-530d-39f7-92ea-f558bb1373e9",
+    "entity_index": 7,
+    "segment": 6,
+    "reference": "hotz",
+    "display_reference": "Hotz",
+    "A_hypothesis": "hatz",
+    "B_hypothesis": "hotz",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 17,
+    "prompt_terms": 57,
+    "prompt_spelling": "Hotz",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 3,
+    "B2_history_correct": true,
+    "historical_spelling_count": 3,
+    "similar_entries": [
+      [
+        "Hotz"
+      ]
+    ],
+    "similar_spellings": [
+      "hotz"
+    ],
+    "variants": 1,
+    "prompt_tokens": 317
+  },
+  {
+    "dataset": "meetings",
+    "recording": "01b2015d-530d-39f7-92ea-f558bb1373e9",
+    "entity_index": 10,
+    "segment": 6,
+    "reference": "hotz",
+    "display_reference": "Hotz",
+    "A_hypothesis": "hatz",
+    "B_hypothesis": "hotz",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 17,
+    "prompt_terms": 57,
+    "prompt_spelling": "Hotz",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 3,
+    "B2_history_correct": true,
+    "historical_spelling_count": 3,
+    "similar_entries": [
+      [
+        "Hotz"
+      ]
+    ],
+    "similar_spellings": [
+      "hotz"
+    ],
+    "variants": 1,
+    "prompt_tokens": 317
+  },
+  {
+    "dataset": "meetings",
+    "recording": "01b2015d-530d-39f7-92ea-f558bb1373e9",
+    "entity_index": 12,
+    "segment": 10,
+    "reference": "hotz",
+    "display_reference": "Hotz",
+    "A_hypothesis": "hatz",
+    "B_hypothesis": "hotz",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 19,
+    "prompt_terms": 75,
+    "prompt_spelling": "Hotz",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 4,
+    "B2_history_correct": true,
+    "historical_spelling_count": 5,
+    "similar_entries": [
+      [
+        "Hotz"
+      ]
+    ],
+    "similar_spellings": [
+      "hotz"
+    ],
+    "variants": 1,
+    "prompt_tokens": 423
+  },
+  {
+    "dataset": "meetings",
+    "recording": "01b2015d-530d-39f7-92ea-f558bb1373e9",
+    "entity_index": 18,
+    "segment": 27,
+    "reference": "hotz",
+    "display_reference": "Hotz",
+    "A_hypothesis": "hatz",
+    "B_hypothesis": "hotz",
+    "B_error": false,
+    "strict": true,
+    "entity_type": "人名",
+    "position": 46,
+    "prompt_terms": 102,
+    "prompt_spelling": "Hotz",
+    "placement_uncertain": false,
+    "prior_generated": true,
+    "failure_kind": "已修复",
+    "reference_phrase_in_B_alignment": true,
+    "B_spacing_only": false,
+    "age_segments_alias": 17,
+    "B2_history_correct": true,
+    "historical_spelling_count": 6,
+    "similar_entries": [
+      [
+        "Hotz"
+      ]
+    ],
+    "similar_spellings": [
+      "hotz"
+    ],
+    "variants": 1,
+    "prompt_tokens": 537
+  }
+]

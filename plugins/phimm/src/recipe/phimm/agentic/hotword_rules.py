@@ -153,7 +153,7 @@ def rank_table(counts, last_seen, neighbours, minimum):
     return sorted(winners, key=lambda value: (-counts[value], -last_seen.get(value, -1), value))
 
 
-RULES = ("R2", "R4", "R5", "R6")
+RULES = ("R2", "R4", "R4P1", "R4P2", "R4P3", "R5", "R6")
 TITLE_EXPANSIONS = {"dr": "doctor", "mr": "mister", "mrs": "missus", "ms": "miss", "prof": "professor"}
 NUMBER_WORDS = set(
     (
@@ -163,6 +163,28 @@ NUMBER_WORDS = set(
     ).split()
 )
 LINKS = {"of", "for", "and"}
+FILLERS = {"uh", "um", "hmm", "hm", "ah", "oh", "okay", "ok", "yeah", "yep", "nope", "er", "eh"}
+
+
+@lru_cache(maxsize=16384)
+def word_candidates(text, threshold, base_rule="r4"):
+    selected = Counter()
+
+    def add(term):
+        for alias in normalization_inputs(term):
+            for match in TOKEN.finditer(alias.replace("-", " ")):
+                word = surface(match.group())
+                if word not in COMMON | BAD | NUMBER_WORDS | FILLERS and any(char.isalpha() for char in word):
+                    selected[word] += 1
+
+    baseline = candidates(text, "R2") if base_rule == "r4" else extract(text, "r6")["R6"]
+    for term in baseline:
+        add(term)
+    for match in TOKEN.finditer(text):
+        word = surface(match.group())
+        if zipf(word) < threshold:
+            add(word)
+    return selected
 
 
 @lru_cache(maxsize=1)
@@ -191,6 +213,8 @@ def normalization_inputs(term):
 
 @lru_cache(maxsize=16384)
 def extract(text, rule="r6"):
+    if rule in {"r4w40", "r4w45", "r6w40", "r6w45"}:
+        return {"R2": Counter(), rule.upper(): word_candidates(text, 4.0 if rule.endswith("40") else 4.5, rule[:2])}
     baseline = candidates(text, "R2")
     tokens = list(TOKEN.finditer(text))
     words = [token.group() for token in tokens]
@@ -211,6 +235,7 @@ def extract(text, rule="r6"):
         raise RuntimeError("R6 requires NLTK averaged_perceptron_tagger_eng and wordnet; set NLTK_DATA") from error
     noun_phrases = normalized.copy()
     linked_phrases = normalized.copy()
+    additions = {name: normalized.copy() for name in ("R4P1", "R4P2", "R4P3")}
     for start in range(len(words)):
         for end in range(start + 1, min(len(words), start + 8) + 1):
             selected = tagged[start:end]
@@ -227,18 +252,27 @@ def extract(text, rule="r6"):
             noun_only = all(tag.startswith(("NN", "JJ")) or tag in {"CD", "VBG", "VBN"} for word, tag in selected)
             if end - start <= 5 and noun_end and noun_only:
                 noun_phrases[term] += 1
+                for name, maximum in (("R4P1", 2), ("R4P2", 2), ("R4P3", 3)):
+                    if 2 <= end - start <= maximum:
+                        additions[name][term] += 1
             linked = all(
                 tag.startswith(("NN", "JJ")) or tag in {"CD", "VBG", "VBN"} or word.lower() in LINKS
                 for word, tag in selected
             )
             if noun_start and noun_end and linked and any(word.lower() in LINKS for word, tag in selected):
                 linked_phrases[term] += 1
+                if words[start][0].isupper() and words[end - 1][0].isupper():
+                    for selected_additions in additions.values():
+                        selected_additions[term] += 1
     linked_phrases |= noun_phrases
     for word in words:
         lower = word.lower()
         if lower not in COMMON | BAD and lower in noun_lexicon():
             linked_phrases[lower] += 1
-    return {"R2": baseline, "R4": normalized, "R5": noun_phrases, "R6": linked_phrases}
+            for name, threshold in (("R4P2", 4.0), ("R4P3", 4.5)):
+                if zipf(lower) < threshold:
+                    additions[name][lower] += 1
+    return {"R2": baseline, "R4": normalized, "R5": noun_phrases, "R6": linked_phrases, **additions}
 
 
 @lru_cache(maxsize=1024)
@@ -338,6 +372,11 @@ class RuleSelector:
         self.active.update(selected)
         self.baseline_recency.update({term: self.position for term in baseline})
         positions = last_positions(transcript)
+        if self.rule[2:3] == "w":
+            for match in TOKEN.finditer(transcript):
+                for alias in normalization_inputs(surface(match.group())):
+                    for word in TOKEN.findall(alias.replace("-", " ")):
+                        positions[surface(word)] = match.end()
         for term in selected:
             self.recency[term] = (self.position, positions.get(term, -1))
             self.sources[term] = transcript

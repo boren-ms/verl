@@ -1,0 +1,18 @@
+{
+  "root": "/home/boren/code/MoE",
+  "commit": "25270fcc3e43de3ad5b5417e0f00b7a4b5f8aab2",
+  "clean_worktree": true,
+  "files": {
+    "phyagi/datasets/blob_chunk_alm/transforms/utils.py": "def6af5f2d257363683b5649d732fb57149832e244a07ab3dee5f41e68344e37",
+    "phyagi/datasets/blob_chunk_alm/transforms/prompt.py": "82d1f64aca2f18e58267724e7457b2efd0e8afe799d865cd64dc0b83bb89d856",
+    "phyagi/datasets/blob_chunk_alm/filters/biasing.py": "965d8fbf5f723d77334477810d770ece9b3e8c84dc4e2edb661501d5d9684c49"
+  },
+  "prompt_serialization": {
+    "conditions": ["instruction_first", "bias_after_audio", "lid_format == 2", "provide_language_prompt"],
+    "after_audio_join": "空格拼接 language_prompt、script_prompt、bias_part，同一行",
+    "english_language_prompt": "The language is English.",
+    "bias_instruction": "Pay extra attention to the following phrases:",
+    "training_context": "逗号空格分隔、星号标签，PieceSampler 去重和随机顺序；biasing.py:153–169 按1到max_piece_len随机分片，2611/data-v3.9.3-s2-final.yaml:311与341设置max_piece_len=5；word-only只是1词子分布，并非比短语更完整匹配训练分布",
+    "caveat": "代码分支存在不证明 v3 初始化或全部 SFT 采用过该配置；此处不估计训练采样比例"
+  }
+}

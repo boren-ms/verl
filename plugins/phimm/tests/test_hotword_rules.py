@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+
 from recipe.phimm.agentic.context_prompt import BiasPrompt, ContextPrompt
 from recipe.phimm.agentic.hotword_rules import Hotword, RuleSelector, extract, normalization_inputs
 
@@ -37,6 +38,12 @@ def test_r4_does_not_require_pos_or_wordnet(monkeypatch):
 def test_invalid_selector(selector):
     with pytest.raises(ValueError, match="bias_selector"):
         ContextPrompt("bias", bias_selector=selector)
+
+
+@pytest.mark.parametrize("selector", ["r4p1", "r4p2", "r4p3", "r4w40", "r4w45", "r6w40", "r6w45"])
+def test_r4plus_selector_configuration(selector):
+    context = ContextPrompt("bias", bias_selector=selector)
+    assert context.selector.rule == selector
 
 
 def test_bias_limits_keep_newest_and_count_drops():
