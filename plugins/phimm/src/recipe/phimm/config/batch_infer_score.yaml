@@ -1,0 +1,36 @@
+# @package _global_
+defaults:
+  - v2611_dev/eval/eval_base@_global_
+  - _self_
+
+batch:
+  dataset_yaml: null
+  parquet_files: null
+  output_dir: ???
+  limit: -1
+  shard_size: 256
+  concurrency: 8
+
+data:
+  val_data: null
+
+actor_rollout_ref:
+  rollout:
+    n: 1
+    full_determinism: false
+    val_kwargs:
+      temperature: 0.0
+      top_p: 1.0
+      top_k: -1
+
+trainer:
+  nnodes: 1
+  n_gpus_per_node: 8
+  experiment_name: batch_infer_score
+
+hydra:
+  job:
+    chdir: false
+  output_subdir: null
+  run:
+    dir: .
