@@ -122,6 +122,62 @@ def sample_plan(rows, seed, speech_kind="dry", official_param=False):
     return planned
 
 
+def noise_source(uid):
+    if uid.startswith("tut_urban_acoustic_scenes_2018_eval_"):
+        return "TUT"
+    if re.fullmatch(r"file\d+_.*", uid):
+        return "QUT"
+    if re.fullmatch(r".+_ch\d+", uid):
+        return "DEMAND"
+    return uid.split("_", 1)[0]
+
+
+def rir_source(uid):
+    for prefix in ("RWCP", "air", "RVB2014"):
+        if uid.startswith(prefix + "_"):
+            return prefix
+    if uid.endswith("_RIR"):
+        return "MYRiAD_SAL" if uid.startswith("SAL_") else "MYRiAD_AIL"
+    return uid.split("_", 1)[0]
+
+
+def sample_stratified_plan(rows, seed, noise_uids, keep_noise_uid=False):
+    """Keep sentence group membership fixed while resampling empirical parameters."""
+    rng = np.random.default_rng(seed)
+    planned = [dict(row) for row in rows]
+    snr_strata = defaultdict(list)
+    augmentation_strata = defaultdict(list)
+    noise_pools = defaultdict(list)
+    rir_pools = defaultdict(set)
+    for uid in sorted(noise_uids):
+        noise_pools[noise_source(uid)].append(uid)
+    for index, row in enumerate(rows):
+        kind = augmentation_parameters(row["augmentation"], int(row["fs"]))["kind"]
+        snr_strata[snr_group(row["snr_dB"])].append(index)
+        augmentation_strata[(row["fs"], kind)].append(index)
+        if row["rir_uid"] != "none":
+            rir_pools[rir_source(row["rir_uid"])].add(row["rir_uid"])
+    for indices in snr_strata.values():
+        for index, donor in zip(indices, rng.permutation(indices), strict=True):
+            planned[index]["snr_dB"] = rows[donor]["snr_dB"]
+            planned[index]["snr_donor_id"] = rows[donor]["id"]
+    for indices in augmentation_strata.values():
+        for index, donor in zip(indices, rng.permutation(indices), strict=True):
+            planned[index]["augmentation"] = rows[donor]["augmentation"]
+            planned[index]["augmentation_donor_id"] = rows[donor]["id"]
+    for original, row in zip(rows, planned, strict=True):
+        candidates = noise_pools[noise_source(original["noise_uid"])]
+        if not candidates or original["noise_uid"] not in noise_uids:
+            raise ValueError(f"Missing noise source pool: {original['noise_uid']}")
+        row["noise_uid"] = original["noise_uid"] if keep_noise_uid else str(rng.choice(candidates))
+        row["reference_rir_uid"] = original["rir_uid"]
+        if original["rir_uid"] != "none":
+            row["rir_uid"] = str(rng.choice(sorted(rir_pools[rir_source(original["rir_uid"])])))
+        row["noise_crop_seed"] = str(int(rng.integers(0, 2**63)))
+        row["variant_seed"] = str(seed)
+    return planned
+
+
 def write_meta(path, rows):
     with Path(path).open("w", newline="") as stream:
         writer = csv.DictWriter(
@@ -197,16 +253,112 @@ def substitute_late_rir(reference, rir, sample_rate, gain=1.0):
     }
 
 
-def render_reference(official, info, source, noise_path, rir_path=None, late_gain=1.0):
+def transfer_early_to_full(reference, rir, early_rir, regularization=1e-8):
+    """Transfer an existing early-RIR reference to full RIR without a second convolution."""
+    import scipy.fft
+
+    if not np.isfinite(regularization) or regularization <= 0:
+        raise ValueError("RIR regularization must be finite and positive")
+    if reference.ndim != 2 or reference.shape[0] != 1 or reference.shape[-1] == 0:
+        raise ValueError("Reference must be a nonempty mono waveform")
+    if rir.ndim != 2 or rir.shape[0] != 1 or rir.shape != early_rir.shape or rir.shape[-1] == 0:
+        raise ValueError("Full and early RIR must be matching nonempty mono waveforms")
+    if not all(np.isfinite(waveform).all() for waveform in (reference, rir, early_rir)):
+        raise ValueError("Reference and RIR must be finite")
+    early_energy = float(np.sum(early_rir**2))
+    if early_energy <= 0:
+        raise ValueError("Early RIR must be nonzero")
+    late_rir = rir - early_rir
+    fft_length = scipy.fft.next_fast_len(reference.shape[-1] + 4 * rir.shape[-1])
+    observed = scipy.fft.rfft(reference[0], fft_length)
+    early_spectrum = scipy.fft.rfft(early_rir[0], fft_length)
+    late_spectrum = scipy.fft.rfft(late_rir[0], fft_length)
+    power = np.abs(early_spectrum) ** 2
+    transfer = early_spectrum.conj() * late_spectrum / (power + regularization * power.max())
+    tail = scipy.fft.irfft(observed * transfer, fft_length)[: reference.shape[-1]]
+    return reference + tail[None], {
+        "policy": "original-transfer",
+        "regularization": regularization,
+        "fft_length": fft_length,
+        "late_to_early_energy": float(np.sum(late_rir**2)) / early_energy,
+        "max_transfer_gain": float(np.max(np.abs(1 + transfer))),
+        "late_gain": 1.0,
+    }
+
+
+def transfer_direct_peak(reference, rir, early_rir, reference_early):
+    """Approximate the original early inverse by its signed direct-path impulse."""
+    import scipy.signal
+
+    if any(
+        waveform.ndim != 2 or waveform.shape[0] != 1 or waveform.size == 0 or not np.isfinite(waveform).all()
+        for waveform in (reference, rir, early_rir, reference_early)
+    ):
+        raise ValueError("Direct-peak transfer requires finite nonempty mono waveforms")
+    if rir.shape != early_rir.shape or np.sum(early_rir**2) <= 0:
+        raise ValueError("Full and early RIR must match and early must be nonzero")
+    peak_index = int(np.argmax(np.abs(reference_early)))
+    peak = float(reference_early[0, peak_index])
+    if not np.isfinite(peak) or peak == 0:
+        raise ValueError("Reference early RIR must have a finite nonzero peak")
+    recovered = np.zeros_like(reference)
+    if peak_index < reference.shape[-1]:
+        recovered[:, : reference.shape[-1] - peak_index] = reference[:, peak_index:] / peak
+    width = max(rir.shape[-1], reference_early.shape[-1])
+    original = np.pad(reference_early, ((0, 0), (0, width - reference_early.shape[-1])))
+
+    def replace_response(response):
+        response = np.pad(response, ((0, 0), (0, width - response.shape[-1])))
+        correction = scipy.signal.convolve(recovered, response - original, mode="full")
+        return reference + correction[:, : reference.shape[-1]]
+
+    return (
+        replace_response(rir),
+        replace_response(early_rir),
+        {
+            "policy": "direct-peak-approximate-inverse",
+            "original_peak_index": peak_index,
+            "original_peak_amplitude": peak,
+            "late_gain": 1.0,
+            "late_to_early_energy": float(np.sum((rir - early_rir) ** 2) / np.sum(early_rir**2)),
+            "warning": "Early reference is not dry; direct-peak inverse ignores its early reflections",
+        },
+    )
+
+
+def render_reference(
+    official,
+    info,
+    source,
+    noise_path,
+    rir_path=None,
+    late_gain=1.0,
+    rir_policy="substitute-late",
+    rir_regularization=1e-8,
+    reference_rir_path=None,
+):
     sample_rate = int(info["fs"])
     reference = official.read_audio(source, force_1ch=True, fs=sample_rate)[0]
     noisy = reference
     rir_audit = None
     if rir_path:
         rir = official.read_audio(rir_path, force_1ch=True, fs=sample_rate)[0]
-        noisy, rir_audit = substitute_late_rir(reference, rir, sample_rate, late_gain)
+        if rir_policy == "original-transfer":
+            if reference_rir_path and reference_rir_path != rir_path:
+                raise ValueError("FFT original-transfer does not support RIR exchange")
+            early = official.estimate_early_rir(rir, fs=sample_rate)
+            noisy, rir_audit = transfer_early_to_full(reference, rir, early, rir_regularization)
+        elif rir_policy == "direct-peak":
+            original = official.read_audio(reference_rir_path or rir_path, force_1ch=True, fs=sample_rate)[0]
+            original_early = official.estimate_early_rir(original, fs=sample_rate)
+            early = official.estimate_early_rir(rir, fs=sample_rate)
+            noisy, reference, rir_audit = transfer_direct_peak(reference, rir, early, original_early)
+        elif rir_policy == "substitute-late":
+            noisy, rir_audit = substitute_late_rir(reference, rir, sample_rate, late_gain)
+        else:
+            raise ValueError(f"Unsupported RIR policy: {rir_policy}")
     noise = official.read_audio(noise_path, force_1ch=True, fs=sample_rate)[0]
-    rng = np.random.default_rng(int(info["id"].split("_")[-1]))
+    rng = np.random.default_rng(int(info.get("noise_crop_seed", info["id"].split("_")[-1])))
     noisy, noise = official.mix_noise(noisy, noise, snr=float(info["snr_dB"]), rng=rng)
     parameters = augmentation_parameters(info["augmentation"], sample_rate)
     if parameters["kind"] == "bandwidth_limitation":
@@ -234,13 +386,27 @@ def render(args):
         raise ValueError("Dry replay requires --speech-scp; official clean references are NOT dry speech")
     if args.speech_kind == "reference" and args.reference_rir_policy is None:
         raise ValueError("Reference replay requires an explicit --reference-rir-policy (approximate, not exact)")
-    selected = sample_plan(rows, args.seed, args.speech_kind, args.official_param)
+    selected = (
+        sample_stratified_plan(rows, args.seed, noise, args.keep_noise_uid)
+        if args.sampling == "stratified" and not args.official_param
+        else sample_plan(rows, args.seed, args.speech_kind, args.official_param)
+    )
     if args.limit:
         selected = selected[: args.limit]
     missing_noise = sorted({row["noise_uid"] for row in selected} - noise.keys())
     missing_rir = sorted({row["rir_uid"] for row in selected if row["rir_uid"] != "none"} - rirs.keys())
     missing_speech = sorted({row["speech_uid"] for row in selected} - speech.keys())
-    requires_rir = args.speech_kind == "dry" or args.reference_rir_policy == "substitute-late"
+    missing_rir.extend(
+        sorted(
+            {row["reference_rir_uid"] for row in selected if row.get("reference_rir_uid", "none") != "none"}
+            - rirs.keys()
+        )
+    )
+    requires_rir = args.speech_kind == "dry" or args.reference_rir_policy in (
+        "substitute-late",
+        "original-transfer",
+        "direct-peak",
+    )
     if missing_noise or (requires_rir and missing_rir) or (args.speech_kind == "dry" and missing_speech):
         raise ValueError(
             f"Missing source UIDs: noise={missing_noise[:12]}, RIR={missing_rir[:12]}, speech={missing_speech[:12]}"
@@ -257,12 +423,19 @@ def render(args):
         "meta_sha256": hashlib.sha256(Path(args.meta).read_bytes()).hexdigest(),
         "seed": args.seed,
         "official_param": args.official_param,
+        "sampling": args.sampling,
+        "keep_noise_uid": args.keep_noise_uid,
         "speech_kind": args.speech_kind,
         "reference_rir_policy": args.reference_rir_policy,
+        "rir_regularization": args.rir_regularization,
         "source_provenance": json.loads(Path(args.source_provenance).read_text()) if args.source_provenance else None,
+        "rir_source_provenance": (
+            json.loads(Path(args.rir_source_provenance).read_text()) if args.rir_source_provenance else None
+        ),
         "bit_exact_claim": False,
         "reference_warning": (
-            "Reference already contains early RIR; substitute late-RIR is approximate and not deconvolved dry speech"
+            "Reference already contains early RIR; original-transfer uses regularized early-to-full transfer; "
+            "substitute-late is approximate; neither guarantees byte-identical upstream assets or dry recovery"
         )
         if args.speech_kind == "reference"
         else None,
@@ -295,11 +468,20 @@ def render(args):
         if args.speech_kind == "reference":
             rir_path = (
                 rirs[row["rir_uid"]][1]
-                if args.reference_rir_policy == "substitute-late" and row["rir_uid"] != "none"
+                if args.reference_rir_policy in ("substitute-late", "original-transfer", "direct-peak")
+                and row["rir_uid"] != "none"
                 else None
             )
             rir_audit = render_reference(
-                official, info, str(source), noise[row["noise_uid"]][1], rir_path, args.late_gain
+                official,
+                info,
+                str(source),
+                noise[row["noise_uid"]][1],
+                rir_path,
+                args.late_gain,
+                args.reference_rir_policy,
+                args.rir_regularization,
+                rirs[row.get("reference_rir_uid", row["rir_uid"])][1] if rir_path else None,
             )
         else:
             official.process_one_sample(
@@ -346,18 +528,30 @@ def main():
     simulate.add_argument("--seed", type=int, required=True)
     simulate.add_argument("--speech-kind", choices=("dry", "reference"), required=True)
     simulate.add_argument("--official-param", action="store_true")
+    simulate.add_argument("--sampling", choices=("tuple", "stratified"), default="tuple")
+    simulate.add_argument("--keep-noise-uid", action="store_true")
     simulate.add_argument("--clean-manifest", required=True)
     simulate.add_argument("--clean-root")
     simulate.add_argument("--speech-scp")
     simulate.add_argument("--noise-scp", required=True)
     simulate.add_argument("--rir-scp")
     simulate.add_argument("--official-checkout", required=True)
-    simulate.add_argument("--reference-rir-policy", choices=("preserve", "substitute-late"))
+    simulate.add_argument(
+        "--reference-rir-policy", choices=("preserve", "substitute-late", "original-transfer", "direct-peak")
+    )
     simulate.add_argument("--late-gain", type=float, default=1.0)
+    simulate.add_argument("--rir-regularization", type=float, default=1e-8)
     simulate.add_argument("--source-provenance")
+    simulate.add_argument("--rir-source-provenance")
     simulate.add_argument("--limit", type=int)
     args = parser.parse_args()
     if args.command == "render":
+        if (
+            args.sampling == "stratified"
+            and not args.official_param
+            and (args.speech_kind != "reference" or args.reference_rir_policy != "direct-peak")
+        ):
+            parser.error("Stratified RIR exchange requires reference mode with direct-peak transfer")
         if args.limit is not None and args.limit <= 0:
             parser.error("--limit must be positive")
         if not np.isfinite(args.late_gain) or args.late_gain < 0:

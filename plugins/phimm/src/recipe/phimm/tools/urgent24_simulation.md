@@ -9,7 +9,11 @@
 - `noise.scp`、`rir.scp`、`speech.scp` 每行格式为 `uid sample_rate /absolute/path`；UID 必须有真实来源映射，缺素材直接失败，禁止用白噪声冒充。
 - 发布的 `clean` 是 reference，可能已含 early RIR，不是原始 dry speech。严格重放必须给 `--speech-kind dry --speech-scp ... --rir-scp ...`。
 - 只有 reference 时使用 `--speech-kind reference --reference-rir-policy substitute-late --rir-scp ...`；保留原参考已有的 early RIR，以替代 RIR 第一次超过峰值 0.1 倍为 onset，对齐后仅叠加 50 ms 以后的 late 部分，按 early energy 归一化，`--late-gain` 默认为 1。这是**替代 RIR 近似**，不是 bit-exact 重现；必须在 `--source-provenance` 记录替代来源，并单独检查 RIR 分组。`preserve` 仅用于不加 late 的诊断对照，不用作完整验收版本。
-- reference 模式在 `(fs, rir_uid)` 内打乱完整参数元组；dry 模式在 `fs` 内打乱。二者均精确保留经验联合分布，输出采样率和每条长度不变。不同 seed 不保证每条参数都改变，singleton strata 无法改变。
+- 旧 `--sampling tuple` 在 reference 的 `(fs, rir_uid)` 内打乱完整参数元组，dry 模式在 `fs` 内打乱。虽然保留经验联合分布，但会把不同句子放入退化分组，不能作为固定句子分组的新方案。
+- 主方案 `--sampling stratified` 固定每条 id、长度、fs、退化类型、RIR有无和5 dB SNR区间。区间内置换连续SNR值，在相同fs及退化类型内置换augmentation参数，因此保留上述边缘经验分布，不宣称所有高阶联合相关性不变。
+- 分层方案在整个TUT eval池中重抽噪声文件，DEMAND/QUT按来源内抽；`noise.scp`需包含完整池。裁剪继续调用官方算法，但RNG使用每条独立的 `noise_crop_seed`。`--keep-noise-uid`仅供主方案失败后的单seed诊断。RIR在RWCP、AIR、RVB2014、MYRiAD_AIL/SAL来源内重抽，记录原始 `reference_rir_uid`。
+- 找回原始RIR后，`--reference-rir-policy direct-peak --rir-source-provenance ...` 是明确标注的**近似逆**：用原early带符号直达峰及延迟近似恢复dry，再加 `(donor_full-original_early)*dry_estimate`，clean也只替换early差分。逐条对照中donor就是原RIR，仅补late，不二次卷full，不使用BUT替代的gain0.3。RIR交换始终用原uid的early作逆，不能用donor early逆原reference；该方式不保证波形精确。
+- `original-transfer` 是实验性的频域正规化逆：`reference + irfft(rfft(reference)*conj(Hearly)*Hlate/(abs(Hearly)^2+λ*max(abs(Hearly)^2)))`，默认λ=`1e-8`。合成活跃截断边界存在显著误差，不能作为精确恢复，也不支持RIR交换；只可用作数值诊断，禁止用WER选择λ。UID名称匹配也不等于上游字节身份验证。
 - 不使用 codec、packet loss 或独立风噪，官方 test meta 没有这些退化项。
 
 ## 生成参数与模拟
@@ -21,7 +25,8 @@ python -m recipe.phimm.tools.urgent24_simulate plan \
   --meta "$ROOT/meta.tsv" --output "$ROOT/seed0_plan" --seed 0 --speech-kind reference
 python -m recipe.phimm.tools.urgent24_simulate render \
   --meta "$ROOT/meta.tsv" --output "$ROOT/seed0" --seed 0 \
-  --speech-kind reference --reference-rir-policy substitute-late --rir-scp "$ROOT/rir.scp" \
+  --speech-kind reference --reference-rir-policy direct-peak --rir-scp "$ROOT/rir.scp" \
+  --sampling stratified --rir-source-provenance "$ROOT/rir_provenance.json" \
   --clean-manifest "$ROOT/clean_data_zip.jsonl" --clean-root "$ROOT/clean_audio" \
   --noise-scp "$ROOT/noise.scp" --official-checkout "$ROOT/upstream" \
   --source-provenance "$ROOT/source_provenance.json"
@@ -29,7 +34,7 @@ python -m recipe.phimm.tools.urgent24_simulate render \
 
 三个版本固定 seed `0,1,2`，另加 `--official-param` 生成逐条参数对照。不能挑 seed 隐藏失败版本。`--limit N` 只供小样本自测，先对完整 meta 采样后截取，不能把前 N 条当作整体分布。目录已存在时拒绝覆盖。
 
-`meta.tsv` 记录每条的参数 donor，`audit.json` 记录源码身份、输入 meta SHA256、参数分布、模式限制、已完成条数和完成状态，`data.jsonl` 只在完整成功后生成。输出原采样率 PCM16 WAV，噪声裁剪 RNG 继续遵循官方 `fileid_N` 的 N。
+`meta.tsv` 记录每条参数donor、原reference RIR UID及裁剪seed，`audit.json` 记录源码身份、输入meta SHA256、噪声/RIR素材provenance、参数分布、模式限制、已完成条数和完成状态，`data.jsonl` 只在完整成功后生成。输出原采样率PCM16 WAV；逐条参数对照仍用官方 `fileid_N` 的N作裁剪seed。所有素材按各自原始许可及内部非商业限制保存，生成数据和结果不对外分发。
 
 ## 解码与验收
 

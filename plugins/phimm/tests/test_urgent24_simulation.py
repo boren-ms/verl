@@ -10,11 +10,16 @@ from recipe.phimm.tools.urgent24_simulate import (
     augmentation_parameters,
     groups_for,
     load_official,
+    noise_source,
     read_meta,
+    rir_source,
     sample_plan,
+    sample_stratified_plan,
     snr_group,
     substitute_late_rir,
     summarize,
+    transfer_direct_peak,
+    transfer_early_to_full,
     write_meta,
 )
 from recipe.phimm.tools.urgent24_wer_report import aggregate, compare, load_results
@@ -56,6 +61,42 @@ def test_official_param_identity(meta):
     planned = sample_plan(meta, 17, official_param=True)
     assert all(row["parameter_donor_id"] == row["id"] for row in planned)
     assert summarize(meta) == summarize(planned)
+
+
+def test_stratified_plan_keeps_sentence_groups(meta):
+    for row in meta:
+        row["noise_uid"] = f"tut_urban_acoustic_scenes_2018_eval_{row['id']}"
+    noise_uids = {row["noise_uid"] for row in meta}
+    noise_uids.add("tut_urban_acoustic_scenes_2018_eval_additional")
+    planned = sample_stratified_plan(meta, 1, noise_uids)
+    assert planned == sample_stratified_plan(meta, 1, noise_uids)
+    assert planned != sample_stratified_plan(meta, 2, noise_uids)
+    for original, row in zip(meta, planned, strict=True):
+        assert row["id"] == original["id"]
+        assert row["fs"] == original["fs"]
+        assert row["length"] == original["length"]
+        assert snr_group(row["snr_dB"]) == snr_group(original["snr_dB"])
+        assert (
+            augmentation_parameters(row["augmentation"], int(row["fs"]))["kind"]
+            == augmentation_parameters(original["augmentation"], int(original["fs"]))["kind"]
+        )
+        assert row["reference_rir_uid"] == original["rir_uid"]
+        assert (row["rir_uid"] == "none") == (original["rir_uid"] == "none")
+        assert noise_source(row["noise_uid"]) == noise_source(original["noise_uid"])
+        assert rir_source(row["rir_uid"]) == rir_source(original["rir_uid"])
+    assert sorted(row["snr_dB"] for row in planned) == sorted(row["snr_dB"] for row in meta)
+    assert sorted(row["augmentation"] for row in planned) == sorted(row["augmentation"] for row in meta)
+
+
+def test_stratified_noise_offset_diagnostic(meta):
+    planned = sample_stratified_plan(meta, 3, {row["noise_uid"] for row in meta}, keep_noise_uid=True)
+    assert [row["noise_uid"] for row in planned] == [row["noise_uid"] for row in meta]
+    assert all("noise_crop_seed" in row for row in planned)
+
+
+def test_stratified_missing_noise_pool_rejected(meta):
+    with pytest.raises(ValueError, match="Missing noise"):
+        sample_stratified_plan(meta, 0, set())
 
 
 def test_meta_handles_unescaped_quotes(meta, tmp_path):
@@ -153,6 +194,72 @@ def test_substitute_rir_removes_early_and_aligns_tail():
     assert noisy[0, 60] == pytest.approx(0.5 / np.sqrt(5))
     assert audit["onset_samples_removed"] == 10
     assert audit["late_to_early_energy"] == pytest.approx(0.25 / 5)
+
+
+def test_original_rir_transfer_does_not_convolve_early_twice():
+    import scipy.signal
+
+    dry = np.random.default_rng(42).standard_normal((1, 2000)) * 0.1
+    dry[:, :100] = 0
+    dry[:, -100:] = 0
+    early = np.zeros((1, 200))
+    early[0, 10] = 1
+    early[0, 30] = 0.2
+    full = early.copy()
+    full[0, 100] = 0.3
+    reference = scipy.signal.convolve(dry, early)[:, : dry.shape[-1]]
+    expected = scipy.signal.convolve(dry, full)[:, : dry.shape[-1]]
+    restored, audit = transfer_early_to_full(reference, full, early)
+    np.testing.assert_allclose(restored, expected, atol=1e-8)
+    assert audit["late_gain"] == 1
+    assert audit["late_to_early_energy"] == pytest.approx(0.09 / 1.04)
+
+
+def test_original_rir_transfer_identity_without_late():
+    reference = np.random.default_rng(0).normal(size=(1, 100))
+    impulse = np.array([[0.0, 1.0, 0.3]])
+    restored, audit = transfer_early_to_full(reference, impulse, impulse)
+    np.testing.assert_array_equal(restored, reference)
+    assert audit["late_to_early_energy"] == 0
+
+
+@pytest.mark.parametrize("regularization", [0, -1, float("nan"), float("inf")])
+def test_original_rir_transfer_rejects_bad_regularization(regularization):
+    with pytest.raises(ValueError, match="regularization"):
+        transfer_early_to_full(np.ones((1, 100)), np.ones((1, 10)), np.ones((1, 10)), regularization)
+
+
+def test_original_rir_transfer_rejects_silent_early():
+    with pytest.raises(ValueError, match="nonzero"):
+        transfer_early_to_full(np.ones((1, 100)), np.ones((1, 10)), np.zeros((1, 10)))
+
+
+def test_direct_peak_inverse_exact_for_delayed_impulse():
+    import scipy.signal
+
+    dry = np.random.default_rng(42).normal(size=(1, 1000))
+    early = np.zeros((1, 100))
+    early[0, 10] = -2
+    full = early.copy()
+    full[0, 80] = 0.3
+    reference = scipy.signal.convolve(dry, early)[:, :1000]
+    noisy, clean, audit = transfer_direct_peak(reference, full, early, early)
+    np.testing.assert_allclose(noisy, scipy.signal.convolve(dry, full)[:, :1000], atol=1e-12)
+    np.testing.assert_array_equal(clean, reference)
+    assert audit["original_peak_index"] == 10
+
+
+def test_direct_peak_exchange_uses_original_early():
+    import scipy.signal
+
+    dry = np.random.default_rng(0).normal(size=(1, 1000))
+    original = np.array([[0, -2.0]])
+    donor_early = np.array([[0, 0, 1.0, 0]])
+    donor_full = np.array([[0, 0, 1.0, 0.2]])
+    reference = scipy.signal.convolve(dry, original)[:, :1000]
+    noisy, clean, _ = transfer_direct_peak(reference, donor_full, donor_early, original)
+    np.testing.assert_allclose(noisy, scipy.signal.convolve(dry, donor_full)[:, :1000], atol=1e-12)
+    np.testing.assert_allclose(clean, scipy.signal.convolve(dry, donor_early)[:, :1000], atol=1e-12)
 
 
 @pytest.fixture
