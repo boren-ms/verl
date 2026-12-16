@@ -1,0 +1,18 @@
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/quartr_fy27_lf10m_20261215_v1/quartr_fy27_b2_lf10m_nofl96/quartr_fy27_b2_lf10m_nofl96.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: quartr_fy27_b2_lf10m_nofl96
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - event_id
+      - chunk_index
+      - audio_length
+      - source_subset
+      - source_warnings
