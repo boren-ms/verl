@@ -73,3 +73,20 @@ def test_missing_overall_fails_closed(comparison):
     comparison["groups"] = comparison["groups"][1:]
     with pytest.raises(ValueError):
         report(comparison)
+
+
+def test_zero_baseline_small_group_is_undefined_display_only(comparison):
+    row = comparison["groups"][1]
+    row.update(count=1, A_mean=0.0, A_runs=[0.0] * 3)
+    for sample in row["variants"].values():
+        sample["count"] = 1
+    result = report(comparison)
+    assert result["groups"][1]["new_std_B_over_A"] is None
+    assert result["groups"][1]["variants"]["new0"]["new_pass"] is None
+    assert "未定义" in markdown(result)
+
+
+def test_zero_baseline_hard_group_still_fails_closed(comparison):
+    comparison["groups"][0]["A_mean"] = 0.0
+    with pytest.raises(ValueError):
+        report(comparison)

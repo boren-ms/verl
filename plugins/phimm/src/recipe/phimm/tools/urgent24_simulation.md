@@ -68,3 +68,5 @@ python -m recipe.phimm.tools.urgent24_seed_variability_report \
 ```
 
 补齐素材仅替换 WHAM 原始音频，保留 `c623f4a51` 的随机数轨迹、固定 UID/带宽开关与 early→full λ 传递设置。逐条参数及 oracle 为信号诊断对照，不计入三个正式版本；oracle offset 不可用于正式版本。
+
+不足100条且官方WER为0的组只展示绝对WER，收益、相对std及相对阈值标为“未定义”，不能将其当作相对偏差通过；硬门槛组的零基准仍拒绝判定并报错。
