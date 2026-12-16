@@ -326,7 +326,7 @@ class RuleSelector:
     """Use frozen R2 representatives plus R4/R6 additions, ordered by latest occurrence."""
 
     def __init__(self, rule, max_history):
-        self.rule = rule
+        self.rule = "r6w40" if rule == "r6w" else rule
         self.max_history = max_history
         self.responses = deque()
         self.neighbours = defaultdict(set)

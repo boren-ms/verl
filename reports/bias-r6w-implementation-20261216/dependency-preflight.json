@@ -1,0 +1,24 @@
+{
+  "node": "remax-segcf-a1-n1-critical-0",
+  "python": "3.12.9",
+  "NLTK_DATA": "/tmp/dynamic-hotword-rules-v2-20261215/nltk_data",
+  "packages": {
+    "nltk": "3.9.2",
+    "wordfreq": "3.1.1",
+    "rapidfuzz": "3.14.3"
+  },
+  "pos": [
+    [
+      "medical",
+      "JJ"
+    ],
+    [
+      "process",
+      "NN"
+    ]
+  ],
+  "wordnet": true,
+  "wordfreq_probe": 5.26,
+  "rapidfuzz_probe": 0,
+  "ready": true
+}

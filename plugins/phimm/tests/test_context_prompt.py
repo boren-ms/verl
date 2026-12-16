@@ -2,13 +2,41 @@
 
 import pytest
 from omegaconf import OmegaConf
-from recipe.phimm.agentic.context_prompt import ContextPrompt, context_source
+
+from recipe.phimm.agentic.context_prompt import BiasPrompt, ContextPrompt, append_context, context_source
 
 SCHEDULE = [
     {"start_step": 1, "source": None},
     {"start_step": 201, "source": "reference"},
     {"start_step": 401, "source": "generated"},
 ]
+
+
+@pytest.mark.parametrize("has_history", [False, True])
+def test_moe_joins_post_audio_language_and_bias_without_mutation(has_history):
+    from recipe.phimm.agentic.hotword_rules import Hotword
+
+    content = "Transcribe the audio clip into text.<audio>\nThe language is English."
+    messages = [{"role": "system", "content": "system"}, {"role": "user", "content": content}]
+    entries = (Hotword("carol", "Carol", ("Carol",)),) if has_history else ()
+    context = BiasPrompt(entries, bias_format="moe")
+    result = append_context(messages, context, "moe")
+    expected = content + (" Pay extra attention to the following phrases: *Carol*." if has_history else "")
+    assert result[-1]["content"] == expected
+    assert messages[-1]["content"] == content
+    assert result[-1]["content"].count("\n") == 1
+    assert result[-1]["content"].count("<audio>") == 1
+
+
+@pytest.mark.parametrize("content", ["task", "task<audio><audio>"])
+def test_moe_requires_exactly_one_audio_marker(content):
+    with pytest.raises(ValueError, match="exactly one <audio>"):
+        append_context([{"role": "user", "content": content}], "", "moe")
+
+
+def test_invalid_bias_format_is_rejected():
+    with pytest.raises(ValueError, match="bias_format"):
+        ContextPrompt("bias", bias_format="unknown")
 
 
 @pytest.mark.parametrize(

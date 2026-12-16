@@ -1,0 +1,11 @@
+# @package _global_
+defaults:
+  - eval_eer_bias_c1_r6w
+  - _self_
+
+asr:
+  context_aware:
+    bias_format: moe
+
+trainer:
+  experiment_name: eval_eer_v3_s1826_bias_c2_r6w_moe_h1000_t1000

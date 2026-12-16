@@ -7,12 +7,14 @@ from uuid import uuid4
 
 import ray
 import torch
+
 from recipe.phimm.agentic.context_prompt import (
     BIAS_TOKEN_LIMIT,
     DEFAULT_CONTEXT_MODE,
     DEFAULT_MAX_BIAS_TERMS,
     BiasPrompt,
     ContextPrompt,
+    append_context,
     context_options,
     context_source,
 )
@@ -21,7 +23,6 @@ from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
 from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
-
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutput, DictConfigWrap, register
 from verl.trainer.ppo.v1.agent_loop_tq import AgentLoopManagerTQ, AgentLoopWorkerTQBase
 from verl.utils.profiler import simple_timer
@@ -41,15 +42,9 @@ class ASRAgentLoop(AgentLoopBase):
         )
 
         def render_context(context):
-            messages = row[self.config.data.prompt_key]
-            if context:
-                messages = copy.deepcopy(messages)
-                for message in reversed(messages):
-                    if message["role"] == "user":
-                        message["content"] += f"\n{context}"
-                        break
-                else:
-                    raise ValueError("ASR previous context requires a user prompt")
+            options = context_options(getattr(self.config, "asr", {}))
+            bias_format = options.get("bias_format", "verl") if options.get("mode") == "bias" else "verl"
+            messages = append_context(row[self.config.data.prompt_key], context, bias_format)
             return chat.apply_chat_template(
                 messages,
                 add_generation_prompt=True,
@@ -179,6 +174,7 @@ class ASRAgentLoop(AgentLoopBase):
             filter_fillers=config.get("filter_fillers", True),
             extra_common_words=config.get("common_words", ()),
             bias_selector=config.get("bias_selector", "r4"),
+            bias_format=config.get("bias_format", "verl"),
             tokenizer=getattr(self, "tokenizer", None),
         )
 

@@ -1,0 +1,2 @@
+Transcribe the audio clip into text.<audio>
+The language is English. Pay extra attention to the following phrases: *side*, *emotional*, *component*, *forgotten*, *like*, *we're*, *aspect*, *medical*, *Schlegel*, *Dr* / *doctor*, *doctor*, *think*, *understanding*, *level*, *way*, *suffering*, *someone*, *know*, *contact*, *visual*, *cues*, *fathers*, *organization*, *even*, *road*, *down*, *years*, *support*, *need*, *emotion*, *show*, *outwardly*.

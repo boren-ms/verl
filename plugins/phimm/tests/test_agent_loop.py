@@ -17,6 +17,7 @@ from omegaconf import OmegaConf
 @pytest.fixture
 def agent_loop(monkeypatch):
     import ray
+
     import recipe.phimm
     import recipe.phimm.utils.audio  # Import TransferQueue before replacing ray.remote below.
 
@@ -387,6 +388,7 @@ def test_segments_have_independent_contexts_and_aligned_actor_inputs(multi_turn_
 @pytest.mark.parametrize("validate", [False, True])
 def test_max_audio_duration_is_checked_per_segment(multi_turn_loop, validate):
     import numpy as np
+
     from recipe.phimm.utils.audio import load_audio
 
     loop, rows, _ = multi_turn_loop
@@ -1198,15 +1200,17 @@ def test_generated_context_rejects_invalid_chain_size(agent_loop, chain_size):
     loop.generate_row.assert_not_called()
 
 
-def test_bias_prunes_oldest_after_audio_expansion(multi_turn_loop):
+@pytest.mark.parametrize("bias_format", ["verl", "moe"])
+def test_bias_prunes_oldest_after_audio_expansion(multi_turn_loop, bias_format):
     from recipe.phimm.agentic.context_prompt import BiasPrompt
     from recipe.phimm.agentic.hotword_rules import Hotword
 
     loop, rows, _ = multi_turn_loop
+    loop.config.asr = {"context_aware": {"mode": "bias", "bias_format": bias_format}}
     loop.rollout_config.prompt_length = 6000
     rows[0]["frames"] = 10000
     entries = tuple(Hotword(str(index), str(index), (str(index) * 600,)) for index in range(6))
-    prompt = BiasPrompt(entries, dropped=4)
+    prompt = BiasPrompt(entries, dropped=4, bias_format=bias_format)
     output = asyncio.run(loop.generate_row(rows[0], {}, validate=False, previous_context=prompt))
     assert len(output.prompt_ids) <= 4096
     assert output.extra_fields["asr_bias_terms_dropped"] >= 6
@@ -1214,6 +1218,11 @@ def test_bias_prunes_oldest_after_audio_expansion(multi_turn_loop):
     assert "*" + "5" * 600 + "*" not in output.extra_fields["asr_previous_context"]
     assert len(loop.processor.calls) <= 3
     assert rows[0]["prompt"][0]["content"] == "task<audio>"
+    assert (
+        "phrases/words" in output.extra_fields["asr_previous_context"]
+        if bias_format == "verl"
+        else ("phrases:" in output.extra_fields["asr_previous_context"])
+    )
 
 
 def test_bias_cannot_drop_audio_when_no_terms_remain(multi_turn_loop):
@@ -1318,6 +1327,7 @@ def test_u2_validation_decodes_with_history_and_scores_full_reference_once(agent
 @pytest.mark.parametrize("validate", [False, True])
 def test_random_merge_audio_list_enters_context_decode_in_order(multi_turn_loop, validate):
     import datasets
+
     from recipe.phimm.agentic.dataset import ASRDataset
     from recipe.phimm.data.dataset import augment
     from recipe.phimm.tools.random_merge_list import random_merge

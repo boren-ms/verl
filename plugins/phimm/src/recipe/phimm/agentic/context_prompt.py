@@ -1,5 +1,6 @@
 """Build ASR context prompts from the current trajectory's generated text."""
 
+import copy
 import re
 import unicodedata
 from collections import deque
@@ -16,23 +17,27 @@ BIAS_TOKEN_LIMIT = 4096
 class BiasPrompt(str):
     """Rendered bias text with oldest-last entries available for budget pruning."""
 
-    def __new__(cls, entries, prefix=None, dropped=0):
+    def __new__(cls, entries, prefix=None, dropped=0, bias_format="verl"):
         context = ", ".join(entry.rendered for entry in entries)
         text = ""
         if context:
             text = (
                 f"{prefix} {context}".strip()
                 if prefix is not None
-                else (f"Pay extra attention to the following phrases/words: {context}.")
+                else (
+                    f"Pay extra attention to the following {'phrases' if bias_format == 'moe' else 'phrases/words'}:"
+                    f" {context}."
+                )
             )
         instance = super().__new__(cls, text)
         instance.entries = entries
         instance.prefix = prefix
         instance.dropped = dropped
+        instance.bias_format = bias_format
         return instance
 
     def drop_oldest(self):
-        return BiasPrompt(self.entries[:-1], self.prefix, self.dropped + 1)
+        return BiasPrompt(self.entries[:-1], self.prefix, self.dropped + 1, self.bias_format)
 
     def fit(self, measure, limit):
         if measure(self) <= limit:
@@ -40,12 +45,37 @@ class BiasPrompt(str):
         lower, upper = 0, len(self.entries)
         while lower < upper:
             middle = (lower + upper + 1) // 2
-            candidate = BiasPrompt(self.entries[:middle], self.prefix, self.dropped + len(self.entries) - middle)
+            candidate = BiasPrompt(
+                self.entries[:middle], self.prefix, self.dropped + len(self.entries) - middle, self.bias_format
+            )
             if measure(candidate) <= limit:
                 lower = middle
             else:
                 upper = middle - 1
-        return BiasPrompt(self.entries[:lower], self.prefix, self.dropped + len(self.entries) - lower)
+        return BiasPrompt(self.entries[:lower], self.prefix, self.dropped + len(self.entries) - lower, self.bias_format)
+
+
+def append_context(messages, context, bias_format="verl"):
+    """Append history, optionally joining post-audio hints in MoE training format."""
+    if bias_format not in {"verl", "moe"}:
+        raise ValueError("asr.context_aware.bias_format must be verl or moe")
+    if not context and bias_format == "verl":
+        return messages
+    messages = copy.deepcopy(messages)
+    for message in reversed(messages):
+        if message["role"] != "user":
+            continue
+        if bias_format == "moe":
+            content = message["content"]
+            if not isinstance(content, str) or content.count("<audio>") != 1:
+                raise ValueError("MoE bias format requires a user prompt with exactly one <audio> marker")
+            instruction, _, hints = content.partition("<audio>")
+            suffix = " ".join(part.strip() for part in (*hints.splitlines(), str(context)) if part.strip())
+            message["content"] = f"{instruction}<audio>" + (f"\n{suffix}" if suffix else "")
+        else:
+            message["content"] += f"\n{context}"
+        return messages
+    raise ValueError("ASR previous context requires a user prompt")
 
 
 def context_options(asr_config):
@@ -170,6 +200,7 @@ class ContextPrompt:
         filter_fillers=True,
         extra_common_words=(),
         bias_selector="r4",
+        bias_format="verl",
         tokenizer=None,
     ):
         if mode not in CONTEXT_MODES:
@@ -181,8 +212,11 @@ class ContextPrompt:
         if not isinstance(max_terms, int) or isinstance(max_terms, bool) or (max_terms != -1 and max_terms < 1):
             raise ValueError("asr.context_aware.max_terms must be -1 or a positive integer")
         self.mode = mode
-        if bias_selector not in {"r4", "r4p1", "r4p2", "r4p3", "r4w40", "r4w45", "r6", "r6w40", "r6w45"}:
-            raise ValueError("asr.context_aware.bias_selector must be r4, r4p1/2/3, r4w40/45, r6 or r6w40/45")
+        if bias_selector not in {"r4", "r4p1", "r4p2", "r4p3", "r4w40", "r4w45", "r6", "r6w", "r6w40", "r6w45"}:
+            raise ValueError("asr.context_aware.bias_selector must be r4, r4p1/2/3, r4w40/45, r6, r6w or r6w40/45")
+        if bias_format not in {"verl", "moe"}:
+            raise ValueError("asr.context_aware.bias_format must be verl or moe")
+        self.bias_format = bias_format
         self.tokenizer = tokenizer
         self.selector = None
         if mode == "bias":
@@ -214,7 +248,7 @@ class ContextPrompt:
     def prompt(self):
         """Render the instruction and context for appending to a user prompt."""
         if self.mode == "bias":
-            return BiasPrompt(self.entries, self.prefix, self.terms_dropped)
+            return BiasPrompt(self.entries, self.prefix, self.terms_dropped, self.bias_format)
         context = self.context
         if not context:
             return ""
@@ -240,7 +274,7 @@ class ContextPrompt:
         self.selector.observe(transcript)
         entries = self.selector.entries()
         capped = entries if self.max_terms == -1 else entries[: self.max_terms]
-        prompt = BiasPrompt(capped, self.prefix, len(entries) - len(capped))
+        prompt = BiasPrompt(capped, self.prefix, len(entries) - len(capped), self.bias_format)
 
         def measure(value):
             return (

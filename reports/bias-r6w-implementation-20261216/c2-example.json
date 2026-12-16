@@ -1,0 +1,15 @@
+{
+  "dataset": "medical",
+  "recording": "383412b6-4555-4fd2-bfab-43d7f7eeaddd",
+  "segment": 1,
+  "messages": [
+    {
+      "content": "Transcribe the audio clip into text.<audio>\nThe language is English. Pay extra attention to the following phrases: *side*, *emotional*, *component*, *forgotten*, *like*, *we're*, *aspect*, *medical*, *Schlegel*, *Dr* / *doctor*, *doctor*, *think*, *understanding*, *level*, *way*, *suffering*, *someone*, *know*, *contact*, *visual*, *cues*, *fathers*, *organization*, *even*, *road*, *down*, *years*, *support*, *need*, *emotion*, *show*, *outwardly*.",
+      "role": "user"
+    }
+  ],
+  "terms": 32,
+  "dropped": 0,
+  "user_text_tokens": 136,
+  "history_source": "B2 冻结输出；不是 C2 GPU 解码轨迹"
+}
