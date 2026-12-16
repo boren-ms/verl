@@ -223,6 +223,31 @@ def test_original_rir_transfer_identity_without_late():
     assert audit["late_to_early_energy"] == 0
 
 
+def test_original_rir_exchange_uses_reference_early_with_different_lengths():
+    import scipy.signal
+
+    dry = np.random.default_rng(42).normal(size=(1, 2000))
+    dry[:, :100] = 0
+    dry[:, -100:] = 0
+    original = np.array([[0, -2.0, 0, 0.1]])
+    donor_early = np.zeros((1, 200))
+    donor_early[0, 10] = 1
+    donor_early[0, 30] = 0.2
+    donor_full = donor_early.copy()
+    donor_full[0, 100] = 0.3
+    reference = scipy.signal.convolve(dry, original)[:, : dry.shape[-1]]
+    noisy, audit = transfer_early_to_full(reference, donor_full, donor_early, reference_early=original)
+    clean, _ = transfer_early_to_full(reference, donor_early, donor_early, reference_early=original)
+    np.testing.assert_allclose(noisy, scipy.signal.convolve(dry, donor_full)[:, : dry.shape[-1]], atol=1e-7)
+    np.testing.assert_allclose(clean, scipy.signal.convolve(dry, donor_early)[:, : dry.shape[-1]], atol=1e-7)
+    assert audit["exchanges_rir"] is True
+
+
+def test_original_rir_exchange_rejects_silent_original():
+    with pytest.raises(ValueError, match="nonzero"):
+        transfer_early_to_full(np.ones((1, 100)), np.ones((1, 10)), np.ones((1, 10)), reference_early=np.zeros((1, 5)))
+
+
 @pytest.mark.parametrize("regularization", [0, -1, float("nan"), float("inf")])
 def test_original_rir_transfer_rejects_bad_regularization(regularization):
     with pytest.raises(ValueError, match="regularization"):

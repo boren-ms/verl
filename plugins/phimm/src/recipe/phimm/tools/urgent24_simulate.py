@@ -253,7 +253,7 @@ def substitute_late_rir(reference, rir, sample_rate, gain=1.0):
     }
 
 
-def transfer_early_to_full(reference, rir, early_rir, regularization=1e-8):
+def transfer_early_to_full(reference, rir, early_rir, regularization=1e-8, reference_early=None):
     """Transfer an existing early-RIR reference to full RIR without a second convolution."""
     import scipy.fft
 
@@ -263,16 +263,24 @@ def transfer_early_to_full(reference, rir, early_rir, regularization=1e-8):
         raise ValueError("Reference must be a nonempty mono waveform")
     if rir.ndim != 2 or rir.shape[0] != 1 or rir.shape != early_rir.shape or rir.shape[-1] == 0:
         raise ValueError("Full and early RIR must be matching nonempty mono waveforms")
-    if not all(np.isfinite(waveform).all() for waveform in (reference, rir, early_rir)):
+    original_early = early_rir if reference_early is None else reference_early
+    if original_early.ndim != 2 or original_early.shape[0] != 1 or original_early.size == 0:
+        raise ValueError("Original early RIR must be a nonempty mono waveform")
+    if not all(np.isfinite(waveform).all() for waveform in (reference, rir, early_rir, original_early)):
         raise ValueError("Reference and RIR must be finite")
     early_energy = float(np.sum(early_rir**2))
-    if early_energy <= 0:
+    original_energy = float(np.sum(original_early**2))
+    if early_energy <= 0 or original_energy <= 0:
         raise ValueError("Early RIR must be nonzero")
     late_rir = rir - early_rir
-    fft_length = scipy.fft.next_fast_len(reference.shape[-1] + 4 * rir.shape[-1])
+    width = max(rir.shape[-1], original_early.shape[-1])
+    difference = np.pad(rir, ((0, 0), (0, width - rir.shape[-1]))) - np.pad(
+        original_early, ((0, 0), (0, width - original_early.shape[-1]))
+    )
+    fft_length = scipy.fft.next_fast_len(reference.shape[-1] + 4 * width)
     observed = scipy.fft.rfft(reference[0], fft_length)
-    early_spectrum = scipy.fft.rfft(early_rir[0], fft_length)
-    late_spectrum = scipy.fft.rfft(late_rir[0], fft_length)
+    early_spectrum = scipy.fft.rfft(original_early[0], fft_length)
+    late_spectrum = scipy.fft.rfft(difference[0], fft_length)
     power = np.abs(early_spectrum) ** 2
     transfer = early_spectrum.conj() * late_spectrum / (power + regularization * power.max())
     tail = scipy.fft.irfft(observed * transfer, fft_length)[: reference.shape[-1]]
@@ -283,6 +291,8 @@ def transfer_early_to_full(reference, rir, early_rir, regularization=1e-8):
         "late_to_early_energy": float(np.sum(late_rir**2)) / early_energy,
         "max_transfer_gain": float(np.max(np.abs(1 + transfer))),
         "late_gain": 1.0,
+        "reference_early_energy": original_energy,
+        "exchanges_rir": reference_early is not None,
     }
 
 
@@ -344,10 +354,14 @@ def render_reference(
     if rir_path:
         rir = official.read_audio(rir_path, force_1ch=True, fs=sample_rate)[0]
         if rir_policy == "original-transfer":
-            if reference_rir_path and reference_rir_path != rir_path:
-                raise ValueError("FFT original-transfer does not support RIR exchange")
             early = official.estimate_early_rir(rir, fs=sample_rate)
-            noisy, rir_audit = transfer_early_to_full(reference, rir, early, rir_regularization)
+            if reference_rir_path and reference_rir_path != rir_path:
+                original = official.read_audio(reference_rir_path, force_1ch=True, fs=sample_rate)[0]
+                original_early = official.estimate_early_rir(original, fs=sample_rate)
+                noisy, rir_audit = transfer_early_to_full(reference, rir, early, rir_regularization, original_early)
+                reference, _ = transfer_early_to_full(reference, early, early, rir_regularization, original_early)
+            else:
+                noisy, rir_audit = transfer_early_to_full(reference, rir, early, rir_regularization)
         elif rir_policy == "direct-peak":
             original = official.read_audio(reference_rir_path or rir_path, force_1ch=True, fs=sample_rate)[0]
             original_early = official.estimate_early_rir(original, fs=sample_rate)
@@ -549,9 +563,13 @@ def main():
         if (
             args.sampling == "stratified"
             and not args.official_param
-            and (args.speech_kind != "reference" or args.reference_rir_policy != "direct-peak")
+            and (
+                args.speech_kind != "reference" or args.reference_rir_policy not in ("original-transfer", "direct-peak")
+            )
         ):
-            parser.error("Stratified RIR exchange requires reference mode with direct-peak transfer")
+            parser.error(
+                "Stratified RIR exchange requires reference mode with original-transfer or direct-peak transfer"
+            )
         if args.limit is not None and args.limit <= 0:
             parser.error("--limit must be positive")
         if not np.isfinite(args.late_gain) or args.late_gain < 0:
