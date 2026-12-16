@@ -12,6 +12,8 @@
 - 旧 `--sampling tuple` 在 reference 的 `(fs, rir_uid)` 内打乱完整参数元组，dry 模式在 `fs` 内打乱。虽然保留经验联合分布，但会把不同句子放入退化分组，不能作为固定句子分组的新方案。
 - 主方案 `--sampling stratified` 固定每条 id、长度、fs、退化类型、RIR有无和5 dB SNR区间。区间内置换连续SNR值，在相同fs及退化类型内置换augmentation参数，因此保留上述边缘经验分布，不宣称所有高阶联合相关性不变。
 - 分层方案在整个TUT eval池中重抽噪声文件，DEMAND/WHAM按来源内抽；`noise.scp`需包含完整池。裁剪继续调用官方算法，但RNG使用每条独立的 `noise_crop_seed`。`--keep-noise-uid`仅供主方案失败后的单seed诊断，除保留原始噪声文件外，与同seed主方案的其余参数及裁剪种子完全一致。RIR在RWCP、AIR、RVB2014、MYRiAD_AIL/SAL来源内重抽，记录原始 `reference_rir_uid`。
+- “全TUT池”与“经验噪声池”使用同一个分层采样器，仅通过`--noise-scp`分别传入完整3600个TUT UID或官方meta实际出现的795个UID。两池都保留相同的非TUT来源映射，不按WER挑选噪声文件，并使用独立输出目录；每池均完整报告seed0/1/2，不能以跨seed波动放宽官方基准的验收阈值。经验池只保持经验素材支持集，不保持每个噪声UID的出现频率或未声明的高阶联合分布。
+- 原始DEMAND与WHAM按官方UID匹配ZIP成员，需校验CRC32、大小、MD5和SHA256并保存许可及来源记录；只下载成员时不能声称验证整包MD5。WHAM为CC-BY-NC-4.0，获取音频前须获得内部非商业使用授权；素材归档及模拟音频不得对外分发。替代来源与真实来源应分别使用新的实验名称，避免覆盖对照结果。
 - 找回原始RIR后，`--reference-rir-policy direct-peak --rir-source-provenance ...` 是明确标注的**近似逆**：用原early带符号直达峰及延迟近似恢复dry，再加 `(donor_full-original_early)*dry_estimate`，clean也只替换early差分。逐条对照中donor就是原RIR，仅补late，不二次卷full，不使用BUT替代的gain0.3。RIR交换始终用原uid的early作逆，不能用donor early逆原reference；该方式不保证波形精确。
 - `original-transfer` 是频域正规化逆：`reference + irfft(rfft(reference)*conj(Horiginal_early)*(Hdonor_full-Horiginal_early)/(abs(Horiginal_early)^2+λ*max(abs(Horiginal_early)^2)))`，默认λ=`1e-8`。RIR交换时clean用同一个原early逆及`Hdonor_early-Horiginal_early`差分，不能用donor early逆原reference；逐条对照中donor就是原RIR，仅补late。合成活跃截断边界存在误差，不保证精确恢复；固定λ来自信号验证，禁止用WER选择λ。direct-peak近似逆的真实RIR信号审计发现混响尾能量严重放大，保留作失败诊断，不作推荐主方案。UID名称匹配也不等于上游字节身份验证。
 - 不使用 codec、packet loss 或独立风噪，官方 test meta 没有这些退化项。
