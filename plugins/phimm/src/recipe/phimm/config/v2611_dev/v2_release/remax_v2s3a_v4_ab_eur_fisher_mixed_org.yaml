@@ -1,0 +1,160 @@
+# @package _global_
+# Org-only view of remax_v2s3a_v4_ab_eur_fisher_mixed: every sc23 source (Verb and Display)
+# is removed and each domain's org quota is raised to that domain's mixed org+sc23 segment
+# total (rows above the unique manifest size repeat the seeded shuffle; see dataset.mix_datasets).
+# Org source seeds are pinned to their mixed positions so the org shuffles match mixed.
+# train_batch_size 211 matches mixed's ~210.9 segments per step (1200-step plan); the explicit
+# ppo_mini_batch_size 128 keeps 2 actor updates per step (211x16 slots padded to 2x2048).
+# Everything else (EUR/Fisher SNR data, identity text_norm routes, steps, optimizer) is mixed.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed@_global_
+- _self_
+data:
+  train_batch_size: 211
+  train_data:
+  - ${_eur_full_org_train.0}
+  - ${_fisher_snr_org_train}
+  - ${_split_fl_train.0}
+  - ${_noisy_ls_train}
+  - ${_aishell_train}
+  - ${_ml1k_org_train}
+  - ${_eur_full_quartr_org_train}
+  - ${_split_display_train.0}
+  - ${_split_display_train.1}
+  - ${_quartr_b2_org_display_train}
+  mix:
+  - shuffle: true
+    datasource:
+    # sample = mixed org rows + mixed sc23 segments of the same domain.
+    - {name: earnings_org, sample: 80097, shuffle: true, shuffle_seed: 42}  # 24868 + 55229
+    - {name: fl_org, sample: 6568, shuffle: true, shuffle_seed: 44}  # 2712 + 3856
+    - {name: fisher_org, sample: 91001, shuffle: true, shuffle_seed: 46}  # 25995 + 65006
+    - {name: noisy_ls, sample: 20424, shuffle: true, shuffle_seed: 48}
+    - {name: aishell1_train_top10k, sample: 10000, shuffle: true, shuffle_seed: 49}
+    - {name: ml1k_org, sample: 38490, shuffle: true, shuffle_seed: 50}  # 11000 + 27490
+    - {name: quartr_b2_1st74_org, sample: 32388, shuffle: true, shuffle_seed: 52}  # 9435 + 22953
+    - {name: quartr_b2_1st74_org_display, sample: 32388, shuffle: true, shuffle_seed: 55}  # 9435 + 22953
+    - {name: earnings_org_display, sample: 80097, shuffle: true, shuffle_seed: 56}  # 24868 + 55229
+    - {name: fisher_org_display, sample: 90920, shuffle: true, shuffle_seed: 58}  # 25995 + 64925
+actor_rollout_ref:
+  actor:
+    ppo_mini_batch_size: 128
+asr:
+  expected_training_rows: 482373
+  expected_training_steps: 1200
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_org
+# Hydra merges cannot delete keys: replace reward_map with mixed's resolved map minus sc23 keys.
+_org_only_reward_map:
+  digitsymbol_numb3rs: val_digitsymbol_en_us
+  digitsymbol_incar: val_digitsymbol_en_us
+  agent_en_us: val_agent_en_us
+  agent_fr_fr: val_agent_fr_fr
+  agent_de_de: val_agent_de_de
+  agent_es_es: val_agent_es_es
+  agent_es_mx: val_agent_es_mx
+  agent_it_it: val_agent_it_it
+  agent_ja_jp: val_agent_ja_jp
+  agent_pt_br: val_agent_pt_br
+  monsoon_hi_in: val_openasr_hi_in
+  mixlang: val_inhouse_zh
+  earning: val_openasr_en
+  openml_bad: val_openasr_ml
+  earning_num: val_openasr_en
+  earning_chunk_verb: val_openasr_en
+  earning_chunk_lex: val_openasr_en
+  earnings_pre_chunk_verb: val_openasr_en
+  earnings_pre_chunk_lex: val_openasr_en
+  urgent2024_delta: val_openasr_en
+  earnings21_u2: val_openasr_en
+  earnings22_u2: val_openasr_en
+  coraal_u2: val_openasr_en
+  earnings22_cleaned_aa_u2: val_openasr_en
+  zh_aishell1_top500_2611r2: val_openasr_expansion
+  zh_fleurs_top500_2611r2: val_openasr_expansion
+  ls_clean: val_openasr_en
+  ls_other: val_openasr_en
+  earnings21: val_openasr_en
+  earnings22: val_openasr_en
+  coraal: val_openasr_en
+  zh_fleurs: val_openasr_expansion
+  zh_aishell1: val_openasr_expansion
+  vi_fleurs: val_openasr_expansion
+  vi_mcv: val_openasr_expansion
+  eslo_telephony_fr: val_openasr_expansion
+  accueil_ubs_fr: val_openasr_expansion
+  coraal_atl: val_openasr_en
+  coraal_dca: val_openasr_en
+  coraal_dcb: val_openasr_en
+  coraal_dta: val_openasr_en
+  coraal_les: val_openasr_en
+  coraal_prv: val_openasr_en
+  coraal_roc: val_openasr_en
+  coraal_vld: val_openasr_en
+  mixlang_fy26q2: val_inhouse_zh
+  name_val: val_openasr_en
+  voice_code_bench: val_openasr_en
+  gigaspeech_clean: val_openasr_en
+  voxpopuli-cleaned-aa: val_openasr_en
+  earnings22-cleaned-aa-chunked: val_openasr_en
+  spgispeech: val_openasr_en
+  spgispeech_clean: val_openasr_en
+  ami: val_openasr_en
+  ami_clean: val_openasr_en
+  gigaspeech: val_openasr_en
+  voxpopuli_cleaned_aa: val_openasr_en
+  earnings22_cleaned_aa: val_openasr_en
+  earnings22_cleaned_aa_chunked: val_openasr_en
+  monsoon_en_in: val_openasr_en
+  urgent2024: val_openasr_en
+  urgent2024_clean: val_openasr_en
+  de_fleurs: val_openasr_ml
+  fr_fleurs: val_openasr_ml
+  it_fleurs: val_openasr_ml
+  es_fleurs: val_openasr_ml
+  pt_fleurs: val_openasr_ml
+  de_mcv: val_openasr_ml
+  fr_mcv: val_openasr_ml
+  it_mcv: val_openasr_ml
+  es_mcv: val_openasr_ml
+  fr_mls: val_openasr_ml
+  it_mls: val_openasr_ml
+  es_mls: val_openasr_ml
+  pt_mls: val_openasr_ml
+  nl_fleurs: val_openasr_ml
+  nl_mcv: val_openasr_ml
+  nl_mls: val_openasr_ml
+  enus_conv_fy21q1: val_inhouse_all
+  enus_conv_om_fy25q3: val_inhouse_all
+  enus_dict_office_fy24q3: val_inhouse_all
+  dadk_conv_fy21q3: val_inhouse_all
+  dadk_conv_om_fy23q1: val_inhouse_all
+  dadk_dict_fy23q4: val_inhouse_all
+  huhu_conv_fy22q4: val_inhouse_all
+  huhu_conv_om_fy24q2: val_inhouse_all
+  huhu_dict_fy25q2: val_inhouse_all
+  nbno_conv_fy21q3: val_inhouse_all
+  nbno_conv_om_fy23q1: val_inhouse_all
+  nbno_dict_fy23q4: val_inhouse_all
+  nlnl_conv_fy23q2: val_inhouse_all
+  nlnl_conv_om_fy23q1: val_inhouse_all
+  nlnl_dict_fy23q4: val_inhouse_all
+  cscz_conv_fy23q2: val_inhouse_all
+  cscz_conv_om_fy24q2: val_inhouse_all
+  cscz_dict_fy24q2: val_inhouse_all
+  hiin_conversation_dtest_fy23q3_hi_in_dtest: val_inhouse_all
+  hiin_conversation_domainset_dtest_banking_entity_fy25q2_hi_in_dtest_offlinedatacollection: val_inhouse_all
+  hiin_conversation_domainset_dtest_medical_entity_fy24q1_hi_in_dtest: val_inhouse_all
+  hiin_conversation_onlinemeetings_dtest_fy24q2_hi_in: val_inhouse_all
+  hiin_dictation_dtest_l_d_fy23q2_hi_in_dtest: val_inhouse_all
+  earnings_org: train_formatted_identity
+  fl_org: train_librispeech
+  fisher_org: train_librispeech
+  noisy_ls: train_librispeech
+  aishell1_train_top10k: train_aishell1_char
+  ml1k_org: train_librispeech
+  quartr_b2_1st74_org: train_formatted_identity
+  quartr_b2_1st74_org_display: train_formatted_identity
+  earnings_org_display: train_formatted_identity
+  fisher_org_display: train_librispeech
+reward_map: ${_org_only_reward_map}
