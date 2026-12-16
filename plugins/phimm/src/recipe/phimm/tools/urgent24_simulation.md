@@ -54,3 +54,17 @@ python -m recipe.phimm.tools.urgent24_wer_report \
 ```
 
 每组独立计算 `A_mean`、跑间最大相对偏差 `n`、阈值 `max(2%, n)`；显示 `1-B/A_mean`，判定绝对偏差不超过阈值。各版本使用自身 meta 分组，禁止错用原始 meta 的退化标签。少于100条的组仅展示；A=0或无参考词则相对偏差未定义，不能默认为通过。计数按 `sum(n_err)/sum(n_ref)` 聚合，拒绝缺条、重复条、未知 ID、reference 改动。参数分布吻合不意味着 WER 自动达标，所有调参轮次须保留。
+
+### 补 WHAM 后的固定素材验收
+
+上述 `urgent24_wer_report` 保留历史验收语义。2026-12-16 获准补齐 WHAM 后，另用 `urgent24_seed_variability_report` 对比补齐前后三个固定素材 seed：overall 阈值始终为 2%，各硬分组阈值为 `max(2%, 2 × std(B/A_mean))`。std 使用三个 seed 的总体标准差（`ddof=0`）；同时列出旧三版产生的阈值与新三版自身产生的阈值，以后者判定。不足100条仍只展示，不能把 overall 的门槛随 std 放宽，也不能据结果挑 seed。此门槛衡量本轮经验波动，不保证新的随机 seed 必然满足。
+
+```bash
+python -m recipe.phimm.tools.urgent24_seed_variability_report \
+  --comparison "$ROOT/current_comparison.json" \
+  --old-seeds tut_fixed_materials_fft_seed0 tut_fixed_materials_fft_seed1 tut_fixed_materials_fft_seed2 \
+  --new-seeds tut_fixed_alloriginal_fft_seed0 tut_fixed_alloriginal_fft_seed1 tut_fixed_alloriginal_fft_seed2 \
+  --output "$ROOT/wham_fixed_acceptance"
+```
+
+补齐素材仅替换 WHAM 原始音频，保留 `c623f4a51` 的随机数轨迹、固定 UID/带宽开关与 early→full λ 传递设置。逐条参数及 oracle 为信号诊断对照，不计入三个正式版本；oracle offset 不可用于正式版本。
