@@ -8,6 +8,11 @@ CC0、CC BY 归 A，CC BY-SA 单列 B 且默认不用；NC 排除，Sampling+、
 `approved_for_use=false` 明确要求另行核对原始许可文本、来源身份、音频摘要与 attribution。
 该工具不会下载或读取音频，也不会授权使用许可未核验的镜像。
 
+`urgent24_commercial_fetch.py` 是独立的原站核验/内存转运入口：只接受原站当前 A 档许可、
+作者、canonical clip ID 和公开 OGG preview 身份同时匹配的候选，保存原页、作者、许可和字节 SHA256。
+只转运公开 preview，不访问需登录的原始音频下载接口，不在转运主机解码或落盘音频。
+最多 2 个在途请求，连续 5 次 HTTP 403 自动停止，不把失败条目当作已准入素材。
+
 ```bash
 python -m recipe.phimm.tools.urgent24_commercial audit-fsd \
   --metadata dev_clips_info_FSD50K.json eval_clips_info_FSD50K.json \

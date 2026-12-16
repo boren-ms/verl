@@ -5,7 +5,13 @@ import json
 
 import pytest
 
-from recipe.phimm.tools.urgent24_commercial import audit_fsd, license_tier, stratified_holdout
+from recipe.phimm.tools.urgent24_commercial import (
+    audit_fsd,
+    license_tier,
+    parse_freesound_page,
+    select_candidates,
+    stratified_holdout,
+)
 
 
 @pytest.mark.parametrize(
@@ -85,3 +91,39 @@ def test_holdout_is_balanced_stratified_and_independent_of_outcomes():
     assert result != stratified_holdout(rows, seed=19)
     with pytest.raises(ValueError, match="Duplicate utterance"):
         stratified_holdout(rows + [rows[0]])
+
+
+def test_original_freesound_license_author_and_audio_identity():
+    html = """
+    <meta property="og:audio:artist" content="author">
+    <meta property="og:url" content="https://freesound.org/people/author/sounds/12345/">
+    <a title="Go to the full license text" href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>
+    <div data-sound-id="12345" data-ogg="https://cdn.freesound.org/previews/12/12345_99-lq.ogg"
+         data-duration="10.0" data-title="Traffic"></div>
+    """
+    record = parse_freesound_page(html, "12345", "author")
+    assert record["duration"] == 10
+    assert record["license"] == "https://creativecommons.org/licenses/by/3.0/"
+    for changed in (
+        html.replace("by/3.0", "by-nc/3.0"),
+        html.replace('content="author"', 'content="other"'),
+        html.replace("previews/12/12345_", "previews/12/12346_"),
+        html.replace("cdn.freesound.org", "attacker.org"),
+        html.replace("10.0", "1.0"),
+    ):
+        with pytest.raises(ValueError):
+            parse_freesound_page(changed, "12345", "author")
+
+
+def test_candidate_selection_never_uses_nc_or_music():
+    audit = {
+        "clips": [
+            {"id": str(index), "tier": tier, "uploader": "author", "labels": labels}
+            for index, (tier, labels) in enumerate(
+                [("A", ["Chatter"]), ("excluded", ["Chatter"]), ("A", ["Chatter", "Music"]), ("B", ["Crowd"])]
+            )
+        ]
+    }
+    result = select_candidates(audit)
+    assert [record["id"] for record in result["clips"]] == ["0"]
+    assert result == select_candidates(audit)
