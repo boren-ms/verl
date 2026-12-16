@@ -127,10 +127,10 @@ def remote_output(tmp_path, monkeypatch, request):
         shutil.copyfile(resolve(source), resolve(destination))
 
     storage = SimpleNamespace(
-        glob=lambda pattern: [
+        glob=lambda pattern: (
             f"az://account/container/output/{path.relative_to(remote)}"
             for path in resolve(pattern).parent.glob(resolve(pattern).name)
-        ],
+        ),
         copy=copy,
         exists=lambda path: resolve(path).exists(),
         remove=lambda path: resolve(path).unlink(),

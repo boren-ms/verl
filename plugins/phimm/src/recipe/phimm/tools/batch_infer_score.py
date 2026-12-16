@@ -108,7 +108,7 @@ class OutputStore:
 
     def check_manifest(self, manifest):
         path = self.directory / "manifest.json"
-        if self.storage.glob(f"{self.destination}/part-*.jsonl"):
+        if any(self.storage.glob(f"{self.destination}/part-*.jsonl")):
             raise ValueError("Legacy output layout remains readable: use a new output directory to resume")
         if path.name in self.files:
             self.storage.copy(self.path(path.name), str(path), overwrite=True)
