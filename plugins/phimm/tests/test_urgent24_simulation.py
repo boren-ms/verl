@@ -100,6 +100,33 @@ def test_stratified_noise_offset_diagnostic(meta):
         }
 
 
+def test_stratified_fixed_materials(meta):
+    meta[2]["augmentation"] = "bandwidth_limitation-kaiser_fast->16000"
+    meta[5]["augmentation"] = "bandwidth_limitation-scipy->8000"
+    meta[0]["rir_uid"] = "rir_first"
+    meta[2]["rir_uid"] = "rir_second"
+    noise_uids = {row["noise_uid"] for row in meta}
+    planned = sample_stratified_plan(meta, 3, noise_uids, True, True, True)
+    randomized = sample_stratified_plan(meta, 3, noise_uids)
+    another_seed = sample_stratified_plan(meta, 4, noise_uids, True, True, True)
+    assert planned == sample_stratified_plan(meta, 3, noise_uids, True, True, True)
+    assert [row["noise_crop_seed"] for row in planned] != [row["noise_crop_seed"] for row in another_seed]
+    for source, fixed, random in zip(meta, planned, randomized, strict=True):
+        assert fixed["noise_uid"] == source["noise_uid"]
+        assert fixed["rir_uid"] == source["rir_uid"]
+        assert fixed["fs"] == source["fs"]
+        assert fixed["reference_rir_uid"] == source["rir_uid"]
+        assert fixed["snr_dB"] == random["snr_dB"]
+        assert snr_group(fixed["snr_dB"]) == snr_group(source["snr_dB"])
+        assert fixed["noise_crop_seed"] == random["noise_crop_seed"]
+        kind = augmentation_parameters(source["augmentation"], int(source["fs"]))["kind"]
+        if kind == "bandwidth_limitation":
+            assert fixed["augmentation"] == source["augmentation"]
+            assert fixed["augmentation_donor_id"] == source["id"]
+        else:
+            assert fixed["augmentation"] == random["augmentation"]
+
+
 def test_noise_source_wham_filename():
     assert noise_source("file226_033600000_loc07_day1") == "WHAM"
 

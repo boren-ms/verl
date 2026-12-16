@@ -36,6 +36,8 @@ python -m recipe.phimm.tools.urgent24_simulate render \
 
 三个版本固定 seed `0,1,2`，另加 `--official-param` 生成逐条参数对照。不能挑 seed 隐藏失败版本。`--limit N` 只供小样本自测，先对完整 meta 采样后截取，不能把前 N 条当作整体分布。目录已存在时拒绝覆盖。
 
+第三套“固定素材”在 `--sampling stratified` 下同时加 `--keep-noise-uid --keep-rir-uid --keep-bandwidth-params`，逐条保留官方噪声、RIR UID及离散带宽截止档位/滤波方法，仅重抽裁剪 offset、同5dB区间内的连续SNR及同fs/kind内的clipping quantile。三个开关不改变随机数消耗顺序，便于与换素材方案控制变量比较；原始素材缺失时仍必须在provenance中明确标为替代，不能宣称完全复现。全TUT池、795经验池与固定素材三套结果均须保留，分别报告三seed的range和`std(B/A_mean)`，不根据WER选择seed或放宽阈值。
+
 `meta.tsv` 记录每条参数donor、原reference RIR UID及裁剪seed，`audit.json` 记录源码身份、输入meta SHA256、噪声/RIR素材provenance、参数分布、模式限制、已完成条数和完成状态，`data.jsonl` 只在完整成功后生成。输出原采样率PCM16 WAV；逐条参数对照仍用官方 `fileid_N` 的N作裁剪seed。所有素材按各自原始许可及内部非商业限制保存，生成数据和结果不对外分发。
 
 ## 解码与验收

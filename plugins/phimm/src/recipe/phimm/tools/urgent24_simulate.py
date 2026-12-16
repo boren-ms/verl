@@ -141,7 +141,9 @@ def rir_source(uid):
     return uid.split("_", 1)[0]
 
 
-def sample_stratified_plan(rows, seed, noise_uids, keep_noise_uid=False):
+def sample_stratified_plan(
+    rows, seed, noise_uids, keep_noise_uid=False, keep_rir_uid=False, keep_bandwidth_params=False
+):
     """Keep sentence group membership fixed while resampling empirical parameters."""
     rng = np.random.default_rng(seed)
     planned = [dict(row) for row in rows]
@@ -163,8 +165,10 @@ def sample_stratified_plan(rows, seed, noise_uids, keep_noise_uid=False):
             planned[index]["snr_donor_id"] = rows[donor]["id"]
     for indices in augmentation_strata.values():
         for index, donor in zip(indices, rng.permutation(indices), strict=True):
-            planned[index]["augmentation"] = rows[donor]["augmentation"]
-            planned[index]["augmentation_donor_id"] = rows[donor]["id"]
+            kind = augmentation_parameters(rows[index]["augmentation"], int(rows[index]["fs"]))["kind"]
+            selected = index if keep_bandwidth_params and kind == "bandwidth_limitation" else donor
+            planned[index]["augmentation"] = rows[selected]["augmentation"]
+            planned[index]["augmentation_donor_id"] = rows[selected]["id"]
     for original, row in zip(rows, planned, strict=True):
         candidates = noise_pools[noise_source(original["noise_uid"])]
         if not candidates or original["noise_uid"] not in noise_uids:
@@ -173,7 +177,8 @@ def sample_stratified_plan(rows, seed, noise_uids, keep_noise_uid=False):
         row["noise_uid"] = original["noise_uid"] if keep_noise_uid else sampled_noise_uid
         row["reference_rir_uid"] = original["rir_uid"]
         if original["rir_uid"] != "none":
-            row["rir_uid"] = str(rng.choice(sorted(rir_pools[rir_source(original["rir_uid"])])))
+            sampled_rir_uid = str(rng.choice(sorted(rir_pools[rir_source(original["rir_uid"])])))
+            row["rir_uid"] = original["rir_uid"] if keep_rir_uid else sampled_rir_uid
         row["noise_crop_seed"] = str(int(rng.integers(0, 2**63)))
         row["variant_seed"] = str(seed)
     return planned
@@ -402,7 +407,9 @@ def render(args):
     if args.speech_kind == "reference" and args.reference_rir_policy is None:
         raise ValueError("Reference replay requires an explicit --reference-rir-policy (approximate, not exact)")
     selected = (
-        sample_stratified_plan(rows, args.seed, noise, args.keep_noise_uid)
+        sample_stratified_plan(
+            rows, args.seed, noise, args.keep_noise_uid, args.keep_rir_uid, args.keep_bandwidth_params
+        )
         if args.sampling == "stratified" and not args.official_param
         else sample_plan(rows, args.seed, args.speech_kind, args.official_param)
     )
@@ -440,6 +447,8 @@ def render(args):
         "official_param": args.official_param,
         "sampling": args.sampling,
         "keep_noise_uid": args.keep_noise_uid,
+        "keep_rir_uid": args.keep_rir_uid,
+        "keep_bandwidth_params": args.keep_bandwidth_params,
         "speech_kind": args.speech_kind,
         "reference_rir_policy": args.reference_rir_policy,
         "rir_regularization": args.rir_regularization,
@@ -545,6 +554,8 @@ def main():
     simulate.add_argument("--official-param", action="store_true")
     simulate.add_argument("--sampling", choices=("tuple", "stratified"), default="tuple")
     simulate.add_argument("--keep-noise-uid", action="store_true")
+    simulate.add_argument("--keep-rir-uid", action="store_true")
+    simulate.add_argument("--keep-bandwidth-params", action="store_true")
     simulate.add_argument("--clean-manifest", required=True)
     simulate.add_argument("--clean-root")
     simulate.add_argument("--speech-scp")
