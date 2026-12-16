@@ -1,0 +1,36 @@
+# Fisher rows whose reference text contains numbers (spelled or Arabic).
+# 61,615 of 266,555 rows per source; same rows/text in both, see summary.json in
+# az://orngwus2cresco/data/boren/data/Training/fisher_numbers_v1/ (built by
+# plugins/phimm/scripts/build_fisher_numbers.py). Rows keep all source fields and
+# add number_spans, text_written and text_written_status; `text` is unchanged.
+# Not used by any recipe mix or reward_map yet.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/fisher_numbers_v1/fisher_org_numbers.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fisher_numbers_org
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/fisher_numbers_v1/fisher_sc23_numbers.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fisher_numbers_sc23
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count

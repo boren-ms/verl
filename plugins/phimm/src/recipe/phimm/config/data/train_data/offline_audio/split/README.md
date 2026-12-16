@@ -39,3 +39,13 @@ or foreign-language masking. Source metadata is retained. The source manifest
 does not provide audio durations, so this YAML does not request `audio_length`.
 `multilingual_1k_sc23.preparation.json` records counts, settings, hashes and
 Orange publication verification separately from the Earnings/FL/Fisher audit.
+
+`fisher_numbers_v1.yaml` lists the Fisher rows whose reference contains a number
+(61,615 of 266,555 rows in each of `fisher_org` and `fisher_sc23`), with data
+sources `fisher_numbers_org` and `fisher_numbers_sc23`. Rows keep every source
+field and `text` unchanged, adding `number_spans`, `text_written` (numbers
+rewritten as digits, verified with the upstream English normalizer) and
+`text_written_status`. `plugins/phimm/scripts/build_fisher_numbers.py` builds it;
+`summary.json` and `membership.jsonl` (1-based source line numbers) are in
+`az://orngwus2cresco/data/boren/data/Training/fisher_numbers_v1/`. No recipe uses
+it yet.
