@@ -1,0 +1,66 @@
+# @package _global_
+# Add to remax_v2s3a_v4_ab_eur_fisher_mixed: add Quartr Batch2 Second33
+# (33 earnings calls, 8,214 whole org clips, 43.91 h) as an org view and an online rs23 view
+# (random_split count [2, 3], seed 42; 2-3 contiguous chunks per parent with the full transcript),
+# using the EUR-rewritten manifest (eur-prefix-to-euros-suffix-v1, as for the other Verb sources).
+# 4 calls also appear in earnings_org under other event ids; kept by decision.
+# Like the other Quartr sources, each view is sampled once (sample = unique rows) and routed to
+# train_formatted_identity. Steps, batch, optimizer, validation and save/test cadence are mixed's.
+# The b2 entries are appended so every existing source keeps its mixed shuffle seed; the fixed
+# 1200-step budget means other sources are consumed ~5.3% less (293,048 -> 309,476 pool rows).
+# Launch on boren/main_2611_dev HEAD: it includes b95a1f169 (new openasr_en training normalizer for
+# train_librispeech English rows), so this run differs from mixed@1200 in both b2 and that reward.
+# Hydra replaces lists, so train_data and mix restate mixed's resolved lists plus the b2 entries.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed@_global_
+- /data/train_data/offline_audio/eur_full/quartr_b2_2nd33_org_euros_v1@_quartr_b2_2nd33_org_train
+- /data/train_data/offline_audio/eur_full/quartr_b2_2nd33_rs23_euros_v1@_quartr_b2_2nd33_rs23_train
+- _self_
+data:
+  train_data:
+  - ${_eur_full_org_train.0}
+  - ${_fisher_snr_org_train}
+  - ${_eur_full_sc23_train.0}
+  - ${_fisher_snr_sc23_train}
+  - ${_split_fl_train}
+  - ${_noisy_ls_train}
+  - ${_aishell_train}
+  - ${_ml1k_org_train}
+  - ${_ml1k_sc23_train}
+  - ${_eur_full_quartr_org_train}
+  - ${_eur_full_quartr_sc23_train}
+  - ${_split_display_train}
+  - ${_quartr_b2_sc23_display_train}
+  - ${_quartr_b2_org_display_train}
+  - ${_quartr_b2_2nd33_org_train}
+  - ${_quartr_b2_2nd33_rs23_train}
+  mix:
+  - shuffle: true
+    datasource:
+    - {name: earnings_org, sample: 24868, shuffle: true}
+    - {name: earnings_sc23, sample: 22481, shuffle: true}
+    - {name: fl_org, sample: 2712, shuffle: true}
+    - {name: fl_sc23, sample: 1928, shuffle: true}
+    - {name: fisher_org, sample: 25995, shuffle: true}
+    - {name: fisher_sc23, sample: 25994, shuffle: true}
+    - {name: noisy_ls, sample: 20424, shuffle: true}
+    - {name: aishell1_train_top10k, sample: 10000, shuffle: true}
+    - {name: ml1k_org, sample: 11000, shuffle: true}
+    - {name: ml1k_sc23, sample: 11000, shuffle: true}
+    - {name: quartr_b2_1st74_org, sample: 9435, shuffle: true}
+    - {name: quartr_b2_1st74_sc23, sample: 9219, shuffle: true}
+    - {name: quartr_b2_1st74_sc23_display, sample: 9219, shuffle: true}
+    - {name: quartr_b2_1st74_org_display, sample: 9435, shuffle: true}
+    - {name: earnings_org_display, sample: 24868, shuffle: true}
+    - {name: earnings_sc23_display, sample: 22481, shuffle: true}
+    - {name: fisher_org_display, sample: 25995, shuffle: true}
+    - {name: fisher_sc23_display, sample: 25994, shuffle: true}
+    - {name: quartr_b2_2nd33_org, sample: 8214, shuffle: true}
+    - {name: quartr_b2_2nd33_rs23, sample: 8214, shuffle: true}
+asr:
+  expected_training_rows: 309476
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_b2
+reward_map:
+  quartr_b2_2nd33_org: train_formatted_identity
+  quartr_b2_2nd33_rs23: train_formatted_identity

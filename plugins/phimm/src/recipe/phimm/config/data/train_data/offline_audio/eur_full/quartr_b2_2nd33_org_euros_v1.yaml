@@ -1,0 +1,18 @@
+# Quartr Batch2 Second33 org (33 calls, 8,214 whole clips, 43.91 h) with mixed's
+# eur-prefix-to-euros-suffix-v1 rule: 192 rows / 275 "EUR <amount>" spans rewritten to
+# "<amount> euros"; text only, all other lines byte-identical to quartr_b2_2nd33_org.jsonl.
+# Build/verification: quartr_b2_2nd33_org_euros_v1.{build.py,summary.json,changes.jsonl}.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/quartr_b2_2nd33_split_20261215_v1/quartr_b2_2nd33_org_euros_v1.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: quartr_b2_2nd33_org
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
