@@ -6,6 +6,7 @@ defaults:
 batch:
   dataset_yaml: null
   parquet_files: null
+  # POSIX 路径或 az://account/container/prefix/；远程目录必须保持单 writer。
   output_dir: ???
   limit: -1
   shard_size: 256

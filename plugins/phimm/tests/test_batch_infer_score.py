@@ -4,6 +4,7 @@ import ast
 import asyncio
 import importlib.util
 import json
+import shutil
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -105,6 +106,204 @@ def test_shard_ranges():
     assert batch.shard_ranges(0, 16) == []
     with pytest.raises(ValueError):
         batch.shard_ranges(10, 0)
+
+
+@pytest.fixture(params=["local", "azure"])
+def remote_output(tmp_path, monkeypatch, request):
+    remote = tmp_path / "blob"
+    local = tmp_path / "staging"
+    remote.mkdir()
+    (remote / "generations").mkdir()
+    local.mkdir()
+
+    def resolve(path):
+        return (
+            remote / path.removeprefix("az://account/container/output/")
+            if str(path).startswith("az://")
+            else Path(path)
+        )
+
+    def copy(source, destination, overwrite=False):
+        shutil.copyfile(resolve(source), resolve(destination))
+
+    storage = SimpleNamespace(
+        glob=lambda pattern: (
+            f"az://account/container/output/{path.relative_to(remote)}"
+            for path in resolve(pattern).parent.glob(resolve(pattern).name)
+        ),
+        copy=copy,
+        exists=lambda path: resolve(path).exists(),
+        remove=lambda path: resolve(path).unlink(),
+    )
+    monkeypatch.setitem(sys.modules, "blobfile", storage)
+    monkeypatch.setitem(
+        sys.modules, "verl.utils.azure_io", SimpleNamespace(upload_path=lambda source, target: copy(source, target))
+    )
+    destination = "az://account/container/output/" if request.param == "azure" else str(remote)
+    return batch.OutputStore(destination, local), remote / "generations"
+
+
+def test_remote_manifest_guards(remote_output):
+    output, remote = remote_output
+    manifest = dict(commit="base", config=dict(seed=0))
+    output.check_manifest(manifest)
+    assert json.loads((remote.parent / "manifest.json").read_text()) == manifest
+    output.files.add("manifest.json")
+    output.check_manifest(manifest)
+    with pytest.raises(ValueError, match="Manifest mismatch"):
+        output.check_manifest(dict(commit="changed"))
+    (remote.parent / "manifest.json").unlink()
+    output.files = {"part-000000.jsonl"}
+    with pytest.raises(ValueError, match="no manifest"):
+        output.check_manifest(manifest)
+
+
+@pytest.mark.parametrize("failure", ["payload", "marker"])
+def test_remote_interrupted_upload_is_not_complete(remote_output, failure):
+    output, remote = remote_output
+    path = output.directory / "part-000000.jsonl"
+    batch.atomic_jsonl(path, rows(0, 2))
+    output.publish(path, 0, 2)
+    batch.atomic_jsonl(path, rows(0, 2))
+    original_upload = output.upload
+
+    def interrupt(source, target):
+        if target.endswith(".jsonl" if failure == "payload" else ".complete.json"):
+            (remote / Path(source).name).write_text("partial")
+            raise OSError("upload interrupted")
+        original_upload(source, target)
+
+    output.upload = interrupt
+    with pytest.raises(OSError, match="interrupted"):
+        output.publish(path, 0, 2)
+    output.files = {entry.name for entry in remote.iterdir()}
+    assert not output.complete_shard(path, 0, 2)
+    output.upload = original_upload
+    batch.atomic_jsonl(path, rows(0, 2))
+    output.publish(path, 0, 2)
+    output.files = {entry.name for entry in remote.iterdir()}
+    assert output.complete_shard(path, 0, 2)
+
+
+@pytest.mark.parametrize("damage", ["missing_marker", "bad_hash", "bad_rows", "missing_payload"])
+def test_remote_restart_only_publishes_unfinished(remote_output, monkeypatch, damage):
+    output, remote = remote_output
+    for shard, (start, end) in enumerate(batch.shard_ranges(6, 2)):
+        path = output.directory / f"part-{shard:06d}.jsonl"
+        batch.atomic_jsonl(path, rows(start, end))
+        output.publish(path, start, end)
+    if damage == "missing_marker":
+        (remote / "part-000001.complete.json").unlink()
+    elif damage == "missing_payload":
+        (remote / "part-000001.jsonl").unlink()
+    elif damage == "bad_hash":
+        content = [{**rows(2, 3)[0], "raw": "changed"}, rows(3, 4)[0]]
+        batch.atomic_jsonl(remote / "part-000001.jsonl", content)
+    else:
+        batch.atomic_jsonl(remote / "part-000001.jsonl", rows(2, 3))
+    completed = {
+        entry.name: (entry.read_bytes(), entry.stat().st_mtime_ns)
+        for entry in remote.iterdir()
+        if "000001" not in entry.name
+    }
+    output.files = {entry.name for entry in remote.iterdir()}
+    pending = [
+        (shard, start, end, output.directory / f"part-{shard:06d}.jsonl")
+        for shard, (start, end) in enumerate(batch.shard_ranges(6, 2))
+        if not output.complete_shard(output.directory / f"part-{shard:06d}.jsonl", start, end)
+    ]
+    generate = AsyncMock(side_effect=lambda config, row, replica, model, index: rows(index, index + 1)[0])
+    monkeypatch.setattr(batch, "generate_sample", generate)
+    asyncio.run(
+        batch.publish_shards(
+            OmegaConf.create(dict(batch=dict(concurrency=2))), list(range(6)), pending, [0], None, output
+        )
+    )
+    assert [call.args[-1] for call in generate.call_args_list] == [2, 3]
+    assert all(
+        (remote / name).read_bytes() == value and (remote / name).stat().st_mtime_ns == modified
+        for name, (value, modified) in completed.items()
+    )
+    output.files = {entry.name for entry in remote.iterdir()}
+    assert output.complete_shard(output.directory / "part-000001.jsonl", 2, 4)
+
+
+def test_remote_rejects_invalid_local_shard(remote_output):
+    output, remote = remote_output
+    path = output.directory / "part-000000.jsonl"
+    batch.atomic_jsonl(path, rows(0, 1))
+    with pytest.raises(ValueError, match="Invalid local shard"):
+        output.publish(path, 0, 2)
+    assert not list(remote.iterdir())
+
+
+def test_output_tree_is_portable_to_local(remote_output, tmp_path):
+    output, stored = remote_output
+    manifest = dict(commit="base", config=dict(seed=0))
+    output.check_manifest(manifest)
+    path = output.directory / "part-000000.jsonl"
+    batch.atomic_jsonl(path, rows(0, 2))
+    output.publish(path, 0, 2)
+    restored = tmp_path / "restored"
+    shutil.copytree(stored.parent, restored)
+    stage = tmp_path / "other-stage"
+    stage.mkdir()
+    local = batch.OutputStore(str(restored), stage)
+    local.check_manifest(manifest)
+    assert local.complete_shard(stage / path.name, 0, 2)
+    assert (restored / "generations" / path.name).read_bytes() == (stored / path.name).read_bytes()
+    shutil.rmtree(stored.parent)
+    shutil.copytree(restored, stored.parent)
+    azure_stage = tmp_path / "azure-stage"
+    azure_stage.mkdir()
+    azure = batch.OutputStore("az://account/container/output/", azure_stage)
+    azure.check_manifest(manifest)
+    assert azure.complete_shard(azure_stage / path.name, 0, 2)
+
+
+def test_legacy_output_refused_without_modification(remote_output):
+    output, stored = remote_output
+    legacy = stored.parent / "part-000000.jsonl"
+    batch.atomic_jsonl(legacy, rows(0, 2))
+    original = legacy.read_bytes()
+    with pytest.raises(ValueError, match="Legacy output layout"):
+        output.check_manifest(dict(commit="base"))
+    assert legacy.read_bytes() == original
+
+
+def test_main_resumes_remote_and_local(remote_output, monkeypatch):
+    output, stored = remote_output
+
+    class Dataset(list):
+        groups = [[0], [1]]
+
+        @property
+        def ds(self):
+            return self
+
+    dataset = Dataset(
+        dict(data_source="test", audio_path=f"{index}.wav", reward_model=dict(ground_truth="hello"))
+        for index in range(2)
+    )
+    for name in ("recipe", "recipe.phimm", "recipe.phimm.main_asr_remax"):
+        monkeypatch.setitem(sys.modules, name, SimpleNamespace())
+    monkeypatch.setattr(batch, "code_revision", lambda: "base")
+    monkeypatch.setattr(batch, "load_rows", lambda config: dataset)
+    calls = []
+
+    async def infer(config, dataset, pending, output):
+        calls.append([shard for shard, _, _, _ in pending])
+        for _, start, end, path in pending:
+            batch.atomic_jsonl(path, rows(start, end))
+            output.publish(path, start, end)
+
+    monkeypatch.setattr(batch, "infer", infer)
+    config = OmegaConf.create(dict(batch=dict(output_dir=output.destination, concurrency=1, shard_size=1)))
+    batch.main.__wrapped__(config)
+    (stored / "part-000001.complete.json").unlink()
+    batch.main.__wrapped__(config)
+    batch.main.__wrapped__(config)
+    assert calls == [[0, 1], [1]]
 
 
 @pytest.mark.parametrize("files", ["data.parquet", ["data.parquet", "more.parquet"]])

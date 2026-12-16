@@ -5,8 +5,11 @@ import fcntl
 import hashlib
 import json
 import os
+import shutil
 import subprocess
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 
 import hydra
@@ -52,6 +55,101 @@ def check_manifest(directory, manifest):
         if any(directory.glob("part-*.jsonl")):
             raise ValueError("Existing shards have no manifest")
         atomic_jsonl(path, [manifest])
+
+
+class LocalStorage:
+    """Expose the small Blob storage interface for atomic POSIX publication."""
+
+    def glob(self, pattern):
+        path = Path(pattern)
+        return [str(entry) for entry in path.parent.glob(path.name)]
+
+    def exists(self, path):
+        return Path(path).exists()
+
+    def remove(self, path):
+        Path(path).unlink()
+
+    def copy(self, source, destination, overwrite=False):
+        shutil.copyfile(source, destination)
+
+    def upload(self, source, destination):
+        destination = Path(destination)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary = destination.with_suffix(destination.suffix + ".tmp")
+        with Path(source).open("rb") as reader, temporary.open("wb") as writer:
+            shutil.copyfileobj(reader, writer)
+            writer.flush()
+            os.fsync(writer.fileno())
+        os.replace(temporary, destination)
+
+
+class OutputStore:
+    """Use one manifest and completion protocol for local and Azure output."""
+
+    def __init__(self, destination, directory):
+        if destination.startswith("az://"):
+            import blobfile as bf
+
+            from verl.utils.azure_io import upload_path
+
+            self.storage, self.upload = bf, upload_path
+        else:
+            self.storage = LocalStorage()
+            self.upload = self.storage.upload
+        self.destination, self.directory = destination.rstrip("/"), directory
+        self.files = {entry.rsplit("/", 1)[-1] for entry in self.storage.glob(f"{self.destination}/generations/*")}
+        if self.storage.exists(f"{self.destination}/manifest.json"):
+            self.files.add("manifest.json")
+
+    def path(self, name):
+        prefix = self.destination if name == "manifest.json" else f"{self.destination}/generations"
+        return f"{prefix}/{name}"
+
+    def check_manifest(self, manifest):
+        path = self.directory / "manifest.json"
+        if any(self.storage.glob(f"{self.destination}/part-*.jsonl")):
+            raise ValueError("Legacy output layout remains readable: use a new output directory to resume")
+        if path.name in self.files:
+            self.storage.copy(self.path(path.name), str(path), overwrite=True)
+            check_manifest(self.directory, manifest)
+        else:
+            if any(name.startswith("part-") for name in self.files):
+                raise ValueError("Existing shards have no manifest")
+            check_manifest(self.directory, manifest)
+            self.upload(path, self.path(path.name))
+            self.files.add(path.name)
+
+    def complete_shard(self, path, start, end):
+        marker = path.with_suffix(".complete.json")
+        if not {path.name, marker.name} <= self.files:
+            return False
+        try:
+            self.storage.copy(self.path(marker.name), str(marker), overwrite=True)
+            self.storage.copy(self.path(path.name), str(path), overwrite=True)
+            return complete_shard(path, start, end) and json.loads(marker.read_text()) == self.record(path, start, end)
+        except (FileNotFoundError, ValueError, TypeError):
+            return False
+        finally:
+            path.unlink(missing_ok=True)
+            marker.unlink(missing_ok=True)
+
+    def record(self, path, start, end):
+        return dict(start=start, end=end, rows=end - start, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+
+    def publish(self, path, start, end):
+        if not complete_shard(path, start, end):
+            raise ValueError(f"Invalid local shard: {path.name}")
+        marker = path.with_suffix(".complete.json")
+        remote_marker = self.path(marker.name)
+        if self.storage.exists(remote_marker):
+            self.storage.remove(remote_marker)
+        self.upload(path, self.path(path.name))
+        atomic_jsonl(marker, [self.record(path, start, end)])
+        self.upload(marker, remote_marker)
+        self.files.update((path.name, marker.name))
+        path.unlink()
+        marker.unlink()
 
 
 def load_rows(config):
@@ -160,7 +258,7 @@ async def generate_sample(config, row, replica, model, index):
         raise RuntimeError(f"Sample {index} audio_path={paths!r}: {error}") from error
 
 
-async def publish_shards(config, rows, pending, replicas, model):
+async def publish_shards(config, rows, pending, replicas, model, output=None):
     async def worker(rank, replica):
         semaphore = asyncio.Semaphore(max(1, config.batch.concurrency // len(replicas)))
 
@@ -172,12 +270,14 @@ async def publish_shards(config, rows, pending, replicas, model):
             if shard % len(replicas) == rank:
                 results = await asyncio.gather(*(generate(index) for index in range(start, end)))
                 atomic_jsonl(path, results)
+                if output is not None:
+                    await asyncio.to_thread(output.publish, path, start, end)
                 print(f"published {path.name} rows={len(results)}", flush=True)
 
     await asyncio.gather(*(worker(rank, replica) for rank, replica in enumerate(replicas)))
 
 
-async def infer(config, rows, pending):
+async def infer(config, rows, pending, output=None):
     import ray
 
     from recipe.phimm.utils.env import prepare_ray_env
@@ -205,7 +305,7 @@ async def infer(config, rows, pending):
             replica_class(rank, rollout, model, gpus_per_node=gpu_count) for rank in range(gpu_count // tensor_parallel)
         ]
         await asyncio.gather(*(replica.init_standalone() for replica in replicas))
-        await publish_shards(config, rows, pending, replicas, model)
+        await publish_shards(config, rows, pending, replicas, model, output)
     finally:
         ray.shutdown()
 
@@ -215,33 +315,44 @@ def main(config):
     # Import only to register the evaluation config's process-local eval resolver.
     __import__("recipe.phimm.main_asr_remax")
 
-    directory = Path(config.batch.output_dir).resolve()
-    directory.mkdir(parents=True, exist_ok=True)
-    with (directory / ".lock").open("w") as lock:
+    destination = str(config.batch.output_dir)
+    with ExitStack() as stack:
+        if destination.startswith("az://"):
+            directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="batch-infer-score-")))
+            identity = hashlib.sha256(destination.rstrip("/").encode()).hexdigest()
+            lock_path = Path(tempfile.gettempdir()) / f"batch-infer-score-{identity}.lock"
+        else:
+            if "://" in destination:
+                raise ValueError("batch.output_dir supports POSIX paths and az:// destinations")
+            root = Path(destination).resolve()
+            root.mkdir(parents=True, exist_ok=True)
+            destination = str(root)
+            directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix=".staging-", dir=root)))
+            lock_path = root / ".lock"
+        lock = stack.enter_context(lock_path.open("w"))
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        output = OutputStore(destination, directory)
         if config.batch.concurrency < 1:
             raise ValueError("batch.concurrency must be positive")
         rows = load_rows(config)
         resolved = OmegaConf.to_container(config, resolve=True)
         resolved["batch"].pop("output_dir")
-        check_manifest(
-            directory,
-            dict(
-                config=resolved,
-                commit=code_revision(),
-                dirty=False,
-                dataset_size=len(rows),
-                data_sha256=input_digest(rows),
-            ),
+        manifest = dict(
+            config=resolved,
+            commit=code_revision(),
+            dirty=False,
+            dataset_size=len(rows),
+            data_sha256=input_digest(rows),
         )
+        output.check_manifest(manifest)
         pending = [
             (shard, start, end, directory / f"part-{shard:06d}.jsonl")
             for shard, (start, end) in enumerate(shard_ranges(len(rows), config.batch.shard_size))
-            if not complete_shard(directory / f"part-{shard:06d}.jsonl", start, end)
+            if not output.complete_shard(directory / f"part-{shard:06d}.jsonl", start, end)
         ]
         print(f"samples={len(rows)} pending_shards={len(pending)}", flush=True)
         if pending:
-            asyncio.run(infer(config, rows, pending))
+            asyncio.run(infer(config, rows, pending, output))
 
 
 if __name__ == "__main__":

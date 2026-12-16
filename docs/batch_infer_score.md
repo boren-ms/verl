@@ -4,7 +4,7 @@ Last updated: 12/16/2026（西雅图 PST，UTC-8）
 
 ## 范围与入口
 
-初始基于 `origin/boren/main_2611_dev` 的 `b95a1f169ce983c401932049bcf5459a6894d10c`，现已 rebase 至 `fdb17836a272da9b87459bf250eb0a4038eccbb2`；入口为 `recipe.phimm.tools.batch_infer_score`，配置为 `plugins/phimm/src/recipe/phimm/config/batch_infer_score.yaml`。不启动 trainer，不修改 rollout/scorer；一次执行依次完成识别、逐样本打分、分片发布。本文件描述确认后的精简实现；以下报告时间均为西雅图 PST（UTC-8）。
+初始工具基于 `origin/boren/main_2611_dev` 的 `b95a1f169ce983c401932049bcf5459a6894d10c`，此前 rebase 至 `fdb17836a272da9b87459bf250eb0a4038eccbb2`；本轮统一本地/远程存储功能先执行 `git fetch origin`，从最新 `eb7e8174edbf2fab1cd4081d107bc65b24481476` 新建 `boren/batch-infer-remote-output` 分支。入口为 `recipe.phimm.tools.batch_infer_score`，配置为 `plugins/phimm/src/recipe/phimm/config/batch_infer_score.yaml`。不启动 trainer，不修改 rollout/scorer；一次执行依次完成识别、逐样本打分、分片发布。以下报告时间均为西雅图 PST（UTC-8），早期验收记录保留其实际执行 snapshot，不冒充本轮新运行。
 
 只在专用远程 GPU 节点运行，本机仅编排与轻量单测。以下命令在远端 repo、已注册的兼容 Python/vLLM 环境内执行：
 
@@ -62,7 +62,25 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 nice -n 10 python -u -m recipe.phimm.to
 
 Ray 环境设置抽为 `utils.env.prepare_ray_env`，`main_asr_remax` 和本工具共用原逻辑，保留 `DATA_PATH/USER_HOME_PATH/USER_DATA_PATH/USER_OUTPUT_PATH` 的显式环境覆盖及 cudart 路径设置；trainer、rollout、scorer 和 agent_loop 均未修改。
 
-单 writer 使用文件锁；每片先完整写入同目录 `.jsonl.tmp`，flush/fsync 后 `os.replace`。启动只认可最终 JSONL，校验行数、sample_id 顺序与必需字段后跳过；坏片、缺片、半片全部整片重算，已完成片不重写。任何音频、生成或 scoring 错误均 fail-fast，不发布失败片，不把失败样本计作成功。输出目标须为支持原子 rename 和文件锁的 POSIX 文件系统，完成后再另行同步 Blob；不直接向 `az://` 写分片。
+本地与远程统一使用 `OutputStore` 和同一种目录结构：根目录保存 `manifest.json`，分片及完成标记分别为 `generations/part-000000.jsonl`、`generations/part-000000.complete.json`。两种路径都先在本地临时目录写完分片并校验，再发布 JSONL，最后发布完成标记；续传都要求标记与 JSONL 同时存在，回读并校验行数、sample_id 顺序、必需字段和 SHA256 后才跳过。坏片、缺片、缺标记和半片均整片重算，已完成片不重写。任何音频、生成或 scoring 错误均 fail-fast，不把失败样本计作成功。
+
+**兼容性变化（2026-12-16 PST）**：旧版根目录下的 `part-*.jsonl`（例如既有 `fisher-full/`）仍可按原格式读取，内容未修改；新版不直接续传这些旧布局，发现根目录旧片会明确拒绝，且旧 commit 的 manifest 本身也不匹配。新运行请使用新目录，不要编辑旧 manifest 或仅补写标记伪装身份。新版生成的本地目录完整拷到 Blob 或拷回本地后，只要 clean commit、配置与数据相同，覆盖 `batch.output_dir` 即可直接续传。生成和评分语义不变，改变的是发布布局与完成条件。
+
+### 直接输出 Azure Blob
+
+`batch.output_dir` 支持 POSIX 路径和 `az://account/container/prefix/`。只有底层 IO 不同：本地使用 flush/fsync 与 `os.replace` 原子发布（临时目录建在输出文件系统内）；Azure 复用 checkpoint 和 validation 的 `verl.utils.azure_io.upload_path` 以及已有 `blobfile` 同步上传，不新增依赖，也不依赖 Blob rename。两种路径的完成标记均包含样本边界、行数和 SHA256，覆盖前移除旧标记，成功后清理该片临时文件。正常退出清理临时目录，SIGKILL 可能残留临时文件但不影响续传。
+
+启动先列出目录，读取并比对 `manifest.json`；不一致或已有片却没有 manifest 均拒绝续传。续传仅对同时存在 JSONL 和完成标记的候选片回读，校验内容及标记后跳过；已完成片及标记不重写。Blob 的上传/认证/网络错误直接传播，不当作已完成；首次 manifest 上传若中断导致 JSON 损坏会安全拒绝启动，应换用新目录，不自动接受未知身份的数据。
+
+同一远程目录必须保持**单 writer**。本地按远程 URI 哈希加锁只防止同一节点的重复进程，不是跨节点 Blob lease；不要从多个节点并发写同一目录。不同任务使用不同 prefix。
+
+```bash
+OMP_NUM_THREADS=1 nice -n 10 python -m recipe.phimm.tools.batch_infer_score \
+  --config-name batch_infer_score/librispeech_test_clean64 \
+  batch.output_dir=az://orngwus2cresco/data/boren/outputs/batch_infer_score/remote-test-20261216/
+```
+
+在同一 clean commit、相同配置和数据下重跑此命令即可续传。改变输出目录不改变 manifest 身份，改变代码 commit 或其他已记录配置则需要新的 prefix。消费者只能读取带有效完成标记的片，不能把单独出现的最终 JSONL 视为已完成。
 
 ## 测试与运行记录
 
@@ -110,3 +128,19 @@ Fisher 全量分组审计使用原配置和原 `ASRDataset`：**266,555 个物�
 rebase 无冲突；上游新增 random-split 模式和训练配置，未改变首次验收使用的 LibriSpeech/Fisher 配置、evaluation/scoring 或 rollout 接口。首次 rebase 后 15 项单测通过；review 修复后扩展至 24 项单测，Ruff 0.12.2 的 check/format 和 `git diff --check` 均通过。第一版远端结果对应所记 snapshot，生成路径改为同源复用后的重新验收另列于下节。
 
 针对改动文件运行完整 pre-commit hook 集，Ruff、mypy、配置生成、docstring、device/DataProto、命名及 compileall 均通过；全仓扫描的 `check-docs-time-info`、`check-license`、`validate-structure` 仍因已有文档日期、license 和测试目录问题失败，原始 base 快照也可复现，不在本 PR 中改无关文件。提交时仅跳过这三个已有失败的 hook；未宣称全仓 pre-commit 全绿。PR 等待主人逐行检查及独立 review，不自动合并或 approve。
+
+## 统一本地与 Blob 输出验收（2026-12-16 PST）
+
+本轮基于 `eb7e8174edbf2fab1cd4081d107bc65b24481476`，实际远端执行 clean commit 为 `87723e101d17c6801493295b4cb46e55764607b2`；后续只追加验收文档，不把新文档 commit 伪称为已运行 snapshot。全部使用归档配置 `batch_infer_score/librispeech_test_clean64`，不改模型、数据、采样或 scorer。首次远端预检发现 `blobfile.glob` 返回 iterator，已修复空 iterator 的真假判断，并让 fake 同样返回 iterator；该失败尝试没有发布任何分片，正式验收改用全新 prefix。
+
+2026-12-16 10:38 PST 先执行 `bls`：现有 Running 节点均有训练用途，未占用它们；10:41:11 PST 恢复已授权的 `seed-s3v2-openasr-n1-critical`，cluster/namespace 为 `prod-westus2-cw-6/boren`。Pod UID 为 `2583654b-cb1f-40df-83bb-6662b4574b35`，物理节点 `dh115-r145-node-02`，保留原 image `iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830`，实际 imageID 相同、restart count 为 0。8 张 H100 初始均空闲，Ray 实际公布 8 GPU；仅本次推理使用 2 replica × TP1。通过 `bpush` 同步并核验 commit，使用现有 Python 3.12.9 环境 `uv pip install --system --no-deps --no-build-isolation -e . -e plugins/phimm -e plugins/qwen35_audio` 注册代码，没有替换镜像或运行时依赖；CPU 编排及传输均加 `nice`，driver 另设 `OMP_NUM_THREADS=1`。
+
+正式输出直接写入 `az://orngwus2cresco/data/boren/outputs/batch_infer_score/remote-test-20261216-r2/`。10:58:58 PST 启动，11:03:41 PST 在 `part-000001` 的 JSONL 和完成标记均发布后对 driver 发 `SIGKILL`，returncode 为 -9；此时完成 **1/4 片**。同命令续传报告 `pending_shards=3`，仅补余下 3 片；原已完成片及标记的 SHA256、Blob mtime 均不变，最后 4 片 × 16 行全部通过完成校验。
+
+与上轮原本地输出的 Blob 归档 `seed_v2s3a_20261216/review-grouped-20261216/complete-ls/` 比较：**64 行完整字典逐条一致**，包括 raw、原样 ref、cleaned、音频路径/时长及全部 8 项 scores，不仅是 WER 相同。两侧均为 **55 errors / 4,042 references，WER 1.3607% → 1.3607%（收益 1 - B/A = 0.0%）**。本次没有重跑 Fisher，也没有把旧 `fisher-full/` 转换或覆盖。
+
+追加三次真实续传检查：原远程目录重复运行、完整拷回 POSIX 目录后运行、再完整拷到 `remote-test-20261216-r2-roundtrip/` 后运行，均报告 `pending_shards=0`，不启动 GPU 推理。往返不改 manifest、分片或标记的内容，证明两种后端共用布局和完成判断。
+
+11:07:35 PST 全部验收通过并写好证据，11:07:57 PST 立即 pause 原专用 pool，随后确认状态为 `Paused` 且 Pod 已删除；没有操作其他训练 pool。正式目录的 `evidence/` 保存 `acceptance.json`、强杀/续传/重复运行/本地往返日志、`acceptance_driver.py` 和 `node-identity.txt`，其中 JSON 记录时间、实际 commit、kill 返回码、已完成片 SHA256/mtime、逐条比较及 WER；不需要依赖已 pause 节点的临时磁盘复核结果。
+
+最终轻量单测 **49 passed**，同接口参数化覆盖本地与 fake Azure 的中断上传、完成标记缺失/损坏、数据 SHA256/行数损坏、缺 payload、只补未完成片、manifest 冲突、旧布局只读拒绝，以及本地/远程目录往返和 CLI 入口续传；Ruff 0.12.2 的 check/format 与 `git diff --check` 通过。pre-commit 其余 hook 通过；上述三个全仓失败在 `eb7e8174e` 的独立快照中复现，不在本轮修改。PR 为 `https://github.com/boren-ms/verl/pull/13`，base 为 `boren/main_2611_dev`，保留 draft 等待人类逐行审核及亲自测试，不自动 merge 或 approve。
