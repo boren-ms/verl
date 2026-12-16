@@ -1,7 +1,10 @@
 """CPU coverage of whole-parent counterfactual rewards and the agent-loop contract."""
 
 import asyncio
+import hashlib
 import json
+import random
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -38,6 +41,80 @@ def response(text):
 
 def options(beta=0.5):
     return {"segment_cf": {"enable": True, "beta": beta}}
+
+
+@pytest.fixture
+def historical_scores():
+    frozen = Path(__file__).with_name("fixtures") / "segcf_c0718b9d1_segment_cf.txt"
+    raw = frozen.read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == "62063d4485bee3296e20eb408ca7687f2c5c4e0c330c03345664bc2d68e90de4"
+    namespace = {}
+    exec(compile(raw, str(frozen), "exec"), namespace)
+    return namespace["counterfactual_scores"]
+
+
+@pytest.mark.parametrize("count", [1, 2, 3, 5, 6, 10])
+def test_helper_matches_independent_historical_oracle(historical_scores, count):
+    generator = random.Random(17)
+
+    def score(candidate):
+        return sum((index + 1) * len(text) for index, text in enumerate(candidate)) + sum(
+            len(left) * len(right) for left, right in zip(candidate, candidate[1:], strict=False)
+        )
+
+    for _ in range(25):
+        sampled = ["s" * generator.randrange(5) for _ in range(count)]
+        greedy = ["g" * generator.randrange(5) for _ in range(count)]
+        actual = counterfactual_scores(score, sampled, greedy, reward=score(sampled))
+        historical = historical_scores(score, sampled, greedy, reward=score(sampled))
+        assert {key: value for key, value in actual.items() if key not in {"seconds", "score_calls"}} == {
+            key: value for key, value in historical.items() if key != "seconds"
+        }
+
+
+def test_empty_segments_preserve_positions_with_real_scorer(historical_scores):
+    sampled = ["", response("alpha beta"), ""]
+    greedy = [response("alpha"), "", response("beta")]
+    baseline = compute_score(greedy, "alpha beta", **REWARD["reward_kwargs"])
+
+    def score(candidate):
+        return compute_score(
+            candidate, "alpha beta", extra_info={"greedy_reward": baseline}, **REWARD["reward_kwargs"]
+        )["score"]
+
+    actual = counterfactual_scores(score, sampled, greedy, reward=score(sampled))
+    assert actual["d"] == historical_scores(score, sampled, greedy, reward=score(sampled))["d"]
+    assert len(actual["d"]) == 3
+
+
+@pytest.mark.parametrize("failure_call,label", [(1, "greedy"), (2, "segment\\[0\\]"), (3, "segment\\[1\\]")])
+def test_scorer_failure_has_context_and_original_cause(failure_call, label):
+    cause = ValueError("bad transcript")
+    score = Mock(side_effect=[0.0] * (failure_call - 1) + [cause])
+    with pytest.raises(RuntimeError, match=f"uid=.parent. K=2 candidate={label}.*bad transcript") as error:
+        counterfactual_scores(score, ["", "sample"], ["greedy", ""], reward=0, uid="parent")
+    assert error.value.__cause__ is cause
+    assert score.call_count == failure_call
+
+
+def test_cooperative_deadline_stops_before_next_scorer(monkeypatch):
+    monkeypatch.setattr("recipe.phimm.agentic.segment_cf.time.perf_counter", Mock(side_effect=[0.0, 0.0, 2.0]))
+    score = Mock(return_value=0)
+    with pytest.raises(TimeoutError, match="uid=.parent. K=2 candidate=greedy.*deadline exceeded"):
+        counterfactual_scores(score, ["s", "s"], ["g", "g"], reward=0, uid="parent", timeout_seconds=1)
+    assert score.call_count == 1
+
+
+@pytest.mark.parametrize("timeout", [0, -1, float("nan"), float("inf")])
+def test_invalid_timeout(timeout):
+    config = {"asr": options(), "algorithm": {"adv_estimator": "remax"}}
+    config["asr"]["segment_cf"]["timeout_seconds"] = timeout
+    with pytest.raises(ValueError, match="timeout_seconds must be a finite positive"):
+        cf_beta(config)
+    score = Mock()
+    with pytest.raises(ValueError, match="timeout_seconds must be a finite positive"):
+        counterfactual_scores(score, ["s", "s"], ["g", "g"], timeout_seconds=timeout)
+    score.assert_not_called()
 
 
 @pytest.mark.parametrize("count", [2, 3])
@@ -227,7 +304,7 @@ def test_metrics_record_population_variance_and_step_cost():
 
 @pytest.mark.parametrize("count", [1, 2, 6, 10])
 @pytest.mark.parametrize("enabled", [False, True])
-def test_port_matches_frozen_sc4_rewards_and_diagnostics(agent_loop, count, enabled):  # noqa: F811
+def test_port_matches_frozen_sc4_rewards_and_diagnostics(agent_loop, historical_scores, count, enabled):  # noqa: F811
     """Compare real scorer/rewards and baseline integration to the frozen sc4 methods."""
     import ast
     import copy
@@ -251,7 +328,7 @@ def test_port_matches_frozen_sc4_rewards_and_diagnostics(agent_loop, count, enab
             config["asr"]["segment_cf"].get("beta", 0.5) if config["asr"]["segment_cf"].get("enable") else 0.0
         ),
         cf_single_segment=lambda config: False,
-        counterfactual_scores=counterfactual_scores,
+        counterfactual_scores=historical_scores,
         credit_beta=lambda config: 0.0,
         credit_reward=lambda config: "shared",
     )

@@ -250,6 +250,7 @@ asr:
   segment_cf:
     enable: false
     beta: 0.5
+    timeout_seconds: 60.0
   validation_baseline:
     suites:
       agent:

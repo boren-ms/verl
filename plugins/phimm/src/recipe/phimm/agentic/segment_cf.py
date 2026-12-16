@@ -21,22 +21,41 @@ def cf_beta(config):
     beta = float(options.get("beta", 0.5))
     if not math.isfinite(beta) or beta < 0:
         raise ValueError("asr.segment_cf.beta must be a finite non-negative number")
+    timeout = float(options.get("timeout_seconds", 60.0))
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("asr.segment_cf.timeout_seconds must be a finite positive number")
     return beta
 
 
-def counterfactual_scores(score, sampled, greedy, *, reward=None):
-    """Score greedy single-segment replacements against the same whole parent reference."""
+def counterfactual_scores(score, sampled, greedy, *, reward=None, timeout_seconds=None, uid=None):
+    """Score whole-parent replacements with a cooperative deadline between scorer calls."""
     if not isinstance(sampled, list | tuple) or not isinstance(greedy, list | tuple):
         raise ValueError("segcf requires sampled and greedy segment lists")
     if not sampled or len(sampled) != len(greedy):
         raise ValueError("segcf requires equal K>=1 sampled and greedy segment lists")
     if any(not isinstance(text, str) for text in (*sampled, *greedy)):
         raise ValueError("segcf requires string segment responses")
+    if timeout_seconds is not None and (not math.isfinite(timeout_seconds) or timeout_seconds <= 0):
+        raise ValueError("asr.segment_cf.timeout_seconds must be a finite positive number")
     start = time.perf_counter()
-    sampled_reward = float(score(list(sampled))) if reward is None else float(reward)
-    greedy_reward = float(score(list(greedy)))
+    deadline = None if timeout_seconds is None else start + timeout_seconds
+
+    def evaluate(candidate, label):
+        context = f"segcf uid={uid!r} K={len(sampled)} candidate={label}"
+        if deadline is not None and time.perf_counter() >= deadline:
+            raise TimeoutError(f"{context}: scoring deadline exceeded ({timeout_seconds}s)")
+        try:
+            value = float(score(candidate))
+        except Exception as error:
+            raise RuntimeError(f"{context}: scorer failed: {error}") from error
+        if deadline is not None and time.perf_counter() >= deadline:
+            raise TimeoutError(f"{context}: scoring deadline exceeded ({timeout_seconds}s)")
+        return value
+
+    sampled_reward = evaluate(list(sampled), "sampled") if reward is None else float(reward)
+    greedy_reward = evaluate(list(greedy), "greedy")
     deltas = [
-        float(score(list(greedy[:index]) + [text] + list(greedy[index + 1 :]))) - greedy_reward
+        evaluate(list(greedy[:index]) + [text] + list(greedy[index + 1 :]), f"segment[{index}]") - greedy_reward
         for index, text in enumerate(sampled)
     ]
     gap = sampled_reward - greedy_reward

@@ -1,6 +1,6 @@
 # 反事实逐段奖励（segcf）
 
-更新时间：2026-12-16 14:06 PST（西雅图时间）。本说明及实现使用了 AI 辅助，提交人须逐行审阅并自行运行相关测试后再批准合并。
+更新时间：2026-12-16 14:24 PST（西雅图时间）。本说明及实现使用了 AI 辅助，提交人须逐行审阅并自行运行相关测试后再批准合并。
 
 ## 方法与适用范围
 
@@ -18,6 +18,10 @@ interaction = R(sampled) - R(greedy) - sum(d_i)
 
 K=1 时奖励、返回字段和打分次数完全不变；验证也不加逐段奖励。K≥2 时每条 sampled 链额外调用 scorer K+1 次（greedy 整链一次、K 个替换链各一次），不增加生成请求；已计算的 R(sampled) 直接复用。计时只覆盖这些额外的 CPU 打分，不包括解码。
 
+### 通用 TransferQueue 奖励保护
+
+目标 main 的 `_agent_loop_postprocess` 原先无条件把最后一段的奖励和 metadata 覆盖到前面各段，影响所有由 agent loop 独立评分各段的训练，并非 segcf 特有问题。本 PR 恢复 `811721a3d` 的保护：只为 `reward_score is None` 的输出回填最终共享奖励，已评分输出（包括合法的零奖励）及其 metadata 原样保留。不移植旧实验的 baseline override；默认共享 R、关闭 segcf 和 K=1 的结果不变。此保护也与 rs6 后续修复 `152a26f3ce25318e1f241e14c51e5bcd9f566ddd` 行为一致。
+
 ## 配置
 
 默认关闭，原有训练和验证的 reward/metrics 不变：
@@ -27,6 +31,7 @@ asr:
   segment_cf:
     enable: false
     beta: 0.5
+    timeout_seconds: 60.0
 ```
 
 启用时使用已有 ReMax 配置和 `asr_vote` scorer：
@@ -41,6 +46,8 @@ asr:
 ```
 
 支持普通 Hydra override：`asr.segment_cf.enable=true asr.segment_cf.beta=0.5`。beta 必须有限且非负；beta=0 仍保留反事实诊断，但训练 reward 仍为共享 R。非 ReMax、single_segment=true、缺少 greedy 原始段、段数不一致或非法响应类型会报错，不静默回退。
+
+额外 CPU 打分使用 `asr.segment_cf.timeout_seconds`（默认 60，有限且大于零），从工作线程开始计算计时，在每次 scorer 调用前后检查协作式 deadline；超时就不再启动下一个候选，当前 rollout 按既有 failure 路径结算，不回退共享奖励。scorer 异常附带 uid、K、候选名称（greedy 或从 0 开始的 segment[index]）并保留原始 cause。这里不是单次 scorer 的硬 wall-time 上限：Python 无法安全终止运行中的线程，若单次 scorer 卡住必须等它返回；没有使用 `wait_for` 丢弃仍运行的线程，也不会因本功能的 deadline 提前返回而积累后台孤儿任务。打分仍由既有 asyncio 默认 executor 管理，不增加独立线程池或并发生成。调用 helper 而不显式传 deadline 时保留旧行为。
 
 当前目标分支没有 aligner segcredit 实现。本功能不将实验分支的 aligner 逻辑带入 main；若迁移旧配置时同时出现 `segment_cf.enable: true` 和旧 aligner 开关 `segment_credit.enable: true`，会明确报互斥错误，请二选一。开关键名与原实验及 ExpManager 的 rs6 移植一致。
 
@@ -87,6 +94,7 @@ asr:
 | --- | --- | --- | --- |
 | `asr.segment_cf.enable` | false | true | true |
 | `asr.segment_cf.beta` | 0.5（未生效） | 0.5 | 0.5 |
+| `asr.segment_cf.timeout_seconds` | 60（未生效） | 60（协作式） | 60（协作式） |
 | `asr.context_aware.training_source` | generated | generated | none |
 | `asr.expected_training_steps` | 2734 | 1367 | 1367 |
 | `trainer.total_training_steps` | 2734 | 1367 | 1367 |
@@ -104,6 +112,8 @@ asr:
 - 开关键名与 `811721a3d` 及 rs6 的 `asr.segment_cf.enable/beta` 一致，默认关闭、beta=0.5；明确拒绝原来的 `single_segment=true` 实验选项，K=1 始终不变。
 - 新增 d_i 的显式总体方差、额外 scorer 调用次数及 step 总数；耗时 sum 仅限 segcf，不给原有其他耗时指标增加新键。
 - 新增入口处配置检查、ReMax 限制和段列表/类型校验；缺 baseline 或段数不匹配直接报错。
+- 恢复原实验的通用 TQ 已评分段保护；rs6 初版 `c30d0a172` 同样遗漏该保护，后续 `152a26f3c` 已修复，本 PR 与后续版本保护逻辑一致（仅未复制解释性注释）。
+- 新增额外 CPU 打分的协作式 deadline 及 uid/K/候选错误上下文；不声称可终止单次卡住的 scorer。
 - 不移植 aligner segcredit、参考切分、junction，也不复制已有 no-context 解码逻辑或额外 N0 配置。
 - 本功能基于最新 main，而不是回退到实验快照。main 已更新英文 TN、验证 normalizer/CORAAL macro 和音频 resampling 等基础逻辑；这些改动全部保留，不声称本 PR 能逐 bit 复现 `811721a3d` 的训练或历史评测数值。本 PR 不修改任何 scorer、normalizer 或音频模块。
 
@@ -113,10 +123,11 @@ asr:
 - 原实现：`exp/longform-segcf` 的 `811721a3dcf6e3fc1d446d35240b965546be3832`。只通过 Git 对象读取，未 checkout 或修改训练 workspace。
 - [segcf 实验结论与原始证据](https://github.com/boren-ms/asr-exp-results/tree/main/longform-asr/runs/segcf-20261214/) 是独立实验线的结论来源；本移植不产生新的效果结论。
 - 重复工作检查：已在 `verl-project/verl` 搜索 open PR 的 `segcf in:body`、`segment counterfactual`，在 `boren-ms/verl` 搜索 `segcf`、`counterfactual segment`，未找到相同 PR。没有关联 issue 编号；fork 禁用 issues，上游 segcf issue 搜索无结果，因此没有可执行 `gh issue view <number>` 的编号。ExpManager 的训练专用移植不另开 PR，由协调者对齐。
-- CPU 测试命令：`OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 CUDA_VISIBLE_DEVICES="" .venv/bin/python -m pytest -q plugins/phimm/tests/test_segment_cf.py plugins/phimm/tests/test_agent_loop.py plugins/phimm/tests/test_native_recipe.py plugins/phimm/tests/test_segment_reward.py plugins/phimm/tests/test_asr_metrics.py plugins/phimm/tests/test_context_prompt.py plugins/phimm/tests/test_reference_context.py`。
+- CPU 测试命令：`OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 CUDA_VISIBLE_DEVICES="" .venv/bin/python -m pytest -q plugins/phimm/tests/test_segment_cf.py plugins/phimm/tests/test_segment_cf_tq.py plugins/phimm/tests/test_agent_loop.py plugins/phimm/tests/test_native_recipe.py plugins/phimm/tests/test_segment_reward.py plugins/phimm/tests/test_asr_metrics.py plugins/phimm/tests/test_context_prompt.py plugins/phimm/tests/test_reference_context.py`。
 - 独立原实现数值对照：以 seed=0、K=1/2/3/5/6/10 各 25 组、含相邻段 interaction 的固定 scorer，分别对照 `811721a3d` 和 rs6 `c30d0a17248bddd6841a3396e20e154240484cf6` Git 对象中的原 `counterfactual_scores`，除计时和新增计数外共 300 组结果完全一致。
-- 集成对照：复用 rs6 的 frozen sc4 `c0718b9d1` fixture，永久覆盖 K=1/2/6/10、on/off 八组真实 `asr_vote` 对照；另对 rs6 的实际生产方法做了同样八组对照。比较 reward、baseline、response IDs 和全部原诊断字段，仅排除耗时、新增调用计数及 K=1 有意移除的 greedy texts 元数据（包括 detail 中的副本）。
+- agent-loop 协议对照：复用 rs6 的 frozen sc4 `c0718b9d1` fixture，永久覆盖 K=1/2/6/10、on/off 八组真实 `asr_vote` 对照；另对 rs6 的实际生产方法做了同样八组对照。比较 reward、baseline、response IDs 和全部原诊断字段，仅排除耗时、新增调用计数及 K=1 有意移除的 greedy texts 元数据（包括 detail 中的副本）。旧侧现独立加载冻结且校验 SHA256 的历史 helper，不再注入待测 helper；另有 150 组含空段及相邻段 interaction 的永久数值对照。这些 agent-loop 层对照不代替 TQ 后处理验证。
 - 相对 rs6：d_i 数学定义与开关键名完全一致；额外增加方差、成本计数与 sum、入口/类型/互斥检查。beta=0 在 rs6 中跳过反事实计算，本实现仍产生诊断但奖励仍是共享 R；K=1 不保存 greedy texts、single_segment=true 报错，以满足正式功能的 K=1 严格不变契约。
+- review 之后新增 `test_segment_cf_tq.py`：从真实 ASR 输出到生产 TQ 后处理、生产 `AgentLoopOutput.as_dict` 和真实 `list_of_dict_to_tensordict` 序列化，再检查待入队 `rm_scores`、各段 d_i、链级字段及成本只计一次，覆盖 K=1/2、on/off 和一般独立评分/零奖励/未评分回填。通过 AST 隔离完整生产类/方法，仅 mock 队列写入及未启用的 score/teacher/multimodal runtime 边界；不宣称启动了 Ray/TQ 服务。将同一测试加载的 TQ 源码只读替换成旧 `c30d0a172` 后，得到预期的 3 failed、3 passed；当前修复下 6 passed，确认不是仅测试上游奖励赋值。
 - Python 环境由 `uv` 单独创建，torch 为 CPU wheel，限制 OMP/MKL 单线程；没有使用 GPU 或远程训练资源。相关测试与 lint 最终结果在 PR 描述记录。
 - 仓库全局 pre-commit 的 docs 时间、license、test layout 检查存在与本改动无关的基线失败；逐项路径和命令记录在 PR 描述，不修改无关文件来掩盖问题。目标分支的现有 CPU workflow 仅匹配 main/v0.*，不会自动跑此插件测试；应由维护者的 CPU 环境运行上述命令，不能将“没有 checks”视为已通过。
 
@@ -126,7 +137,7 @@ asr:
 
 ## 本次验证结果与文件清单
 
-- 上述七个测试文件：512 passed（59.83s）；新增手算、真实 scorer、K=1/off 严格不变、边界校验和 frozen 对照均包含在内。
+- 上述八个测试文件：533 passed（60.24s）；新增 TQ 序列化集成、独立冻结 helper、真实空段 scorer、带上下文错误及协作式 deadline 校验均包含在内。
 - rs6 生产方法只读对照：8 passed；两份原 helper 数值对照：共 300 组完全一致。
 - 改动 Python 文件的 ruff、ruff-format、mypy 均通过；git diff --check 通过。完整 pre-commit 已执行，但 docs 时间、license、test layout 的全仓检查存在基线失败；naming 检查还扫入本地 .venv 的第三方 ray 文件。
 - 额外尝试 test_adapter.py：12 项通过，1 项 vLLM 依赖测试未纳入纯 CPU 命令，TransferQueue/trainer 集成导入因当前隔离环境缺 peft 中断；不将这些未完成项目计为通过，也不修改无关 trainer 代码。
@@ -142,8 +153,11 @@ asr:
 | plugins/phimm/src/recipe/phimm/config/v2611_dev/base.yaml | 默认关闭的正式配置 |
 | plugins/phimm/src/recipe/phimm/config/v2611_dev/earnings/prompt_ctx/remax_2611s3a_org_sc23_v2d_eurs_segcf.yaml | A1 示例 |
 | plugins/phimm/src/recipe/phimm/config/v2611_dev/earnings/prompt_ctx/remax_2611s3a_org_sc23_v2d_eurs_segcf_noctx.yaml | N1 示例 |
-| plugins/phimm/tests/test_segment_cf.py | 手算、契约与 frozen 对照 |
+| plugins/phimm/tests/test_segment_cf.py | 手算、契约、独立 frozen 对照与打分错误/deadline |
+| plugins/phimm/tests/test_segment_cf_tq.py | ASR→TQ→TensorDict 入队字段及通用逐段奖励回归 |
 | plugins/phimm/tests/fixtures/segcf_c0718b9d1_agent_loop.txt | rs6 已使用的原实现快照 |
+| plugins/phimm/tests/fixtures/segcf_c0718b9d1_segment_cf.txt | 独立历史 helper，校验 SHA256 |
+| verl/trainer/ppo/v1/agent_loop_tq.py | 通用已评分输出保护，仅回填 None |
 | plugins/phimm/tests/test_native_recipe.py | resolved 配置完整 diff 测试 |
 | plugins/phimm/SEGMENT_CREDIT.md | 中文方法、配置、差异与验证报告 |
 | plugins/phimm/README.md | 文档入口 |

@@ -249,7 +249,13 @@ class ASRAgentLoop(AgentLoopBase):
                 return score_response(self.config, score_row, texts, extra_info=info)["score"]
 
             counterfactual = await asyncio.to_thread(
-                counterfactual_scores, score, texts, greedy["segcf_greedy_texts"], reward=result["score"]
+                counterfactual_scores,
+                score,
+                texts,
+                greedy["segcf_greedy_texts"],
+                reward=result["score"],
+                timeout_seconds=float(self.config.asr.segment_cf.get("timeout_seconds", 60.0)),
+                uid=kwargs.get("uid"),
             )
         for index, output in enumerate(outputs):
             output.reward_score = float(result["score"])
