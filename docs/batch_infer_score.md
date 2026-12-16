@@ -62,7 +62,25 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 nice -n 10 python -u -m recipe.phimm.to
 
 Ray 环境设置抽为 `utils.env.prepare_ray_env`，`main_asr_remax` 和本工具共用原逻辑，保留 `DATA_PATH/USER_HOME_PATH/USER_DATA_PATH/USER_OUTPUT_PATH` 的显式环境覆盖及 cudart 路径设置；trainer、rollout、scorer 和 agent_loop 均未修改。
 
-单 writer 使用文件锁；每片先完整写入同目录 `.jsonl.tmp`，flush/fsync 后 `os.replace`。启动只认可最终 JSONL，校验行数、sample_id 顺序与必需字段后跳过；坏片、缺片、半片全部整片重算，已完成片不重写。任何音频、生成或 scoring 错误均 fail-fast，不发布失败片，不把失败样本计作成功。输出目标须为支持原子 rename 和文件锁的 POSIX 文件系统，完成后再另行同步 Blob；不直接向 `az://` 写分片。
+本地与远程统一使用 `OutputStore` 和同一种目录结构：根目录保存 `manifest.json`，分片及完成标记分别为 `generations/part-000000.jsonl`、`generations/part-000000.complete.json`。两种路径都先在本地临时目录写完分片并校验，再发布 JSONL，最后发布完成标记；续传都要求标记与 JSONL 同时存在，回读并校验行数、sample_id 顺序、必需字段和 SHA256 后才跳过。坏片、缺片、缺标记和半片均整片重算，已完成片不重写。任何音频、生成或 scoring 错误均 fail-fast，不把失败样本计作成功。
+
+**兼容性变化（2026-12-16 PST）**：旧版根目录下的 `part-*.jsonl`（例如既有 `fisher-full/`）仍可按原格式读取，内容未修改；新版不直接续传这些旧布局，发现根目录旧片会明确拒绝，且旧 commit 的 manifest 本身也不匹配。新运行请使用新目录，不要编辑旧 manifest 或仅补写标记伪装身份。新版生成的本地目录完整拷到 Blob 或拷回本地后，只要 clean commit、配置与数据相同，覆盖 `batch.output_dir` 即可直接续传。生成和评分语义不变，改变的是发布布局与完成条件。
+
+### 直接输出 Azure Blob
+
+`batch.output_dir` 支持 POSIX 路径和 `az://account/container/prefix/`。只有底层 IO 不同：本地使用 flush/fsync 与 `os.replace` 原子发布（临时目录建在输出文件系统内）；Azure 复用 checkpoint 和 validation 的 `verl.utils.azure_io.upload_path` 以及已有 `blobfile` 同步上传，不新增依赖，也不依赖 Blob rename。两种路径的完成标记均包含样本边界、行数和 SHA256，覆盖前移除旧标记，成功后清理该片临时文件。正常退出清理临时目录，SIGKILL 可能残留临时文件但不影响续传。
+
+启动先列出目录，读取并比对 `manifest.json`；不一致或已有片却没有 manifest 均拒绝续传。续传仅对同时存在 JSONL 和完成标记的候选片回读，校验内容及标记后跳过；已完成片及标记不重写。Blob 的上传/认证/网络错误直接传播，不当作已完成；首次 manifest 上传若中断导致 JSON 损坏会安全拒绝启动，应换用新目录，不自动接受未知身份的数据。
+
+同一远程目录必须保持**单 writer**。本地按远程 URI 哈希加锁只防止同一节点的重复进程，不是跨节点 Blob lease；不要从多个节点并发写同一目录。不同任务使用不同 prefix。
+
+```bash
+nice -n 10 python -m recipe.phimm.tools.batch_infer_score \
+  --config-name batch_infer_score/librispeech_test_clean64 \
+  batch.output_dir=az://orngwus2cresco/data/boren/outputs/batch_infer_score/remote-test-20261216/
+```
+
+在同一 clean commit、相同配置和数据下重跑此命令即可续传。改变输出目录不改变 manifest 身份，改变代码 commit 或其他已记录配置则需要新的 prefix。消费者只能读取带有效完成标记的片，不能把单独出现的最终 JSONL 视为已完成。
 
 ## 测试与运行记录
 

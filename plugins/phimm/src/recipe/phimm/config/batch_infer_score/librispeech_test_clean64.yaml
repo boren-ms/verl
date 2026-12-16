@@ -10,6 +10,7 @@ batch:
   shard_size: 16
   concurrency: 2
   # 原节点输出目录；新 checkout 复跑应覆盖为新的空目录。
+  # 远程示例：batch.output_dir=az://orngwus2cresco/data/boren/outputs/batch_infer_score/remote-test-20261216/
   output_dir: /root/data/batch-review-20261216/complete-ls
 
 actor_rollout_ref:
