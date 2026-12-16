@@ -4,7 +4,7 @@ Last updated: 12/16/2026（西雅图 PST，UTC-8）
 
 ## 范围与入口
 
-初始基于 `origin/boren/main_2611_dev` 的 `b95a1f169ce983c401932049bcf5459a6894d10c`，现已 rebase 至 `fdb17836a272da9b87459bf250eb0a4038eccbb2`；入口为 `recipe.phimm.tools.batch_infer_score`，配置为 `plugins/phimm/src/recipe/phimm/config/batch_infer_score.yaml`。不启动 trainer，不修改 rollout/scorer；一次执行依次完成识别、逐样本打分、分片发布。本文件描述确认后的精简实现；以下报告时间均为西雅图 PST（UTC-8）。
+初始工具基于 `origin/boren/main_2611_dev` 的 `b95a1f169ce983c401932049bcf5459a6894d10c`，此前 rebase 至 `fdb17836a272da9b87459bf250eb0a4038eccbb2`；本轮统一本地/远程存储功能先执行 `git fetch origin`，从最新 `eb7e8174edbf2fab1cd4081d107bc65b24481476` 新建 `boren/batch-infer-remote-output` 分支。入口为 `recipe.phimm.tools.batch_infer_score`，配置为 `plugins/phimm/src/recipe/phimm/config/batch_infer_score.yaml`。不启动 trainer，不修改 rollout/scorer；一次执行依次完成识别、逐样本打分、分片发布。以下报告时间均为西雅图 PST（UTC-8），早期验收记录保留其实际执行 snapshot，不冒充本轮新运行。
 
 只在专用远程 GPU 节点运行，本机仅编排与轻量单测。以下命令在远端 repo、已注册的兼容 Python/vLLM 环境内执行：
 
@@ -75,7 +75,7 @@ Ray 环境设置抽为 `utils.env.prepare_ray_env`，`main_asr_remax` 和本工�
 同一远程目录必须保持**单 writer**。本地按远程 URI 哈希加锁只防止同一节点的重复进程，不是跨节点 Blob lease；不要从多个节点并发写同一目录。不同任务使用不同 prefix。
 
 ```bash
-nice -n 10 python -m recipe.phimm.tools.batch_infer_score \
+OMP_NUM_THREADS=1 nice -n 10 python -m recipe.phimm.tools.batch_infer_score \
   --config-name batch_infer_score/librispeech_test_clean64 \
   batch.output_dir=az://orngwus2cresco/data/boren/outputs/batch_infer_score/remote-test-20261216/
 ```
@@ -128,3 +128,19 @@ Fisher 全量分组审计使用原配置和原 `ASRDataset`：**266,555 个物�
 rebase 无冲突；上游新增 random-split 模式和训练配置，未改变首次验收使用的 LibriSpeech/Fisher 配置、evaluation/scoring 或 rollout 接口。首次 rebase 后 15 项单测通过；review 修复后扩展至 24 项单测，Ruff 0.12.2 的 check/format 和 `git diff --check` 均通过。第一版远端结果对应所记 snapshot，生成路径改为同源复用后的重新验收另列于下节。
 
 针对改动文件运行完整 pre-commit hook 集，Ruff、mypy、配置生成、docstring、device/DataProto、命名及 compileall 均通过；全仓扫描的 `check-docs-time-info`、`check-license`、`validate-structure` 仍因已有文档日期、license 和测试目录问题失败，原始 base 快照也可复现，不在本 PR 中改无关文件。提交时仅跳过这三个已有失败的 hook；未宣称全仓 pre-commit 全绿。PR 等待主人逐行检查及独立 review，不自动合并或 approve。
+
+## 统一本地与 Blob 输出验收（2026-12-16 PST）
+
+本轮基于 `eb7e8174edbf2fab1cd4081d107bc65b24481476`，实际远端执行 clean commit 为 `87723e101d17c6801493295b4cb46e55764607b2`；后续只追加验收文档，不把新文档 commit 伪称为已运行 snapshot。全部使用归档配置 `batch_infer_score/librispeech_test_clean64`，不改模型、数据、采样或 scorer。首次远端预检发现 `blobfile.glob` 返回 iterator，已修复空 iterator 的真假判断，并让 fake 同样返回 iterator；该失败尝试没有发布任何分片，正式验收改用全新 prefix。
+
+2026-12-16 10:38 PST 先执行 `bls`：现有 Running 节点均有训练用途，未占用它们；10:41:11 PST 恢复已授权的 `seed-s3v2-openasr-n1-critical`，cluster/namespace 为 `prod-westus2-cw-6/boren`。Pod UID 为 `2583654b-cb1f-40df-83bb-6662b4574b35`，物理节点 `dh115-r145-node-02`，保留原 image `iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830`，实际 imageID 相同、restart count 为 0。8 张 H100 初始均空闲，Ray 实际公布 8 GPU；仅本次推理使用 2 replica × TP1。通过 `bpush` 同步并核验 commit，使用现有 Python 3.12.9 环境 `uv pip install --system --no-deps --no-build-isolation -e . -e plugins/phimm -e plugins/qwen35_audio` 注册代码，没有替换镜像或运行时依赖；CPU 编排及传输均加 `nice`，driver 另设 `OMP_NUM_THREADS=1`。
+
+正式输出直接写入 `az://orngwus2cresco/data/boren/outputs/batch_infer_score/remote-test-20261216-r2/`。10:58:58 PST 启动，11:03:41 PST 在 `part-000001` 的 JSONL 和完成标记均发布后对 driver 发 `SIGKILL`，returncode 为 -9；此时完成 **1/4 片**。同命令续传报告 `pending_shards=3`，仅补余下 3 片；原已完成片及标记的 SHA256、Blob mtime 均不变，最后 4 片 × 16 行全部通过完成校验。
+
+与上轮原本地输出的 Blob 归档 `seed_v2s3a_20261216/review-grouped-20261216/complete-ls/` 比较：**64 行完整字典逐条一致**，包括 raw、原样 ref、cleaned、音频路径/时长及全部 8 项 scores，不仅是 WER 相同。两侧均为 **55 errors / 4,042 references，WER 1.3607% → 1.3607%（收益 1 - B/A = 0.0%）**。本次没有重跑 Fisher，也没有把旧 `fisher-full/` 转换或覆盖。
+
+追加三次真实续传检查：原远程目录重复运行、完整拷回 POSIX 目录后运行、再完整拷到 `remote-test-20261216-r2-roundtrip/` 后运行，均报告 `pending_shards=0`，不启动 GPU 推理。往返不改 manifest、分片或标记的内容，证明两种后端共用布局和完成判断。
+
+11:07:35 PST 全部验收通过并写好证据，11:07:57 PST 立即 pause 原专用 pool，随后确认状态为 `Paused` 且 Pod 已删除；没有操作其他训练 pool。正式目录的 `evidence/` 保存 `acceptance.json`、强杀/续传/重复运行/本地往返日志、`acceptance_driver.py` 和 `node-identity.txt`，其中 JSON 记录时间、实际 commit、kill 返回码、已完成片 SHA256/mtime、逐条比较及 WER；不需要依赖已 pause 节点的临时磁盘复核结果。
+
+最终轻量单测 **49 passed**，同接口参数化覆盖本地与 fake Azure 的中断上传、完成标记缺失/损坏、数据 SHA256/行数损坏、缺 payload、只补未完成片、manifest 冲突、旧布局只读拒绝，以及本地/远程目录往返和 CLI 入口续传；Ruff 0.12.2 的 check/format 与 `git diff --check` 通过。pre-commit 其余 hook 通过；上述三个全仓失败在 `eb7e8174e` 的独立快照中复现，不在本轮修改。PR 为 `https://github.com/boren-ms/verl/pull/13`，base 为 `boren/main_2611_dev`，保留 draft 等待人类逐行审核及亲自测试，不自动 merge 或 approve。
