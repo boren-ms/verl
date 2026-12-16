@@ -1,0 +1,64 @@
+# @package _global_
+# 2026-12-15 PST 验收实参；原始归档：review-grouped-20261216/batch-ls.yaml。
+defaults:
+  - /batch_infer_score@_global_
+  - _self_
+
+batch:
+  dataset_yaml: null
+  limit: 64
+  shard_size: 16
+  concurrency: 2
+  # 原节点输出目录；新 checkout 复跑应覆盖为新的空目录。
+  output_dir: /root/data/batch-review-20261216/complete-ls
+
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611v2-qwen9b-s3-flashenc-mtp-v1-1/15/qwen_hf/
+  rollout:
+    seed: 0
+    tensor_model_parallel_size: 1
+    max_num_seqs: 1
+    max_num_batched_tokens: 1792
+    agent:
+      num_workers: 2
+    trace:
+      experiment_name: batch_infer_ls_clean64_v2s3a_20261216
+
+data:
+  train_max_samples: 64
+  val_max_samples: 64
+  val_batch_size: 64
+  max_model_length: 1792
+  val_data: &librispeech
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/ls-clean/data_zip.jsonl
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: ls_clean
+        verl_format:
+          prompt_key: prompt
+  # 保留归档中的 resolved train_data；批量工具实际只读取 val_data。
+  train_data: *librispeech
+
+trainer:
+  n_gpus_per_node: 2
+  experiment_name: batch_review_ls
+  logger: [console]
+  default_hdfs_dir: null
+  # 原 main_asr_eval 对照的节点目录，可覆盖；批量工具不写这些目录。
+  default_local_dir: /root/data/batch-review-20261216/eval-work-ls
+  validation_data_dir: /root/data/batch-review-20261216/evaluation-ls
+
+asr:
+  validation_remote_dir: null
+
+ray_kwargs:
+  ray_init:
+    # 连接运行节点已有的专用 Ray 集群，不得指向训练任务的集群。
+    address: auto

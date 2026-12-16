@@ -1,0 +1,33 @@
+# @package _global_
+# 2026-12-15 PST 全量实参；来源：fisher-full/manifest.json。
+defaults:
+  - /batch_infer_score@_global_
+  - _self_
+
+batch:
+  # 从仓库根目录运行；数据内容及 prompt transforms 复用原数据集配置。
+  dataset_yaml: plugins/phimm/src/recipe/phimm/config/data/train_data/offline_audio/split/fisher_org.yaml
+  limit: -1
+  shard_size: 256
+  concurrency: 64
+  # 原节点输出目录；新 checkout 复跑应覆盖为新的空目录。
+  output_dir: /root/data/batch-infer-score-20261216/fisher-full
+
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611v2-qwen9b-s3-flashenc-mtp-v1-1/15/qwen_hf/
+  rollout:
+    seed: 0
+    tensor_model_parallel_size: 1
+    max_num_seqs: 32
+
+trainer:
+  n_gpus_per_node: 8
+
+reward_map:
+  fisher_org: val_openasr_en
+
+ray_kwargs:
+  ray_init:
+    # 当时为 10.153.110.22:6380；改用本次运行节点已有的专用 Ray 集群。
+    address: auto

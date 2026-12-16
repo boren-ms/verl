@@ -26,6 +26,32 @@ OMP_NUM_THREADS=1 nice -n 10 python -u -m recipe.phimm.tools.batch_infer_score \
 - GPU 数必须整除 TP；内部 DP=PP=1，外部 replica 数为 GPU/TP，分片按 `shard_id % replicas` 分配。仅支持单节点，无额外 launcher。每个 replica 仅一个 semaphore，配额 `max(1, batch.concurrency // replicas)`；组内多段并发由原 `ASRAgentLoop.generate_segments` 管理，CPU 音频处理与打分线程上限为 2。
 - 默认 greedy，seed 与 evaluation 一样由 rollout engine 配置，不额外覆盖逐样本 seed；小 adapter 仅转发 `generate(request_id, prompt_ids, sampling_params, audio_data)`，直接调用 `ASRAgentLoop.generate_segments(expand_segments(row), params, validate=True)`，无硬编码 sampling rate。`full_determinism=false` 沿用 evaluation：当前 vLLM 的 GDN_ATTN 明确不支持 batch-invariant 模式。续传一致性要求相同模型、硬件/软件、TP/replica 拓扑与配置；严格逐条验证使用 `rollout.max_num_seqs=1` 固定引擎调度，不承诺跨环境或任意并发 bitwise 一致。连接现成 Ray 集群加 `+ray_kwargs.ray_init.address=auto`，不得连接有训练任务的集群。
 
+## 已归档运行配置
+
+合入基线 `f8767a32496591cd87991d02548be5fc20cebe3c` 后，补交三次真实运行的 Hydra 配置到 `plugins/phimm/src/recipe/phimm/config/batch_infer_score/`；配置从 Blob 中的 `review-grouped-20261216/batch-ls.yaml`、`batch-earnings.yaml` 与 `fisher-full/manifest.json` 提取，而非重新猜测实验参数。以下命令在专用远程节点的仓库根目录执行；本次补配置只做本地 dry compose 与单测，未重新上 GPU 或跑数据。
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 nice -n 10 python -u -m recipe.phimm.tools.batch_infer_score \
+  --config-name=batch_infer_score/librispeech_test_clean64 \
+  batch.output_dir=/root/data/batch-config-replay/ls-clean64
+
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 nice -n 10 python -u -m recipe.phimm.tools.batch_infer_score \
+  --config-name=batch_infer_score/fisher_org_full \
+  batch.output_dir=/root/data/batch-config-replay/fisher-full
+
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 nice -n 10 python -u -m recipe.phimm.tools.batch_infer_score \
+  --config-name=batch_infer_score/earnings22_u2_parent \
+  batch.output_dir=/root/data/batch-config-replay/earnings22-parent
+```
+
+- `librispeech_test_clean64.yaml`：test-clean 的 `ls_clean` 前 64 个物理行，4 片×16，2 replica×TP1、concurrency=2、`max_num_seqs=1`，使用 V2S3A seed、greedy、seed=0；`ls_clean` 沿用 evaluation 的 `val_openasr_en` 路由。
+- `fisher_org_full.yaml`：原 Fisher YAML、全量 `limit=-1`、每片 256、8 replica×TP1、concurrency=64、`max_num_seqs=32`，包含真实运行的唯一 reward override `reward_map.fisher_org=val_openasr_en`。
+- `earnings22_u2_parent.yaml`：继承相同 seed/checkpoint 与严格验收生成设置，读取归档的完整 `earnings22-parent.jsonl`（208 行、1 parent），不是对原数据简单截前 208 行；可用 `BATCH_EARNINGS22_PARENT_JSONL=/本地/同一文件.jsonl` 改为节点上的已下载副本。保留 `max_prompt_length=2048`，以及当时从 resolved 配置派生后固定的 `max_model_length=1792`、`max_num_batched_tokens=1792` 和 rollout/teacher `prompt_length=1024`，不重新插值；禁用 context history，按原 evaluation 的 `earnings22_u2=val_openasr_en` 打分。
+- YAML 保留原输出目录、对照 evaluation 的临时目录及 trace/train_data 元信息，机器相关处有注释；本工具仅消费 `val_data`。复跑须像示例覆盖为新的空输出目录，因为新 commit 的 manifest 不能续接旧 commit 的片。已有 Ray 地址用 `auto`，替代原 Fisher 节点 IP `10.153.110.22:6380`；只连接专用集群，也可覆盖 `ray_kwargs.ray_init.address`，模型/checkpoint、输出目录和资源设置均可正常 Hydra override。
+- 轻量检查：`uv run --python 3.12 --with pytest --with hydra-core --no-project pytest -q plugins/phimm/tests/test_batch_infer_score.py`，含三份配置的完整 Hydra compose/插值解析与关键运行参数断言，不下载模型或音频。
+
+本次配置归档检查（2026-12-16 PST）：27 项单测通过，Ruff 0.12.2 的 check/format 和 `git diff --check` 通过；另将三份配置 resolve 后与实际运行归档完整比对，仅 earnings 子集本地路径改为同文件 Blob 归档、Fisher Ray 地址改为 `auto`，以及继承的 HOME 临时目录随机器变化。pre-commit 除已有全仓 `check-docs-time-info`（5 篇旧文档缺日期）、`check-license`（已有 Python 文件缺 license）和 `validate-structure`（已有 tests 目录布局）外通过，不修改无关文件，也不将本次轻量检查写成重新跑数。
+
 ## 输出与续传
 
 每片为 `part-000000.jsonl`，每行包含：`sample_id`（从 0 开始的稳定 validation group 序号）、`source_id`、`data_source`、`audio_path`、实测 `audio_duration`（秒）、原样 `ref`、`raw`、`cleaned`、`scores`。单音频 raw 为字符串，原音频列表或多行合并组的 raw 为有序字符串列表，audio_path 同步保存全部分段路径；cleaned 是 `get_hyp_text` 去语言头/TXT 等标记后的合并文本，**不是 normalizer 后文本**。
