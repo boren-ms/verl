@@ -467,7 +467,8 @@ class PPOTrainer(ABC):
 
             # 4. validate
             if self.config.trainer.test_freq > 0 and (
-                is_last_step or self.global_steps % self.config.trainer.test_freq == 0
+                (is_last_step and self.config.trainer.get("val_at_end", True))
+                or self.global_steps % self.config.trainer.test_freq == 0
             ):
                 with marked_timer("testing", self.timing_raw, color="green"):
                     self.on_validate_begin()
