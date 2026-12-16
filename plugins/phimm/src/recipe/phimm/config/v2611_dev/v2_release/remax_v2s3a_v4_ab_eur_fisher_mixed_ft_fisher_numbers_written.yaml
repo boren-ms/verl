@@ -1,0 +1,65 @@
+# @package _global_
+# Fine-tune remax_v2s3a_v4_ab_eur_fisher_mixed at step 1200 on the Fisher numbers subset only
+# (no mixed training data): rows with text_written_status == changed, written-style references
+# (text_written) and identity training text_norm (train_formatted_identity, from the mixed recipe).
+# Owner decisions (2026-12-16): both sources in full, changed rows only, lr 2.4e-6, no control
+# run (step-0 validation is the baseline), identity reward.
+#
+# Initialization: a NEW run from the step-1200 actor weights, not a resume. model.path is the
+# step-1200 merged HF export (base + LoRA r320/alpha640, scaling 2; same files and config.json
+# as the original base qwen_hf). A fresh LoRA (r320, B=0) starts exactly at the step-1200
+# policy; optimizer, LR schedule, step counter and dataloader start from zero. Because the
+# LoRA is fresh, the KL reference (actor with adapter disabled) is the step-1200 policy.
+# Resume instead (keeps optimizer/LR/step 1200 AND restores the mixed dataloader cursor, so it
+# is unsafe with the new data; not recommended):
+#   model.path=<base qwen_hf> trainer.resume_mode=resume_path
+#   trainer.resume_from_path=az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur_fisher_mixed/global_step_1200
+#
+# Data: fisher_numbers_org and fisher_numbers_sc23 (changed rows) hold the same 51,910 texts;
+# both are used in full, so each text is seen twice (once whole, once as a 2-3 segment sc23
+# chain). 103,820 rows = floor(103,820 / 128) = 811 steps (12 leftover rows dropped).
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed@_global_
+- /data/train_data/offline_audio/split/fisher_numbers_written_changed_v1@_fisher_numbers_written_train
+- /data/val_data/openasr/voice_code_bench@_voice_code_bench
+- _self_
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur_fisher_mixed/global_step_1200/qwen_hf/
+  actor:
+    optim:
+      # Same as mixed: 2.4e-6 peak, cosine to 10% (2.4e-7) over this run's 811 steps, no warmup.
+      lr: 2.4e-06
+data:
+  train_data:
+  - ${_fisher_numbers_written_train}
+  mix:
+  - shuffle: true
+    datasource:
+    - {name: fisher_numbers_org, sample: 51910, shuffle: true, shuffle_seed: 42}
+    - {name: fisher_numbers_sc23, sample: 51910, shuffle: true, shuffle_seed: 43}
+  # Mixed validation (openlong earnings21/earnings22/coraal, zh_aishell1, urgent2024, es_mls)
+  # plus VoiceCodeBench (300 parents, 879 SVAD segments, scored by val_openasr_en).
+  val_data:
+  - ${_openlong_gspo}
+  - ${_zh_urgent_val}
+  - ${_es_mls_val}
+  - ${_voice_code_bench}
+asr:
+  expected_training_rows: 103820
+  expected_training_steps: 811
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_ft_fisher_numbers_written
+  total_training_steps: 811
+  # Owner-specified: 6 validations at steps 0 (val_before_train = mixed@1200 baseline),
+  # 200, 400, 600, 800 and the last step 811 (verl validates the last step by default).
+  test_freq: 200
+  # Owner-specified: saves at 100..800 and the last step 811; every validated step is saved.
+  save_freq: 100
+  max_actor_ckpt_to_keep: null
+  val_before_train: true
+  resume_mode: auto
+  resume_from_path: null
+reward_map:
+  fisher_numbers_org: train_formatted_identity
+  fisher_numbers_sc23: train_formatted_identity

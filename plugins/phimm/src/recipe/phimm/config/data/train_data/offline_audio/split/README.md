@@ -49,3 +49,18 @@ rewritten as digits, verified with the upstream English normalizer) and
 `summary.json` and `membership.jsonl` (1-based source line numbers) are in
 `az://orngwus2cresco/data/boren/data/Training/fisher_numbers_v1/`. No recipe uses
 it yet.
+
+`fisher_numbers_written_v1.yaml` reads the same manifests and data sources but
+maps `text_written` to `text` in `pre_process` (so both `ground_truth` and
+`gt_output` are written style) and adds the Fisher SNR [-5, +5] dB augmentation
+of `fisher_{org,sc23}_snrn5p5.yaml` (seeds 43/45). It keeps all three
+`text_written_status` values; no recipe uses it.
+
+`fisher_numbers_written_changed_v1.yaml` is the same view restricted to
+`text_written_status == changed` rows (51,910 of 61,615 per source). DataSpec
+cannot filter rows, so the filtered manifests were published as plain data
+preparation to `az://orngwus2cresco/data/boren/data/Training/fisher_numbers_v1_changed/`
+(`fisher_org_numbers_changed.jsonl` sha256 `c610b4d1...cb2e7555`,
+`fisher_sc23_numbers_changed.jsonl` sha256 `42d8f1c9...4e372e0085`; full hashes,
+source hashes and row counts in that folder's `summary.json`). Used by
+`v2_release/remax_v2s3a_v4_ab_eur_fisher_mixed_ft_fisher_numbers_written.yaml`.

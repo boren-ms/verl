@@ -1,0 +1,56 @@
+# Written-style view of fisher_numbers_v1.yaml: same manifests and data sources
+# (fisher_numbers_org / fisher_numbers_sc23, 61,615 rows each), but the reference is
+# `text_written` (number spans rewritten as digits/$/%; text outside spans verbatim).
+# Status counts per source: changed 51,910; unchanged 9,463 (text_written == text);
+# fallback_failed_check 242 (text_written == text). All three are kept: no DataSpec
+# transform can filter by text_written_status.
+# rename_fields runs in pre_process, before add_task_info, so both
+# reward_model.ground_truth and gt_output use the written text.
+# Audio keeps the Fisher condition of remax_v2s3a_v4_ab_eur_fisher(_mixed): SNR [-5, +5] dB with
+# the seeds of fisher_org_snrn5p5.yaml (43) and fisher_sc23_snrn5p5.yaml (45). Settings are drawn
+# per (seed, row index), so individual draws differ from mixed (different row indices).
+# For clean audio, delete both audio_augment blocks.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/fisher_numbers_v1/fisher_org_numbers.jsonl
+  pre_process:
+    rename_fields:
+      mappings:
+        text: text_written
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    audio_augment:
+      seed: 43
+      snr: [-5, 5]
+    add_field:
+      fields:
+        data_source: fisher_numbers_org
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/fisher_numbers_v1/fisher_sc23_numbers.jsonl
+  pre_process:
+    rename_fields:
+      mappings:
+        text: text_written
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    audio_augment:
+      seed: 45
+      snr: [-5, 5]
+    add_field:
+      fields:
+        data_source: fisher_numbers_sc23
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count

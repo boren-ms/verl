@@ -1,0 +1,60 @@
+# Written-style, changed-only view of fisher_numbers_v1: data sources fisher_numbers_org /
+# fisher_numbers_sc23, reference = `text_written`, only rows with text_written_status == changed.
+# DataSpec cannot filter rows, so the filtered manifests were built as pure data prep (no code
+# change) by tmp/run_openasr_exp/fisher_numbers_written_ft/scripts/filter_changed_remote.py:
+# stream each v1 jsonl, keep rows with status changed byte-for-byte, upload, sha256 readback.
+#   az://orngwus2cresco/data/boren/data/Training/fisher_numbers_v1_changed/ (v1 is untouched)
+#   fisher_org_numbers_changed.jsonl   51,910 / 61,615 rows  sha256 c610b4d12abcf0060694806a5c86285361dc0a430282f1bf1695b8e4cb2e7555
+#   fisher_sc23_numbers_changed.jsonl  51,910 / 61,615 rows  sha256 42d8f1c9aa5999b22e9b35b486fa6788ce4d279fb6ef191c18667a4e372e0085
+#   (sources: v1 sha256 20120aff...0603749 / 916288bd...a07e7; summary.json in the same folder)
+# org and sc23 keep the same 51,910 texts in the same order; every row has text_written != text.
+# rename_fields runs in pre_process, before add_task_info, so both
+# reward_model.ground_truth and gt_output use the written text.
+# Audio keeps the Fisher condition of remax_v2s3a_v4_ab_eur_fisher(_mixed): SNR [-5, +5] dB with
+# the seeds of fisher_org_snrn5p5.yaml (43) and fisher_sc23_snrn5p5.yaml (45). Settings are drawn
+# per (seed, row index), so individual draws differ from mixed (different row indices).
+# For clean audio, delete both audio_augment blocks.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/fisher_numbers_v1_changed/fisher_org_numbers_changed.jsonl
+  pre_process:
+    rename_fields:
+      mappings:
+        text: text_written
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    audio_augment:
+      seed: 43
+      snr: [-5, 5]
+    add_field:
+      fields:
+        data_source: fisher_numbers_org
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/fisher_numbers_v1_changed/fisher_sc23_numbers_changed.jsonl
+  pre_process:
+    rename_fields:
+      mappings:
+        text: text_written
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    audio_augment:
+      seed: 45
+      snr: [-5, 5]
+    add_field:
+      fields:
+        data_source: fisher_numbers_sc23
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
