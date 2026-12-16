@@ -1,5 +1,27 @@
 # URGENT24 经验分布模拟与 seed WER 对照
 
+## 可商用素材准入与独立 holdout
+
+`urgent24_commercial.py` 对 FSD50K 的每个 clip 分别核对许可 URL，不继承数据集整体的 CC BY 标签。
+CC0、CC BY 归 A，CC BY-SA 单列 B 且默认不用；NC 排除，Sampling+、ND、未知许可不自动准入。
+输出保留原始作者、clip 链接、逐条许可与标签；`eligible_license_only` 只表示许可类型符合，
+`approved_for_use=false` 明确要求另行核对原始许可文本、来源身份、音频摘要与 attribution。
+该工具不会下载或读取音频，也不会授权使用许可未核验的镜像。
+
+```bash
+python -m recipe.phimm.tools.urgent24_commercial audit-fsd \
+  --metadata dev_clips_info_FSD50K.json eval_clips_info_FSD50K.json \
+  --labels dev.csv eval.csv --output fsd50k_audit.json
+python -m recipe.phimm.tools.urgent24_commercial split \
+  --meta meta.tsv --seed 20261216 --output holdout.json
+```
+
+在远程 CPU 上设置 `CUDA_VISIBLE_DEVICES=`、`OMP_NUM_THREADS=1`、`OPENBLAS_NUM_THREADS=1`、
+`MKL_NUM_THREADS=1`，使用 `nice -n 19 ionice -c 3`，禁止为许可审计恢复 GPU pool。
+holdout 按退化类型 × 有无 RIR × fs 分层且不读取识别结果，完整保存 dev/test ID 与 SHA256；
+必须在任何 dev 校准之前归档，test 预测不能进入调参过程。官方 test 的 clean/noisy/meta
+整体发布为 CC BY-NC-SA 4.0，仅用于已授权的非商业评测，不能因替换噪声与 RIR 而宣称模拟语音可商用。
+
 本工具不改变现有 `audio_augment`。以官方 **non-blind test** 的 `log/meta.tsv` 为唯一参数分布来源，不能使用 training YAML 代替。原始公开源码固定为 `urgent-challenge/urgent2024_challenge` commit `9f16cef8aed4effc948c22f53598648074ac1d63`，运行时检查 commit 与 tracked 文件干净状态，直接调用官方 `process_one_sample`，避免另写声学处理导致漂移。
 
 ## 准备与限制
