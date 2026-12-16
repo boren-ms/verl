@@ -33,6 +33,65 @@ def test_config_accepts_dataset_yaml():
     assert config.actor_rollout_ref.model.lora_rank == 0
 
 
+@pytest.mark.parametrize(
+    "name,source,limit,shard_size,concurrency,gpus,max_num_seqs",
+    [
+        ("librispeech_test_clean64", "ls_clean", 64, 16, 2, 2, 1),
+        ("fisher_org_full", "fisher_org", -1, 256, 64, 8, 32),
+        ("earnings22_u2_parent", "earnings22_u2", -1, 1, 2, 2, 1),
+    ],
+)
+def test_archived_run_configs(monkeypatch, name, source, limit, shard_size, concurrency, gpus, max_num_seqs):
+    root = Path(__file__).resolve().parents[3]
+    config_directory = SOURCE.parent.parent / "config"
+    monkeypatch.delenv("BATCH_EARNINGS22_PARENT_JSONL", raising=False)
+    registered = not OmegaConf.has_resolver("eval")
+    if registered:
+        OmegaConf.register_new_resolver("eval", eval)
+    try:
+        with initialize_config_dir(config_dir=str(config_directory.resolve()), version_base=None):
+            config = compose(
+                config_name=f"batch_infer_score/{name}",
+                overrides=[f"hydra.searchpath=[file://{root}/verl/trainer/config]"],
+            )
+        if config.batch.dataset_yaml:
+            config.data.val_data = OmegaConf.load(root / config.batch.dataset_yaml)
+        resolved = OmegaConf.to_container(config, resolve=True)
+    finally:
+        if registered:
+            OmegaConf.clear_resolver("eval")
+    assert resolved["batch"] == dict(
+        dataset_yaml=config.batch.dataset_yaml,
+        parquet_files=None,
+        output_dir=config.batch.output_dir,
+        limit=limit,
+        shard_size=shard_size,
+        concurrency=concurrency,
+    )
+    assert resolved["data"]["val_data"][0]["post_process"]["add_field"]["fields"]["data_source"] == source
+    assert resolved["reward_map"][source] == "val_openasr_en"
+    assert resolved["trainer"]["n_gpus_per_node"] == gpus
+    rollout = resolved["actor_rollout_ref"]["rollout"]
+    assert rollout["max_num_seqs"] == max_num_seqs
+    assert rollout["seed"] == 0
+    assert rollout["tensor_model_parallel_size"] == 1
+    assert rollout["val_kwargs"] == dict(
+        _target_="verl.workers.config.SamplingConfig", top_k=-1, top_p=1.0, temperature=0.0, n=1, do_sample=False
+    )
+    assert resolved["actor_rollout_ref"]["model"]["path"].endswith(
+        "fast-llm-2611v2-qwen9b-s3-flashenc-mtp-v1-1/15/qwen_hf/"
+    )
+    assert resolved["ray_kwargs"]["ray_init"]["address"] == "auto"
+    if source == "earnings22_u2":
+        assert resolved["data"]["max_model_length"] == rollout["max_num_batched_tokens"] == 1792
+        assert rollout["prompt_length"] == 1024
+        assert resolved["distillation"]["teacher_models"]["teacher_model"]["inference"]["prompt_length"] == 1024
+        assert resolved["data"]["val_max_samples"] == -1
+        assert resolved["data"]["val_data"][0]["jsonl_paths"].endswith("/earnings22-parent.jsonl")
+        assert resolved["asr"]["context_aware"]["enable"] is False
+        assert resolved["asr"]["context_aware"]["validation_source"] is None
+
+
 def rows(start, end):
     return [
         dict(sample_id=index, raw="TXT hello", cleaned="hello", ref="hello", scores={"wer": 0})

@@ -1,0 +1,58 @@
+# @package _global_
+# 2026-12-16 PST 合并验收实参；继承同 checkpoint、greedy、2 replica × TP1。
+defaults:
+  - /batch_infer_score/librispeech_test_clean64@_global_
+  - _self_
+
+batch:
+  limit: -1
+  shard_size: 1
+  # 原节点输出目录；新 checkout 复跑应覆盖为新的空目录。
+  output_dir: /root/data/batch-review-20261216/complete-earnings
+
+actor_rollout_ref:
+  rollout:
+    # 保留归档 resolved 配置中的值，不跟随 data.max_prompt_length 重新插值。
+    prompt_length: 1024
+
+distillation:
+  teacher_models:
+    teacher_model:
+      inference:
+        prompt_length: 1024
+
+data:
+  val_max_samples: -1
+  max_prompt_length: 2048
+  max_audio_dur: null
+  # 当时由 resolved 配置派生，max_model_length 仍固定为 1792，而不是 2048+768。
+  max_model_length: 1792
+  val_data:
+    - dataset_name: jsonl
+      # 原 /root/data/batch-review-20261216/earnings22-parent.jsonl 的逐字节归档。
+      # 完整 1 parent、208 行；可用环境变量指向已下载的同一文件，不能截前 208 行代替。
+      jsonl_paths: ${oc.env:BATCH_EARNINGS22_PARENT_JSONL,az://orngwus2cresco/data/boren/outputs/batch_infer_score/seed_v2s3a_20261216/review-grouped-20261216/earnings22-parent.jsonl}
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: earnings22_u2
+        verl_format:
+          prompt_key: prompt
+          extra_keys: [parent_audio_path, seg_index, seg_start, seg_end, n_segments, reference_scope]
+
+trainer:
+  experiment_name: batch_review_earnings22
+  default_local_dir: /root/data/batch-review-20261216/eval-work-earnings
+  validation_data_dir: /root/data/batch-review-20261216/evaluation-earnings
+
+asr:
+  context_aware:
+    enable: false
+    validation_source: null
+
+reward_map:
+  earnings22_u2: val_openasr_en
