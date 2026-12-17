@@ -29,6 +29,7 @@ from verl.trainer.ppo.v1.agent_loop_tq import AgentLoopManagerTQ, AgentLoopWorke
 from verl.utils.profiler import simple_timer
 
 _TRACE_KIND = contextvars.ContextVar("asr_trace_kind", default=None)
+_TRACE_PROMPT = contextvars.ContextVar("asr_trace_prompt", default=(None, None))
 
 
 def _trace_request(**record):
@@ -91,9 +92,9 @@ class ASRAgentLoop(AgentLoopBase):
             kind=kind,
             start=started,
             end=time.time(),
-            uid=row.get("uid"),
+            uid=_TRACE_PROMPT.get()[0],
             source=row.get("data_source"),
-            step=row.get("global_steps"),
+            step=_TRACE_PROMPT.get()[1],
             prompt_tokens=len(inference_prompt_ids),
             response_tokens=len(output.token_ids or []),
             has_context=bool(previous_context),
@@ -357,6 +358,7 @@ class ASRWorker(AgentLoopWorkerTQBase):
         return bool((getattr(self.config, "asr", None) or {}).get("concurrent_greedy_baseline", False))
 
     async def _run_prompt(self, prompt, sampling_params, trajectory, trace=False):
+        _TRACE_PROMPT.set((prompt.get("uid"), prompt.get("global_steps")))
         if trajectory["validate"] or self.config.algorithm.adv_estimator != "remax":
             return await super()._run_prompt(prompt, sampling_params, trajectory, trace)
         if self._concurrent_greedy() and not trace:
