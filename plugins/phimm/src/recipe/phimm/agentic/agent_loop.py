@@ -8,6 +8,14 @@ from uuid import uuid4
 import ray
 import torch
 
+from recipe.phimm.agentic.clean_teacher import (
+    TEACHER_FIELD,
+    clean_audio_row,
+    oracle_summary,
+    reference_response_ids,
+    response_prompt_logprobs,
+    teacher_options,
+)
 from recipe.phimm.agentic.context_prompt import (
     DEFAULT_CONTEXT_MODE,
     DEFAULT_MAX_BIAS_TERMS,
@@ -31,22 +39,7 @@ class ASRAgentLoop(AgentLoopBase):
     async def generate_row(self, row, sampling_params, *, validate, previous_context=""):
         """Preserve the source recipe's chat template and audio processor."""
         audio = await asyncio.to_thread(load_audio, row, self.config.data.max_audio_dur)
-        chat = self.processor if getattr(self.processor, "chat_template", None) else self.tokenizer
-        messages = row[self.config.data.prompt_key]
-        if previous_context:
-            messages = copy.deepcopy(messages)
-            for message in reversed(messages):
-                if message["role"] == "user":
-                    message["content"] += f"\n{previous_context}"
-                    break
-            else:
-                raise ValueError("ASR previous context requires a user prompt")
-        text = chat.apply_chat_template(
-            messages,
-            add_generation_prompt=True,
-            tokenize=False,
-            **dict(self.config.data.get("apply_chat_template_kwargs", {})),
-        )
+        chat, messages, text = self._prompt_text(row, previous_context)
         inputs = await asyncio.to_thread(self.processor, text=[text], audios=[audio], return_tensors="pt")
         prompt_ids = inputs["input_ids"][0].tolist()
         if len(prompt_ids) > self.rollout_config.prompt_length:
@@ -58,6 +51,30 @@ class ASRAgentLoop(AgentLoopBase):
         # vLLM V1 replaces the text's <audio> marker itself, just as in the
         # source rollout's raw_prompt_ids. Keep HF-expanded IDs for training.
         inference_prompt_ids = self.tokenizer.encode(text, add_special_tokens=False)
+        if not validate and teacher_options(self.config)["mode"] == "sft":
+            # Teacher-forced reference: no sampling; the actor scores the formatted target.
+            response_ids = reference_response_ids(
+                chat,
+                self.tokenizer,
+                messages,
+                text,
+                (row.get("reward_model") or {}).get("gt_output"),
+                self.config.data.get("apply_chat_template_kwargs", {}),
+            )
+            if len(response_ids) > self.rollout_config.response_length:
+                raise ValueError(
+                    f"Reference has {len(response_ids)} tokens; limit={self.rollout_config.response_length}"
+                )
+            return AgentLoopOutput(
+                prompt_ids=prompt_ids,
+                response_ids=response_ids,
+                response_mask=[1] * len(response_ids),
+                response_logprobs=None,
+                multi_modal_data={"multi_modal_inputs": dict(inputs)},
+                metrics={"generate_sequences": 0.0},
+                num_turns=2,
+                extra_fields={"asr_previous_context": previous_context, "asr_sft_reference": True},
+            )
         params = sampling_params_for_row(self.rollout_config, sampling_params, validate=validate)
         metrics = {}
         with simple_timer("generate_sequences", metrics):
@@ -83,6 +100,25 @@ class ASRAgentLoop(AgentLoopBase):
             num_turns=2,
             extra_fields={**output.extra_fields, "asr_previous_context": previous_context},
         )
+
+    def _prompt_text(self, row, previous_context=""):
+        chat = self.processor if getattr(self.processor, "chat_template", None) else self.tokenizer
+        messages = row[self.config.data.prompt_key]
+        if previous_context:
+            messages = copy.deepcopy(messages)
+            for message in reversed(messages):
+                if message["role"] == "user":
+                    message["content"] += f"\n{previous_context}"
+                    break
+            else:
+                raise ValueError("ASR previous context requires a user prompt")
+        text = chat.apply_chat_template(
+            messages,
+            add_generation_prompt=True,
+            tokenize=False,
+            **dict(self.config.data.get("apply_chat_template_kwargs", {})),
+        )
+        return chat, messages, text
 
     async def generate_segments(self, rows, sampling_params, *, validate, training_context=None, global_steps=None):
         """Decode with no context, fixed reference context, or generated history."""
@@ -172,6 +208,50 @@ class ASRAgentLoop(AgentLoopBase):
             context.observe(row["asr_reference_text"])
         return prompts
 
+    async def clean_teacher_logprobs(self, row, response_ids, previous_context=""):
+        """Score a sampled response with the frozen base model given the paired clean audio.
+
+        The text prompt (including any generated context) is identical to the
+        student's; only the audio is replaced by the paired clean recording.
+        """
+        options = teacher_options(self.config)
+        clean = clean_audio_row(row, options["clean_audio_key"])
+        audio = await asyncio.to_thread(load_audio, clean, self.config.data.max_audio_dur)
+        _, _, text = self._prompt_text(row, previous_context)
+        prompt_ids = self.tokenizer.encode(text, add_special_tokens=False) + list(response_ids)
+        output = await self.server_manager.generate(
+            request_id=uuid4().hex,
+            prompt_ids=prompt_ids,
+            sampling_params=dict(temperature=1.0, top_p=1.0, top_k=-1, max_tokens=1, prompt_logprobs=0, logprobs=False),
+            audio_data=[audio],
+            disable_lora=True,
+        )
+        return response_prompt_logprobs(
+            output.extra_fields["prompt_ids"], output.extra_fields["prompt_logprobs"], response_ids
+        )
+
+    async def oracle_samples(self, rows, count, score_row, info):
+        """Diagnostic best-of-K: K temperature-1 samples per utterance, each scored independently."""
+        params = dict(temperature=1.0, top_p=1.0, top_k=-1, logprobs=False)
+
+        async def one():
+            _, texts = await self.generate_segments(rows, params, validate=True)
+            result = await asyncio.to_thread(score_response, self.config, score_row, texts, extra_info=info)
+            return texts, result
+
+        samples = await asyncio.gather(*[one() for _ in range(count)])
+        counts = [(float(result["n_err"]), float(result["n_ref"])) for _, result in samples]
+        return {
+            **oracle_summary(counts),
+            "oracle_samples": json.dumps(
+                [
+                    {"texts": texts, "n_err": err, "n_ref": ref}
+                    for (texts, _), (err, ref) in zip(samples, counts, strict=True)
+                ],
+                ensure_ascii=False,
+            ),
+        }
+
     async def greedy_baseline(self, row):
         beta = cf_beta(self.config)
         params = dict(temperature=0.0, top_p=1.0, top_k=-1, logprobs=False)
@@ -210,6 +290,9 @@ class ASRAgentLoop(AgentLoopBase):
         # Train and validation both score raw newly generated responses against
         # the parent reference, preserving boundaries for language/format checks.
         result = await asyncio.to_thread(score_response, self.config, score_row, texts, extra_info=info)
+        oracle_count = int((getattr(self.config, "asr", {}) or {}).get("oracle_samples", 0) or 0)
+        if validate and oracle_count > 0:
+            result = {**result, **(await self.oracle_samples(rows, oracle_count, score_row, info))}
         reward_info = {
             **result,
             "asr_data_source": rows[0]["data_source"],
@@ -257,6 +340,12 @@ class ASRAgentLoop(AgentLoopBase):
                 reward=result["score"],
                 timeout_seconds=float(self.config.asr.segment_cf.get("timeout_seconds", 60.0)),
                 uid=kwargs.get("uid"),
+            )
+        if teacher_options(self.config)["mode"] == "distill":
+            if len(outputs) != 1:
+                raise ValueError("Clean-teacher distillation supports single-segment rows only")
+            outputs[0].extra_fields[TEACHER_FIELD] = await self.clean_teacher_logprobs(
+                rows[0], outputs[0].response_ids, outputs[0].extra_fields.get("asr_previous_context", "")
             )
         for index, output in enumerate(outputs):
             output.reward_score = float(result["score"])
@@ -307,7 +396,8 @@ class ASRWorker(AgentLoopWorkerTQBase):
         )
 
     async def _run_prompt(self, prompt, sampling_params, trajectory, trace=False):
-        if not trajectory["validate"] and self.config.algorithm.adv_estimator == "remax":
+        sft = teacher_options(self.config)["mode"] == "sft"
+        if not trajectory["validate"] and self.config.algorithm.adv_estimator == "remax" and not sft:
             try:
                 text, result = await self.make_agent().greedy_baseline(prompt)
                 prompt = dict(prompt)

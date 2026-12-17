@@ -543,13 +543,18 @@ class vLLMHttpServer:
         mm_processor_kwargs: Optional[dict[str, Any]] = None,
         priority: int = 0,
         kv_transfer_params: Optional[dict] = None,
+        disable_lora: bool = False,
     ) -> TokenOutput:
         """Generate sequence with token-in-token-out.
 
         Args:
             kv_transfer_params: vLLM KV-transfer payload for PD requests.
+            disable_lora: Score or generate with the frozen base weights even when a
+                LoRA adapter is loaded (e.g. a frozen-reference teacher pass).
         """
         if self._disaggregation_role == "prefill" and self._pd_decode_peers and kv_transfer_params is None:
+            if disable_lora:
+                raise NotImplementedError("disable_lora is not supported for prefill/decode disaggregation")
             return await self._pd_dispatch(
                 prompt_ids,
                 sampling_params,
@@ -628,7 +633,7 @@ class vLLMHttpServer:
 
         # Add lora request
         lora_request = None
-        if self.lora_as_adapter:
+        if self.lora_as_adapter and not disable_lora:
             # Make sure we also check that the lora is already loaded in the engine
             lora_loaded = VLLM_LORA_INT_ID in await self.engine.list_loras()
             if lora_loaded:

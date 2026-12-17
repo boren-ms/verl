@@ -1,0 +1,198 @@
+"""Build the D1/D2/S training and diagnostic configs from control A's resolved config.
+
+Control A is ``remax_2611s3a_lsurgent_rl1367_20261217`` (resumed from the rl100
+run at @100 and stopped at @400). ``a_resume1367.yaml`` is its exact resolved
+config. Every new group starts from the seed (no resume), reuses A's manifest,
+mix groups/seeds and validation sets, and changes only the keys listed in
+``COMMON`` (run plumbing) plus the keys of its own group. ``build`` asserts that.
+
+Usage::
+
+    python reports/ls_clean_teacher_opd/build_configs.py --output /tmp/ls-opd --d2-coef 0.123
+"""
+
+import argparse
+import copy
+import hashlib
+import json
+from pathlib import Path
+
+from omegaconf import OmegaConf
+
+HERE = Path(__file__).resolve().parent
+A_CONFIG = HERE / "a_resume1367.yaml"
+A_CONFIG_SHA256 = "87cf13a5816255e9ec397a5d075d6bc518b5f1ab91411436367934c10a5c4522"
+A_RUN = "remax_2611s3a_lsurgent_rl1367_20261217"
+OUTPUT_ROOT = "az://orngwus2cresco/data/boren/outputs/v2611/"
+LOCAL_ROOT = "/home/boren/checkpoints/v2611/"
+TRAINER = "recipe.phimm.agentic.clean_teacher_trainer.CleanTeacherTrainerSync"
+STEPS = 400
+RUNS = {
+    "diag": "remax_2611s3a_lsopd_diag_20261217",
+    "d1": "remax_2611s3a_lsopd_d1_20261217",
+    "d2": "remax_2611s3a_lsopd_d2_20261217",
+    "s": "remax_2611s3a_lsopd_s_20261217",
+}
+# Run plumbing shared by every training group (start from the seed, stop at A's last full validation).
+COMMON = {
+    "trainer.experiment_name",
+    "trainer.default_hdfs_dir",
+    "trainer.default_local_dir",
+    "trainer.validation_data_dir",
+    "asr.validation_remote_dir",
+    "actor_rollout_ref.rollout.trace.experiment_name",
+    "trainer.resume_mode",
+    "trainer.resume_from_path",
+    "trainer.total_training_steps",
+    "asr.expected_training_steps",
+    "trainer.test_freq",
+    "trainer.v1.trainer_class",
+}
+GROUP_KEYS = {
+    "d1": {"asr.clean_teacher", "data.train_data"},
+    "d2": {"asr.clean_teacher", "data.train_data"},
+    "s": {
+        "asr.clean_teacher",
+        "actor_rollout_ref.actor.policy_loss.loss_mode",
+        "actor_rollout_ref.actor.use_kl_loss",
+        "actor_rollout_ref.rollout.n",
+        "actor_rollout_ref.rollout.calculate_log_probs",
+    },
+}
+LS_NOISY = ("ls_test_clean_seed0", "ls_test_other_seed0")
+
+
+def flatten(value, prefix=""):
+    if isinstance(value, dict) and value:
+        out = {}
+        for name, child in value.items():
+            key = f"{prefix}.{name}" if prefix else name
+            # Treat these subtrees as single values so diffs stay readable.
+            if key in ("asr.clean_teacher", "data.train_data", "data.val_data", "data.mix"):
+                out[key] = child
+            else:
+                out.update(flatten(child, key))
+        return out
+    return {prefix: value}
+
+
+def load_a():
+    assert hashlib.sha256(A_CONFIG.read_bytes()).hexdigest() == A_CONFIG_SHA256, "A config changed"
+    config = OmegaConf.load(A_CONFIG)
+    assert config.trainer.experiment_name == A_RUN
+    return config
+
+
+def set_run(config, run):
+    config.trainer.experiment_name = run
+    config.trainer.default_hdfs_dir = OUTPUT_ROOT + run
+    config.trainer.default_local_dir = LOCAL_ROOT + run
+    config.trainer.validation_data_dir = LOCAL_ROOT + run + "/val_data_gen"
+    config.asr.validation_remote_dir = OUTPUT_ROOT + run + "/val_data_gen"
+    config.actor_rollout_ref.rollout.trace.experiment_name = run
+
+
+def training_config(group, d2_coef=None):
+    config = load_a()
+    set_run(config, RUNS[group])
+    config.trainer.resume_mode = "disable"
+    config.trainer.resume_from_path = None
+    config.trainer.total_training_steps = STEPS
+    config.asr.expected_training_steps = STEPS
+    # A validated at @200 and @400; the new groups only need the aligned @400 point.
+    config.trainer.test_freq = STEPS
+    config.trainer.v1.trainer_class = TRAINER
+    if group in ("d1", "d2"):
+        if group == "d2" and (d2_coef is None or not d2_coef > 0):
+            raise ValueError("D2 needs the pre-registered positive distillation coefficient")
+        config.asr.clean_teacher = {
+            "mode": "distill",
+            "clean_audio_key": "original_audio_path",
+            "wer_weight": 0.0 if group == "d1" else 1.0,
+            "distill_coef": 1.0 if group == "d1" else float(d2_coef),
+            "student_logprob": "rollout",
+        }
+        extra = list(config.data.train_data[0].post_process.verl_format.extra_keys)
+        config.data.train_data[0].post_process.verl_format.extra_keys = [*extra, "original_audio_path"]
+    elif group == "s":
+        config.asr.clean_teacher = {"mode": "sft"}
+        config.actor_rollout_ref.actor.policy_loss.loss_mode = "gpg"
+        config.actor_rollout_ref.actor.use_kl_loss = False
+        config.actor_rollout_ref.rollout.n = 1
+        config.actor_rollout_ref.rollout.calculate_log_probs = False
+    else:
+        raise ValueError(group)
+    return config
+
+
+def diagnostic_config(oracle_samples=16):
+    config = load_a()
+    set_run(config, RUNS["diag"])
+    config.trainer.resume_mode = "disable"
+    config.trainer.resume_from_path = None
+    config.trainer.val_only = True
+    config.trainer.val_before_train = True
+    config.trainer.v1.trainer_class = TRAINER
+    groups = []
+    for group in config.data.val_data:
+        kept = [entry for entry in group if entry.post_process.add_field.fields.data_source in LS_NOISY]
+        if kept:
+            groups.append(kept)
+    assert [entry.post_process.add_field.fields.data_source for group in groups for entry in group] == list(LS_NOISY)
+    config.data.val_data = groups
+    config.asr.oracle_samples = oracle_samples
+    return config
+
+
+def diff(before, after):
+    old = flatten(OmegaConf.to_container(before, resolve=True))
+    new = flatten(OmegaConf.to_container(after, resolve=True))
+    return {
+        key: {"a": old.get(key, "<absent>"), "new": new.get(key, "<absent>")}
+        for key in sorted(set(old) | set(new))
+        if old.get(key, "<absent>") != new.get(key, "<absent>")
+    }
+
+
+def check(group, changes):
+    allowed = COMMON | GROUP_KEYS[group]
+    unexpected = set(changes) - allowed
+    assert not unexpected, f"{group}: unexpected changes {sorted(unexpected)}"
+    if group in ("d1", "d2"):
+        a_data = copy.deepcopy(changes["data.train_data"]["a"])
+        new_data = copy.deepcopy(changes["data.train_data"]["new"])
+        new_data[0]["post_process"]["verl_format"]["extra_keys"].remove("original_audio_path")
+        assert a_data == new_data, "D groups may only add the clean path to the formatted extra_info"
+
+
+def build(output, d2_coef=None):
+    output.mkdir(parents=True, exist_ok=True)
+    a = load_a()
+    receipts = {}
+    groups = ["d1", "s"] + (["d2"] if d2_coef is not None else [])
+    for group in groups:
+        config = training_config(group, d2_coef)
+        changes = diff(a, config)
+        check(group, changes)
+        path = output / f"{group}.yaml"
+        OmegaConf.save(config, path, resolve=True)
+        (output / f"{group}_vs_a.json").write_text(json.dumps(changes, ensure_ascii=False, indent=2) + "\n")
+        receipts[group] = {
+            "config": str(path),
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "changed_keys": sorted(changes),
+        }
+    config = diagnostic_config()
+    path = output / "diag.yaml"
+    OmegaConf.save(config, path, resolve=True)
+    receipts["diag"] = {"config": str(path), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    (output / "configs.json").write_text(json.dumps(receipts, ensure_ascii=False, indent=2) + "\n")
+    return receipts
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--d2-coef", type=float, default=None)
+    arguments = parser.parse_args()
+    print(json.dumps(build(arguments.output, arguments.d2_coef), ensure_ascii=False, indent=2))
