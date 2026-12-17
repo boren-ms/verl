@@ -1,0 +1,75 @@
+# @package _global_
+# Fine-tune remax_v2s3a_v4_ab_eur_fisher_mixed at step 1200 on Quartr b2_2nd33 only (no mixed
+# training data): the EUR-rewritten org view and its online rs23 view (8,214 rows each, identity
+# reward train_formatted_identity), 512 steps (~4 epochs); pick the checkpoint by validation.
+# Owner decisions (2026-12-16): b2 data only, 512 steps, latest boren/main_2611_dev code (includes
+# the b95a1f169 training normalizer; b2 routes to identity, so its reward is unaffected).
+#
+# Initialization: a NEW run from the step-1200 actor weights, not a resume (same scheme as
+# remax_v2s3a_v4_ab_eur_fisher_mixed_ft_fisher_numbers_written). model.path is the step-1200
+# merged HF export; a fresh LoRA (r320, B=0) starts exactly at the step-1200 policy, and the
+# optimizer, LR schedule, step counter and dataloader start from zero. The KL reference (adapter
+# disabled) is therefore the step-1200 policy. resume_mode stays auto with a new, empty output
+# root; do NOT pass resume_from_path (that would restore the mixed data.pt cursor and step 1200).
+#
+# Data: 4 mix groups = 4 epochs, each a fresh shuffle of all 16,428 b2 rows (rs23 partitions are
+# fixed per row, so every epoch sees the same chunking). 65,712 rows -> 513 batches; 512 steps.
+# Epoch k ends at row 16,428k, i.e. within one batch of step 128k.
+# To change the length, keep groups = epochs and set expected_training_rows = 16,428 x groups,
+# total_training_steps = expected_training_steps <= floor(rows / 128).
+#
+# LR (owner-specified 2026-12-16): cosine from 2.4e-6 to 10% (2.4e-7) over this run's 512 steps,
+# no warmup (step 1 uses 2.4e-6), the same shape as mixed's own schedule; the schedule starts
+# from 0 because the optimizer and scheduler are new.
+# Owner-specified: validate and save every 100 steps; verl also saves and (val_at_end)
+# validates the last step 512, and val_before_train validates step 0 (= mixed@1200). Candidates:
+# 100, 200, 300, 400, 500, 512.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_b2@_global_
+- _self_
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur_fisher_mixed/global_step_1200/qwen_hf/
+  actor:
+    optim:
+      lr: 2.4e-06
+      lr_scheduler_type: cosine
+      min_lr_ratio: 0.1
+      lr_warmup_steps: 0  # <= 0 selects lr_warmup_steps_ratio, which is 0: no warmup
+      lr_warmup_steps_ratio: 0.0
+data:
+  train_data:
+  - ${_quartr_b2_2nd33_org_train}
+  - ${_quartr_b2_2nd33_rs23_train}
+  # epoch budgets (not sample) keep preflight's per-source sample assertion valid across groups.
+  mix:
+  - shuffle: true
+    datasource:
+    - {name: quartr_b2_2nd33_org, epoch: 1, shuffle: true, shuffle_seed: 42}
+    - {name: quartr_b2_2nd33_rs23, epoch: 1, shuffle: true, shuffle_seed: 43}
+  - shuffle: true
+    datasource:
+    - {name: quartr_b2_2nd33_org, epoch: 1, shuffle: true, shuffle_seed: 44}
+    - {name: quartr_b2_2nd33_rs23, epoch: 1, shuffle: true, shuffle_seed: 45}
+  - shuffle: true
+    datasource:
+    - {name: quartr_b2_2nd33_org, epoch: 1, shuffle: true, shuffle_seed: 46}
+    - {name: quartr_b2_2nd33_rs23, epoch: 1, shuffle: true, shuffle_seed: 47}
+  - shuffle: true
+    datasource:
+    - {name: quartr_b2_2nd33_org, epoch: 1, shuffle: true, shuffle_seed: 48}
+    - {name: quartr_b2_2nd33_rs23, epoch: 1, shuffle: true, shuffle_seed: 49}
+asr:
+  expected_training_rows: 65712
+  expected_training_steps: 512
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_ft_b2_2nd33
+  total_epochs: 1
+  total_training_steps: 512
+  test_freq: 100
+  save_freq: 100
+  val_at_end: true
+  max_actor_ckpt_to_keep: null
+  val_before_train: true
+  resume_mode: auto
+  resume_from_path: null
