@@ -12,13 +12,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import inspect
+from types import SimpleNamespace
 
 import pytest
 import torch
+from omegaconf import OmegaConf
 from tensordict import TensorDict
 
-engine_workers = pytest.importorskip("verl.workers.engine_workers")
-from verl.utils import tensordict_utils as tu  # noqa: E402
+from verl.trainer.ppo.v1.trainer_base import PPOTrainer
+from verl.utils import tensordict_utils as tu
+from verl.workers import engine_workers
 
 
 class _FakeActor:
@@ -59,3 +62,48 @@ def test_fused_call_runs_policy_then_reference_pass():
     torch.testing.assert_close(out["log_probs"], torch.ones(4, 3))
     torch.testing.assert_close(out["entropy"], torch.full((4, 3), 11.0))
     torch.testing.assert_close(out["ref_log_probs"], torch.full((4, 3), 2.0))
+
+
+def test_fused_matches_separate_calls_with_input_dependent_log_probs():
+    class Actor:
+        def infer_batch(self, data):
+            no_lora = tu.pop(data, key="no_lora_adapter", default=False)
+            logits = data["input_ids"].float() * (0.25 if no_lora else 0.75)
+            probs = logits.log_softmax(-1)
+            output = {"log_probs": probs}
+            if tu.get(data, key="calculate_entropy", default=False):
+                output["entropy"] = -probs.exp() * probs
+            return TensorDict(output, batch_size=data.batch_size)
+
+    worker = SimpleNamespace(actor=Actor())
+    data = TensorDict({"input_ids": torch.arange(20).reshape(4, 5)}, batch_size=[4])
+    tu.assign_non_tensor(data, calculate_entropy=True, compute_loss=False)
+    separate = _unwrap(engine_workers.ActorRolloutRefWorker.compute_log_prob)
+    old = separate(worker, data.clone())
+    ref_data = data.clone()
+    tu.assign_non_tensor(ref_data, calculate_entropy=False, no_lora_adapter=True)
+    ref = separate(worker, ref_data)
+    fused = _unwrap(engine_workers.ActorRolloutRefWorker.compute_log_prob_and_ref)(worker, data.clone())
+    torch.testing.assert_close(fused["log_probs"], old["log_probs"], rtol=0, atol=0)
+    torch.testing.assert_close(fused["entropy"], old["entropy"], rtol=0, atol=0)
+    torch.testing.assert_close(fused["ref_log_probs"], ref["log_probs"], rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("enabled", [None, "0", "1"])
+@pytest.mark.parametrize(
+    "reference,ref_in_actor,bypass",
+    [(True, True, False), (False, True, False), (True, False, False), (True, True, True)],
+)
+def test_fusion_requires_opt_in_and_lora_reference(monkeypatch, enabled, reference, ref_in_actor, bypass):
+    if enabled is None:
+        monkeypatch.delenv("VERL_FUSE_OLD_LOG_PROB_REF", raising=False)
+    else:
+        monkeypatch.setenv("VERL_FUSE_OLD_LOG_PROB_REF", enabled)
+    trainer = SimpleNamespace(
+        use_reference_policy=reference,
+        ref_in_actor=ref_in_actor,
+        config=OmegaConf.create({"algorithm": {"rollout_correction": {"bypass_mode": bypass}}}),
+    )
+    assert PPOTrainer._fuse_old_log_prob_and_ref(trainer) == (
+        enabled == "1" and reference and ref_in_actor and not bypass
+    )

@@ -24,6 +24,50 @@ def compose_recipe():
     return load
 
 
+def test_eurs_fast_recipe_is_an_opt_in_overlay(compose_recipe):
+    name = "remax_2611s3a_org_sc23_v2d_eurs"
+    baseline = compose_recipe(kind="earnings/prompt_ctx", name=name)
+    fast = compose_recipe(kind="earnings/prompt_ctx", name=name + "_fast")
+    expected = OmegaConf.merge(
+        OmegaConf.create(OmegaConf.to_container(baseline)),
+        {
+            "asr": {"concurrent_greedy_baseline": True},
+            "actor_rollout_ref": {
+                "model": {"lora": {"merge": True}},
+                "actor": {"fsdp_config": {"param_offload": False, "optimizer_offload": False}},
+                "ref": {"fsdp_config": {"param_offload": False}},
+                "rollout": {
+                    "max_num_seqs": 128,
+                    "max_num_batched_tokens": 155648,
+                    "engine_kwargs": {"vllm": {"compilation_config": {"mode": 3}}},
+                },
+            },
+            "data": {"val_batch_size": 512},
+            "trainer": {"experiment_name": name + "_fast", "test_freq": 400},
+            "ray_kwargs": {
+                "ray_init": {
+                    "runtime_env": {
+                        "env_vars": {
+                            "VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES": "1",
+                            "VERL_FUSE_OLD_LOG_PROB_REF": "1",
+                            "ASR_PREPROCESS_CACHE": "1",
+                        }
+                    }
+                }
+            },
+        },
+    )
+    assert OmegaConf.to_container(fast) == OmegaConf.to_container(expected)
+    assert baseline.asr.concurrent_greedy_baseline is False
+    assert baseline.actor_rollout_ref.rollout.engine_kwargs.vllm.compilation_config.mode == 0
+    assert baseline.data.val_batch_size == 256
+    assert baseline.trainer.test_freq == 200
+    env = fast.ray_kwargs.ray_init.runtime_env.env_vars
+    for key in ("VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES", "VERL_FUSE_OLD_LOG_PROB_REF", "ASR_PREPROCESS_CACHE"):
+        assert env[key] == "1" and isinstance(env[key], str)
+        assert key not in baseline.ray_kwargs.ray_init.runtime_env.env_vars
+
+
 @pytest.mark.parametrize("no_context", [False, True])
 def test_segcf_recipes_only_change_credit_context_budget_and_topology(compose_recipe, no_context):
     from recipe.phimm.agentic.context_prompt import context_options, context_source

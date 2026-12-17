@@ -89,7 +89,8 @@ def _copy_features(inputs):
 class ASRAgentLoop(AgentLoopBase):
     async def generate_row(self, row, sampling_params, *, validate, previous_context=""):
         """Preserve the source recipe's chat template and audio processor."""
-        source_key = _audio_source_key(row)
+        cache_enabled = os.environ.get("ASR_PREPROCESS_CACHE", "0") == "1"
+        source_key = _audio_source_key(row) if cache_enabled else None
         max_dur = self.config.data.max_audio_dur
         audio = await _shared(
             None if source_key is None else ("audio", source_key, max_dur),
@@ -115,7 +116,8 @@ class ASRAgentLoop(AgentLoopBase):
             None if source_key is None else ("features", source_key, max_dur, text),
             lambda: asyncio.to_thread(self.processor, text=[text], audios=[audio], return_tensors="pt"),
         )
-        inputs = _copy_features(inputs)
+        if cache_enabled:
+            inputs = _copy_features(inputs)
         prompt_ids = inputs["input_ids"][0].tolist()
         if len(prompt_ids) > self.rollout_config.prompt_length:
             raise ValueError(f"Audio prompt has {len(prompt_ids)} tokens; limit={self.rollout_config.prompt_length}")

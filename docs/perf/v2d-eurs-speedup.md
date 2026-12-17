@@ -1,0 +1,102 @@
+# v2d_eurs 无损提速
+
+Last updated: 12/17/2026
+
+归属：研究线 `v2d-eurs-efficiency`。本文时间均为西雅图时间（PST），收益口径为 `1 − B/A`。
+
+## 来源与边界
+
+目标为 `boren/main_2611_dev`，base commit 为 `8fedcb1e36bdacabdda7d34fd783232f833bacd7`。只读来源为 `exp/v2d-eurs-efficiency` 的 P3-A run `v2deff_p3a_20261217`，代码固定在 `feead18336da305ca17639e3a1b7eb56bbfb8f07`。实验原始报告为 `/home/boren/code/asr-exp-results/v2d-eurs-efficiency/report.md`。
+
+准确率验证 P3-A 进行中，预计 12-18 00:50 PST 完成，评测后再合。前 50 步训练指标接近不代表 OpenLong 已通过非劣验证；合并还需主人明确授权。
+
+| 项 | 来源 commit | P3-A 与 fast 配方的共同设置及代码路径 |
+|---|---|---|
+| G | `904ab64e6` | `asr.concurrent_greedy_baseline=true`；`ASRWorker._run_prompt` 并发发起 greedy/sample，各 sampled 在打分前等待同一 greedy 结果 |
+| B1 | base 已有 | `actor_rollout_ref.rollout.engine_kwargs.vllm.compilation_config.mode=3`，compile + CUDA graph |
+| B2 | base 已有 | `actor_rollout_ref.rollout.max_num_seqs=128`；`max_num_batched_tokens=155648` 固定，避免联动放大导致 compile warmup OOM |
+| C | base 已有 | `actor_rollout_ref.model.lora.merge=true`；沿用既有 merge/整模同步路径 |
+| E | base 已有 | actor `param_offload=false`、`optimizer_offload=false`；ref `param_offload=false` |
+| 验证 | base 已有 | `data.val_batch_size=512`、`trainer.test_freq=400` |
+| cleanup | `0db2dd788` | `VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES='1'`；只影响同步前后两处 `aggressive_empty_cache` 的轮数，每轮仍做 GC/empty_cache/synchronize |
+| fuse | `91fbabc02` | `VERL_FUSE_OLD_LOG_PROB_REF='1'`；`PPOTrainer._compute_old_and_ref_log_prob` → `ActorRolloutRefWorker.compute_log_prob_and_ref`，同一批数据依次进行 actor 与关闭 LoRA 的 ref forward |
+| preprocess cache | `9ad7e1a8a` | `ASR_PREPROCESS_CACHE='1'`；`ASRAgentLoop.generate_row` → `_audio_source_key`/`_shared`/`_copy_features`，共享确定性音频和同 prompt 特征，每个请求复制自己的 tensor；增强和内联音频不共享 |
+
+逐函数 AST 对照确认 `_audio_source_key`、`_shared`、`_copy_features`、`ASRWorker._concurrent_greedy`、`_greedy_fields`、`_run_agent_loop`、worker `compute_log_prob_and_ref`、trainer `_fuse_old_log_prob_and_ref` 和 `_compute_old_and_ref_log_prob` 与 P3-A 相同。手动核对 `_run_prompt` 的差异只有删除 `gen_trace.PROMPT.set`；`generate_row` 除删除 trace 外，只增加缓存关闭时不构造 key、不复制 tensor 的保护，开启后的计算与 P3-A 相同。
+
+针对 P3-A 的 `effective-config.yaml` 逐字段核对上述设置、三个字符串环境变量、三个 `*_max_token_len_per_gpu=4864` 与 `save_freq=100` 均一致。原 `remax_2611s3a_org_sc23_v2d_eurs.yaml` 与 base 字节一致。
+
+排除 fp8、MTP、`separate_async`、`colocate_async` 及 `NGramHistoryPerReqLogitsProcessor` 修复、`gc.freeze`、所有新增 trace/phase timing/checkpoint timing。`VERL_WEIGHT_SYNC_EMPTY_CACHE_GC` 也不引入，始终保留 GC，与 P3-A 未设置该变量时相同；删除 profiling 曾额外插入的同步计时边界。原有 async 路径和 ngram processor 沿用 base。
+
+实验元数据差异：fast 配方使用自己的 experiment name，继承原配方的训练总预算；P3-A 的 1367 步截断属于实验启动覆盖，复现时显式传入下方两个参数。fast 配方不带 P3-A 的 `ASR_GEN_TRACE_DIR`、`VERL_WEIGHT_SYNC_TIMING=all` 或 `disable_log_stats=false` 等剖析设置。
+
+## 使用
+
+在已同步代码、依赖和模型的既有环境中，按原提交方式选择新配方：
+
+```bash
+python plugins/phimm/submit.py \
+  --submission-id YOUR_UNIQUE_RUN_ID \
+  --config-path config/v2611_dev/earnings/prompt_ctx \
+  --config-name remax_2611s3a_org_sc23_v2d_eurs_fast
+```
+
+如需与 P3-A 保持相同 1367 步截断，在命令末尾添加 `trainer.total_training_steps=1367 asr.expected_training_steps=1367`。提交脚本把配方交给 `recipe.phimm.main_asr_remax`，`prepare_ray_env`/`run_ppo` 将配方的 `ray_kwargs.ray_init.runtime_env.env_vars` 送到 TaskRunner 和 Ray worker；三个开关已经是字符串 `'1'`，无需额外 shell export，避免 Hydra 将 `1` 解析为 int 后被 Ray 拒绝。
+
+新代码默认关闭：未设置环境变量时 cleanup 保持三轮、old/ref 分开调用、音频各请求独立处理；并发 greedy 默认 `false`。fuse 还要求 reference 是关闭 LoRA 的 actor，且不使用 rollout-correction bypass，否则回退原路径。回退整个提速组合时选择原配方；仅关闭某项环境变量时使用 `ray_kwargs.ray_init.runtime_env.env_vars.ASR_PREPROCESS_CACHE='0'` 等覆盖（shell 命令中应保护引号，例如 `"ray_kwargs.ray_init.runtime_env.env_vars.ASR_PREPROCESS_CACHE='0'"`）。
+
+## 速度与训练数值
+
+以下为报告中的测量值，不是在本 PR 中重新训练。普通步为第 2–50 步均值；Phase 2b 去掉第 25、50 步 checkpoint 保存。
+
+| 叠加项 | 每步秒数 A → B | 本项收益 `1−B/A` | 相对 49.22 s 累计收益 |
+|---|---:|---:|---:|
+| G | 49.22 → 44.49 | 9.6% | 9.6% |
+| + B1 | 44.49 → 36.93 | 17.0% | 25.0% |
+| + B2 | 36.93 → 35.13 | 4.9% | 28.6% |
+| + C | 35.13 → 31.60 | 10.0% | 35.8% |
+| + E（Phase 1 最佳） | 31.60 → 27.16 | 14.1% | 44.8% |
+| + cleanup/fuse/cache（Phase 2b） | 27.16 → 24.73 | 8.9% | 49.8% |
+
+Phase 2b 三项为一起测量，不把联合收益冒充各项独立归因。Phase 2b 的 gen 为 8.28 → 7.26 s，update_weights 为 6.31 → 5.62 s，old_log_prob + ref 为 6.12 → 5.30 s。验证批量调整收益不计入普通步表。
+
+| 前 50 步均值 | P0 基线 | Phase 1 G+B1+B2+C+E | Phase 2b 三项叠加 |
+|---|---:|---:|---:|
+| reward | −0.01166 | −0.01262 | −0.01118 |
+| actor/ppo_kl | −0.000913 | −0.001547 | −0.00175 |
+| clipfrac | 0.4890 | 0.4839 | 0.4847 |
+| training/rollout_probs_diff_mean | 0.02284 | 0.02313 | 0.0237 |
+| IS 截断（高） | 0.07926% | 0.08227% | 0.091% |
+| response 长度 | 48.0 | 48.24 | 48.1 |
+
+对应 run 分别为 `v2deff_p0_base_20261216b`、`v2deff_p1_g_b1_b2_c_e_20261217b` 和 `v2deff_p2b_uwr1_fuse_pc_20261217b`。这是训练短跑的对照，含并发调度带来的 run 间波动，不能宣称逐 token 完全一致或准确率已经无损。
+
+## 回归与 CI
+
+新增 CI `.github/workflows/asr_speedup_cpu.yml` 在目标 `boren/main_2611_dev` PR 上运行既有 agent-loop、native recipe、submit、context 和 engine-worker 测试，以及并发 greedy、缓存、fuse、cleanup 回归。fuse 测试比较输入相关的 policy/ref log-softmax 与分开调用，严格 `rtol=0, atol=0`；缓存测试覆盖九请求合并、失败重试、输出 tensor 隔离、关闭时不共享及 snr/reverb/采样范围独立处理。
+
+本地同一测试集结果：389 passed，0 skipped，耗时约 66 s，CPU torch 2.11.0 / tensordict 0.10.0 / transformers 5.3.0。未启动 GPU 训练，也未操作任何 pool 或 job。
+
+```bash
+PYTHONPATH=plugins/phimm/src:plugins/qwen35_audio/src:. .venv/bin/python -m pytest -q \
+  plugins/phimm/tests/test_agent_loop.py plugins/phimm/tests/test_concurrent_greedy.py \
+  plugins/phimm/tests/test_preprocess_cache.py plugins/phimm/tests/test_native_recipe.py \
+  plugins/phimm/tests/test_submit.py plugins/phimm/tests/test_context_prompt.py \
+  tests/workers/test_fused_log_prob_ref_on_cpu.py tests/workers/test_weight_sync_cleanup_on_cpu.py \
+  tests/workers/test_engine_workers_mini_batch_trace_on_cpu.py
+```
+
+全局 pre-commit 的既有阻塞包括五份旧文档缺少 `Last updated`、`.github/skills/ppt-master/scripts/tests/test_embed_icons.py` 缺少 license，以及既有 `tests/skills`/`tests/recipe` 目录不在允许列表。本 PR 不扩大到这些文件；本次文件的格式、类型、配置生成等检查单独运行并在 PR 记录。
+
+## 暂不纳入的通用与兼容性修复
+
+| commit | 一句话说明 |
+|---|---|
+| `31a501e2f` | fp8 refit 查找 vLLM 模块前先应用 `hf_to_vllm_mapper`，避免把 bf16 权重直接写入未正确识别的 fp8 参数 |
+| `f7bbd522a` | online block fp8 下 Gated-DeltaNet 的 `in_proj_b`/`in_proj_a` 保持 bf16，避免小 shard 的 scale 越界 |
+| `01095a62c` | 为 fp8 ignored_layers 补充去掉 `language_model.` 前缀的名称，使实际 layer prefix 能匹配 |
+| `351db475d` | 分配 CUDA IPC 权重同步 bucket 时临时关闭 expandable segments，规避受限环境中的 `pidfd_getfd` EPERM |
+| `3e3c3d875` | 为音频模型补充 MTP drafter 所需的 `image_token_index` 元数据，指向 audio placeholder |
+| `00d82a58b` | async partial-rollout 续写保留 ngram 历史；依赖 `NGramHistoryPerReqLogitsProcessor`，按范围排除 |
+
+以上修复均未 cherry-pick；是否单独提交由主人决定。

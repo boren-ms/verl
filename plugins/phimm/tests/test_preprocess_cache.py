@@ -1,12 +1,18 @@
 import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 import torch
+from test_agent_loop import agent_loop as loop_namespace  # noqa: F401
 
-agent_loop = pytest.importorskip("recipe.phimm.agentic.agent_loop")
+
+@pytest.fixture
+def agent_loop(loop_namespace):  # noqa: F811
+    return SimpleNamespace(**loop_namespace)
 
 
-def test_plain_and_selector_sources_are_keyed():
+def test_plain_and_selector_sources_are_keyed(agent_loop):
     assert agent_loop._audio_source_key({"audio_path": "/a.wav"}) is not None
     assert agent_loop._audio_source_key({"audio_path": '{"audio_path": "/a.wav", "start": 1, "end": 2}'}) is not None
     assert agent_loop._audio_source_key({"audio_path": "/a.wav"}) != agent_loop._audio_source_key(
@@ -23,11 +29,11 @@ def test_plain_and_selector_sources_are_keyed():
         {},
     ],
 )
-def test_augmented_inline_or_missing_sources_are_not_shared(row):
+def test_augmented_inline_or_missing_sources_are_not_shared(agent_loop, row):
     assert agent_loop._audio_source_key(row) is None
 
 
-def test_shared_runs_once_per_key_and_recovers_from_errors(monkeypatch):
+def test_shared_runs_once_per_key_and_recovers_from_errors(agent_loop, monkeypatch):
     monkeypatch.setenv("ASR_PREPROCESS_CACHE", "1")
     calls = []
 
@@ -58,7 +64,7 @@ def test_shared_runs_once_per_key_and_recovers_from_errors(monkeypatch):
     asyncio.run(main())
 
 
-def test_cache_is_opt_in(monkeypatch):
+def test_cache_is_opt_in(agent_loop, monkeypatch):
     monkeypatch.delenv("ASR_PREPROCESS_CACHE", raising=False)
     calls = []
 
@@ -72,3 +78,64 @@ def test_cache_is_opt_in(monkeypatch):
 
     asyncio.run(main())
     assert len(calls) == 3
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [{"snr": [5, 20]}, {"reverb": {"rir_path": "/r.wav"}}, {"atempo": [0.8, 1.2]}, {"aresample": [8000, 16000]}],
+)
+def test_random_augmentation_gets_nine_independent_draws(agent_loop, monkeypatch, settings):
+    monkeypatch.setenv("ASR_PREPROCESS_CACHE", "1")
+    row = {"audio_path": {"audio_path": "/a.wav", **settings}}
+    draws = []
+
+    async def compute():
+        draws.append(len(draws))
+        return draws[-1]
+
+    async def main():
+        key = agent_loop._audio_source_key(row)
+        assert key is None
+        return await asyncio.gather(*[agent_loop._shared(key, compute) for _ in range(9)])
+
+    assert asyncio.run(main()) == list(range(9))
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+@pytest.mark.parametrize("augmented", [False, True])
+def test_generate_row_shares_only_deterministic_inputs(agent_loop, monkeypatch, enabled, augmented):
+    monkeypatch.setenv("ASR_PREPROCESS_CACHE", "1" if enabled else "0")
+    loop = agent_loop.ASRAgentLoop()
+    loop.config = SimpleNamespace(data=SimpleNamespace(max_audio_dur=None, prompt_key="prompt", get=lambda k, d: d))
+    loop.rollout_config = SimpleNamespace(prompt_length=32)
+    loop.processor = Mock(
+        side_effect=lambda **kwargs: {
+            "input_ids": torch.tensor([[10, 11]]),
+            "input_audio_embeds": torch.ones(1, 2, 3),
+        }
+    )
+    loop.processor.chat_template = "template"
+    loop.processor.apply_chat_template.return_value = "task<audio>"
+    loop.tokenizer = SimpleNamespace(encode=lambda *args, **kwargs: [10, 11])
+    loop.server_manager = SimpleNamespace(
+        generate=AsyncMock(return_value=SimpleNamespace(token_ids=[20], log_probs=[-0.1], extra_fields={}))
+    )
+    namespace = loop.generate_row.__globals__
+    loader = Mock(side_effect=lambda *args: torch.ones(8))
+    monkeypatch.setitem(namespace, "load_audio", loader)
+    monkeypatch.setitem(namespace, "sampling_params_for_row", lambda *args, **kwargs: {})
+    source = {"audio_path": "/a.wav", "snr": [5, 20]} if augmented else "/a.wav"
+    row = {"audio_path": source, "prompt": [{"role": "user", "content": "task"}]}
+
+    async def main():
+        agent_loop._preprocess_cache.clear()
+        return await asyncio.gather(*[loop.generate_row(row, {}, validate=False) for _ in range(9)])
+
+    outputs = asyncio.run(main())
+    expected = 1 if enabled and not augmented else 9
+    assert loader.call_count == loop.processor.call_count == expected
+    assert loop.server_manager.generate.call_count == 9
+    features = [output.multi_modal_data["multi_modal_inputs"]["input_audio_embeds"] for output in outputs]
+    features[0].add_(1)
+    for feature in features[1:]:
+        torch.testing.assert_close(feature, torch.ones_like(feature))
