@@ -427,6 +427,10 @@ def audit_one(reference, suite, settings, config, metrics, current_baseline, cov
     require(candidate_refs > 0 and math.isfinite(candidate_errors) and candidate_errors >= 0,
             f"Invalid candidate corpus counts: {name}")
     key = f"val-core/{name}/p_err/mean@1"
+    if name == "coraal" and "val-aux/coraal/pooled_p_err/mean@1" in metrics["metrics"]:
+        # CORAAL p_err is the subset macro; this corpus-count proof checks the pooled WER,
+        # which runs before the macro switch logged as val-core/coraal/p_err.
+        key = "val-aux/coraal/pooled_p_err/mean@1"
     logged = metrics["metrics"].get(key)
     matches_metric = logged is not None and math.isclose(
         candidate_errors / candidate_refs, logged, rel_tol=0, abs_tol=1e-10,

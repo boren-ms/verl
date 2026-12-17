@@ -225,10 +225,11 @@ reference chosen for this comparison, and follow
 [evaluation comparison tables](references/evaluation-comparison-table.md) for
 rendering, verification and delivery, including the
 [OpenASR headline metrics](references/evaluation-comparison-table.md#openasr-headline-metrics)
-(headline EN-LB7 avg and ML-LB avg over the 11 leaderboard languages
-de/es/fr/hi/hy/it/nl/pt/ur/vi/zh with its language coverage, with the legacy EN
-9-set, LibriSpeech and OpenML averages beside them; VoxPopuli version label; relative gains
-`1 - B/A`). For an OpenLong-focused comparison, use
+(by default three main tables in open_asr_leaderboard terms: EN-LB7, ML-LB over
+the 11 leaderboard languages de/es/fr/hi/hy/it/nl/pt/ur/vi/zh with its language
+coverage, and LF = Earnings21, Earnings22 and CORAAL macro; the legacy EN 9-set,
+LibriSpeech, OpenML, OpenExt and pooled-CORAAL OpenLong averages go in an
+appendix; VoxPopuli version label; relative gains `1 - B/A`). For an OpenLong-focused comparison, use
 experiments as rows, dataset WERs as columns, then average WER and WERR versus
 the selected baseline; hide other evaluation suites in the displayed table.
 Keep measured results from stopped experiments, with their status/provenance.

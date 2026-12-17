@@ -39,7 +39,12 @@ def score_response(config, row, response, *, extra_info=None):
 
 
 def aggregate_error_rates(data_sources, extra_infos):
-    """Use sum(errors)/sum(reference units), never mean(utterance WER)."""
+    """Use sum(errors)/sum(reference units), never mean(utterance WER).
+
+    CORAAL is the exception, as in open_asr_leaderboard long-form: its p_err is the macro
+    WER (unweighted mean of the eight pooled subset WERs), and OpenLong p_err is the mean of
+    Earnings21, Earnings22 and that CORAAL macro. See aggregate_coraal_subset_rates.
+    """
     totals = defaultdict(lambda: defaultdict(float))
     prefixes = {
         "n_": "p_",
@@ -66,14 +71,21 @@ def aggregate_error_rates(data_sources, extra_infos):
                     name = output_prefix + key[len(prefix) :]
                     section = "val-core" if name.endswith(("p_err", "pb_err")) else "val-aux"
                     metrics[f"{section}/{source}/{name}/mean@1"] = value / denominator
+    if "coraal" in data_sources:
+        # The corpus-pooled CORAAL WER is kept only as a diagnostic.
+        pooled = metrics.pop("val-core/coraal/p_err/mean@1", None)
+        if pooled is not None:
+            metrics["val-aux/coraal/pooled_p_err/mean@1"] = pooled
     metrics.update(aggregate_coraal_subset_rates(data_sources, extra_infos))
     keys = (
         "val-core/earnings21/p_err/mean@1",
         "val-core/earnings22/p_err/mean@1",
-        "val-core/coraal/macro_p_err/mean@1",
+        "val-core/coraal/p_err/mean@1",
     )
     if all(key in metrics for key in keys):
-        metrics["val-core/openlong/macro_p_err/mean@1"] = sum(metrics[key] for key in keys) / len(keys)
+        openlong = sum(metrics[key] for key in keys) / len(keys)
+        metrics["val-core/openlong/p_err/mean@1"] = openlong
+        metrics["val-core/openlong/macro_p_err/mean@1"] = openlong  # alias kept for older dashboards
     return metrics
 
 
@@ -95,7 +107,12 @@ def coraal_subset(detail):
 
 
 def aggregate_coraal_subset_rates(data_sources, extra_infos):
-    """Report CORAAL subset WER and its eight-subset mean as fractions."""
+    """Report CORAAL subset WER and the CORAAL macro p_err (eight-subset mean) as fractions.
+
+    With incomplete coverage (a missing subset or a row whose id has no subset) neither
+    val-core/coraal/p_err nor its macro_p_err alias is emitted; the pooled WER stays
+    available as val-aux/coraal/pooled_p_err and is never substituted.
+    """
     metrics = {}
     subsets = defaultdict(lambda: [0, 0])
     unknown_rows = 0
@@ -115,20 +132,25 @@ def aggregate_coraal_subset_rates(data_sources, extra_infos):
                 metrics[f"val-aux/coraal_{subset}/p_err/mean@1"] = errors / references
         if unknown_rows or set(subsets) != set(CORAAL_SUBSETS) or any(refs <= 0 for _, refs in subsets.values()):
             logging.getLogger(__name__).warning(
-                "Omitting CORAAL macro WER: all eight subsets with nonempty references are required "
-                "(%d unknown rows, observed subsets: %s); pooled CORAAL WER is still available",
+                "Omitting CORAAL and OpenLong p_err: all eight subsets with nonempty references are required "
+                "(%d unknown rows, missing subsets: %s); pooled CORAAL WER is still available as "
+                "val-aux/coraal/pooled_p_err",
                 unknown_rows,
-                sorted(subsets),
+                sorted(set(CORAAL_SUBSETS) - {name for name, (_, refs) in subsets.items() if refs > 0}),
             )
         else:
-            metrics["val-core/coraal/macro_p_err/mean@1"] = sum(
-                errors / refs for errors, refs in subsets.values()
-            ) / len(CORAAL_SUBSETS)
+            macro = sum(errors / refs for errors, refs in subsets.values()) / len(CORAAL_SUBSETS)
+            metrics["val-core/coraal/p_err/mean@1"] = macro
+            metrics["val-core/coraal/macro_p_err/mean@1"] = macro  # alias kept for older dashboards
     return metrics
 
 
 def baseline_error_rates(metrics, baseline):
-    """Compare like-named pooled or macro rates to a saved baseline."""
+    """Compare like-named rates to a saved baseline.
+
+    CORAAL and OpenLong p_err are macro rates (macro_p_err is the same value), so their
+    baselines must be macro values too. For other corpora macro_p_err selects p_err.
+    """
     result = {}
     for suite, spec in (baseline or {}).get("suites", {}).items():
         metric, rates = spec["metric"], spec["rates"]
@@ -137,7 +159,7 @@ def baseline_error_rates(metrics, baseline):
         targets = []
         for source, reference in rates.items():
             result[f"val-baseline/{source}/{metric}/mean@1"] = reference
-            source_metric = "p_err" if metric == "macro_p_err" and source not in {"coraal", "openlong"} else metric
+            source_metric = "p_err" if metric == "macro_p_err" else metric
             target = metrics.get(f"val-core/{source}/{source_metric}/mean@1")
             if target is None or not isfinite(target):
                 continue

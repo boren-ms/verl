@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
-"""Build an OpenASR + OpenASR_ML + OpenExt xlsx comparison report.
+"""Build the OpenASR comparison workbook: EN-LB7, ML-LB and LF main tables plus a legacy appendix.
 
-Metrics layout (`openasr` sheet):
+Sheets: `headline` (EN-LB7 avg, ML-LB avg, LF avg, then legacy summaries), the three main
+tables `EN-LB7`, `ML-LB` and `LF` (every dataset and average; ML-LB grouped by language;
+LF lists the eight CORAAL subsets and the CORAAL macro), the legacy `appendix`, `model_info`
+and `dataset_results`. CORAAL in LF is the macro WER (mean of the eight subset WERs,
+`coraal`); the pooled CORAAL WER (`coraal_pooled`) is listed only in the appendix.
+
+Appendix layout (`appendix` sheet; named `openasr` in older workbooks):
   Row 2  : Header | Baseline | <model-label-1> | <model-label-2> | ... | WERR(s)
   Row 3  : OpenEN | A        | B               | C               | ... | A->B, A->C, ...
   Row 4-12 : OpenASR datasets (ami_clean..urgent2024)
@@ -10,8 +16,8 @@ Metrics layout (`openasr` sheet):
   Row 15-38 : ML datasets with per-language avg rows mixed in
   Row 39 : avg (ML numeric mean of available language means)
   Row 40 : OpenLong column header
-  Row 41-43 : grouped OpenLong datasets (earnings21, earnings22, coraal)
-  Row 44 : avg (OpenLong numeric dataset mean, separate from English/ML)
+  Row 41-43 : grouped OpenLong datasets (earnings21, earnings22, coraal (pooled))
+  Row 44 : avg (legacy OpenLong mean with pooled CORAAL, separate from English/ML)
   Row 45 : OpenExt column header
   Row 46-51 : expansion datasets with per-language avg rows (zh, vi)
   Row 52 : avg (OpenExt numeric mean of available language means)
@@ -21,9 +27,6 @@ Metrics layout (`openasr` sheet):
             `avg (LB)` (mean of the available language means) and `languages (LB)` (coverage)
   The English avg row averages the seven leaderboard public sets; LibriSpeech is listed only.
   Column(s) after the last model column: WERR = 1 - <model>/Baseline for each model column.
-First sheet `headline`: EN-LB7 avg and ML-LB avg (headline, leaderboard metric), then the
-legacy EN 9-set avg, LibriSpeech clean/other and legacy OpenML avg listed beside them.
-Additional sheets: `model_info` and `dataset_results`.
 """
 
 from __future__ import annotations
@@ -38,7 +41,6 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from openpyxl import Workbook, load_workbook
-
 from openpyxl.formatting.rule import ColorScaleRule
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
@@ -77,11 +79,29 @@ OPENASR_AVG_DATASETS: List[str] = [
     "urgent2024",
 ]
 
+# Legacy OpenLong rows in the appendix: CORAAL is the pooled WER over all 271 recordings.
 OPENLONG_DATASETS: List[str] = [
     "earnings21",
     "earnings22",
-    "coraal",
+    "coraal_pooled",
 ]
+
+# LF (long-form) main table, matching open_asr_leaderboard long-form (normalizer/eval_utils.py
+# longform_averages): CORAAL is the macro WER, the unweighted mean of the eight subset WERs
+# (each pooled within its subset); LF avg is the mean of Earnings21, Earnings22 and CORAAL.
+CORAAL_SUBSETS: List[str] = ["ATL", "DCA", "DCB", "DTA", "LES", "PRV", "ROC", "VLD"]
+CORAAL_SUBSET_KEYS: List[str] = [f"coraal_{subset}" for subset in CORAAL_SUBSETS]
+CORAAL_MACRO = "coraal"
+CORAAL_POOLED = "coraal_pooled"
+OPENLONG_LABELS = {"earnings21": "earnings21", "earnings22": "earnings22", CORAAL_POOLED: "coraal (pooled)"}
+ROW_LABEL_KEYS = {label: key for key, label in OPENLONG_LABELS.items()}
+LF_DATASETS: List[str] = ["earnings21", "earnings22", CORAAL_MACRO]
+LF_NOTE = (
+    "LF input: Smart VAD segments of at most 30 s (openlong_seg_verb_langhint_zip.yaml), decoded "
+    "separately, joined in seg_start order and scored against the full-recording reference. The "
+    "open_asr_leaderboard audio LLMs instead cut fixed 30 s chunks from time 0; data, references, "
+    "normalizer, kaldialign scoring, CORAAL macro and the three-set mean are the same."
+)
 
 # Ordered: list of (language_code, [datasets in that language]).
 OPENASR_ML_GROUPS: List[Tuple[str, List[str]]] = [
@@ -161,7 +181,8 @@ BASELINE_METRICS: Dict[str, float] = {
     "nl_mls": 0.0382,
     "pt_fleurs": 0.0318,
     "pt_mls": 0.0575,
-    # Grouped OpenLong; supplied coraal_avg corresponds to the coraal row.
+    # LF. The supplied coraal_avg is the CORAAL macro (mean of the 8 subsets), confirmed 2026-12-17;
+    # r2611v1 has no pooled CORAAL score.
     "earnings21": 0.0921,
     "earnings22": 0.1005,
     "coraal": 0.1302,
@@ -180,7 +201,7 @@ BASELINE_SUPPLEMENTARY_METRICS: Dict[str, float] = {
 }
 
 WER_LINE_RE = re.compile(
-    r"val-(?P<namespace>core|aux)/(?P<dataset>[a-zA-Z0-9_-]+)/(?P<metric>lb_p_err|p_err)/mean@1"
+    r"val-(?P<namespace>core|aux)/(?P<dataset>[a-zA-Z0-9_-]+)/(?P<metric>lb_p_err|macro_p_err|pooled_p_err|p_err)/mean@1"
     r"\s*[:=]\s*(?P<value>[0-9.eE+-]+)"
 )
 
@@ -218,21 +239,59 @@ def canonical_mapping(data: dict) -> dict:
 
 
 def parse_wer_lines(text: str) -> Dict[str, float]:
-    """Extract p_err, preferring core aggregates when both namespaces exist."""
+    """Extract p_err, preferring core aggregates when both namespaces exist.
+
+    CORAAL subsets come from ``val-aux/coraal_<SUBSET>/p_err``. The CORAAL macro and
+    pooled WERs are resolved by ``_resolve_coraal`` because ``val-core/coraal/p_err`` was
+    the pooled WER in runs before the macro switch and is the macro WER afterwards.
+    """
     out: Dict[str, float] = {}
     core_keys = set()
+    coraal: Dict[str, float] = {}
+    coraal_core = set()
     for m in WER_LINE_RE.finditer(text):
         try:
-            key = dataset_key(m.group("dataset"))
-            if m.group("metric") == "lb_p_err":
-                key = LB_PREFIX + key
-            if m.group("namespace") == "aux" and key in core_keys:
-                continue
-            out[key] = float(m.group("value"))
-            if m.group("namespace") == "core":
-                core_keys.add(key)
+            value = float(m.group("value"))
         except ValueError:
             continue
+        metric = m.group("metric")
+        key = dataset_key(m.group("dataset"))
+        if key == "coraal":
+            if m.group("namespace") == "core" or metric not in coraal_core:
+                coraal[metric] = value
+                if m.group("namespace") == "core":
+                    coraal_core.add(metric)
+            continue
+        if metric in ("macro_p_err", "pooled_p_err") or key == "openlong":
+            continue  # suite means are recomputed from their datasets
+        if metric == "lb_p_err":
+            key = LB_PREFIX + key
+        if m.group("namespace") == "aux" and key in core_keys:
+            continue
+        out[key] = value
+        if m.group("namespace") == "core":
+            core_keys.add(key)
+    out.update(_resolve_coraal(coraal))
+    return out
+
+
+def _resolve_coraal(raw: Dict[str, float]) -> Dict[str, float]:
+    """Map logged CORAAL p_err/macro_p_err/pooled_p_err to the macro and pooled report keys.
+
+    Runs since the macro switch log p_err = macro_p_err (macro) and pooled_p_err (pooled).
+    Earlier runs log p_err as pooled, with macro_p_err only when all eight subsets were
+    scored. A pooled value is never reported as the macro WER.
+    """
+    p_err, macro, pooled = raw.get("p_err"), raw.get("macro_p_err"), raw.get("pooled_p_err")
+    out: Dict[str, float] = {}
+    if macro is not None:
+        out[CORAAL_MACRO] = macro
+    elif p_err is not None and pooled is not None:
+        out[CORAAL_MACRO] = p_err
+    if pooled is not None:
+        out[CORAAL_POOLED] = pooled
+    elif p_err is not None and (macro is None or not math.isclose(p_err, macro, rel_tol=0, abs_tol=1e-12)):
+        out[CORAAL_POOLED] = p_err
     return out
 
 
@@ -306,9 +365,11 @@ def _load_string_mapping(path: Path) -> Dict[str, str]:
     return data
 
 
-# Headline sheet: leaderboard metrics first, legacy summaries listed beside them.
-# (label, definition, groups) where groups feed _mean_error (mean of group means).
-HEADLINE_ROWS: List[Tuple[str, str, List[List[str]]]] = [
+# Headline sheet: the three main-table averages first, legacy summaries below them.
+# (label, definition, groups) where groups feed _mean_error (mean of group means);
+# groups=None marks a section row.
+LF_GROUPS: List[List[str]] = [[ds] for ds in LF_DATASETS]
+HEADLINE_ROWS: List[Tuple[str, str, Optional[List[List[str]]]]] = [
     ("EN-LB7 avg", "Headline. Mean of the 7 open_asr_leaderboard public English sets (no LibriSpeech).",
      [[ds] for ds in OPENASR_AVG_DATASETS]),
     (
@@ -318,6 +379,14 @@ HEADLINE_ROWS: List[Tuple[str, str, List[List[str]]]] = [
         "one more dataset). Languages without data are skipped.",
         [[LB_PREFIX + ds for ds in datasets] for _, datasets in OPENML_LB_GROUPS],
     ),
+    (
+        "LF avg",
+        "Headline. Long-form: mean of earnings21, earnings22 and CORAAL macro (mean of the 8 subset WERs "
+        "ATL/DCA/DCB/DTA/LES/PRV/ROC/VLD), as open_asr_leaderboard long-form. Pooled CORAAL is never "
+        "substituted. Smart VAD segmentation (see the LF sheet note).",
+        LF_GROUPS,
+    ),
+    ("Legacy (appendix)", "Former definitions, kept for comparison with older reports.", None),
     ("EN avg (legacy, 9 sets)", "Legacy. Mean of the 7 public sets plus librispeech-clean/other.",
      [[ds] for ds in OPENASR_DATASETS]),
     ("librispeech-clean", "Legacy/extra. Listed, not part of EN-LB7.", [["librispeech-clean"]]),
@@ -329,8 +398,12 @@ HEADLINE_ROWS: List[Tuple[str, str, List[List[str]]]] = [
         "Former ML-LB definition. lb_p_err: mean of de/es/fr/hy/it/nl/pt/vi language means; zh/hi/ur excluded.",
         [[LB_PREFIX + ds for ds in datasets] for _, datasets in OPENML_LB_V1_GROUPS],
     ),
+    ("OpenExt avg (legacy)", "Legacy. Mean of the zh (CER) and vi language means (legacy scorers).",
+     [datasets for _, datasets in OPENEXT_GROUPS]),
+    ("LF avg (legacy, pooled CORAAL)", "Legacy. Mean of earnings21, earnings22 and pooled CORAAL.",
+     [[ds] for ds in OPENLONG_DATASETS]),
 ]
-HEADLINE_LB_ROWS = 2  # first rows are the leaderboard-metric headline
+HEADLINE_LB_ROWS = 3  # first rows are the leaderboard-metric headline
 
 
 def _lb_coverage(metrics: dict[str, float]) -> str:
@@ -338,26 +411,75 @@ def _lb_coverage(metrics: dict[str, float]) -> str:
     return f"{covered}/{len(OPENML_LB_GROUPS)}"
 
 
-def _write_headline_sheet(wb, columns) -> None:
-    """First sheet: EN-LB7 and ML-LB avg headlines with legacy summaries beside them."""
-    ws = wb.create_sheet("headline", 0)
+def _lf_coverage(metrics: dict[str, float]) -> str:
+    covered = sum(ds in metrics for ds in LF_DATASETS)
+    text = f"{covered}/{len(LF_DATASETS)}"
+    if CORAAL_MACRO not in metrics:
+        missing = [s for s, key in zip(CORAAL_SUBSETS, CORAAL_SUBSET_KEYS, strict=True) if key not in metrics]
+        text += " (CORAAL macro missing"
+        if len(missing) < len(CORAAL_SUBSETS):
+            text += ": no " + ", ".join(missing)
+        text += ")"
+    return text
+
+
+def coraal_macro(metrics: Dict[str, float]) -> Optional[float]:
+    """CORAAL macro WER from the eight subsets, or the supplied value; never the pooled WER.
+
+    With all eight subsets the macro is their unweighted mean, and a supplied ``coraal`` value
+    must agree with it. With missing subsets only a supplied value is used.
+    """
+    supplied = metrics.get(CORAAL_MACRO)
+    if not all(key in metrics for key in CORAAL_SUBSET_KEYS):
+        return supplied
+    value = sum(metrics[key] for key in CORAAL_SUBSET_KEYS) / len(CORAAL_SUBSET_KEYS)
+    if supplied is not None and not math.isclose(supplied, value, rel_tol=1e-9, abs_tol=1e-12):
+        raise ValueError(
+            f"coraal (CORAAL macro) {supplied} differs from the mean of its eight subsets {value}; "
+            "pass the pooled CORAAL WER as coraal_pooled"
+        )
+    return value
+
+
+def _style_werr_columns(ws, werr_cols: List[int], first_row: int, last_row: int) -> None:
+    for wc in werr_cols:
+        letter = get_column_letter(wc)
+        ws.conditional_formatting.add(f"{letter}{first_row}:{letter}{last_row}", ColorScaleRule(
+            start_type="num", start_value=-1, start_color="FFF8696B",
+            mid_type="num", mid_value=0, mid_color="FFFFFFFF",
+            end_type="num", end_value=1, end_color="FF63BE7B",
+        ))
+
+
+def _write_id_rows(ws, columns, model_cols, werr_cols, first_label: str, second_label: str) -> None:
     bold = Font(bold=True)
-    n_models = len(columns)
-    model_cols = list(range(2, 2 + n_models))
-    werr_cols = list(range(2 + n_models, 1 + 2 * n_models))
-    def_col = 1 + 2 * n_models
-    ws.cell(1, 1, "Metric").font = bold
+    ws.cell(1, 1, first_label).font = bold
+    ws.cell(2, 1, second_label).font = bold
     for i, (label, _) in enumerate(columns):
         ws.cell(1, model_cols[i], label).font = bold
         ws.cell(2, model_cols[i], chr(ord("A") + i)).font = bold
     for j, wc in enumerate(werr_cols):
         ws.cell(1, wc, "WERR").font = bold
         ws.cell(2, wc, f"A->{chr(ord('A') + 1 + j)}").font = bold
-    ws.cell(1, def_col, "Definition").font = bold
-    ws.cell(2, 1, "Headline").font = bold
+
+
+def _write_headline_sheet(wb, columns) -> None:
+    """First sheet: EN-LB7, ML-LB and LF headlines with legacy summaries below them."""
+    ws = wb.create_sheet("headline", 0)
+    n_models = len(columns)
+    model_cols = list(range(2, 2 + n_models))
+    werr_cols = list(range(2 + n_models, 1 + 2 * n_models))
+    def_col = 1 + 2 * n_models
+    _write_id_rows(ws, columns, model_cols, werr_cols, "Metric", "Headline")
+    ws.cell(1, def_col, "Definition").font = Font(bold=True)
     for k, (label, definition, groups) in enumerate(HEADLINE_ROWS):
         r = 3 + k
-        ws.cell(r, 1, label).font = Font(bold=k < HEADLINE_LB_ROWS)
+        ws.cell(r, 1, label).font = Font(bold=k < HEADLINE_LB_ROWS or groups is None)
+        ws.cell(r, def_col, definition)
+        if groups is None:
+            for c in range(1, def_col + 1):
+                ws.cell(r, c).fill = HEADER_FILL
+            continue
         for i, (_, metrics) in enumerate(columns):
             avg = _mean_error(metrics, groups)
             if avg is not None:
@@ -365,10 +487,13 @@ def _write_headline_sheet(wb, columns) -> None:
         for j, wc in enumerate(werr_cols):
             _write_average_werr(ws.cell(r, wc), groups, columns[0][1], columns[1 + j][1])
         if label == "ML-LB avg":
-            definition += (
+            ws.cell(r, def_col).value += (
                 " Languages covered: " + "; ".join(f"{name} {_lb_coverage(metrics)}" for name, metrics in columns) + "."
             )
-        ws.cell(r, def_col, definition)
+        if label == "LF avg":
+            ws.cell(r, def_col).value += (
+                " Datasets covered: " + "; ".join(f"{name} {_lf_coverage(metrics)}" for name, metrics in columns) + "."
+            )
         for c in model_cols + werr_cols:
             ws.cell(r, c).number_format = "0.00%"
             ws.cell(r, c).alignment = Alignment(horizontal="center", vertical="center")
@@ -379,18 +504,162 @@ def _write_headline_sheet(wb, columns) -> None:
     for r in range(3, 3 + HEADLINE_LB_ROWS):
         for c in [1] + model_cols + werr_cols:
             ws.cell(r, c).fill = OVERALL_AVG_FILL
-    for wc in werr_cols:
-        letter = get_column_letter(wc)
-        ws.conditional_formatting.add(f"{letter}3:{letter}{last}", ColorScaleRule(
-            start_type="num", start_value=-1, start_color="FFF8696B",
-            mid_type="num", mid_value=0, mid_color="FFFFFFFF",
-            end_type="num", end_value=1, end_color="FF63BE7B",
-        ))
-    ws.column_dimensions["A"].width = 24
+    _style_werr_columns(ws, werr_cols, 3, last)
+    ws.column_dimensions["A"].width = 30
     for c in model_cols + werr_cols:
         ws.column_dimensions[get_column_letter(c)].width = 18
     ws.column_dimensions[get_column_letter(def_col)].width = 80
     wb.active = 0
+
+
+# Main tables. Row specs (kind, label, payload):
+#   "data":  payload is a metric key; per-dataset WERR is an Excel formula.
+#   "group": payload is a list of groups (mean of group means), with numeric matched-coverage WERR;
+#            styled as a language/group mean ("total" styles an overall average).
+#   "coverage": payload is a function of a column's metrics returning a text cell.
+#   "note": label is a free-text note below the table.
+def main_table_specs() -> List[Tuple[str, str, List[tuple]]]:
+    """(sheet title, section title, row specs) for the EN-LB7, ML-LB and LF main tables."""
+    en = [("data", ds, ds) for ds in OPENASR_AVG_DATASETS]
+    en.append(("total", "avg (EN-LB7)", [[ds] for ds in OPENASR_AVG_DATASETS]))
+    en.append(("note", "WER. Mean of the 7 open_asr_leaderboard public English sets; VoxPopuli is the full "
+               "628-utterance version. LibriSpeech clean/other are in the appendix, not averaged.", None))
+    ml: List[tuple] = []
+    for lang, datasets in OPENML_LB_GROUPS:
+        keys = [LB_PREFIX + ds for ds in datasets]
+        ml.extend(("data", ds, key) for ds, key in zip(datasets, keys, strict=True))
+        ml.append(("group", f"{lang} avg", [keys]))
+    ml.append(("total", "avg (ML-LB, 11 langs)", [[LB_PREFIX + ds for ds in datasets]
+                                                  for _, datasets in OPENML_LB_GROUPS]))
+    ml.append(("coverage", "languages", _lb_coverage))
+    ml.append(("note", "lb_p_err (scorer val_openasr_ml_lb, open_asr_leaderboard@7696cace21 normalizer and "
+               "compound merge). Each language averages its datasets; the average is the mean of the 11 "
+               "language means. zh is CER; hi is monsoon_hi_in only; hy and ur have no legacy scorer.", None))
+    lf: List[tuple] = [("data", "earnings21", "earnings21"), ("data", "earnings22", "earnings22")]
+    lf.extend(("data", key, key) for key in CORAAL_SUBSET_KEYS)
+    lf.append(("group", "coraal (macro)", [[CORAAL_MACRO]]))
+    lf.append(("total", "avg (LF)", LF_GROUPS))
+    lf.append(("coverage", "datasets", _lf_coverage))
+    lf.append(("note", "WER. CORAAL (macro) is the mean of the 8 subset WERs, each pooled within its subset; "
+               "it is left blank when a subset is missing and never replaced by the pooled CORAAL WER, "
+               "which is in the appendix. avg (LF) is the mean of earnings21, earnings22 and CORAAL (macro).",
+               None))
+    lf.append(("note", LF_NOTE, None))
+    return [
+        ("EN-LB7", "EN-LB7 (WER)", en),
+        ("ML-LB", "ML-LB (lb_p_err)", ml),
+        ("LF", "LF (WER)", lf),
+    ]
+
+
+def appendix_table_specs() -> List[Tuple[str, str, List[tuple]]]:
+    """Row specs of the legacy appendix sections, for renderers (same shape as main_table_specs)."""
+    en = [("data", ds, ds) for ds in OPENASR_DATASETS]
+    en.append(("total", "avg (legacy, 9 sets)", [[ds] for ds in OPENASR_DATASETS]))
+    ml: List[tuple] = []
+    for lang, datasets in OPENASR_ML_GROUPS:
+        ml.extend(("data", ds, ds) for ds in datasets)
+        ml.append(("group", f"{lang} avg", [datasets]))
+    ml.append(("total", "avg (OpenML legacy)", [datasets for _, datasets in OPENASR_ML_GROUPS]))
+    long = [("data", OPENLONG_LABELS[ds], ds) for ds in OPENLONG_DATASETS]
+    long.append(("total", "avg (pooled CORAAL)", [[ds] for ds in OPENLONG_DATASETS]))
+    ext: List[tuple] = []
+    for lang, datasets in OPENEXT_GROUPS:
+        ext.extend(("data", ds, ds) for ds in datasets)
+        ext.append(("group", f"{lang} avg", [datasets]))
+    ext.append(("total", "avg (OpenExt)", [datasets for _, datasets in OPENEXT_GROUPS]))
+    return [
+        ("OpenEN", "OpenEN legacy, 9 sets (WER)", en),
+        ("OpenML", "OpenML legacy (p_err, val_openasr_ml)", ml),
+        ("OpenLong", "OpenLong legacy, pooled CORAAL (WER)", long),
+        ("OpenExt", "OpenExt legacy (zh CER, vi WER)", ext),
+    ]
+
+
+def _write_main_table(wb, title: str, section: str, specs: List[tuple], columns, index: int) -> None:
+    ws = wb.create_sheet(title, index)
+    n_models = len(columns)
+    model_cols = list(range(2, 2 + n_models))
+    werr_cols = list(range(2 + n_models, 1 + 2 * n_models))
+    all_cols = [1] + model_cols + werr_cols
+    _write_id_rows(ws, columns, model_cols, werr_cols, "Dataset", section)
+    bold = Font(bold=True)
+    center = Alignment(horizontal="center", vertical="center")
+    r = 3
+    last_table_row = 2
+    for kind, label, payload in specs:
+        if kind == "note":
+            r += r == last_table_row + 1  # one blank row between the table and its notes
+            ws.cell(r, 1, label)
+            r += 1
+            continue
+        ws.cell(r, 1, label)
+        if kind == "data":
+            for i, (_, metrics) in enumerate(columns):
+                if payload in metrics:
+                    ws.cell(r, model_cols[i], float(metrics[payload]))
+            for j, wc in enumerate(werr_cols):
+                _write_dataset_werr(ws, r, wc, model_cols[0], model_cols[1 + j])
+        elif kind in ("group", "total"):
+            ws.cell(r, 1).font = bold
+            for i, (_, metrics) in enumerate(columns):
+                avg = _mean_error(metrics, payload)
+                if avg is not None:
+                    ws.cell(r, model_cols[i], float(avg)).font = bold
+            for j, wc in enumerate(werr_cols):
+                _write_average_werr(ws.cell(r, wc), payload, columns[0][1], columns[1 + j][1])
+            fill = LANG_AVG_FILL if kind == "group" else OVERALL_AVG_FILL
+            for c in all_cols:
+                ws.cell(r, c).fill = fill
+        elif kind == "coverage":
+            for i, (_, metrics) in enumerate(columns):
+                ws.cell(r, model_cols[i], payload(metrics))
+        if kind != "coverage":
+            for c in model_cols + werr_cols:
+                ws.cell(r, c).number_format = "0.00%"
+        for c in model_cols + werr_cols:
+            ws.cell(r, c).alignment = center
+        last_table_row = r
+        r += 1
+    for row in (1, 2):
+        for c in all_cols:
+            ws.cell(row, c).fill = HEADER_FILL
+    _style_werr_columns(ws, werr_cols, 3, last_table_row)
+    ws.freeze_panes = "B3"
+    ws.column_dimensions["A"].width = 24
+    for c in model_cols + werr_cols:
+        ws.column_dimensions[get_column_letter(c)].width = 18
+
+
+def read_main_tables(path: Path) -> List[Tuple[str, Dict[str, float]]]:
+    """Metrics from the EN-LB7/ML-LB/LF sheets by row label (data rows and CORAAL macro)."""
+    wb = load_workbook(path, data_only=True)
+    try:
+        labels: List[str] = []
+        metrics: List[Dict[str, float]] = []
+        for title, _, specs in main_table_specs():
+            if title not in wb.sheetnames:
+                continue
+            ws = wb[title]
+            if not labels:
+                for c in range(2, ws.max_column + 1):
+                    if not (isinstance(ws.cell(2, c).value, str) and len(ws.cell(2, c).value) == 1):
+                        break
+                    labels.append(str(ws.cell(1, c).value))
+                metrics = [{} for _ in labels]
+            keys = {label: payload for kind, label, payload in specs if kind == "data"}
+            keys["coraal (macro)"] = CORAAL_MACRO
+            for r in range(3, ws.max_row + 1):
+                key = keys.get(ws.cell(r, 1).value)
+                if key is None:
+                    continue
+                for i in range(len(labels)):
+                    value = ws.cell(r, 2 + i).value
+                    if isinstance(value, (int, float)):
+                        metrics[i][key] = float(value)
+        return list(zip(labels, metrics, strict=True))
+    finally:
+        wb.close()
 
 
 def _write_metadata_sheets(wb, columns, model_info, dataset_results) -> None:
@@ -402,7 +671,7 @@ def _write_metadata_sheets(wb, columns, model_info, dataset_results) -> None:
     info_sheet.append(MODEL_INFO_HEADER)
     results_sheet.append(DATASET_RESULTS_HEADER)
     datasets = (OPENASR_DATASETS + [ds for _, group in OPENASR_ML_GROUPS for ds in group]
-                + OPENLONG_DATASETS + [ds for _, group in OPENEXT_GROUPS for ds in group] + LB_ONLY_DATASETS)
+                + LF_DATASETS + [ds for _, group in OPENEXT_GROUPS for ds in group] + LB_ONLY_DATASETS)
     for label, _ in columns:
         info = model_info.get(label, {})
         unknown = set(info) - {key for key, _ in MODEL_INFO_FIELDS}
@@ -528,6 +797,12 @@ def build_workbook(
                                    if ds not in {"urgent2024_clean", "earnings22_cleaned_aa", "eslo_telephony_fr", "accueil_ubs_fr"}}
                            for label, results in dataset_results.items()}
 
+    # LF uses the CORAAL macro; derive it from the eight subsets when they are all present.
+    columns = [
+        (label, {**metrics, CORAAL_MACRO: macro} if (macro := coraal_macro(metrics)) is not None else metrics)
+        for label, metrics in columns
+    ]
+
     labels = [label for label, _ in columns]
     if len(labels) != len(set(labels)):
         raise ValueError("Model labels must be unique to associate metadata unambiguously")
@@ -538,7 +813,7 @@ def build_workbook(
 
     wb = Workbook()
     ws = wb.active
-    ws.title = "openasr"
+    ws.title = "appendix"
 
     n_models = len(columns)  # baseline + new model(s)
     model_cols = list(range(2, 2 + n_models))  # spreadsheet columns 2..(1+n_models)
@@ -643,13 +918,13 @@ def build_workbook(
     for c in model_cols + werr_cols:
         ws.cell(row=OPENLONG_HEADER, column=c, value=ws.cell(row=3, column=c).value).font = bold
     for r, ds in enumerate(OPENLONG_DATASETS, start=OPENLONG_START):
-        ws.cell(row=r, column=1, value=ds)
+        ws.cell(row=r, column=1, value=OPENLONG_LABELS[ds])
         for i, (_, metrics) in enumerate(columns):
             if ds in metrics:
                 ws.cell(row=r, column=model_cols[i], value=float(metrics[ds]))
         for j, wc in enumerate(werr_cols):
             _write_dataset_werr(ws, r, wc, model_cols[0], model_cols[1 + j])
-    ws.cell(row=OPENLONG_AVG, column=1, value="avg").font = bold
+    ws.cell(row=OPENLONG_AVG, column=1, value="avg (pooled CORAAL)").font = bold
     for i, (_, metrics) in enumerate(columns):
         avg = _mean_error(metrics, [OPENLONG_DATASETS])
         if avg is not None:
@@ -787,6 +1062,8 @@ def build_workbook(
         ws.conditional_formatting.add(rng, rule)
 
     _write_metadata_sheets(wb, columns, model_info or {}, dataset_results or {})
+    for index, (title, section, specs) in enumerate(main_table_specs()):
+        _write_main_table(wb, title, section, specs, columns, index)
     _write_headline_sheet(wb, columns)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(out_path)
@@ -815,7 +1092,7 @@ def parse_args() -> argparse.Namespace:
 
 def read_existing_xlsx(path: Path) -> List[Tuple[str, Dict[str, float]]]:
     wb = load_workbook(path, data_only=True)
-    ws = wb["openasr"] if "openasr" in wb.sheetnames else wb.active
+    ws = next((wb[name] for name in ("appendix", "openasr") if name in wb.sheetnames), wb.active)
 
     # Discover model columns: row 3 cells with single letter values starting at B.
     model_cols: List[int] = []
@@ -845,7 +1122,12 @@ def read_existing_xlsx(path: Path) -> List[Tuple[str, Dict[str, float]]]:
     if ws.max_row > ml_avg_row + legacy_offset:
         if ws.cell(OPENLONG_HEADER + legacy_offset, 1).value != "OpenLong":
             raise ValueError(f"{path}: incompatible OpenLong section header; rebuild with the current schema.")
-        rows.extend(enumerate(OPENLONG_DATASETS, start=OPENLONG_START + legacy_offset))
+        # The pooled CORAAL row was labelled "coraal" before the LF/macro split.
+        r = OPENLONG_START + legacy_offset + OPENLONG_DATASETS.index(CORAAL_POOLED)
+        if ws.cell(r, 1).value == "coraal":
+            ws.cell(r, 1).value = OPENLONG_LABELS[CORAAL_POOLED]
+        rows.extend((r, OPENLONG_LABELS[ds]) for r, ds in
+                    enumerate(OPENLONG_DATASETS, start=OPENLONG_START + legacy_offset))
     # Older reports lack OpenExt. Locate it by header to also accept retired
     # English/OpenLong rows and redundant avg0 rows before the new section.
     ext_headers = [r for r in range(OPENLONG_AVG + legacy_offset + 1, ws.max_row + 1)
@@ -886,9 +1168,14 @@ def read_existing_xlsx(path: Path) -> List[Tuple[str, Dict[str, float]]]:
         for i, mc in enumerate(model_cols):
             v = ws.cell(row=r, column=mc).value
             if isinstance(v, (int, float)):
-                metrics_per_col[i][ds] = float(v)
+                metrics_per_col[i][ROW_LABEL_KEYS.get(ds, ds)] = float(v)
 
     wb.close()
+    # CORAAL subsets and macro live only in the LF main table.
+    main = dict(read_main_tables(path))
+    for label, metrics in zip(labels, metrics_per_col, strict=True):
+        metrics.update({key: value for key, value in main.get(label, {}).items()
+                        if key == CORAAL_MACRO or key in CORAAL_SUBSET_KEYS})
     return [(label, m) for label, m in zip(labels, metrics_per_col)]
 
 

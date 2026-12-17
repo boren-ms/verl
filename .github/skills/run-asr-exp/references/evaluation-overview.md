@@ -10,11 +10,12 @@ jobs, create timers, rerun evaluation or change evaluation scope.
 
 Use this default column order for OpenASR/OpenLong monitoring:
 
-| Experiment | Short description | OpenLong avg WER (%) ↓ | Current training step / target | OpenEN-LB7 avg WER (%) ↓ | OpenML-LB avg WER (%) ↓ | OpenEN avg, legacy 9 sets (%) ↓ | OpenML avg, legacy (%) ↓ | ES_MLS WER (%) ↓ |
+| Experiment | Short description | LF avg WER (%) ↓ | Current training step / target | EN-LB7 avg WER (%) ↓ | ML-LB avg WER (%) ↓ | OpenEN avg, legacy 9 sets (%) ↓ | OpenML avg, legacy (%) ↓ | ES_MLS WER (%) ↓ |
 | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
 
-The OpenEN-LB7 and OpenML-LB columns are the headline. The two legacy columns
-stay next to them for continuity with earlier reports; do not drop them.
+The LF, EN-LB7 and ML-LB columns are the headline (the three main tables of
+openasr-report, in open_asr_leaderboard terms). The two legacy columns stay next
+to them for continuity with earlier reports; do not drop them.
 
 Each identified experiment/checkpoint is one row. Preserve the user's experiment
 order and baseline choice; include only requested or already tracked runs.
@@ -34,12 +35,19 @@ for stopped runs and label their status.
 
 Resolve exact dataset identities and groups using the canonical definitions in
 [openasr-report](../../openasr-report/SKILL.md), including its builder's
-`canonical_mapping`, `OPENLONG_DATASETS`, `OPENASR_DATASETS`,
+`canonical_mapping`, `LF_DATASETS`, `CORAAL_SUBSETS`, `OPENASR_DATASETS`,
 `OPENASR_AVG_DATASETS`, `OPENASR_ML_GROUPS` and `OPENML_LB_GROUPS`. Never alias cleaned and uncleaned datasets by resemblance.
 Aggregate unrounded WER fractions first, multiply by 100 for display and normally
 show three decimals. Do not compute an overall mean across these suite columns.
 
-- **OpenLong:** equal mean of Earnings21, Earnings22 and CORAAL. Until the final
+- **LF (OpenLong):** equal mean of Earnings21, Earnings22 and the CORAAL macro
+  WER (mean of the eight subset WERs ATL/DCA/DCB/DTA/LES/PRV/ROC/VLD), as in the
+  open_asr_leaderboard long-form table. Validation logs it as
+  `val-core/openlong/p_err` (same value as `macro_p_err`); CORAAL is
+  `val-core/coraal/p_err`. Runs before 2026-12-17 logged the pooled CORAAL as
+  `val-core/coraal/p_err`: for them read `val-core/coraal/macro_p_err` and
+  `val-core/openlong/macro_p_err`, and never use the old pooled value as CORAAL.
+  A missing subset means no CORAAL/LF value (`Pending`), never the pooled one. Until the final
   evaluation is ready, use the latest complete audited validation cohort with all
   three datasets at the same producer step. If a newer cohort is partial, retain
   the last complete cohort and identify its step. Otherwise show `Pending`.

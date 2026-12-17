@@ -167,12 +167,12 @@ def test_baseline_compares_matching_aggregation_only(metric):
     metrics = aggregate_error_rates(["coraal"] * 8, coraal_rows())
     baseline = {"suites": {"suite": {"metric": metric, "rates": {"coraal": 0.2}}}}
     result = baseline_error_rates(metrics, baseline)
-    expected = 1 / 701 if metric == "p_err" else 1 / 8
-    assert result[f"val-core/suite/{metric}/mean@1"] == expected
-    assert result[f"val-aux/coraal/{metric}_rr/mean@1"] == 1 - expected / 0.2
-    if metric == "macro_p_err":
-        del metrics["val-core/coraal/macro_p_err/mean@1"]
-        assert "val-core/suite/macro_p_err/mean@1" not in baseline_error_rates(metrics, baseline)
+    # CORAAL p_err is the macro; macro_p_err is the same value, never the pooled 1/701.
+    assert result[f"val-core/suite/{metric}/mean@1"] == 1 / 8
+    assert result[f"val-aux/coraal/{metric}_rr/mean@1"] == 1 - (1 / 8) / 0.2
+    # Incomplete subset coverage emits no CORAAL p_err, so no suite mean is reported.
+    incomplete = aggregate_error_rates(["coraal"] * 7, {key: values[:7] for key, values in coraal_rows().items()})
+    assert "val-core/suite/" + metric + "/mean@1" not in baseline_error_rates(incomplete, baseline)
 
 
 def test_legacy_normalizer_is_kept_and_eval_scorer_is_unchanged():
@@ -217,33 +217,49 @@ def test_coraal_macro_and_subsets_preserve_pooled():
     rows["n_ref"] += [10, 10]
     rows["asr_detail"] += [None, None]
     metrics = aggregate_error_rates(["coraal"] * 8 + ["earnings21", "earnings22"], rows)
+    assert metrics["val-core/coraal/p_err/mean@1"] == 1 / 8
     assert metrics["val-core/coraal/macro_p_err/mean@1"] == 1 / 8
-    assert metrics["val-core/coraal/p_err/mean@1"] == 1 / 701
+    assert metrics["val-aux/coraal/pooled_p_err/mean@1"] == 1 / 701
     for subset, expected in zip(CORAAL_SUBSETS, [1] + [0] * 7, strict=True):
         assert metrics[f"val-aux/coraal_{subset}/p_err/mean@1"] == expected
-    assert metrics["val-core/openlong/macro_p_err/mean@1"] == pytest.approx((0.1 + 0.2 + 1 / 8) / 3)
+    openlong = (0.1 + 0.2 + 1 / 8) / 3
+    assert metrics["val-core/openlong/p_err/mean@1"] == pytest.approx(openlong)
+    assert metrics["val-core/openlong/macro_p_err/mean@1"] == metrics["val-core/openlong/p_err/mean@1"]
     assert_removed_metrics_absent(metrics)
 
 
 def assert_removed_metrics_absent(metrics):
     removed = {
-        "val-core/openlong/p_err/mean@1",
-        "val-aux/coraal/pooled_p_err/mean@1",
+        "val-aux/openlong/pooled_p_err/mean@1",
         "val-aux/openlong/pooled_coraal_p_err/mean@1",
     }
     assert not removed.intersection(metrics)
 
 
+def no_coraal_or_openlong_p_err(metrics):
+    return not {
+        "val-core/coraal/p_err/mean@1",
+        "val-core/coraal/macro_p_err/mean@1",
+        "val-core/openlong/p_err/mean@1",
+        "val-core/openlong/macro_p_err/mean@1",
+    }.intersection(metrics)
+
+
 def test_incomplete_or_unknown_coraal_only_reports_pooled(caplog):
     rows = coraal_rows()
-    metrics = aggregate_error_rates(["coraal"] * 7, {key: values[:7] for key, values in rows.items()})
-    assert "val-core/coraal/macro_p_err/mean@1" not in metrics
-    assert metrics["val-core/coraal/p_err/mean@1"] == 1 / 601
+    sources = ["coraal"] * 7 + ["earnings21", "earnings22"]
+    partial = {key: values[:7] + [None, None] for key, values in rows.items()}
+    partial["n_err"][7:], partial["n_ref"][7:] = [1, 2], [10, 10]
+    metrics = aggregate_error_rates(sources, partial)
+    assert no_coraal_or_openlong_p_err(metrics)
+    assert metrics["val-aux/coraal/pooled_p_err/mean@1"] == 1 / 601
+    assert metrics["val-aux/coraal_ATL/p_err/mean@1"] == 1
+    assert "missing subsets: ['VLD']" in caplog.text
     rows["asr_detail"][0] = json.dumps({"extra_info": {"id": "coraal_UNKNOWN_test-file"}})
     metrics = aggregate_error_rates(["coraal"] * 8, rows)
-    assert "val-core/coraal/macro_p_err/mean@1" not in metrics
-    assert metrics["val-core/coraal/p_err/mean@1"] == 1 / 701
-    assert "pooled CORAAL WER is still available" in caplog.text
+    assert no_coraal_or_openlong_p_err(metrics)
+    assert metrics["val-aux/coraal/pooled_p_err/mean@1"] == 1 / 701
+    assert "1 unknown rows" in caplog.text and "val-aux/coraal/pooled_p_err" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -267,7 +283,8 @@ def test_unrecognized_coraal_metadata_never_crashes_validation(caplog):
         ["coraal", "earnings21", "earnings22"],
         {"n_err": [1, 1, 1], "n_ref": [10, 10, 10], "asr_detail": [None, None, None]},
     )
-    assert metrics["val-core/coraal/p_err/mean@1"] == 0.1
+    assert no_coraal_or_openlong_p_err(metrics)
+    assert metrics["val-aux/coraal/pooled_p_err/mean@1"] == 0.1
     assert_removed_metrics_absent(metrics)
     assert "unknown rows" in caplog.text
 
@@ -280,6 +297,7 @@ def test_openlong_aliases_keep_separate_metrics():
     assert metrics["val-core/coraal_u2/p_err/mean@1"] == 0.2
     assert metrics["val-core/coraal_atl/p_err/mean@1"] == 0.3
     assert "val-core/openlong/p_err/mean@1" not in metrics
+    assert not [key for key in metrics if "pooled" in key or "macro" in key]
 
 
 def test_coraal_audit_checks_pooled_not_macro(tmp_path, monkeypatch):
@@ -334,11 +352,17 @@ def test_coraal_audit_checks_pooled_not_macro(tmp_path, monkeypatch):
     monkeypatch.setattr(audit, "rescore", lambda config, name, row, outputs, info: info)
     settings = {"candidate": True, "rescore_baseline": False, "candidate_root": str(tmp_path)}
     metrics = {"metrics": aggregate_error_rates(["coraal"] * 8, extras)}
+    assert metrics["metrics"]["val-core/coraal/p_err/mean@1"] == 1 / 8
     result = audit.audit_one(reference, "OpenLong", settings, {}, metrics, current)
     assert result["candidate_status"] == "AUDITED"
-    assert result["candidate"]["logged_metric_key"] == "val-core/coraal/p_err/mean@1"
+    assert result["candidate"]["logged_metric_key"] == "val-aux/coraal/pooled_p_err/mean@1"
     assert result["candidate"]["logged_value"] == 1 / 701
-    metrics["metrics"]["val-core/coraal/p_err/mean@1"] = 1 / 8
+    # Runs before the macro switch logged the pooled WER as val-core/coraal/p_err.
+    old = {"metrics": {"val-core/coraal/p_err/mean@1": 1 / 701}}
+    result = audit.audit_one(reference, "OpenLong", settings, {}, old, current)
+    assert result["candidate_status"] == "AUDITED"
+    assert result["candidate"]["logged_metric_key"] == "val-core/coraal/p_err/mean@1"
+    metrics["metrics"]["val-aux/coraal/pooled_p_err/mean@1"] = 1 / 8
     assert audit.audit_one(reference, "OpenLong", settings, {}, metrics, current)["candidate_status"] == "MISMATCH"
 
 
@@ -357,9 +381,48 @@ def test_rescore_cli_preserves_pooled_results_without_macro(monkeypatch, capsys)
     results = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [row["run"] for row in results] == ["first", "second"]
     for row in results:
-        assert row["three_corpus_mean_percent"] == {"p_err": pytest.approx(20)}
-        assert row["wer_percent"]["val-core/coraal/p_err/mean@1"] == 30
+        # Without CORAAL subset ids there is no macro, so only the pooled comparison remains.
+        assert row["three_corpus_mean_percent"] == {"pooled_coraal_p_err": pytest.approx(20)}
+        assert row["wer_percent"]["val-aux/coraal/pooled_p_err/mean@1"] == 30
+        assert "val-core/coraal/p_err/mean@1" not in row["wer_percent"]
         assert_removed_metrics_absent(row["wer_percent"])
+    rows = coraal_rows()
+    rows["n_err"] += [1, 2]
+    rows["n_ref"] += [10, 10]
+    rows["asr_detail"] += [None, None]
+    metrics = aggregate_error_rates(["coraal"] * 8 + ["earnings21", "earnings22"], rows)
+    monkeypatch.setattr(tool, "rescore", lambda *args: metrics)
+    monkeypatch.setattr(sys, "argv", ["openlong_rescore", "unused", "full"])
+    tool.main()
+    row = json.loads(capsys.readouterr().out)
+    assert row["three_corpus_mean_percent"] == {
+        "p_err": pytest.approx((0.1 + 0.2 + 1 / 8) / 3 * 100),
+        "pooled_coraal_p_err": pytest.approx((0.1 + 0.2 + 1 / 701) / 3 * 100),
+    }
+
+
+def test_ml_rescore_keeps_coraal_ids_for_saved_macro():
+    from recipe.phimm.tools.openasr_ml_rescore import rescore_line
+
+    rows = coraal_rows()
+    saved = []
+    for index, detail in enumerate(rows["asr_detail"]):
+        line = json.dumps(
+            {
+                "asr_data_source": "coraal",
+                "n_err": rows["n_err"][index],
+                "n_ref": rows["n_ref"][index],
+                "asr_detail": detail,
+                "output": "x",
+                "gts": "y",
+            }
+        )
+        source, counts, new = rescore_line(line)
+        assert (source, new) == ("coraal", None)
+        saved.append(counts)
+    metrics = aggregate_error_rates(["coraal"] * 8, {key: [row[key] for row in saved] for key in saved[0]})
+    assert metrics["val-core/coraal/p_err/mean@1"] == 1 / 8
+    assert metrics["val-aux/coraal/pooled_p_err/mean@1"] == 1 / 701
 
 
 @pytest.mark.parametrize("missing", ["earnings21", "earnings22", "coraal"])
@@ -375,14 +438,16 @@ def test_openlong_macro_requires_all_three_corpora(missing):
         {key: [values[index] for index in indices] for key, values in rows.items()},
     )
     assert "val-core/openlong/macro_p_err/mean@1" not in metrics
+    assert "val-core/openlong/p_err/mean@1" not in metrics
     assert_removed_metrics_absent(metrics)
 
 
-def test_openlong_macro_baseline_uses_matching_metric():
+@pytest.mark.parametrize("metric", ["p_err", "macro_p_err"])
+def test_openlong_macro_baseline_uses_matching_metric(metric):
     from recipe.phimm.agentic.scoring import baseline_error_rates
 
-    metrics = {"val-core/openlong/macro_p_err/mean@1": 0.1}
-    baseline = {"suites": {"suite": {"metric": "macro_p_err", "rates": {"openlong": 0.2}}}}
+    metrics = {"val-core/openlong/p_err/mean@1": 0.1, "val-core/openlong/macro_p_err/mean@1": 0.1}
+    baseline = {"suites": {"suite": {"metric": metric, "rates": {"openlong": 0.2}}}}
     result = baseline_error_rates(metrics, baseline)
-    assert result["val-aux/openlong/macro_p_err_rr/mean@1"] == 0.5
-    assert result["val-core/suite/macro_p_err/mean@1"] == 0.1
+    assert result[f"val-aux/openlong/{metric}_rr/mean@1"] == 0.5
+    assert result[f"val-core/suite/{metric}/mean@1"] == 0.1
