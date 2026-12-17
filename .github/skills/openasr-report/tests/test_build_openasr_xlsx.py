@@ -1405,3 +1405,42 @@ def test_scorer_withheld_coraal_macro_stays_missing_through_xlsx_and_html(report
     spec.loader.exec_module(render)
     page = render.render(output, "withheld")
     assert "30.00% → 15.00%" in page and "+50.00%" in page
+
+
+def test_intermediate_appendix_with_openen_block_is_rejected(report, tmp_path, monkeypatch):
+    # Unmerged PR #22 revisions (e.g. 93a68e5) wrote an "appendix" sheet that kept the OpenEN block
+    # in rows 3-13. That layout is not supported: it must fail clearly instead of misreading rows.
+    prior = tmp_path / "intermediate.xlsx"
+    columns = [("seed", {"ami_clean": 0.05, "earnings21": 0.1, "coraal_pooled": 0.12})]
+    report.build_workbook(columns, prior)
+    workbook = to_former_layout(report, prior, columns)
+    workbook["openasr"].title = "appendix"
+    workbook.save(prior)
+    workbook.close()
+    with pytest.raises(ValueError, match="unsupported intermediate layout"):
+        report.read_existing_xlsx(prior)
+    metrics = tmp_path / "metrics.json"
+    metrics.write_text(json.dumps({"earnings21": 0.09}))
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            str(SCRIPT),
+            "next",
+            "--metrics",
+            str(metrics),
+            "--extend-xlsx",
+            str(prior),
+            "--out",
+            str(tmp_path / "out.xlsx"),
+        ],
+    )
+    with pytest.raises(ValueError, match="rebuild the report"):
+        report.main()
+    # The pre-2026-12-17 "openasr" layout and the current layout still read as before.
+    former = tmp_path / "former.xlsx"
+    report.build_workbook(columns, former)
+    to_former_layout(report, former, columns).save(former)
+    current = tmp_path / "current.xlsx"
+    report.build_workbook(columns, current)
+    assert report.read_existing_xlsx(former) == report.read_existing_xlsx(current) == columns

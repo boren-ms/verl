@@ -848,7 +848,7 @@ def _write_average_werr(
 
 
 # Inputs the report no longer lists (still accepted and dropped). LibriSpeech clean/other
-# stay in the evaluation suites but were removed from the report on 2026-12-17.
+# were removed from the report and from the OpenEN evaluation suites on 2026-12-17.
 RETIRED_DATASETS = frozenset(
     {
         "urgent2024_clean",
@@ -1146,6 +1146,13 @@ def read_existing_xlsx(path: Path) -> List[Tuple[str, Dict[str, float]]]:
     ws = next((wb[name] for name in ("appendix", "openasr") if name in wb.sheetnames), wb.active)
     # Workbooks before 2026-12-17 (sheet "openasr") start with the English block in rows 3-13.
     shift = 0 if ws.title == "appendix" else LEGACY_EN_ROWS
+    if ws.title == "appendix" and ws.cell(3, 1).value == "OpenEN":
+        wb.close()
+        raise ValueError(
+            f"{path}: unsupported intermediate layout (an 'appendix' sheet that still has the OpenEN block in "
+            "rows 3-13, written only by unmerged PR #22 revisions such as 93a68e5); rebuild the report from its "
+            "original metrics with the current builder."
+        )
 
     # Discover model columns: row 3 cells with single letter values starting at B.
     model_cols: List[int] = []

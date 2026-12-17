@@ -72,7 +72,8 @@ show three decimals. Do not compute an overall mean across these suite columns.
   then replace with the audited final evaluation value. Its validation checkpoint
   can differ from the latest complete OpenLong cohort; retain both identities.
 
-The default full evaluation has 36 datasets, including Chinese/Vietnamese OpenExt
+The default full evaluation has 34 datasets (LibriSpeech was removed on
+2026-12-17), including Chinese/Vietnamese OpenExt
 and the LB-only Armenian/Urdu sets (`hy_fleurs`, `hy_mcv`, `ur_fleurs`).
 OpenExt stays in that evaluation and its full report but is omitted from this
 compact table. A narrower explicit evaluation scope stays narrower; unsupported
