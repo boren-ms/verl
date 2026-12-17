@@ -492,6 +492,11 @@ class Qwen3_5AudioForCausalLM(nn.Module, SupportsLoRA, HasInnerState, IsHybrid, 
         self.multimodal_config = multimodal_config
         self.quant_config = quant_config
         self.vllm_config = vllm_config
+        # vLLM's spec-decode proposer copies the target's multimodal placeholder id
+        # from ``config.image_token_index`` into the MTP drafter config; for this
+        # model the placeholder is the audio pad token.
+        if getattr(config, "image_token_index", None) is None:
+            config.image_token_index = AUDIO_PAD_TOKEN_ID
 
         assert get_pp_group().world_size == 1, "pipeline parallel is not supported"
 
