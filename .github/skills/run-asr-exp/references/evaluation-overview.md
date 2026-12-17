@@ -10,11 +10,13 @@ jobs, create timers, rerun evaluation or change evaluation scope.
 
 Use this default column order for OpenASR/OpenLong monitoring:
 
-| Experiment | Short description | OpenLong avg WER (%) ↓ | Current training step / target | OpenEN-LB7 avg WER (%) ↓ | OpenML-LB avg WER (%) ↓ | OpenEN avg, legacy 9 sets (%) ↓ | OpenML avg, legacy (%) ↓ | ES_MLS WER (%) ↓ |
-| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Experiment | Short description | LF avg WER (%) ↓ | Current training step / target | EN-LB7 avg WER (%) ↓ | ML-LB avg WER (%) ↓ | OpenML avg, legacy (%) ↓ | ES_MLS WER (%) ↓ |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: |
 
-The OpenEN-LB7 and OpenML-LB columns are the headline. The two legacy columns
-stay next to them for continuity with earlier reports; do not drop them.
+The LF, EN-LB7 and ML-LB columns are the headline (the three main tables of
+openasr-report, in open_asr_leaderboard terms). The legacy OpenML column stays
+next to them for continuity with earlier reports; do not drop it. The legacy
+OpenEN 9-set column (with LibriSpeech) was removed on 2026-12-17.
 
 Each identified experiment/checkpoint is one row. Preserve the user's experiment
 order and baseline choice; include only requested or already tracked runs.
@@ -34,24 +36,28 @@ for stopped runs and label their status.
 
 Resolve exact dataset identities and groups using the canonical definitions in
 [openasr-report](../../openasr-report/SKILL.md), including its builder's
-`canonical_mapping`, `OPENLONG_DATASETS`, `OPENASR_DATASETS`,
+`canonical_mapping`, `LF_DATASETS`, `CORAAL_SUBSETS`, `OPENASR_DATASETS`,
 `OPENASR_AVG_DATASETS`, `OPENASR_ML_GROUPS` and `OPENML_LB_GROUPS`. Never alias cleaned and uncleaned datasets by resemblance.
 Aggregate unrounded WER fractions first, multiply by 100 for display and normally
 show three decimals. Do not compute an overall mean across these suite columns.
 
-- **OpenLong:** equal mean of Earnings21, Earnings22 and CORAAL. Until the final
+- **LF (OpenLong):** equal mean of Earnings21, Earnings22 and the CORAAL macro
+  WER (mean of the eight subset WERs ATL/DCA/DCB/DTA/LES/PRV/ROC/VLD), as in the
+  open_asr_leaderboard long-form table. Validation logs it as
+  `val-core/openlong/macro_p_err` and the CORAAL macro as
+  `val-core/coraal/macro_p_err`; `val-core/coraal/p_err` is the pooled CORAAL
+  WER and is never used as CORAAL in LF. Without the macro (a missing subset or
+  an unknown subset id) there is no CORAAL/LF value (`Pending`), never the pooled one. Until the final
   evaluation is ready, use the latest complete audited validation cohort with all
   three datasets at the same producer step. If a newer cohort is partial, retain
   the last complete cohort and identify its step. Otherwise show `Pending`.
   Replace it with final evaluation scores only after the exact final evaluation
   succeeds and its requested coverage and producer checkpoint pass audit.
 - **OpenEN (EN-LB7):** mean of the seven open_asr_leaderboard public English
-  sets (`OPENASR_AVG_DATASETS`); LibriSpeech clean/other are not averaged.
+  sets (`OPENASR_AVG_DATASETS`); LibriSpeech is no longer evaluated or reported.
   Label the VoxPopuli version (full 628 rows vs old presegmented 631). Show `Pending`
   until the audited final evaluation is complete; do not infer it from a few
   training-validation datasets.
-- **OpenEN, legacy 9 sets:** mean of the seven EN-LB7 sets plus LibriSpeech
-  clean/other (the previous headline). Same `Pending` rule.
 - **OpenML (legacy):** equal mean of seven language means over the 17 canonical datasets.
   Compute each language mean first; do not average all 17 datasets directly.
   Keep `Pending` until the audited final evaluation is complete. This is the

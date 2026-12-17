@@ -1,6 +1,6 @@
 # 批量识别与 evaluation 打分
 
-Last updated: 12/16/2026（西雅图 PST，UTC-8）
+Last updated: 12/17/2026（西雅图 PST，UTC-8）
 
 ## 范围与入口
 
@@ -93,7 +93,7 @@ review 修复后已运行 24 项轻量测试，覆盖配置组合、parquet 标�
 
 验收 checkpoint：V4A seed V2S3A，`az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611v2-qwen9b-s3-flashenc-mtp-v1-1/15/qwen_hf/`。
 
-验收使用已有 OpenASR English 配置 `data/val_data/openasr/openen_langhit_zip.yaml` 第一项 `ls_clean`（LibriSpeech test-clean，共 2,620 行），原始顺序前 64 行、4 片×16；路由已有 `val_openasr_en`，不加 Fisher override。当前 `main_asr_eval` 和工具共用 greedy、2 replica×TP1、`max_num_seqs=1`、concurrency=2；对照入口为 `python -m recipe.phimm.main_asr_eval --config-path /root/data/batch-infer-score-20261216 --config-name baseline_config`。
+验收使用已有 OpenASR English 配置 `data/val_data/openasr/openen_langhit_zip.yaml` 第一项 `ls_clean`（LibriSpeech test-clean，共 2,620 行）（注：2026-12-17 起 `ls_clean`/`ls_other` 已从该评测 yaml 移除；`librispeech_test_clean64.yaml` 自带同一 jsonl 路径，不受影响），原始顺序前 64 行、4 片×16；路由已有 `val_openasr_en`，不加 Fisher override。当前 `main_asr_eval` 和工具共用 greedy、2 replica×TP1、`max_num_seqs=1`、concurrency=2；对照入口为 `python -m recipe.phimm.main_asr_eval --config-path /root/data/batch-infer-score-20261216 --config-name baseline_config`。
 
 先找到正确 seed 历史目录 `az://orngwus2cresco/data/boren/outputs/v2611_eval/seed_s3v2_step15_openasr_20261209/val_data_gen/ls_clean/0.jsonl`：2620 条中包含本次全部 64 个 id，但同 raw 在当前 scorer 回放出现 2 条计数漂移，历史也缺当前 `word_kw`、`keyword` 返回项，故不用旧环境结果作为严格 A；在同一专用节点新跑当前 `main_asr_eval` 作 A，完整配置与输出保留在 `baseline_config.yaml`、`evaluation/ls_clean/0.jsonl`。
 
