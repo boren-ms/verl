@@ -98,13 +98,18 @@ def percent(value):
 
 def write_pending(root, output, urgent, target, lower, upper):
     stopped = (root / "admission_deadline_reached.json").exists()
+    clock = json.loads((root / "gpu_clock.json").read_text()) if (root / "gpu_clock.json").exists() else {}
+    charged = clock.get("gpu_hours_upper_bound", clock.get("prior_gpu_hours_upper_bound", 0))
+    current_allocation = clock.get("allocation_start_unix") is not None
     resource_note = (
         "2026-12-16 23:00 PST截止时仍未获得GPU，本轮LS解码未做，后续由协调者安排。"
         "暂停证据见pool_deadline_paused.json；该文件存在才代表已经核验Paused/0pods。"
         if stopped
-        else "专用pool `seed-s3v2-enus-n1-critical` 已恢复，当前Unallocated、0pods，正常等待调度。"
-        "已安装2026-12-16 23:00 PST截止保护：届时仍未获GPU则暂停核验并交回；"
-        "已获GPU则继续原预算内解码。完成ETA取决于调度；获得资源后预计约20分钟。"
+        else "专用pool `seed-s3v2-enus-n1-critical` 当前"
+        + ("已获资源，本轮尚无完整逐句结果。" if current_allocation else "正常等待调度，0pods。")
+        + "已安装2026-12-16 23:00 PST截止保护：届时仍未获GPU则暂停核验并交回；"
+        "已获GPU则继续原预算内解码。完成ETA取决于调度、模型启动及实测解码速度；"
+        "剩余预算不足时停止并报告未完成，不延长4 GPU h上限。"
     )
     lines = [
         "# LibriSpeech URGENT 模拟，第1步阶段报告",
@@ -115,7 +120,7 @@ def write_pending(root, output, urgent, target, lower, upper):
         f"base commit：`{BASE}`；代码分支：`exp/ls-urgent-sim`，已推送实现提交`c4c49d4a`，未开PR。",
         "",
         resource_note,
-        "首次等待已保守记0.305512 GPU h，后续0pods等待不增计费；同一账本累计上限4 GPU h。"
+        f"已入账{charged:.6f} GPU h，当前分配期间的新增用量另计，0pods等待不增计费；同一账本累计上限4 GPU h。"
         "资源状态和计费以gpu_clock.json及pool状态证据为准，未操作其他pool。",
         "",
         "## 已有URGENT基准",
@@ -179,6 +184,9 @@ def write_pending(root, output, urgent, target, lower, upper):
         "",
         "归档：`az://orngwus2cresco/data/boren/data/verl/ls_urgent_sim/step1/`。",
     ]
+    recovery = root / "recovery_note.md"
+    if recovery.exists():
+        lines += ["", recovery.read_text()]
     output.write_text("\n".join(lines) + "\n")
 
 
