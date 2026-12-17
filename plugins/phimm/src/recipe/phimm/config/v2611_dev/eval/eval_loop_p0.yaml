@@ -1,0 +1,217 @@
+# @package _global_
+# Loop-transformer (research line) P0: the distill D16 P0 fixed subset and decoding
+# settings, unchanged, plus earnings21_u2. Generated from eval_distill_d16_p0.yaml.
+defaults:
+- eval_base
+- _self_
+data:
+  dataloader_num_workers: 0
+  max_audio_dur: null
+  val_data:
+  - dataset_name: jsonl
+    val_batch_size: -1
+    jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d16/p0_subset_20261217/earnings21.jsonl
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: earnings21
+      verl_format:
+        prompt_key: prompt
+        extra_keys:
+        - id
+        - language
+        - audio_path
+        - parent_audio_path
+        - seg_index
+        - n_segments
+        - seg_start
+        - seg_end
+  - dataset_name: jsonl
+    val_batch_size: -1
+    jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d16/p0_subset_20261217/earnings22.jsonl
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: earnings22
+      verl_format:
+        prompt_key: prompt
+        extra_keys:
+        - id
+        - language
+        - audio_path
+        - parent_audio_path
+        - seg_index
+        - n_segments
+        - seg_start
+        - seg_end
+  - dataset_name: jsonl
+    val_batch_size: -1
+    jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d16/p0_subset_20261217/coraal.jsonl
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: coraal
+      verl_format:
+        prompt_key: prompt
+        extra_keys:
+        - id
+        - language
+        - audio_path
+        - parent_audio_path
+        - seg_index
+        - n_segments
+        - seg_start
+        - seg_end
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d16/p0_subset_20261217/banking.jsonl
+    add_task_info:
+      style: display
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: banking
+      verl_format:
+        prompt_key: prompt
+        extra_keys:
+        - audio_path
+        - parent_audio_path
+        - entity_transcription
+        - n_segments
+        - reference_scope
+        - source_manifest
+        - reference_manifest
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d16/p0_subset_20261217/medical.jsonl
+    add_task_info:
+      style: display
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: medical
+      verl_format:
+        prompt_key: prompt
+        extra_keys:
+        - audio_path
+        - parent_audio_path
+        - entity_transcription
+        - n_segments
+        - reference_scope
+        - source_manifest
+        - reference_manifest
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d16/p0_subset_20261217/shiproom.jsonl
+    add_task_info:
+      style: display
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: shiproom
+      verl_format:
+        prompt_key: prompt
+        extra_keys:
+        - audio_path
+        - parent_audio_path
+        - entity_transcription
+        - n_segments
+        - reference_scope
+        - source_manifest
+        - reference_manifest
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d16/p0_subset_20261217/product.jsonl
+    add_task_info:
+      style: display
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: product
+      verl_format:
+        prompt_key: prompt
+        extra_keys:
+        - audio_path
+        - parent_audio_path
+        - entity_transcription
+        - n_segments
+        - reference_scope
+        - source_manifest
+        - reference_manifest
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d16/p0_subset_20261217/meetings.jsonl
+    add_task_info:
+      style: display
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: meetings
+      verl_format:
+        prompt_key: prompt
+        extra_keys:
+        - audio_path
+        - parent_audio_path
+        - entity_transcription
+        - n_segments
+        - reference_scope
+        - source_manifest
+        - reference_manifest
+  # Loop-transformer P0 adds the in-training validation set (earnings21_u2, the
+  # first entry of openasr/openlong_all_2parents_error_2609r2b_u2), copied verbatim.
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenLong_all_segments_2parents_fullref_2609r2b_step400_v1/earnings21.jsonl.gz
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: earnings21_u2
+      verl_format:
+        prompt_key: prompt
+        extra_keys: [parent_audio_path, seg_index, seg_start, seg_end, n_segments, reference_scope]
+actor_rollout_ref:
+  model:
+    path: ???
+    lora_rank: 0
+trainer:
+  nnodes: 1
+  n_gpus_per_node: 8
+  resume_mode: disable
+  logger:
+  - console
+rewards:
+  val_inhouse_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: en-us
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+reward_map:
+  banking: val_inhouse_entity
+  medical: val_inhouse_entity
+  shiproom: val_inhouse_entity
+  product: val_inhouse_entity
+  meetings: val_inhouse_entity

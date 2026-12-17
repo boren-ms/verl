@@ -34,6 +34,7 @@ from .cascade_encoder import ConformerEncoder  # noqa: F401 — force HF to copy
 from .processing_qwen3_5_audio import Qwen3_5AudioProcessor  # noqa: F401
 from .audio_embedding import AudioEmbedding
 from .flash_encoder import RotaryEmbedding
+from .loop import get_loop_config, install_loop, physical_config
 
 try:
     from transformers.models.qwen3_5.modeling_qwen3_5 import (
@@ -732,21 +733,34 @@ class Qwen3_5AudioForCausalLM(Qwen3_5CausalLMBase):
                 module.inv_freq.copy_(inv_freq)
 
     def __init__(self, config: Qwen3_5AudioConfig):
+        loop_config = get_loop_config(config)
+        # A loop checkpoint builds only its physical layers; the effective-depth
+        # config is restored below so caches and masks still span every depth.
+        built_config = physical_config(config) if loop_config else config
         if TransformersQwen3_5ForCausalLM is None:
-            super().__init__(config)
-            self.model = Qwen3_5TextModel(config)
+            super().__init__(built_config)
+            self.model = Qwen3_5TextModel(built_config)
             self.vocab_size = config.vocab_size
             self.lm_head = nn.Linear(config.hidden_size, config.vocab_size, bias=False)
+            self._install_loop(config, loop_config)
             self.post_init()
             return
 
-        super().__init__(config)
+        super().__init__(built_config)
         if isinstance(config.embd_layer, dict):
             embedding_config = {"embedding_cls": config.embd_layer["embedding_cls"], **config.embd_layer}
         else:
             embedding_config = {"embedding_cls": config.embd_layer}
         embedding_config.pop("embedding_cls", None)
         self.model.embed_tokens_extend = AudioEmbedding(config, **embedding_config)
+        self._install_loop(config, loop_config)
+
+    def _install_loop(self, config, loop_config):
+        if not loop_config:
+            return
+        install_loop(self.model, loop_config)
+        self.config = config
+        self.model.config = config
 
     def forward(self, input_ids=None, attention_mask=None, position_ids=None,
                 past_key_values=None, inputs_embeds=None, labels=None,
