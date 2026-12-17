@@ -1356,9 +1356,11 @@ def _distill_loop(agent_loop, *, teacher_forced):
 
 def test_teacher_forced_training_uses_target_without_generation(agent_loop):
     loop, row, audio, expanded_ids = _distill_loop(agent_loop, teacher_forced=True)
-    kwargs = {**row, "reward_model": {"gt_output": "pseudo"}, "asr_segments": [{}]}
+    kwargs = {**row, "reward_model": {"gt_output": "pseudo"}, "asr_segments": [{}], "global_steps": 7}
     output = asyncio.run(loop.run({}, asr_validate=False, **kwargs))
     loop.server_manager.generate.assert_not_called()
+    # Current weights version (global_steps - 1): zero staleness, span one.
+    assert output.extra_fields["min_global_steps"] == output.extra_fields["max_global_steps"] == 6
     assert output.prompt_ids == expanded_ids
     assert output.response_ids == [40, 41, 101]  # stops after <|im_end|>
     assert output.response_mask == [1, 1, 1]
@@ -1387,7 +1389,7 @@ def test_on_policy_rollout_keeps_teacher_inputs(agent_loop):
 
 def test_distillation_rejects_multi_segment_rows(agent_loop):
     loop, row, _, _ = _distill_loop(agent_loop, teacher_forced=True)
-    kwargs = {**row, "reward_model": {"gt_output": "pseudo"}, "asr_segments": [{}, {}]}
+    kwargs = {**row, "reward_model": {"gt_output": "pseudo"}, "asr_segments": [{}, {}], "global_steps": 7}
     with pytest.raises(ValueError, match="single-segment"):
         asyncio.run(loop.run({}, asr_validate=False, **kwargs))
 
