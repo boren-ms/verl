@@ -71,6 +71,7 @@ class ASRAgentLoop(AgentLoopBase):
                 sampling_params=params,
                 audio_data=[audio],
             )
+        fields = getattr(output, "extra_fields", None) or {}
         gen_trace.record(
             kind=kind,
             start=started,
@@ -81,6 +82,11 @@ class ASRAgentLoop(AgentLoopBase):
             prompt_tokens=len(inference_prompt_ids),
             response_tokens=len(output.token_ids or []),
             has_context=bool(previous_context),
+            spec_draft=fields.get("spec_num_draft_tokens"),
+            spec_accepted=fields.get("spec_num_accepted_tokens"),
+            spec_steps=fields.get("spec_num_verify_steps"),
+            stale=(fields.get("min_global_steps"), fields.get("max_global_steps")),
+            **({"response_ids": list(output.token_ids or [])} if gen_trace.keep_tokens() else {}),
         )
         if not output.token_ids:
             raise ValueError("ASR generation returned an empty response")
