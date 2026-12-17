@@ -161,7 +161,45 @@ def _resolve_expert_weight_module(module):
     return module
 
 
+def _to_vllm_param_name(model, name: str) -> str:
+    """Apply the model's HF -> vLLM name mapper, as ``model.load_weights`` will.
+
+    Multimodal wrappers (e.g. ``model.layers.*`` -> ``language_model.model.layers.*``)
+    rename checkpoint keys before loading; resolving the module without that step
+    misses every fp8 linear, so bf16 weights would be copied into fp8 params unscaled.
+    """
+    mapper = getattr(model, "hf_to_vllm_mapper", None)
+    if mapper is None:
+        return name
+    mapped = mapper._map_name(name)
+    return name if mapped is None else mapped
+
+
+def fp8_block_ignored_layers(hf_config) -> list[str]:
+    """HF-named layers to keep in bf16 for online block-fp8 rollout.
+
+    - MoE routers (``model.layers.N.mlp.gate``).
+    - Gated-DeltaNet ``in_proj_b`` / ``in_proj_a`` (Qwen3.5 / Qwen3-Next linear
+      attention). Each shard has ``linear_num_value_heads`` (< 128) outputs, so the
+      fused ``in_proj_ba`` gets a single 128-row scale block and loading the second
+      shard's scale fails (``start (1) + length (1) exceeds dimension size (1)``).
+      Both the text-only (``model.layers``) and the multimodal
+      (``model.language_model.layers``) HF prefixes are listed; vLLM maps them with
+      the model's ``hf_to_vllm_mapper`` and matches full names, so extras are inert.
+    """
+    text_config = getattr(hf_config, "text_config", None) or hf_config
+    num_layers = getattr(text_config, "num_hidden_layers", None) or getattr(hf_config, "num_hidden_layers", 0)
+    ignored = [f"model.layers.{layer}.mlp.gate" for layer in range(num_layers)]
+    for layer, kind in enumerate(getattr(text_config, "layer_types", None) or []):
+        if kind != "linear_attention":
+            continue
+        for prefix in ("model.layers", "model.language_model.layers"):
+            ignored += [f"{prefix}.{layer}.linear_attn.{proj}" for proj in ("in_proj_b", "in_proj_a")]
+    return ignored
+
+
 def get_module_from_param_name(model, name: str):
+    name = _to_vllm_param_name(model, name)
     # Split the name into parts (e.g., 'layers', '0', 'self_attn', 'q_proj', 'weight')
     # The module path is all but the last part (the parameter's own name)
     path_parts = name.split(".")
