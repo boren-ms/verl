@@ -110,6 +110,29 @@ class ASRTrainerMixin:
                 gamma,
             )
         )
+        if options.get("debug_print", False):
+            advantages = tq.kv_batch_get(
+                keys=batch.keys, partition_id=batch.partition_id, select_fields=["rm_scores", "reward_baselines"]
+            )
+            scores = advantages["rm_scores"].to_padded_tensor().sum(-1) - advantages["reward_baselines"].reshape(-1)
+            for index in is_reference.nonzero().flatten()[:4].tolist():
+                mask = padded.batch["response_mask"][index].bool()
+                log_probs = padded.batch["old_log_probs"][index][mask].float()
+                probs = log_probs.exp()
+                print(
+                    "LUFFY_ROW="
+                    + json.dumps(
+                        {
+                            "key": batch.keys[index],
+                            "advantage": float(scores[index]),
+                            "tokens": int(mask.sum()),
+                            "token_logprob_mean": float(log_probs.mean()),
+                            "token_prob_min": float(probs.min()),
+                            "shaping_weight_mean": float((probs / (probs + gamma)).mean()),
+                        }
+                    ),
+                    flush=True,
+                )
         if self.config.actor_rollout_ref.rollout.calculate_log_probs:
             # The generic debug metrics compared reference rows against their placeholder; recompute on-policy only.
             on_policy = (~is_reference & (padded.batch["response_mask"].sum(-1) > 0)).nonzero().flatten()

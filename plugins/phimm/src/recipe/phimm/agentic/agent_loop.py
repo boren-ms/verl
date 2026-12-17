@@ -425,10 +425,8 @@ class ASRWorker(AgentLoopWorkerTQBase):
         scores = await asyncio.to_thread(score_response, self.config, score_row, [response], extra_info=info)
         greedy_cleaned = get_hyp_text(agent.greedy_texts, version=self.config.data.version)
         reasons = exclusion_reasons(reference, greedy, greedy_cleaned, header_issues, scores)
-        offline = (
-            rows[0]["data_source"],
-            str((rows[0].get("extra_info") or {}).get("id")),
-        ) in self.reference_exclusions
+        row_id = str((rows[0].get("extra_info") or {}).get("id"))
+        offline = (rows[0]["data_source"], row_id) in self.reference_exclusions
         response_ids = self.tokenizer.encode(response, add_special_tokens=False)
         greedy_output = agent.greedy_outputs[0]
         # End the reference the same way the greedy response ended (stop token included or not).
@@ -463,6 +461,28 @@ class ASRWorker(AgentLoopWorkerTQBase):
             "luffy_ref_response_length": float(len(response_ids)),
             "luffy_ref_header_issues": ",".join(header_issues),
         }
+        if options.get("debug_print", False):
+            print(
+                "LUFFY_PLAN="
+                + json.dumps(
+                    {
+                        "id": row_id,
+                        "data_source": rows[0]["data_source"],
+                        "inject": inject,
+                        "offline": offline,
+                        "reasons": reasons,
+                        "too_long": too_long,
+                        "baseline": baseline,
+                        "ref_score": float(scores["score"]),
+                        "adv_raw": raw_advantage,
+                        "adv": advantage,
+                        "capped": capped,
+                        "zeroed": zeroed,
+                        "ref_tokens": len(response_ids),
+                    }
+                ),
+                flush=True,
+            )
         return {
             "session_id": n_on_policy if inject else -1,
             "n_on_policy": n_on_policy,
