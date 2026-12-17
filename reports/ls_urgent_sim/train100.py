@@ -56,6 +56,16 @@ def prepare():
     ROOT.mkdir(parents=True, exist_ok=True)
     if (ROOT / "selected.jsonl").exists():
         return
+    if bf.exists(PREFIX + "/selection.json"):
+        for name in ("selection.json", "selected.jsonl", "population.jsonl"):
+            bf.copy(PREFIX + "/" + name, str(ROOT / name), overwrite=True)
+        receipt = json.loads((ROOT / "selection.json").read_text())
+        if receipt["count"] != COUNT or receipt["sample_seed"] != SAMPLE_SEED:
+            raise ValueError("归档抽样数量或seed不同")
+        if hashlib.sha256((ROOT / "selected.jsonl").read_bytes()).hexdigest() != receipt["selected_sha256"]:
+            raise ValueError("归档清单SHA256不同")
+        print("已读取完整母体归档抽样", receipt["selected"], flush=True)
+        return
     source = ROOT / "source.tsv"
     if not source.exists():
         bf.copy(SOURCE, str(source))
@@ -175,6 +185,37 @@ def archive():
         raise ValueError("条数不符")
     if (output / "reference").exists():
         raise ValueError("本轮不得生成reference")
+    noise = {row["id"]: row for row in json.loads((output / "noise_assets.json").read_text())}
+    rir = json.loads((output / "rir_configuration.json").read_text())
+    assignments = {row["target_id"]: row["candidate_id"] for row in rir["selection"]["assignments"]}
+    plans = json.loads((output / "plan.json").read_text())
+    if {row["id"] for row in plans} != {row["id"] for row in rows}:
+        raise ValueError("逐条许可plan覆盖不全")
+    licenses = ROOT / "licenses.jsonl"
+    with licenses.open("w") as stream:
+        for plan in plans:
+            noise_asset = noise[plan["candidate_id"]]
+            rir_asset = None
+            if plan["rir_uid"] != "none":
+                candidate = assignments[plan["rir_uid"]]
+                rir_asset = {"candidate_id": candidate, **rir["assets"][candidate]}
+            stream.write(
+                json.dumps(
+                    {
+                        "id": plan["id"],
+                        "speech": {
+                            "dataset": "LibriSpeech",
+                            "license": "CC-BY-4.0",
+                            "source": "https://www.openslr.org/12/",
+                        },
+                        "noise": noise_asset,
+                        "rir_uid": plan["rir_uid"],
+                        "rir": rir_asset,
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
     digests = []
     frames = 0
     archive = ROOT / "audio.zip"
@@ -213,6 +254,7 @@ def archive():
         ROOT / "selected.jsonl",
         ROOT / "selection.json",
         ROOT / "audio_sha256.json",
+        licenses,
         *output.glob("*.json"),
     ]:
         bf.copy(str(path), PREFIX + "/" + path.name, overwrite=True)
@@ -229,6 +271,10 @@ def archive():
         manifest_back = stream.read()
     if manifest_back != manifest.read_bytes() or len(manifest_back.splitlines()) != COUNT:
         raise ValueError("manifest回读计数或SHA256不一致")
+    with bf.BlobFile(PREFIX + "/licenses.jsonl", "rb", streaming=True) as stream:
+        licenses_back = stream.read()
+    if licenses_back != licenses.read_bytes() or len(licenses_back.splitlines()) != COUNT:
+        raise ValueError("逐条许可回读计数或SHA256不同")
     with bf.BlobFile(PREFIX + "/audio.zip", "rb", streaming=True) as stream:
         readback = hashlib.file_digest(stream, "sha256").hexdigest()
     if readback != archive_digest:
@@ -251,6 +297,8 @@ def archive():
         "audio_zip_sha256": archive_digest,
         "manifest_sha256": hashlib.sha256(manifest_back).hexdigest(),
         "readback_count": COUNT,
+        "readback_license_count": COUNT,
+        "licenses_sha256": hashlib.sha256(licenses_back).hexdigest(),
         "readback_audio_zip_sha256": readback,
         "saved_reference_count": 0,
         "training_submitted": False,

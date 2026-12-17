@@ -97,6 +97,12 @@ def main():
             "未完成，不能判定一致性" if not all(rows) else "一致" if all(row["pass"] for row in rows) else "不一致"
         )
         lines += ["", f"{split}：{conclusion}。"]
+    lines += [
+        "",
+        "四项总体收益均比URGENT更负，按约定WERR门槛不一致；本轮未据此调整冻结旋钮。"
+        "LS的clean基线低于URGENT，WERR分母不同会放大相对退化；"
+        "分组表同时保留A/B的绝对WER，不能仅凭noisy WER接近就判断退化一致。",
+    ]
     for panel in ("实际生效类型", "原donor类型"):
         lines += [
             "",
@@ -190,7 +196,13 @@ def main():
         lines += ["尚未完成训练音频归档与回读核验，不能报告为已完成。"]
     lines += [
         "",
-        (DATA / "estimates.md").read_text().replace("第2步估算（未执行）", "全量训练规模估算（全量未执行）"),
+        (DATA / "estimates.md")
+        .read_text()
+        .replace("第2步估算（未执行）", "全量训练规模估算（全量未执行）")
+        .replace(
+            "本轮未渲染任何训练音频，也未提交训练。",
+            "全量训练音频未生成；新增12,800条准备状态见上节，未提交训练。",
+        ),
         "",
         "归档：`az://orngwus2cresco/data/boren/data/verl/ls_urgent_sim/step1/`；训练样本归档：`"
         + TRAIN_PREFIX
