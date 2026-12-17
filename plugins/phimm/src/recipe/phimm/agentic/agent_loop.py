@@ -18,6 +18,7 @@ from recipe.phimm.agentic.context_prompt import (
     context_source,
 )
 from recipe.phimm.agentic.details import expand_segments, validation_detail
+from recipe.phimm.agentic.distill import align_teacher_rows, teacher_forced_response_ids
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
 from recipe.phimm.agentic.segment_cf import cf_alpha, cf_beta, counterfactual_scores
@@ -88,10 +89,22 @@ def _copy_features(inputs):
     return out
 
 
+def _distillation_enabled(config):
+    distillation = getattr(config, "distillation", None)
+    return bool(distillation is not None and getattr(distillation, "enabled", False))
+
+
 @register("asr")
 class ASRAgentLoop(AgentLoopBase):
-    async def generate_row(self, row, sampling_params, *, validate, previous_context=""):
-        """Preserve the source recipe's chat template and audio processor."""
+    def _teacher_forced(self, validate):
+        return not validate and bool(getattr(self.config, "asr", {}).get("teacher_forced", False))
+
+    async def generate_row(self, row, sampling_params, *, validate, previous_context="", target=None):
+        """Preserve the source recipe's chat template and audio processor.
+
+        With ``target`` (teacher-forced KD), skip generation and use the formatted
+        target as the response, tokenized as in the ASR SFT dataset.
+        """
         cache_enabled = os.environ.get("ASR_PREPROCESS_CACHE", "0") == "1"
         source_key = _audio_source_key(row) if cache_enabled else None
         max_dur = self.config.data.max_audio_dur
@@ -131,8 +144,35 @@ class ASRAgentLoop(AgentLoopBase):
         # vLLM V1 replaces the text's <audio> marker itself, just as in the
         # source rollout's raw_prompt_ids. Keep HF-expanded IDs for training.
         inference_prompt_ids = self.tokenizer.encode(text, add_special_tokens=False)
-        params = sampling_params_for_row(self.rollout_config, sampling_params, validate=validate)
+        multi_modal_data = {"multi_modal_inputs": dict(inputs)}
+        extra_fields = {"asr_previous_context": previous_context}
+        if _distillation_enabled(self.config) and not validate:
+            # The teacher (vLLM) scores the unexpanded prompt and the raw waveform.
+            # Neither is stored: TransferQueue drops multi_modal_data, and the worker
+            # pops the inference prompt IDs after scoring.
+            multi_modal_data["audios"] = [audio]
+            extra_fields["asr_inference_prompt_ids"] = inference_prompt_ids
         metrics = {}
+        if target is not None:
+            response_ids = teacher_forced_response_ids(
+                self.tokenizer,
+                chat,
+                messages,
+                target,
+                self.config.data.get("apply_chat_template_kwargs", {}),
+            )
+            metrics["generate_sequences"] = 0.0
+            return AgentLoopOutput(
+                prompt_ids=prompt_ids,
+                response_ids=response_ids,
+                response_mask=[1] * len(response_ids),
+                response_logprobs=None,
+                multi_modal_data=multi_modal_data,
+                metrics=metrics,
+                num_turns=2,
+                extra_fields=extra_fields,
+            )
+        params = sampling_params_for_row(self.rollout_config, sampling_params, validate=validate)
         with simple_timer("generate_sequences", metrics):
             output = await self.server_manager.generate(
                 request_id=uuid4().hex,
@@ -151,10 +191,10 @@ class ASRAgentLoop(AgentLoopBase):
             response_ids=output.token_ids,
             response_mask=[1] * len(output.token_ids),
             response_logprobs=output.log_probs,
-            multi_modal_data={"multi_modal_inputs": dict(inputs)},
+            multi_modal_data=multi_modal_data,
             metrics=metrics,
             num_turns=2,
-            extra_fields={**output.extra_fields, "asr_previous_context": previous_context},
+            extra_fields={**output.extra_fields, **extra_fields},
         )
 
     async def generate_segments(self, rows, sampling_params, *, validate, training_context=None, global_steps=None):
@@ -269,13 +309,23 @@ class ASRAgentLoop(AgentLoopBase):
         resolve_greedy = kwargs.pop("asr_resolve_greedy", None)
         validate = kwargs["asr_validate"]
         rows = expand_segments(kwargs, kwargs["asr_segments"])
-        outputs, texts = await self.generate_segments(
-            rows, sampling_params, validate=validate, global_steps=kwargs.get("global_steps")
-        )
+        if self._teacher_forced(validate):
+            if len(rows) != 1:
+                raise ValueError("Teacher-forced ASR KD supports single-segment rows only")
+            target = (kwargs.get("reward_model") or {}).get("gt_output")
+            output = await self.generate_row(rows[0], sampling_params, validate=False, target=target)
+            outputs = [output]
+            texts = [self.tokenizer.decode(output.response_ids, skip_special_tokens=True)]
+        else:
+            outputs, texts = await self.generate_segments(
+                rows, sampling_params, validate=validate, global_steps=kwargs.get("global_steps")
+            )
         if resolve_greedy is not None:
             # Concurrent ReMax: the greedy baseline decoded alongside these samples;
             # wait for it only now, before scoring reads its extra_info.
             kwargs.update(await resolve_greedy())
+        if _distillation_enabled(self.config) and not validate and len(outputs) != 1:
+            raise ValueError("ASR distillation scores one teacher sequence per row; use single-segment rows")
         output = outputs[0]
         if validate:
             info = copy.deepcopy(rows[0].get("extra_info") or {})
@@ -372,6 +422,42 @@ class ASRAgentLoop(AgentLoopBase):
 class ASRWorker(AgentLoopWorkerTQBase):
     def _compute_multi_modal_inputs(self, output, input_ids):
         return (output.multi_modal_data or {}).get("multi_modal_inputs")
+
+    async def _compute_teacher_logprobs(self, output, prompt_ids, response_ids, validate, sample_kwargs=None):
+        """Score the student's response with the teacher on vLLM's audio prompt.
+
+        The base implementation sends the HF-expanded prompt IDs without audio.
+        Here the teacher receives the unexpanded inference prompt and waveform, and
+        its rows are realigned to the student's expanded sequence by response position.
+        """
+        inference_prompt_ids = output.extra_fields.pop("asr_inference_prompt_ids", None)
+        if not self.distillation_enabled or validate:
+            return
+        from verl.experimental.teacher_loop.teacher_manager import _get_teacher_sampling_params
+
+        if inference_prompt_ids is None:
+            raise ValueError("ASR distillation requires the rollout's inference prompt IDs")
+        audios = (output.multi_modal_data or {}).get("audios")
+        if not audios:
+            raise ValueError("ASR distillation requires the rollout waveform for the teacher")
+        manager = self.teacher_server_manager
+        teacher_key = manager._resolve_teacher_key(None)
+        teacher_output = await manager.teacher_client[teacher_key].generate(
+            request_id=uuid4().hex,
+            prompt_ids=list(inference_prompt_ids) + list(response_ids),
+            sampling_params=_get_teacher_sampling_params(
+                manager.teacher_model_configs[teacher_key], manager.distillation_loss_config
+            ),
+            audio_data=audios,
+        )
+        teacher_ids, teacher_logprobs = align_teacher_rows(
+            torch.tensor(teacher_output.extra_fields["prompt_ids"], dtype=torch.int32),
+            torch.tensor(teacher_output.extra_fields["prompt_logprobs"], dtype=torch.float32),
+            student_prompt_len=len(prompt_ids),
+            response_len=len(response_ids),
+        )
+        output.extra_fields["teacher_ids"] = teacher_ids
+        output.extra_fields["teacher_logprobs"] = teacher_logprobs
 
     def make_agent(self):
         return ASRAgentLoop(

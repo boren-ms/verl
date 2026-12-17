@@ -847,6 +847,7 @@ distillation:
     topk: 32
     use_task_rewards: true
     distillation_loss_coef: 1.0
+    ce_loss_coef: 0.0
     loss_max_clamp: null
     log_prob_min_clamp: null
     use_policy_gradient: false
