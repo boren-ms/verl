@@ -25,7 +25,6 @@ from recipe.phimm.agentic.scoring import score_response
 from recipe.phimm.agentic.segment_cf import cf_alpha, cf_beta, counterfactual_scores
 from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
-from verl.audio_source import AUDIO_AUGMENT_FIELDS, parse_audio_spec
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutput, DictConfigWrap, register
 from verl.trainer.ppo.v1.agent_loop_tq import AgentLoopManagerTQ, AgentLoopWorkerTQBase
 from verl.utils.profiler import simple_timer
@@ -37,21 +36,17 @@ _preprocess_cache: "OrderedDict[tuple, asyncio.Task]" = OrderedDict()
 def _audio_source_key(row):
     """Hashable identity of a row's audio when loading it is deterministic, else None.
 
-    Inline audio is not keyed, and neither is any source carrying augmentation settings: those
-    resample random settings / noise seeds on every load, so each request must keep its own draw.
+    Only plain path strings are keyed. Inline audio is not, and neither is any JSON / dict audio
+    spec at any nesting level: the loader resolves specs recursively (a spec's ``audio_path`` may
+    itself be a spec), and augmentation settings (snr, reverb, sampled ranges, ...) draw new
+    random values on every load, so each request must keep its own draw.
     """
     if row.get("audio") is not None or row.get("sr") is not None:
         return None
     source = row.get("audio_path") or row.get("audio_file") or row.get("audio_chunk")
-    if not isinstance(source, str | dict) or not source:
+    if not isinstance(source, str) or not source or "{" in source:
         return None
-    try:
-        spec = parse_audio_spec(source)
-    except ValueError:
-        return None
-    if spec is not None and spec.keys() & AUDIO_AUGMENT_FIELDS:
-        return None
-    return json.dumps(source, sort_keys=True, default=str)
+    return source
 
 
 async def _shared(key, compute):

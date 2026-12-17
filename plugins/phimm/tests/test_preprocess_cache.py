@@ -6,9 +6,9 @@ import torch
 agent_loop = pytest.importorskip("recipe.phimm.agentic.agent_loop")
 
 
-def test_plain_and_selector_sources_are_keyed():
+def test_plain_sources_are_keyed():
     assert agent_loop._audio_source_key({"audio_path": "/a.wav"}) is not None
-    assert agent_loop._audio_source_key({"audio_path": '{"audio_path": "/a.wav", "start": 1, "end": 2}'}) is not None
+    assert agent_loop._audio_source_key({"audio_path": "/a.wav;/b.wav#0%:50%"}) is not None
     assert agent_loop._audio_source_key({"audio_path": "/a.wav"}) != agent_loop._audio_source_key(
         {"audio_path": "/b.wav"}
     )
@@ -18,6 +18,11 @@ def test_plain_and_selector_sources_are_keyed():
     "row",
     [
         {"audio_path": '{"audio_path": "/a.wav", "snr": [5, 20]}'},
+        # nested: the outer spec has no augmentation, the inner one does
+        {"audio_path": '{"audio_path": "{\\"audio_path\\": \\"/a.wav\\", \\"snr\\": [5, 20]}", "start": 1}'},
+        {"audio_path": {"audio_path": '{"audio_path": "/a.wav", "reverb": {"rir_path": "/r.wav"}}'}},
+        # any spec is conservatively not shared, even a pure time selection
+        {"audio_path": '{"audio_path": "/a.wav", "start": 1, "end": 2}'},
         {"audio_path": {"audio_path": "/a.wav", "reverb": {"rir_path": "/r.wav"}}},
         {"audio": [0.0, 0.1], "sr": 16000},
         {},
