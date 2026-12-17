@@ -1,0 +1,13 @@
+# @package _global_
+# P1-CE control: identical data, steps, tokens and pipeline (teacher still scores,
+# for KL diagnostics only); the KD term has coefficient 0, so the loss is CE only.
+defaults:
+  - p1_base@_global_
+  - _self_
+
+distillation:
+  distillation_loss:
+    distillation_loss_coef: 0.0
+
+trainer:
+  experiment_name: distill_d16_p1_ce

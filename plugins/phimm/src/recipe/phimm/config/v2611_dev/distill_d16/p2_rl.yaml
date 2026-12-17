@@ -1,0 +1,20 @@
+# @package _global_
+# P2-RL control: the loop-transformer earnings baseline RL recipe (ReMax, WER
+# reward, earnings org + quartr org, batch 64, n = 8) from the P1-KD endpoint.
+defaults:
+  - /v2611_dev/earnings/prompt_ctx/remax_2611s3a_org_sc23_v2d_eurs_earnings_baseline@_global_
+  - _self_
+
+actor_rollout_ref:
+  model:
+    # Merged HF export of the P1-KD endpoint.
+    path: ???
+
+asr:
+  expected_training_steps: ${trainer.total_training_steps}
+
+trainer:
+  experiment_name: distill_d16_p2_rl
+  # Set to match P2-OPD GPU hours (measured per-step cost).
+  total_training_steps: ???
+  resume_mode: auto
