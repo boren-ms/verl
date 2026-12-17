@@ -207,10 +207,16 @@ def distillation_ppo_loss(
     # Called as final policy loss
     distillation_loss_config = distillation_config.distillation_loss
     distill_loss, distill_metrics = distillation_loss(config, distillation_config, model_output, data)
+    use_ce_loss = distillation_loss_config.ce_loss_coef > 0
     if not distillation_loss_config.use_task_rewards and not distillation_loss_config.use_policy_gradient:
         # no need to compute policy loss
         policy_loss = 0.0
         policy_metrics = {}
+        if use_ce_loss:
+            # Offline (teacher-forced) KD: add supervised CE on the response tokens.
+            ce_loss = supervised_ce_loss(config, model_output, data)
+            policy_loss = ce_loss * distillation_loss_config.ce_loss_coef
+            policy_metrics["distillation/ce_loss"] = Metric(value=ce_loss, aggregation=AggregationType.SUM)
     else:
         policy_loss, policy_metrics = ppo_loss(config, model_output, data, dp_group)
         if not distillation_loss_config.use_task_rewards:
@@ -219,12 +225,32 @@ def distillation_ppo_loss(
     # Combine distillation with policy loss
     policy_metrics.update(distill_metrics)
     distillation_loss_coef = (
-        distillation_loss_config.distillation_loss_coef if distillation_loss_config.use_task_rewards else 1.0
+        distillation_loss_config.distillation_loss_coef
+        if distillation_loss_config.use_task_rewards or use_ce_loss
+        else 1.0
     )
     policy_loss += distill_loss * distillation_loss_coef
     policy_metrics["distillation/loss"] = Metric(value=distill_loss, aggregation=AggregationType.SUM)
 
     return policy_loss, policy_metrics
+
+
+def supervised_ce_loss(config: ActorConfig, model_output: dict, data: TensorDict) -> torch.Tensor:
+    """Next-token cross-entropy on response tokens, aggregated like the distillation loss.
+
+    Must be called after ``distillation_loss`` has populated ``config.global_batch_info``.
+    """
+    log_prob = no_padding_2_padding(model_output["log_probs"], data)
+    response_mask = data["response_mask"]
+    if response_mask.is_nested:
+        response_mask = response_mask.to_padded_tensor(False)
+    assert log_prob.shape == response_mask.shape, f"{log_prob.shape=} != {response_mask.shape=}"
+    return agg_loss(
+        loss_mat=-log_prob,
+        loss_mask=response_mask,
+        loss_agg_mode=config.loss_agg_mode,
+        **config.global_batch_info,
+    )
 
 
 def distillation_loss(

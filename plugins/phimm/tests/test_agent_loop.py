@@ -1319,3 +1319,122 @@ def test_random_merge_audio_list_enters_context_decode_in_order(multi_turn_loop,
     assert sample["reward_model"]["ground_truth"] == " ".join(
         "reference a" if path == "a.wav" else "reference b" for path in sample["audio_path"]
     )
+
+
+def _distill_loop(agent_loop, *, teacher_forced):
+    audio = (object(), 16000)
+    expanded_ids = [10, 248076, 248076, 248076, 11]
+    processor = Mock(return_value={"input_ids": torch.tensor([expanded_ids]), "feat": torch.ones(1, 2)})
+    processor.chat_template = "template"
+    processor.apply_chat_template.side_effect = lambda messages, add_generation_prompt, **kwargs: (
+        "task<audio>" if add_generation_prompt else "task<audio>" + messages[-1]["content"] + "<|im_end|>\n"
+    )
+    tokenizer = Mock()
+    tokenizer.eos_token_id = 101
+    tokenizer.encode.side_effect = lambda text, **kwargs: ([10, 99, 11] if text == "task<audio>" else [40, 41, 101, 7])
+    tokenizer.decode.return_value = "hyp"
+    server = SimpleNamespace(
+        generate=AsyncMock(return_value=SimpleNamespace(token_ids=[20, 21], log_probs=[-0.1, -0.2], extra_fields={}))
+    )
+    loop = agent_loop["ASRAgentLoop"]()
+    loop.config = OmegaConf.create(
+        {
+            "data": {"max_audio_dur": None, "prompt_key": "prompt", "version": 2609},
+            "asr": {"teacher_forced": teacher_forced},
+            "distillation": {"enabled": True},
+        }
+    )
+    loop.rollout_config = SimpleNamespace(prompt_length=1024)
+    loop.processor, loop.tokenizer, loop.server_manager = processor, tokenizer, server
+    namespace = loop.generate_row.__globals__
+    namespace["load_audio"] = Mock(return_value=audio)
+    namespace["sampling_params_for_row"] = Mock(return_value={"max_tokens": 768})
+    namespace["score_response"] = Mock(return_value={"score": -0.1, "n_err": 1, "n_ref": 10})
+    row = {"data_source": "earnings_org", "prompt": ["task"], "extra_info": {}}
+    return loop, row, audio, expanded_ids
+
+
+def test_teacher_forced_training_uses_target_without_generation(agent_loop):
+    loop, row, audio, expanded_ids = _distill_loop(agent_loop, teacher_forced=True)
+    kwargs = {**row, "reward_model": {"gt_output": "pseudo"}, "asr_segments": [{}]}
+    output = asyncio.run(loop.run({}, asr_validate=False, **kwargs))
+    loop.server_manager.generate.assert_not_called()
+    assert output.prompt_ids == expanded_ids
+    assert output.response_ids == [40, 41, 101]  # stops after <|im_end|>
+    assert output.response_mask == [1, 1, 1]
+    assert output.response_logprobs is None
+    assert output.multi_modal_data["audios"][0] is audio
+    assert output.extra_fields["asr_inference_prompt_ids"] == [10, 99, 11]
+    assert output.reward_score == -0.1
+
+
+def test_teacher_forced_validation_still_generates(agent_loop):
+    loop, row, _, _ = _distill_loop(agent_loop, teacher_forced=True)
+    kwargs = {**row, "reward_model": {"gt_output": "pseudo"}, "asr_segments": [{}]}
+    output = asyncio.run(loop.run({}, asr_validate=True, **kwargs))
+    loop.server_manager.generate.assert_called_once()
+    assert "audios" not in output.multi_modal_data
+    assert "asr_inference_prompt_ids" not in output.extra_fields
+
+
+def test_on_policy_rollout_keeps_teacher_inputs(agent_loop):
+    loop, row, audio, _ = _distill_loop(agent_loop, teacher_forced=False)
+    output = asyncio.run(loop.generate_row(row, {}, validate=False))
+    assert output.response_ids == [20, 21]
+    assert output.multi_modal_data["audios"][0] is audio
+    assert output.extra_fields["asr_inference_prompt_ids"] == [10, 99, 11]
+
+
+def test_distillation_rejects_multi_segment_rows(agent_loop):
+    loop, row, _, _ = _distill_loop(agent_loop, teacher_forced=True)
+    kwargs = {**row, "reward_model": {"gt_output": "pseudo"}, "asr_segments": [{}, {}]}
+    with pytest.raises(ValueError, match="single-segment"):
+        asyncio.run(loop.run({}, asr_validate=False, **kwargs))
+
+
+@pytest.mark.parametrize("validate", [False, True])
+def test_teacher_scores_inference_prompt_with_audio_and_realigns(agent_loop, validate):
+    worker = agent_loop["ASRWorker"]()
+    worker.distillation_enabled = True
+    k = 2
+    inference_ids, expanded_len, response = [10, 99, 11], 5, [40, 41, 101]
+    teacher_len = len(inference_ids) + len(response)
+    teacher_rows = [[100 + 10 * r + c for c in range(k)] for r in range(teacher_len)]
+    client = SimpleNamespace(
+        generate=AsyncMock(
+            return_value=SimpleNamespace(
+                extra_fields={
+                    "prompt_ids": teacher_rows,
+                    "prompt_logprobs": [[-float(v) / 1000 for v in row] for row in teacher_rows],
+                }
+            )
+        )
+    )
+    teacher_config = SimpleNamespace(inference=SimpleNamespace(temperature=1.0))
+    loss_config = SimpleNamespace(topk=k, loss_settings=SimpleNamespace(use_topk=True))
+    worker.teacher_server_manager = SimpleNamespace(
+        _resolve_teacher_key=lambda key: "default",
+        teacher_client={"default": client},
+        teacher_model_configs={"default": teacher_config},
+        distillation_loss_config=loss_config,
+    )
+    audio = (object(), 16000)
+    output = SimpleNamespace(
+        multi_modal_data={"audios": [audio]},
+        extra_fields={"asr_inference_prompt_ids": inference_ids},
+    )
+    asyncio.run(worker._compute_teacher_logprobs(output, list(range(expanded_len)), response, validate=validate))
+    assert "asr_inference_prompt_ids" not in output.extra_fields
+    if validate:
+        client.generate.assert_not_called()
+        assert "teacher_ids" not in output.extra_fields
+        return
+    request = client.generate.call_args.kwargs
+    assert request["prompt_ids"] == inference_ids + response
+    assert request["audio_data"][0] is audio
+    assert request["sampling_params"] == {"max_tokens": 1, "temperature": 1.0, "prompt_logprobs": k}
+    ids = output.extra_fields["teacher_ids"]
+    assert ids.shape == (expanded_len + len(response), k)
+    for j in range(len(response)):
+        assert ids[expanded_len - 1 + j].tolist() == teacher_rows[len(inference_ids) - 1 + j]
+    assert output.extra_fields["teacher_logprobs"].dtype == torch.float32
