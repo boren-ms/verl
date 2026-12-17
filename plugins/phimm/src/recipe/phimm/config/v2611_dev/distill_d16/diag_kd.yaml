@@ -1,0 +1,44 @@
+# @package _global_
+# Initialization recovery diagnostic before P1 (owner decision 12-17 PST): train each
+# candidate D16 init for 200 steps with the P1-KD loss on the teacher pseudo-labels,
+# validating at steps 100 and 200 on the P0 fixed subset with P0's decoding settings
+# (no context, greedy, same scorers). No checkpoints are kept.
+defaults:
+  - p1_base@_global_
+  - /data/val_data/distill_d16/p0_subset@_p0_subset_val
+  - _self_
+
+data:
+  val_data: ${_p0_subset_val}
+
+asr:
+  context_aware:
+    enable: false
+    validation_source: null
+  expected_training_steps: ${trainer.total_training_steps}
+
+rewards:
+  val_inhouse_entity:
+    path: recipe/phimm/reward/asr_inhouse_measure.py
+    name: eval_score
+    reward_kwargs:
+      locale: en-us
+      compute_eer: true
+      strict_eer: true
+      eer_reference: display
+      eer_mode: nondisfluency
+
+reward_map:
+  banking: val_inhouse_entity
+  medical: val_inhouse_entity
+  shiproom: val_inhouse_entity
+  product: val_inhouse_entity
+  meetings: val_inhouse_entity
+
+trainer:
+  total_epochs: 1
+  total_training_steps: 200
+  test_freq: 100
+  save_freq: -1
+  val_before_train: false
+  resume_mode: disable
