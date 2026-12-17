@@ -491,8 +491,13 @@ class Qwen3_5AudioForCausalLM(nn.Module, SupportsLoRA, HasInnerState, IsHybrid, 
         self.quant_config = quant_config
         self.vllm_config = vllm_config
         # The language model below is built with an empty prefix; make the
-        # (HF->vLLM mapped) ignored layers match those prefixes too.
-        if quant_config is not None and getattr(quant_config, "ignored_layers", None):
+        # (HF->vLLM mapped) fp8 ignored layers match those prefixes too.
+        # Other quantizers (e.g. online INT8 MoE) retain their own ignore semantics.
+        if (
+            quant_config is not None
+            and quant_config.get_name() == "fp8"
+            and getattr(quant_config, "ignored_layers", None)
+        ):
             quant_config.ignored_layers = language_model_ignored_layers(quant_config.ignored_layers)
 
         assert get_pp_group().world_size == 1, "pipeline parallel is not supported"
