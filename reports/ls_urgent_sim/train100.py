@@ -8,11 +8,12 @@ import subprocess
 import sys
 import time
 import zipfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import blobfile as bf
 import soundfile as sf
+from blobfile import _azure, _ops
 
 POPULATION = {"train-clean-100": 28539, "train-clean-360": 104014, "train-other-500": 148688}
 SAMPLE_SEED = 20261217
@@ -81,12 +82,47 @@ def prepare():
                 "ls_split": split,
             }
         )
+    tsv_population = dict(Counter(row["ls_split"] for row in rows))
+    known = {row["id"]: row for row in rows}
+    inventory = ROOT / "population.jsonl"
+    if not inventory.exists():
+        with inventory.open("w") as stream:
+            for split in POPULATION:
+                prefix = "az://orngwus2cresco/data/boren/data/LibriSpeech/" + split + "/"
+                n = 0
+                # 平铺Azure前缀分页，避免递归glob逐目录请求造成大量小请求。
+                for entry in _azure.list_blobs(_ops.default_context._conf, prefix):
+                    if not entry.path.endswith(".flac"):
+                        continue
+                    identifier = Path(entry.path).stem
+                    row = known.get(identifier) or {
+                        "id": identifier,
+                        "audio_path": entry.path,
+                        "sampling_rate": 16000,
+                        "ls_split": split,
+                    }
+                    stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+                    n += 1
+                print("完整FLAC目录", split, n, flush=True)
+    rows = [json.loads(line) for line in inventory.read_text().splitlines()]
     selected = select_rows(rows, COUNT, SAMPLE_SEED, POPULATION)
+    supplemented = []
+    for row in selected:
+        if "text" not in row:
+            identifier = row["id"]
+            transcript = row["audio_path"].rsplit("/", 1)[0] + "/" + "-".join(identifier.split("-")[:2]) + ".trans.txt"
+            with bf.BlobFile(transcript, "r") as stream:
+                texts = dict(line.rstrip().split(" ", 1) for line in stream if line.strip())
+            row["text"] = texts[identifier]
+            supplemented.append(identifier)
     (ROOT / "selected.jsonl").write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in selected))
     receipt = {
         "source": SOURCE,
         "source_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
         "population": POPULATION,
+        "tsv_population": tsv_population,
+        "population_inventory_sha256": hashlib.sha256(inventory.read_bytes()).hexdigest(),
+        "supplemented_selected_transcripts": supplemented,
         "population_total": sum(POPULATION.values()),
         "selected": quotas(COUNT, POPULATION),
         "sample_seed": SAMPLE_SEED,
@@ -97,7 +133,7 @@ def prepare():
     }
     (ROOT / "selection.json").write_text(json.dumps(receipt, ensure_ascii=False, indent=2))
     print(json.dumps(receipt, ensure_ascii=False), flush=True)
-    for name in ("selected.jsonl", "selection.json"):
+    for name in ("selected.jsonl", "selection.json", "population.jsonl"):
         bf.copy(str(ROOT / name), PREFIX + "/" + name, overwrite=True)
 
 
