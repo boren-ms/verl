@@ -69,6 +69,8 @@ from vllm.multimodal.processing import (
 from vllm.sequence import IntermediateTensors
 from vllm.utils.tensor_schema import TensorSchema, TensorShape
 
+from .quant import language_model_ignored_layers
+
 
 class AudioEmbedding(_AudioEmbeddingBase):
     """AudioEmbedding without the vision projection layer.
@@ -497,6 +499,10 @@ class Qwen3_5AudioForCausalLM(nn.Module, SupportsLoRA, HasInnerState, IsHybrid, 
         # model the placeholder is the audio pad token.
         if getattr(config, "image_token_index", None) is None:
             config.image_token_index = AUDIO_PAD_TOKEN_ID
+        # The language model below is built with an empty prefix; make the
+        # (HF->vLLM mapped) ignored layers match those prefixes too.
+        if quant_config is not None and getattr(quant_config, "ignored_layers", None):
+            quant_config.ignored_layers = language_model_ignored_layers(quant_config.ignored_layers)
 
         assert get_pp_group().world_size == 1, "pipeline parallel is not supported"
 
