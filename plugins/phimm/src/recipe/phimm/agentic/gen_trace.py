@@ -1,6 +1,6 @@
 """Profiling only: per-request vLLM generation trace, enabled by ASR_GEN_TRACE_DIR.
 
-Set ASR_GEN_TRACE_TOKENS=1 to also keep response token ids (repetition audits).
+Set ASR_GEN_TRACE_TOKENS (any non-empty value) to also keep response token ids (repetition audits).
 
 Context variables live here, not in the Ray actor module, so that actor classes
 stay serializable (ContextVar objects cannot be pickled by value).
@@ -28,4 +28,4 @@ def record(**fields):
 
 
 def keep_tokens() -> bool:
-    return os.environ.get("ASR_GEN_TRACE_TOKENS") == "1"
+    return bool(os.environ.get("ASR_GEN_TRACE_TOKENS"))
