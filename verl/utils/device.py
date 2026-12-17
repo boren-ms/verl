@@ -133,13 +133,31 @@ def get_nccl_backend() -> str:
 # ---------------------------------------------------------------------------
 
 
+_expandable_segments: bool | None = None  # last value applied via set_expandable_segments
+
+
 def set_expandable_segments(enable: bool) -> None:
     """Configure memory allocator expandable segments setting.
 
     Args:
         enable: If True, enable expandable segments. If False, disable them.
     """
+    global _expandable_segments
     get_platform().set_allocator_settings(f"expandable_segments:{enable}")
+    _expandable_segments = enable
+
+
+def expandable_segments_enabled() -> bool:
+    """Current expandable-segments setting of this process's allocator.
+
+    torch has no getter, so this is the last value applied via
+    :func:`set_expandable_segments`, or else the startup ``PYTORCH_CUDA_ALLOC_CONF`` /
+    ``PYTORCH_ALLOC_CONF`` value.
+    """
+    if _expandable_segments is not None:
+        return _expandable_segments
+    conf = ",".join(os.environ.get(name, "") for name in ("PYTORCH_CUDA_ALLOC_CONF", "PYTORCH_ALLOC_CONF"))
+    return "expandable_segments:true" in conf.replace(" ", "").lower()
 
 
 # ---------------------------------------------------------------------------

@@ -27,7 +27,14 @@ import torch
 import zmq
 from torch.multiprocessing.reductions import reduce_tensor
 
-from verl.utils.device import get_device_id, get_device_name, get_torch_device, is_support_ipc
+from verl.utils.device import (
+    expandable_segments_enabled,
+    get_device_id,
+    get_device_name,
+    get_torch_device,
+    is_support_ipc,
+    set_expandable_segments,
+)
 
 logger = logging.getLogger(__file__)
 logger.setLevel(os.getenv("VERL_LOGGING_LEVEL", "INFO"))
@@ -69,6 +76,24 @@ def rebuild_shared_memory(name: str, size: int, dtype=torch.uint8):
     tensor = torch.frombuffer(shm.buf[:size], dtype=dtype)
 
     return tensor, shm
+
+
+def allocate_ipc_buffer(size: int, device: str) -> torch.Tensor:
+    """Allocate a buffer that other processes can open via CUDA IPC.
+
+    Memory from expandable segments can only be imported with ``pidfd_getfd``,
+    which needs ptrace permission that containers often lack ("pidfd_getfd:
+    Operation not permitted"). Hybrid engines already turn expandable segments off
+    around weight updates; standalone rollout processes (separate_async) do not, so
+    allocate this buffer with them off and restore the previous setting.
+    """
+    if not expandable_segments_enabled():
+        return torch.empty(size, dtype=torch.uint8, device=device)
+    set_expandable_segments(False)
+    try:
+        return torch.empty(size, dtype=torch.uint8, device=device)
+    finally:
+        set_expandable_segments(True)
 
 
 class BucketedWeightSender:
@@ -175,7 +200,7 @@ class BucketedWeightSender:
         """build communication buffer"""
         buffer, shm = None, None
         if not self.use_shm:
-            buffer = torch.empty(self.bucket_size, dtype=torch.uint8, device=f"{get_device_name()}:{get_device_id()}")
+            buffer = allocate_ipc_buffer(self.bucket_size, f"{get_device_name()}:{get_device_id()}")
             handle = reduce_tensor(buffer)
             self.socket.send_pyobj(handle)
         else:
