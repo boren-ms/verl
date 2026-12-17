@@ -10,9 +10,7 @@ from contextlib import nullcontext
 from typing import Any
 
 ARCHITECTURE = "Qwen3_5AudioForCausalLM"
-OFFICIAL_MODEL_CLASS = (
-    "vllm.model_executor.models.qwen3_5_audio:Qwen3_5AudioForCausalLM"
-)
+OFFICIAL_MODEL_CLASS = "vllm.model_executor.models.qwen3_5_audio:Qwen3_5AudioForCausalLM"
 
 
 def _maybe_register_qwen35_config() -> None:
@@ -63,6 +61,44 @@ def register() -> None:
     _maybe_register_hf_audio_model()
     _patch_lora_supported_modules()
     ModelRegistry.register_model(ARCHITECTURE, _resolve_model_class())
+    _maybe_register_mtp_drafter(ModelRegistry)
+
+
+MTP_ARCHITECTURE = "Qwen3_5AudioMTP"
+
+
+def _maybe_register_mtp_drafter(registry: Any) -> None:
+    """Let ``speculative_config={"method": "mtp"}`` use the checkpoint's own MTP head.
+
+    Upstream vLLM maps ``qwen3_5`` targets to ``Qwen3_5MTP`` inside
+    ``SpeculativeConfig.hf_config_override``; Qwen3.5-Audio checkpoints carry
+    the same ``mtp.*`` weights under model type ``qwen3_5_audio``. Only used when
+    speculative decoding is configured; no effect otherwise.
+    """
+    try:
+        from vllm.config.speculative import SpeculativeConfig
+        from vllm.model_executor.models import qwen3_5_mtp  # noqa: F401
+    except Exception:
+        return
+    registry.register_model(MTP_ARCHITECTURE, "vllm_qwen35_audio.mtp:Qwen3_5AudioMTP")
+    original = SpeculativeConfig.hf_config_override
+    if getattr(original, "_qwen35_audio_patched", False):
+        return
+
+    def hf_config_override(hf_config):  # type: ignore[no-untyped-def]
+        if getattr(hf_config, "model_type", None) == "qwen3_5_audio":
+            hf_config.model_type = "qwen3_5_mtp"
+            hf_config.update(
+                {
+                    "n_predict": getattr(hf_config, "mtp_num_hidden_layers", None),
+                    "architectures": [MTP_ARCHITECTURE],
+                }
+            )
+            return hf_config
+        return original(hf_config)
+
+    hf_config_override._qwen35_audio_patched = True  # type: ignore[attr-defined]
+    SpeculativeConfig.hf_config_override = staticmethod(hf_config_override)
 
 
 def _maybe_register_hf_audio_model() -> None:
@@ -206,6 +242,7 @@ def _install_multimodal_inputs_compat() -> None:
 
 def _install_multimodal_processing_compat() -> None:
     import vllm.multimodal.processing as processing
+
     try:
         from vllm.multimodal.processing import processor
     except ImportError:
