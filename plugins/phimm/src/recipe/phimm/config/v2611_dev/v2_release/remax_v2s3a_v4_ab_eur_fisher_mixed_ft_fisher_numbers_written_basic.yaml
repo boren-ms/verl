@@ -1,0 +1,50 @@
+# @package _global_
+# Control run for remax_v2s3a_v4_ab_eur_fisher_mixed_ft_fisher_numbers_written (identity reward).
+# The ONLY training change: both Fisher numbers sources are rewarded with text_norm basic
+# (whisper_normalizer BasicTextNormalizer, tn.TN_DICT["basic"]: lowercase, strip punctuation and
+# symbols, no number normalization). Data, initialization (mixed@1200 merged HF + fresh LoRA),
+# 811 steps, lr 2.4e-6 cosine, batch, SNR augmentation, test_freq 200, save_freq 100 and
+# val_before_train are all inherited unchanged.
+#
+# Under basic, case, punctuation, dotted abbreviations (u._s. -> u s) and symbols such as
+# - / $ % no longer count; number spelling (6 vs six) and spoken symbol words (dash, dot,
+# slash) still count as word errors.
+#
+# Validation adds VoiceCodeBench with canonical (written-style) references scored with
+# BasicTextNormalizer (voice_code_bench_canonical_basic, reward val_openasr_canonical_basic =
+# the canonical_basic_wer of `python -m recipe.phimm.tools.voice_code_bench score`). The
+# openasr_en canonical WER is computed offline from the voice_code_bench generations with the
+# same tool. Validation does not affect training.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_ft_fisher_numbers_written@_global_
+- /data/val_data/openasr/voice_code_bench_canonical_basic@_voice_code_bench_canonical_basic
+- _self_
+data:
+  val_data:
+  - ${_openlong_gspo}
+  - ${_zh_urgent_val}
+  - ${_es_mls_val}
+  - ${_voice_code_bench}
+  - ${_voice_code_bench_canonical_basic}
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_ft_fisher_numbers_written_basic
+rewards:
+  # Identical to train_formatted_identity (remax_v2s3a_v4_ab_eur_fisher_mixed.yaml) except text_norm.
+  train_formatted_basic:
+    path: recipe/phimm/reward/asr_vote.py
+    name: compute_score
+    reward_kwargs:
+      version: 2609
+      reduce: {mode: average, total: 2}
+      measures:
+        char: {delta: abs, beta: 1.0, vote: delta, clip: [-2, 2]}
+        word: {delta: abs, beta: 1.0, vote: delta, clip: [-2, 2]}
+        word_del: {delta: abs, beta: 0.2, vote: delta, clip: [-2, 2]}
+        word_ins: {delta: abs, beta: 0.1, vote: delta, clip: [-2, 2]}
+        word_kw: {delta: abs, beta: 0.2, vote: delta, clip: [-2, 2]}
+        lang: {score: acc, beta: 0.05, vote: abs, clip: [-2, 2]}
+        fmt: {score: acc, beta: 0.05, vote: abs, clip: [-2, 2]}
+      text_norm: basic
+reward_map:
+  fisher_numbers_org: train_formatted_basic
+  fisher_numbers_sc23: train_formatted_basic
