@@ -10,8 +10,11 @@ jobs, create timers, rerun evaluation or change evaluation scope.
 
 Use this default column order for OpenASR/OpenLong monitoring:
 
-| Experiment | Short description | OpenLong avg WER (%) ↓ | Current training step / target | OpenEN-LB7 avg WER (%) ↓ | OpenML avg WER (%) ↓ | OpenML-LB avg WER (%) ↓ | ES_MLS WER (%) ↓ |
-| --- | --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Experiment | Short description | OpenLong avg WER (%) ↓ | Current training step / target | OpenEN-LB7 avg WER (%) ↓ | OpenML-LB avg WER (%) ↓ | OpenEN avg, legacy 9 sets (%) ↓ | OpenML avg, legacy (%) ↓ | ES_MLS WER (%) ↓ |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+
+The OpenEN-LB7 and OpenML-LB columns are the headline. The two legacy columns
+stay next to them for continuity with earlier reports; do not drop them.
 
 Each identified experiment/checkpoint is one row. Preserve the user's experiment
 order and baseline choice; include only requested or already tracked runs.
@@ -47,7 +50,9 @@ show three decimals. Do not compute an overall mean across these suite columns.
   Label the VoxPopuli version (full 628 rows vs old presegmented 631). Show `Pending`
   until the audited final evaluation is complete; do not infer it from a few
   training-validation datasets.
-- **OpenML:** equal mean of seven language means over the 17 canonical datasets.
+- **OpenEN, legacy 9 sets:** mean of the seven EN-LB7 sets plus LibriSpeech
+  clean/other (the previous headline). Same `Pending` rule.
+- **OpenML (legacy):** equal mean of seven language means over the 17 canonical datasets.
   Compute each language mean first; do not average all 17 datasets directly.
   Keep `Pending` until the audited final evaluation is complete. This is the
   legacy `p_err` metric.

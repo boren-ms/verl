@@ -107,7 +107,7 @@ def test_baseline_and_full_report(report, tmp_path, monkeypatch):
     )
     assert report.main() == 0
     workbook = load_workbook(output)
-    assert workbook.sheetnames == ["openasr", "model_info", "dataset_results"]
+    assert workbook.sheetnames == ["headline", "openasr", "model_info", "dataset_results"]
     sheet = workbook["openasr"]
     assert sheet["A3"].value == "OpenEN"
     assert sheet["A14"].value == "OpenML"
@@ -349,7 +349,7 @@ def test_metadata_round_trip_and_extension(report, tmp_path, monkeypatch):
     assert info == {"r2611v1": {}, "first": first, "second": second}
     assert results == {"first": first_results, "second": second_results}
     workbook = load_workbook(output)
-    assert workbook.sheetnames == ["openasr", "model_info", "dataset_results"]
+    assert workbook.sheetnames == ["headline", "openasr", "model_info", "dataset_results"]
     assert workbook["openasr"].max_row == report.LAST_ROW
     assert workbook["model_info"].max_row == 4
     assert workbook["dataset_results"].max_row == 1 + 3 * 36
@@ -849,6 +849,15 @@ def test_openml_lb_section_layout_averages_and_extension(report, tmp_path, monke
     assert sheet.cell(report.OPENML_LB_AVG, 1).fill == report.OVERALL_AVG_FILL
     # The legacy OpenML section is unchanged by lb_* inputs.
     assert sheet["C15"].value == 0.5
+    # Headline sheet: leaderboard metrics first, legacy summaries beside them.
+    assert workbook.sheetnames[0] == "headline"
+    head = workbook["headline"]
+    rows = {head.cell(r, 1).value: r for r in range(3, head.max_row + 1)}
+    assert list(rows)[:2] == ["EN-LB7 avg", "ML-LB avg"]
+    assert {"EN avg (legacy, 9 sets)", "librispeech-clean", "librispeech-other", "OpenML avg (legacy)"} <= rows.keys()
+    assert head.cell(rows["ML-LB avg"], 3).value == pytest.approx(sheet.cell(report.OPENML_LB_AVG, 3).value)
+    assert head.cell(rows["ML-LB avg"], 4).value == pytest.approx(0.5)  # WERR vs 2x baseline
+    assert head.cell(rows["OpenML avg (legacy)"], 3).value == pytest.approx(0.5)
     workbook.close()
     columns = report.read_existing_xlsx(output)
     assert columns[1][1] == pytest.approx(parsed)
@@ -867,3 +876,30 @@ def test_workbook_without_scoring_version_column_extends(report, tmp_path, monke
     workbook.close()
     info, _ = report.read_existing_metadata(prior)
     assert info["first"] == {"node": "n1"}
+
+
+def test_headline_sheet_uses_lb7_and_keeps_legacy_averages(report, tmp_path):
+    baseline = {ds: a / 100 for ds, (a, _) in SUPPLIED.items()}
+    candidate = {ds: b / 100 for ds, (_, b) in SUPPLIED.items()}
+    output = tmp_path / "headline.xlsx"
+    report.build_workbook([("base", baseline), ("cand", candidate)], output)
+    workbook = load_workbook(output)
+    head, sheet = workbook["headline"], workbook["openasr"]
+    rows = {head.cell(r, 1).value: r for r in range(3, head.max_row + 1)}
+    lb7 = [ds for ds in report.OPENASR_AVG_DATASETS]
+    assert "librispeech-clean" not in lb7 and len(lb7) == 7
+    en_lb7 = sum(candidate[ds] for ds in lb7) / 7
+    en_legacy = sum(candidate[ds] for ds in report.OPENASR_DATASETS) / 9
+    assert head.cell(rows["EN-LB7 avg"], 3).value == pytest.approx(en_lb7)
+    assert head.cell(rows["EN-LB7 avg"], 3).value == pytest.approx(sheet.cell(report.OPENASR_AVG, 3).value)
+    assert head.cell(rows["EN avg (legacy, 9 sets)"], 3).value == pytest.approx(en_legacy)
+    assert head.cell(rows["librispeech-other"], 2).value == pytest.approx(0.0274)
+    base_lb7 = sum(baseline[ds] for ds in lb7) / 7
+    assert head.cell(rows["EN-LB7 avg"], 4).value == pytest.approx(1 - en_lb7 / base_lb7)
+    assert head.cell(rows["OpenML avg (legacy)"], 3).value == pytest.approx(sheet["C39"].value)
+    # No LB inputs: the ML-LB headline stays blank rather than borrowing legacy values.
+    assert head.cell(rows["ML-LB avg"], 3).value is None
+    assert head.cell(rows["EN-LB7 avg"], 1).fill == report.OVERALL_AVG_FILL
+    workbook.close()
+    # Extending reads the canonical sheet, not the headline sheet.
+    assert report.read_existing_xlsx(output)[1][1] == pytest.approx(candidate)

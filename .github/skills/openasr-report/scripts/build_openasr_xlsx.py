@@ -20,6 +20,8 @@ Metrics layout (`openasr` sheet):
             `avg (LB)` (mean of those language means), then zh/hi/ur listed separately
   The English avg row averages the seven leaderboard public sets; LibriSpeech is listed only.
   Column(s) after the last model column: WERR = 1 - <model>/Baseline for each model column.
+First sheet `headline`: EN-LB7 avg and ML-LB avg (headline, leaderboard metric), then the
+legacy EN 9-set avg, LibriSpeech clean/other and legacy OpenML avg listed beside them.
 Additional sheets: `model_info` and `dataset_results`.
 """
 
@@ -293,6 +295,74 @@ def _load_string_mapping(path: Path) -> Dict[str, str]:
     if not isinstance(data, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in data.items()):
         raise ValueError(f"{path}: expected a JSON object mapping strings to strings")
     return data
+
+
+# Headline sheet: leaderboard metrics first, legacy summaries listed beside them.
+# (label, definition, groups) where groups feed _mean_error (mean of group means).
+HEADLINE_ROWS: List[Tuple[str, str, List[List[str]]]] = [
+    ("EN-LB7 avg", "Headline. Mean of the 7 open_asr_leaderboard public English sets (no LibriSpeech).",
+     [[ds] for ds in OPENASR_AVG_DATASETS]),
+    ("ML-LB avg", "Headline. lb_p_err: mean of de/es/fr/hy/it/nl/pt/vi language means; zh/hi/ur excluded.",
+     [[LB_PREFIX + ds for ds in datasets] for _, datasets in OPENML_LB_GROUPS]),
+    ("EN avg (legacy, 9 sets)", "Legacy. Mean of the 7 public sets plus librispeech-clean/other.",
+     [[ds] for ds in OPENASR_DATASETS]),
+    ("librispeech-clean", "Legacy/extra. Listed, not part of EN-LB7.", [["librispeech-clean"]]),
+    ("librispeech-other", "Legacy/extra. Listed, not part of EN-LB7.", [["librispeech-other"]]),
+    ("OpenML avg (legacy)", "Legacy. p_err: mean of de/es/fr/hi/it/nl/pt language means.",
+     [datasets for _, datasets in OPENASR_ML_GROUPS]),
+]
+HEADLINE_LB_ROWS = 2  # first rows are the leaderboard-metric headline
+
+
+def _write_headline_sheet(wb, columns) -> None:
+    """First sheet: EN-LB7 and ML-LB avg headlines with legacy summaries beside them."""
+    ws = wb.create_sheet("headline", 0)
+    bold = Font(bold=True)
+    n_models = len(columns)
+    model_cols = list(range(2, 2 + n_models))
+    werr_cols = list(range(2 + n_models, 1 + 2 * n_models))
+    def_col = 1 + 2 * n_models
+    ws.cell(1, 1, "Metric").font = bold
+    for i, (label, _) in enumerate(columns):
+        ws.cell(1, model_cols[i], label).font = bold
+        ws.cell(2, model_cols[i], chr(ord("A") + i)).font = bold
+    for j, wc in enumerate(werr_cols):
+        ws.cell(1, wc, "WERR").font = bold
+        ws.cell(2, wc, f"A->{chr(ord('A') + 1 + j)}").font = bold
+    ws.cell(1, def_col, "Definition").font = bold
+    ws.cell(2, 1, "Headline").font = bold
+    for k, (label, definition, groups) in enumerate(HEADLINE_ROWS):
+        r = 3 + k
+        ws.cell(r, 1, label).font = Font(bold=k < HEADLINE_LB_ROWS)
+        for i, (_, metrics) in enumerate(columns):
+            avg = _mean_error(metrics, groups)
+            if avg is not None:
+                ws.cell(r, model_cols[i], float(avg)).font = Font(bold=k < HEADLINE_LB_ROWS)
+        for j, wc in enumerate(werr_cols):
+            _write_average_werr(ws.cell(r, wc), groups, columns[0][1], columns[1 + j][1])
+        ws.cell(r, def_col, definition)
+        for c in model_cols + werr_cols:
+            ws.cell(r, c).number_format = "0.00%"
+            ws.cell(r, c).alignment = Alignment(horizontal="center", vertical="center")
+    last = 2 + len(HEADLINE_ROWS)
+    for r in (1, 2):
+        for c in range(1, def_col + 1):
+            ws.cell(r, c).fill = HEADER_FILL
+    for r in range(3, 3 + HEADLINE_LB_ROWS):
+        for c in [1] + model_cols + werr_cols:
+            ws.cell(r, c).fill = OVERALL_AVG_FILL
+    for wc in werr_cols:
+        letter = get_column_letter(wc)
+        ws.conditional_formatting.add(f"{letter}3:{letter}{last}", ColorScaleRule(
+            start_type="num", start_value=-1, start_color="FFF8696B",
+            mid_type="num", mid_value=0, mid_color="FFFFFFFF",
+            end_type="num", end_value=1, end_color="FF63BE7B",
+        ))
+    ws.column_dimensions["A"].width = 24
+    for c in model_cols + werr_cols:
+        ws.column_dimensions[get_column_letter(c)].width = 18
+    ws.column_dimensions[get_column_letter(def_col)].width = 80
+    wb.active = 0
 
 
 def _write_metadata_sheets(wb, columns, model_info, dataset_results) -> None:
@@ -677,6 +747,7 @@ def build_workbook(
         ws.conditional_formatting.add(rng, rule)
 
     _write_metadata_sheets(wb, columns, model_info or {}, dataset_results or {})
+    _write_headline_sheet(wb, columns)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(out_path)
 

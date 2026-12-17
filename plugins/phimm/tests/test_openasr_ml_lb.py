@@ -14,6 +14,7 @@
 """Leaderboard-metric OpenASR-ML scoring next to the legacy metric."""
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -140,16 +141,84 @@ def test_reward_map_routes_ml_sources_to_leaderboard_scorer():
     assert sources["vi_fleurs"].jsonl_paths.endswith("data_zip_fe1a3725.jsonl")
 
 
+# (language, reference, hypothesis, lb_n_err, lb_n_ref): boundary cases pinned to the
+# leaderboard@7696cace21 behaviour, independent of an upstream checkout.
+EDGE_CASES = [
+    # Empty hypothesis: every reference word is a deletion.
+    ("de", "Er kaufte drei Äpfel", "", 4, 4),
+    ("hy", "Այն մեզ տվել է", "", 4, 4),
+    # Raw "ignore time segment in scoring" references are dropped by run_eval_ml.py.
+    ("de", "ignore time segment in scoring", "hallo", 0, 0),
+    ("de", "  ignore time segment in scoring ", "", 0, 0),
+    # Speaker tags: the multilingual normalizer removes <...> markup; the Armenian and
+    # Urdu normalizers keep its letters/digits ("spk 0"), exactly as upstream does.
+    ("de", "<spk:0> hallo welt", "hallo welt", 0, 2),
+    ("vi", "<spk:1> xin chào", "xin chào", 0, 2),
+    ("zh", "<spk:0>你好", "你好", 0, 2),
+    ("hy", "<spk:0> այն մեզ", "այն մեզ", 2, 4),
+    # Vietnamese uses compound merging too: split/joined syllables are not errors.
+    ("vi", "thành phố hồ chí minh", "thànhphố hồ chí minh", 0, 4),
+    ("vi", "thànhphố đẹp", "thành phố đẹp", 0, 2),
+    ("de", "hunderudel", "hunde rudel", 0, 1),
+]
+
+
+@pytest.mark.parametrize("lang,ref,hyp,n_err,n_ref", EDGE_CASES)
+def test_leaderboard_edge_cases(lang, ref, hyp, n_err, n_ref):
+    result = measure_openasr_ml_lb(hyp, ref, lang)
+    assert (result["lb_n_err"], result["lb_n_ref"]) == (n_err, n_ref)
+    assert result["lb_n_err"] == result["lb_n_ins"] + result["lb_n_del"] + result["lb_n_sub"]
+
+
+def test_empty_hypothesis_legacy_and_leaderboard_fields():
+    result = openasr_ml_lb_eval("", "Er kaufte drei Äpfel", extra_info={"language": "German"})
+    assert (result["n_err"], result["n_ref"], result["lb_n_err"], result["lb_n_ref"]) == (4, 4, 4, 4)
+    assert result["lb_n_del"] == 4 and result["score"] == 0.0
+
+
+@pytest.mark.parametrize(
+    "revision",
+    ["fe1a37252229ee76ae742d62657bd13be1671ad3", "c61c0927f63e14b2a4406db505109926438d838e"],
+)
+def test_vietnamese_revisions_keep_legacy_expansion_scorer(revision):
+    info = {"language": "Vietnamese", "source_revision": revision}
+    result = openasr_ml_lb_eval("thanh pho", "thành phố", extra_info=info)
+    # Expansion scorer reports its own alignment fields; the plain legacy scorer does not.
+    assert {"n_ins", "n_del", "n_sub"} <= result.keys()
+    assert (result["n_err"], result["n_ref"]) == (2, 2)
+    assert (result["lb_n_err"], result["lb_n_ref"]) == (2, 2)
+    plain = openasr_ml_lb_eval("thanh pho", "thành phố", extra_info={"language": "Vietnamese"})
+    assert "n_ins" not in plain
+
+
+def test_segment_list_output_matches_joined_text():
+    ref = "Er kaufte 3 Äpfel."
+    info = {"language": "German"}
+    segments = openasr_ml_lb_eval(["Er kaufte", "drei Äpfel."], ref, extra_info=info)
+    joined = openasr_ml_lb_eval("Er kaufte drei Äpfel.", ref, extra_info=info)
+    assert segments == joined
+    assert (segments["n_err"], segments["lb_n_err"], segments["lb_n_ref"]) == (0, 0, 4)
+    wrong = openasr_ml_lb_eval(["Er kaufte", "vier Birnen"], ref, extra_info=info)
+    assert (wrong["n_err"], wrong["lb_n_err"]) == (2, 2)
+
+
+LB_COMMIT = "7696cace212dd1f0ae15122b43016a3df4370794"
+
+
 @pytest.fixture(scope="module")
 def leaderboard():
     root = os.environ.get("OPEN_ASR_LEADERBOARD_DIR")
     if not root:
         pytest.skip("Set OPEN_ASR_LEADERBOARD_DIR to a huggingface/open_asr_leaderboard@7696cace21 checkout.")
+    # An explicitly configured checkout must be usable: never turn a broken setup into a skip.
+    head = subprocess.run(["git", "-C", root, "rev-parse", "HEAD"], capture_output=True, text=True)
+    if head.returncode == 0 and head.stdout.strip() != LB_COMMIT:
+        pytest.fail(f"OPEN_ASR_LEADERBOARD_DIR is at {head.stdout.strip()}, expected {LB_COMMIT}")
     sys.path.insert(0, root)
     try:
         from normalizer import data_utils, eval_utils
     except ImportError as exc:  # its data_utils needs `datasets`
-        pytest.skip(f"Leaderboard normalizer is not importable: {exc}")
+        pytest.fail(f"OPEN_ASR_LEADERBOARD_DIR is set but its normalizer is not importable: {exc}")
     return Path(root), data_utils, eval_utils
 
 
@@ -162,6 +231,17 @@ def test_vendored_files_are_verbatim(leaderboard, name):
     header = LB_COMMIT_HEADER if name != "normalizer.py" else ours.splitlines(keepends=True)[0]
     assert ours.startswith(header)
     assert ours[len(header) :] == (root / "normalizer" / name).read_text()
+
+
+@pytest.mark.parametrize("lang,ref,hyp,n_err,n_ref", EDGE_CASES)
+def test_edge_case_parity_with_leaderboard(leaderboard, lang, ref, hyp, n_err, n_ref):
+    _, data_utils, eval_utils = leaderboard
+    if not data_utils.is_target_text_in_range(ref):
+        assert (n_err, n_ref) == (0, 0)
+        return
+    counts = eval_utils._align_pair((ref, hyp, lang, True))
+    assert (counts["total"], counts["ref_len"]) == (n_err, n_ref)
+    assert multilingual.align_pair(ref, hyp, lang) == counts
 
 
 @pytest.mark.parametrize("lang,ref,hyp", SAMPLES)

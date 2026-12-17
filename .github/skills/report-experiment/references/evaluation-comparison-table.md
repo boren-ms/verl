@@ -18,6 +18,12 @@ OpenML-LB sections in the source workbook, including language means and group me
 
 ## OpenASR headline metrics
 
+Headline numbers use the leaderboard metric: **EN-LB7 avg** and **ML-LB avg**
+(the `headline` sheet of the openasr-report workbook). Always show the legacy
+summaries beside them: the EN 9-set average including LibriSpeech, LibriSpeech
+clean/other and the legacy OpenML average. Never drop them, and never relabel
+a legacy number as a headline.
+
 - **EN headline**: EN-LB7, the simple mean of the seven open_asr_leaderboard
   public sets (`ami_clean`, `earnings22-cleaned-aa-chunked`, `gigaspeech_clean`,
   `spgispeech_clean`, `urgent2024`, `monsoon_en_in`, `voxpopuli-cleaned-aa`).
@@ -33,7 +39,9 @@ OpenML-LB sections in the source workbook, including language means and group me
   ML scorer (legacy vs LB @7696cace21). Do not compare runs across VoxPopuli
   versions, or LB numbers against legacy numbers, as if they were the same metric.
 - **Gains**: always relative, `1 - B/A`, written as `WER A → B（收益 1−B/A）`.
-  Timestamps are in Seattle time labelled PST. Preserve supplementary results in a
+  Timestamps are in Seattle time labelled PST.
+
+Preserve supplementary results in a
 separate table/image and data file; do not insert them into canonical means.
 Keep Chinese CER separate from WER. A missing result stays missing; do not fill
 it from a baseline or infer completion from an existing workbook cell.

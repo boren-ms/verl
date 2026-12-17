@@ -225,8 +225,9 @@ reference chosen for this comparison, and follow
 [evaluation comparison tables](references/evaluation-comparison-table.md) for
 rendering, verification and delivery, including the
 [OpenASR headline metrics](references/evaluation-comparison-table.md#openasr-headline-metrics)
-(EN-LB7 average, legacy + LB ML columns, hy/ur, VoxPopuli version label,
-relative gains `1 - B/A`). For an OpenLong-focused comparison, use
+(headline EN-LB7 avg and ML-LB avg, with the legacy EN 9-set, LibriSpeech and
+OpenML averages beside them; hy/ur; VoxPopuli version label; relative gains
+`1 - B/A`). For an OpenLong-focused comparison, use
 experiments as rows, dataset WERs as columns, then average WER and WERR versus
 the selected baseline; hide other evaluation suites in the displayed table.
 Keep measured results from stopped experiments, with their status/provenance.
