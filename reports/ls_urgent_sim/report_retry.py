@@ -207,6 +207,26 @@ def main():
             "100步×batch128正好消费12,800个样本位置，相当于本子集1 epoch；"
             "原v2d_eurs的2,734步若复用本子集，需27.34个样本曝光epoch，需另行调整训练epoch配置，此处未执行。",
         ]
+        factor = 281241 / train["count"]
+        lines += [
+            "",
+            f"实测音频总时长{train['audio_hours']:.4f}小时；渲染CPU累计{train['render_cpu_s']:.3f}秒，"
+            f"每条{train['cpu_s_per_utterance']:.6f} CPU秒；"
+            f"墙钟{train['render_wall_s']:.3f}秒，每条{train['wall_s_per_utterance']:.6f}秒。"
+            "CPU时间用time.process_time积分，墙钟另含输入读取等待；均不含母体metadata读取和最终归档。",
+            "",
+            "| 规模 | 条数 | 音频小时 | 单进程渲染CPU小时 | 单进程墙钟小时 | ZIP_STORED GiB |",
+            "|---|---:|---:|---:|---:|---:|",
+            f"| 100步用量，实测 | 12800 | {train['audio_hours']:.4f} | "
+            f"{train['render_cpu_s'] / 3600:.4f} | {train['render_wall_s'] / 3600:.4f} | "
+            f"{train['audio_zip_bytes'] / 2**30:.4f} |",
+            f"| 全量LS，按本次每条实测外推 | 281241 | {train['audio_hours'] * factor:.2f} | "
+            f"{train['render_cpu_s'] / 3600 * factor:.3f} | {train['render_wall_s'] / 3600 * factor:.3f} | "
+            f"{train['audio_zip_bytes'] / 2**30 * factor:.3f} |",
+            "",
+            "全量为按分层随机样本均值的估算，未执行；远程Blob吞吐及句长差异会影响墙钟。"
+            "下节保留先前按标称960小时和test渲染外推的旧估算供对照，CPU预算以本次实测更直接。",
+        ]
     else:
         lines += ["尚未完成训练音频归档与回读核验，不能报告为已完成。"]
     lines += [
