@@ -764,8 +764,12 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
             metrics = await self.checkpoint_engine.send_weights(per_tensor_param, global_steps=global_steps)
             return metrics or {}
 
-        set_expandable_segments(False)
-        aggressive_empty_cache(force_sync=True)
+        from verl.utils.sync_timing import SyncTimer
+
+        timer = SyncTimer("trainer")
+        with timer.phase("prepare_empty_cache"):
+            set_expandable_segments(False)
+            aggressive_empty_cache(force_sync=True)
         log_gpu_memory_usage("Before resume weights", logger=logger)
 
         # 1. resume rollout memory (weights were released during sleep)
@@ -778,13 +782,16 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
             # vLLM: level-1 sleep still unmaps weights → must resume.
             resume_weights = self.config.rollout.free_cache_engine
         if resume_weights:
-            await self.rollout.resume(tags=["weights"])
+            with timer.phase("resume_weights"):
+                await self.rollout.resume(tags=["weights"])
         log_gpu_memory_usage("After resume weights", logger=logger)
 
         # 2. determine if we need a base weight sync (adapter path only)
-        per_tensor_param, peft_config = self.actor.engine.get_per_tensor_param(
-            layered_summon=self.layered_summon, base_sync_done=True
-        )
+        with timer.phase("get_per_tensor_param"):
+            per_tensor_param, peft_config = self.actor.engine.get_per_tensor_param(
+                layered_summon=self.layered_summon, base_sync_done=True
+            )
+        per_tensor_param = timer.timed_iter(per_tensor_param, "produce_weights")
 
         do_lora_base_sync = False
         if not self.peft_merge and peft_config is not None:
@@ -800,24 +807,29 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
                 per_tensor_param_base, peft_config=_base_peft_config, base_sync_done=False, global_steps=global_steps
             )
 
-        await self.rollout.update_weights(
-            per_tensor_param, peft_config=peft_config, base_sync_done=True, global_steps=global_steps
-        )
+        with timer.phase("send_weights_incl_produce"):
+            await self.rollout.update_weights(
+                per_tensor_param, peft_config=peft_config, base_sync_done=True, global_steps=global_steps
+            )
 
         log_gpu_memory_usage("After update_weights", logger=logger)
 
         # 3. offload model to cpu
-        if self.actor.engine.is_param_offload_enabled:
-            self.actor.engine.to("cpu", model=True, optimizer=False, grad=False)
-        aggressive_empty_cache(force_sync=True)
+        with timer.phase("offload_empty_cache"):
+            if self.actor.engine.is_param_offload_enabled:
+                self.actor.engine.to("cpu", model=True, optimizer=False, grad=False)
+            aggressive_empty_cache(force_sync=True)
 
         # 4. resume kv_cache
         if self.config.rollout.free_cache_engine:
-            await self.rollout.resume(tags=["kv_cache"])
+            with timer.phase("resume_kv_cache"):
+                await self.rollout.resume(tags=["kv_cache"])
         log_gpu_memory_usage("After resume kv_cache", logger=logger)
 
         self.base_sync_done = True
         set_expandable_segments(True)
+        if torch.distributed.get_rank() == 0:
+            timer.emit(layered_summon=bool(self.layered_summon), merge=bool(self.peft_merge))
 
     @register(dispatch_mode=Dispatch.DP_COMPUTE, blocking=False)
     def execute_checkpoint_engine(self, method: str, *args, **kwargs):

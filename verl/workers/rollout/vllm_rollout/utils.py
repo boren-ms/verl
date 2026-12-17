@@ -20,6 +20,7 @@ import os
 import platform
 import signal
 import threading
+import time
 from collections.abc import Mapping
 from types import MethodType
 from typing import Any, Literal, Optional, get_args
@@ -240,6 +241,10 @@ class vLLMColocateWorkerExtension:
             # fall back to the worker's local rank on the current accelerator.
             self.device = torch.device(f"{get_device_name()}:{self.local_rank}")
 
+        from verl.utils.sync_timing import SyncTimer
+
+        timer = SyncTimer("vllm_worker")
+        prepare_start = time.perf_counter()
         # =========================== step 1: prepare for weight loading ===========================
         quant_reload_states = None
 
@@ -279,6 +284,7 @@ class vLLMColocateWorkerExtension:
             for model in self._iter_all_models():
                 patch_vllm_moe_model_weight_loader(model)
 
+        timer.add("prepare", time.perf_counter() - prepare_start)
         # =========================== step 2: receive weights and update ===========================
         receiver = BucketedWeightReceiver(
             zmq_handle=self._get_zmq_handle(),
@@ -291,6 +297,10 @@ class vLLMColocateWorkerExtension:
         lora_weights: dict[str, torch.Tensor] | None = {} if (peft_config and base_sync_done) else None
 
         def on_bucket_received(weights: list[tuple[str, torch.Tensor]], is_last: bool) -> None:
+            with timer.phase("load_buckets"):
+                _on_bucket_received(weights, is_last)
+
+        def _on_bucket_received(weights: list[tuple[str, torch.Tensor]], is_last: bool) -> None:
             if lora_weights is not None:
                 # Clone: add_lora keeps these past the callback (reused IPC buffer, #6454).
                 lora_weights.update((name, tensor.clone()) for name, tensor in weights)
@@ -309,7 +319,9 @@ class vLLMColocateWorkerExtension:
                 base_sync_done=base_sync_done,
             )
 
-        receiver.receive_weights(on_bucket_received=on_bucket_received)
+        with timer.phase("receive_total"):
+            receiver.receive_weights(on_bucket_received=on_bucket_received)
+        post_start = time.perf_counter()
 
         # =========================== step 3: process weights after loading ===========================
         if self._is_qat_model:
@@ -337,6 +349,9 @@ class vLLMColocateWorkerExtension:
 
             for model, model_config in self._iter_all_models_with_config():
                 process_weights_after_loading(model, model_config, self.device)
+        timer.add("post_process", time.perf_counter() - post_start)
+        if self.local_rank == 0:
+            timer.emit()
 
     def _apply_buffer_updates_all_models(self, buffer_updates, main_named_buffers):
         """Apply buffer updates to the main model and any synced MTP drafter.

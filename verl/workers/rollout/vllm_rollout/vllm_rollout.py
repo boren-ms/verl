@@ -218,6 +218,9 @@ class ServerAdapter(BaseRollout):
             f"vLLM rollout only consumes full named tensors; got wire_format={wire_format!r}"
         )
         start_time = time.time()
+        from verl.utils.sync_timing import SyncTimer
+
+        timer = SyncTimer("adapter")
 
         future = await self._execute_method(
             "update_weights_from_ipc",
@@ -231,16 +234,21 @@ class ServerAdapter(BaseRollout):
             bucket_size_mb=bucket_size_mb,
             use_shm=self.use_shm,
         )
-        await sender.async_send_weights(weights)
+        with timer.phase("send_incl_produce"):
+            await sender.async_send_weights(weights)
 
         if future is not None:
-            await future
+            with timer.phase("wait_worker_load"):
+                await future
 
         # reset caches after updating weights
         if self._has_server:
-            await self.server_handle.clear_kv_cache.remote()
+            with timer.phase("clear_kv_cache"):
+                await self.server_handle.clear_kv_cache.remote()
             if global_steps is not None:
                 await self.server_handle.set_global_steps.remote(global_steps)
+        if self.replica_rank == 0 and self.rollout_rank == 0:
+            timer.emit(bucket_mb=bucket_size_mb)
 
         if self.replica_rank == 0 and self.rollout_rank == 0:
             logger.info(f"update_weights done, time cost: {time.time() - start_time:.2f}s")
