@@ -1,0 +1,44 @@
+# @package _global_
+# 六组一次加载 seed，greedy 参数继承 eval_urgent24_seed。
+defaults:
+  - eval_urgent24_seed@_global_
+  - _self_
+
+data:
+  val_data:
+    - dataset_name: jsonl
+      jsonl_paths: /tmp/ls_urgent_sim/step1/inputs/test-clean/data.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: ls_test_clean_original}}
+        verl_format: {prompt_key: prompt, extra_keys: [id]}
+    - dataset_name: jsonl
+      jsonl_paths: /tmp/ls_urgent_sim/step1/renders/test-clean_seed0/data.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: ls_test_clean_seed0}}
+        verl_format: {prompt_key: prompt, extra_keys: [id]}
+    - dataset_name: jsonl
+      jsonl_paths: /tmp/ls_urgent_sim/step1/renders/test-clean_seed1/data.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: ls_test_clean_seed1}}
+        verl_format: {prompt_key: prompt, extra_keys: [id]}
+    - dataset_name: jsonl
+      jsonl_paths: /tmp/ls_urgent_sim/step1/inputs/test-other/data.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: ls_test_other_original}}
+        verl_format: {prompt_key: prompt, extra_keys: [id]}
+    - dataset_name: jsonl
+      jsonl_paths: /tmp/ls_urgent_sim/step1/renders/test-other_seed0/data.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: ls_test_other_seed0}}
+        verl_format: {prompt_key: prompt, extra_keys: [id]}
+    - dataset_name: jsonl
+      jsonl_paths: /tmp/ls_urgent_sim/step1/renders/test-other_seed1/data.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: ls_test_other_seed1}}
+        verl_format: {prompt_key: prompt, extra_keys: [id]}
