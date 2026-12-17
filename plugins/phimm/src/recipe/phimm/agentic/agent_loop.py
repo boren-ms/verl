@@ -3,7 +3,9 @@
 import asyncio
 import copy
 import json
+import os
 import time
+from collections import OrderedDict
 from uuid import uuid4
 
 import ray
@@ -23,16 +25,78 @@ from recipe.phimm.agentic.scoring import score_response
 from recipe.phimm.agentic.segment_cf import cf_alpha, cf_beta, counterfactual_scores
 from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
+from verl.audio_source import AUDIO_AUGMENT_FIELDS, parse_audio_spec
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutput, DictConfigWrap, register
 from verl.trainer.ppo.v1.agent_loop_tq import AgentLoopManagerTQ, AgentLoopWorkerTQBase
 from verl.utils.profiler import simple_timer
+
+_PREPROCESS_CACHE_SIZE = 1024
+_preprocess_cache: "OrderedDict[tuple, asyncio.Task]" = OrderedDict()
+
+
+def _audio_source_key(row):
+    """Hashable identity of a row's audio when loading it is deterministic, else None.
+
+    Inline audio is not keyed, and neither is any source carrying augmentation settings: those
+    resample random settings / noise seeds on every load, so each request must keep its own draw.
+    """
+    if row.get("audio") is not None or row.get("sr") is not None:
+        return None
+    source = row.get("audio_path") or row.get("audio_file") or row.get("audio_chunk")
+    if not isinstance(source, str | dict) or not source:
+        return None
+    try:
+        spec = parse_audio_spec(source)
+    except ValueError:
+        return None
+    if spec is not None and spec.keys() & AUDIO_AUGMENT_FIELDS:
+        return None
+    return json.dumps(source, sort_keys=True, default=str)
+
+
+async def _shared(key, compute):
+    """Run ``compute`` once per key in this worker; concurrent and later callers share its result.
+
+    The n sampled requests and the greedy request of one prompt carry the same audio and text, and
+    loading plus feature extraction are deterministic, so sharing the result does not change inputs.
+    """
+    if key is None or os.environ.get("ASR_PREPROCESS_CACHE", "0") != "1":
+        return await compute()
+    key = (id(asyncio.get_running_loop()), *key)
+    task = _preprocess_cache.get(key)
+    if task is None:
+        task = asyncio.ensure_future(compute())
+        _preprocess_cache[key] = task
+        while len(_preprocess_cache) > _PREPROCESS_CACHE_SIZE:
+            _preprocess_cache.popitem(last=False)
+    else:
+        _preprocess_cache.move_to_end(key)
+    try:
+        return await asyncio.shield(task)
+    except BaseException:
+        if task.done() and _preprocess_cache.get(key) is task:
+            del _preprocess_cache[key]
+        raise
+
+
+def _copy_features(inputs):
+    """Per-request copy so no two outputs share (and could mutate) the same tensors."""
+    out = copy.copy(inputs)
+    for name, value in inputs.items():
+        out[name] = value.clone() if isinstance(value, torch.Tensor) else copy.deepcopy(value)
+    return out
 
 
 @register("asr")
 class ASRAgentLoop(AgentLoopBase):
     async def generate_row(self, row, sampling_params, *, validate, previous_context=""):
         """Preserve the source recipe's chat template and audio processor."""
-        audio = await asyncio.to_thread(load_audio, row, self.config.data.max_audio_dur)
+        source_key = _audio_source_key(row)
+        max_dur = self.config.data.max_audio_dur
+        audio = await _shared(
+            None if source_key is None else ("audio", source_key, max_dur),
+            lambda: asyncio.to_thread(load_audio, row, max_dur),
+        )
         chat = self.processor if getattr(self.processor, "chat_template", None) else self.tokenizer
         messages = row[self.config.data.prompt_key]
         if previous_context:
@@ -49,7 +113,11 @@ class ASRAgentLoop(AgentLoopBase):
             tokenize=False,
             **dict(self.config.data.get("apply_chat_template_kwargs", {})),
         )
-        inputs = await asyncio.to_thread(self.processor, text=[text], audios=[audio], return_tensors="pt")
+        inputs = await _shared(
+            None if source_key is None else ("features", source_key, max_dur, text),
+            lambda: asyncio.to_thread(self.processor, text=[text], audios=[audio], return_tensors="pt"),
+        )
+        inputs = _copy_features(inputs)
         prompt_ids = inputs["input_ids"][0].tolist()
         if len(prompt_ids) > self.rollout_config.prompt_length:
             raise ValueError(f"Audio prompt has {len(prompt_ids)} tokens; limit={self.rollout_config.prompt_length}")
