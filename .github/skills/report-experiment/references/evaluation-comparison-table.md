@@ -30,10 +30,17 @@ a legacy number as a headline.
   LibriSpeech clean/other are shown as their own rows and are not averaged.
 - **ML**: show the legacy metric (`p_err`, scorer `val_openasr_ml`) and the
   leaderboard metric (`lb_p_err`, scorer `val_openasr_ml_lb`) side by side.
-  The LB headline `avg (LB)` first averages each language's datasets, then
-  averages the language means over de/es/fr/hy/it/nl/pt/vi. zh (CER), hi
-  (Monsoon) and ur are listed separately and never enter that average. hy and
-  ur exist only under the LB metric.
+  The LB headline `avg (LB)` follows the open_asr_leaderboard multilingual
+  Average ER: it first averages each language's datasets, then averages the
+  language means over all 11 leaderboard languages
+  de/es/fr/hi/hy/it/nl/pt/ur/vi/zh. zh is CER; hi is `monsoon_hi_in` only (the
+  leaderboard's hi has one more dataset we do not evaluate; note this in the
+  report); ur is `ur_fleurs`. Languages without data are skipped and the
+  coverage (`languages (LB)`, for example `10/11`) is stated beside the number.
+  Per-dataset and per-language rows are still listed. hy and ur exist only under
+  the LB metric. Show the former 8-language ML-LB (de/es/fr/hy/it/nl/pt/vi) only
+  as a labeled reference (`ML-LB avg (old, 8 langs)`) when comparing with older
+  reports.
 - **Version labels**: state the data/metric version beside every headline
   table: VoxPopuli full 628 rows vs the old presegmented 631 segments, and the
   ML scorer (legacy vs LB @7696cace21). Do not compare runs across VoxPopuli

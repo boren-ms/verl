@@ -57,8 +57,11 @@ show three decimals. Do not compute an overall mean across these suite columns.
   Keep `Pending` until the audited final evaluation is complete. This is the
   legacy `p_err` metric.
 - **OpenML-LB:** leaderboard metric (`lb_p_err`, scorer `val_openasr_ml_lb`):
-  mean of per-language means over de/es/fr/hy/it/nl/pt/vi; zh, hi and ur are
-  excluded and reported separately when needed. Keep `Pending` until complete.
+  mean of per-language means over the 11 open_asr_leaderboard multilingual
+  languages de/es/fr/hi/hy/it/nl/pt/ur/vi/zh (zh CER; hi = `monsoon_hi_in` only,
+  one dataset fewer than the leaderboard). With partial coverage average only
+  languages with data and state the coverage (for example `10/11`). Keep
+  `Pending` until complete.
 - **ES_MLS:** latest complete audited native validation for that exact dataset,
   then replace with the audited final evaluation value. Its validation checkpoint
   can differ from the latest complete OpenLong cohort; retain both identities.

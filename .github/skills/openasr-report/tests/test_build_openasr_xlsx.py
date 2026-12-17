@@ -812,7 +812,7 @@ def test_openext_extension_preserves_metrics_metadata_and_missing_baseline(repor
 def test_openml_lb_section_layout_averages_and_extension(report, tmp_path, monkeypatch):
     lines = []
     candidate = {}
-    for lang, datasets in report.OPENML_LB_GROUPS + report.OPENML_LB_SEPARATE:
+    for lang, datasets in report.OPENML_LB_GROUPS:
         for k, ds in enumerate(datasets):
             value = 0.01 * (k + 1) + (0.10 if lang == "hy" else 0.0)
             candidate[ds] = value
@@ -837,13 +837,16 @@ def test_openml_lb_section_layout_averages_and_extension(report, tmp_path, monke
     assert sheet.cell(report.OPENML_LB_HEADER, 1).value == "OpenML-LB"
     labels = [sheet.cell(r, 1).value for r in range(report.OPENML_LB_START, report.LAST_ROW + 1)]
     assert labels[:3] == ["de_fleurs (LB)", "de_mcv (LB)", "de avg (LB)"]
-    assert "hy avg (LB)" in labels and "vi avg (LB)" in labels
-    assert labels[labels.index("avg (LB)") + 1:] == [
-        "zh_fleurs (LB)", "zh_aishell1 (LB)", "zh avg (LB)", "monsoon_hi_in (LB)", "ur_fleurs (LB)"]
-    # Each language averages its datasets; avg (LB) averages de/es/fr/hy/it/nl/pt/vi only.
+    assert [lang for lang, _ in report.OPENML_LB_GROUPS] == [
+        "de", "es", "fr", "hi", "hy", "it", "nl", "pt", "ur", "vi", "zh"]
+    assert {"hi avg (LB)", "hy avg (LB)", "ur avg (LB)", "vi avg (LB)", "zh avg (LB)"} <= set(labels)
+    assert labels[-2:] == ["avg (LB)", "languages (LB)"]
+    assert sheet.cell(report.OPENML_LB_COVERAGE, 3).value == "11/11"
+    # Each language averages its datasets; avg (LB) averages all 11 language means.
     lang_means = [
         sum(candidate[ds] for ds in datasets) / len(datasets) for _, datasets in report.OPENML_LB_GROUPS
     ]
+    assert len(lang_means) == 11
     assert sheet.cell(report.OPENML_LB_AVG, 3).value == pytest.approx(sum(lang_means) / len(lang_means))
     assert sheet.cell(report.OPENML_LB_AVG, 4).value == pytest.approx(0.5)
     assert sheet.cell(report.OPENML_LB_AVG, 1).fill == report.OVERALL_AVG_FILL
@@ -858,6 +861,10 @@ def test_openml_lb_section_layout_averages_and_extension(report, tmp_path, monke
     assert head.cell(rows["ML-LB avg"], 3).value == pytest.approx(sheet.cell(report.OPENML_LB_AVG, 3).value)
     assert head.cell(rows["ML-LB avg"], 4).value == pytest.approx(0.5)  # WERR vs 2x baseline
     assert head.cell(rows["OpenML avg (legacy)"], 3).value == pytest.approx(0.5)
+    old_means = [sum(candidate[ds] for ds in datasets) / len(datasets)
+                 for lang, datasets in report.OPENML_LB_GROUPS if lang not in {"zh", "hi", "ur"}]
+    assert head.cell(rows["ML-LB avg (old, 8 langs)"], 3).value == pytest.approx(sum(old_means) / 8)
+    assert "cand 11/11" in head.cell(rows["ML-LB avg"], 5).value
     workbook.close()
     columns = report.read_existing_xlsx(output)
     assert columns[1][1] == pytest.approx(parsed)
@@ -903,3 +910,62 @@ def test_headline_sheet_uses_lb7_and_keeps_legacy_averages(report, tmp_path):
     workbook.close()
     # Extending reads the canonical sheet, not the headline sheet.
     assert report.read_existing_xlsx(output)[1][1] == pytest.approx(candidate)
+
+
+def test_openml_lb_partial_coverage_averages_available_languages(report, tmp_path):
+    full = {report.LB_PREFIX + ds: 0.02 for _, datasets in report.OPENML_LB_GROUPS for ds in datasets}
+    partial = {key: 0.04 for key in full if not key.endswith(("hy_fleurs", "hy_mcv", "ur_fleurs"))}
+    partial["lb:zh_aishell1"] = 0.08  # zh mean = (0.04 + 0.08) / 2
+    output = tmp_path / "partial.xlsx"
+    report.build_workbook([("base", full), ("cand", partial)], output)
+    workbook = load_workbook(output)
+    sheet, head = workbook["openasr"], workbook["headline"]
+    assert sheet.cell(report.OPENML_LB_COVERAGE, 2).value == "11/11"
+    assert sheet.cell(report.OPENML_LB_COVERAGE, 3).value == "9/11"
+    assert sheet.cell(report.OPENML_LB_AVG, 3).value == pytest.approx((8 * 0.04 + 0.06) / 9)
+    # Matched-coverage WERR uses the 9 shared languages only.
+    assert sheet.cell(report.OPENML_LB_AVG, 4).value == pytest.approx(1 - (8 * 0.04 + 0.06) / 9 / 0.02)
+    rows = {head.cell(r, 1).value: r for r in range(3, head.max_row + 1)}
+    assert "base 11/11; cand 9/11" in head.cell(rows["ML-LB avg"], 5).value
+    workbook.close()
+
+
+def test_extend_reads_former_eight_language_lb_layout(report, tmp_path):
+    lb = {report.LB_PREFIX + ds: 0.01 * (k + 1) for k, (_, datasets) in enumerate(report.OPENML_LB_GROUPS)
+          for ds in datasets}
+    prior = tmp_path / "prior.xlsx"
+    report.build_workbook([("seed", {"ami_clean": 0.1, **lb}), ("first", lb)], prior)
+    # Rewrite the OpenML-LB section in the former layout: 8 languages, avg (LB), then zh/hi/ur.
+    workbook = load_workbook(prior)
+    sheet = workbook["openasr"]
+    sheet.delete_rows(report.OPENML_LB_START, report.LAST_ROW - report.OPENML_LB_START + 1)
+    r = report.OPENML_LB_START
+
+    def put(label, key=None):
+        nonlocal r
+        sheet.cell(r, 1, label)
+        if key is not None:
+            sheet.cell(r, 2, lb[key])
+            sheet.cell(r, 3, lb[key])
+        r += 1
+
+    for lang, datasets in report.OPENML_LB_V1_GROUPS:
+        for ds in datasets:
+            put(f"{ds} (LB)", report.LB_PREFIX + ds)
+        put(f"{lang} avg (LB)")
+    put("avg (LB)")
+    for lang, datasets in report.OPENML_LB_V1_SEPARATE:
+        for ds in datasets:
+            put(f"{ds} (LB)", report.LB_PREFIX + ds)
+        if len(datasets) > 1:
+            put(f"{lang} avg (LB)")
+    workbook.save(prior)
+    workbook.close()
+    columns = report.read_existing_xlsx(prior)
+    assert {k: v for k, v in columns[1][1].items() if k.startswith(report.LB_PREFIX)} == pytest.approx(lb)
+    # Rebuilding writes the current 11-language layout.
+    output = tmp_path / "rebuilt.xlsx"
+    report.build_workbook(columns, output)
+    workbook = load_workbook(output)
+    assert workbook["openasr"].cell(report.OPENML_LB_COVERAGE, 3).value == "11/11"
+    workbook.close()

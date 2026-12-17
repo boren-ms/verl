@@ -16,8 +16,9 @@ Metrics layout (`openasr` sheet):
   Row 46-51 : expansion datasets with per-language avg rows (zh, vi)
   Row 52 : avg (OpenExt numeric mean of available language means)
   Row 53 : OpenML-LB column header (open_asr_leaderboard metric, `lb_p_err`)
-  Row 54- : `<ds> (LB)` rows with `<lang> avg (LB)` rows for de/es/fr/hy/it/nl/pt/vi,
-            `avg (LB)` (mean of those language means), then zh/hi/ur listed separately
+  Row 54- : `<ds> (LB)` rows with a `<lang> avg (LB)` row after each of the 11
+            open_asr_leaderboard multilingual languages (de/es/fr/hi/hy/it/nl/pt/ur/vi/zh),
+            `avg (LB)` (mean of the available language means) and `languages (LB)` (coverage)
   The English avg row averages the seven leaderboard public sets; LibriSpeech is listed only.
   Column(s) after the last model column: WERR = 1 - <model>/Baseline for each model column.
 First sheet `headline`: EN-LB7 avg and ML-LB avg (headline, leaderboard metric), then the
@@ -100,23 +101,30 @@ OPENEXT_GROUPS: List[Tuple[str, List[str]]] = [
 ]
 
 # Leaderboard-metric OpenML (`val-core/<ds>/lb_p_err`, scorer val_openasr_ml_lb). Each
-# language averages its datasets; `avg (LB)` averages these language means. zh (CER),
-# hi (Monsoon OIWER) and ur are listed on their own, as the leaderboard reports them.
+# language averages its datasets; `avg (LB)` averages the language means over all 11
+# languages of the open_asr_leaderboard multilingual Average ER. zh is CER. hi uses
+# Monsoon only (the leaderboard's hi has one more dataset that we do not evaluate).
 LB_PREFIX = "lb:"
 OPENML_LB_GROUPS: List[Tuple[str, List[str]]] = [
     ("de", ["de_fleurs", "de_mcv"]),
     ("es", ["es_fleurs", "es_mcv", "es_mls"]),
     ("fr", ["fr_fleurs", "fr_mcv", "fr_mls"]),
+    ("hi", ["monsoon_hi_in"]),
     ("hy", ["hy_fleurs", "hy_mcv"]),
     ("it", ["it_fleurs", "it_mcv", "it_mls"]),
     ("nl", ["nl_fleurs", "nl_mcv", "nl_mls"]),
     ("pt", ["pt_fleurs", "pt_mls"]),
-    ("vi", ["vi_fleurs", "vi_mcv"]),
-]
-OPENML_LB_SEPARATE: List[Tuple[str, List[str]]] = [
-    ("zh", ["zh_fleurs", "zh_aishell1"]),
-    ("hi", ["monsoon_hi_in"]),
     ("ur", ["ur_fleurs"]),
+    ("vi", ["vi_fleurs", "vi_mcv"]),
+    ("zh", ["zh_fleurs", "zh_aishell1"]),
+]
+# Former ML-LB definition (8 languages; zh/hi/ur listed after `avg (LB)`). Kept to read
+# workbooks written with that layout and as a reference row on the headline sheet.
+OPENML_LB_V1_GROUPS: List[Tuple[str, List[str]]] = [
+    (lang, datasets) for lang, datasets in OPENML_LB_GROUPS if lang not in {"zh", "hi", "ur"}
+]
+OPENML_LB_V1_SEPARATE: List[Tuple[str, List[str]]] = [
+    (lang, datasets) for lang in ("zh", "hi", "ur") for name, datasets in OPENML_LB_GROUPS if name == lang
 ]
 # Leaderboard-only datasets, which have result paths but no legacy rows.
 LB_ONLY_DATASETS: List[str] = ["hy_fleurs", "hy_mcv", "ur_fleurs"]
@@ -178,7 +186,7 @@ WER_LINE_RE = re.compile(
 
 ML_ALIASES = {
     f"{corpus}_{lang}": dataset
-    for lang, datasets in OPENASR_ML_GROUPS + OPENEXT_GROUPS + OPENML_LB_GROUPS + OPENML_LB_SEPARATE
+    for lang, datasets in OPENASR_ML_GROUPS + OPENEXT_GROUPS + OPENML_LB_GROUPS
     for dataset in datasets
     for prefix, separator, corpus in [dataset.partition("_")]
     if separator and prefix == lang
@@ -272,7 +280,8 @@ OPENEXT_AVG = OPENEXT_START + sum(len(datasets) + 1 for _, datasets in OPENEXT_G
 OPENML_LB_HEADER = OPENEXT_AVG + 1
 OPENML_LB_START = OPENML_LB_HEADER + 1
 OPENML_LB_AVG = OPENML_LB_START + sum(len(datasets) + 1 for _, datasets in OPENML_LB_GROUPS)
-LAST_ROW = OPENML_LB_AVG + sum(len(ds) + (len(ds) > 1) for _, ds in OPENML_LB_SEPARATE)
+OPENML_LB_COVERAGE = OPENML_LB_AVG + 1  # "languages (LB)": n/11 per model column
+LAST_ROW = OPENML_LB_COVERAGE
 
 MODEL_INFO_FIELDS = [
     ("model_path", "Model path"),
@@ -302,7 +311,9 @@ def _load_string_mapping(path: Path) -> Dict[str, str]:
 HEADLINE_ROWS: List[Tuple[str, str, List[List[str]]]] = [
     ("EN-LB7 avg", "Headline. Mean of the 7 open_asr_leaderboard public English sets (no LibriSpeech).",
      [[ds] for ds in OPENASR_AVG_DATASETS]),
-    ("ML-LB avg", "Headline. lb_p_err: mean of de/es/fr/hy/it/nl/pt/vi language means; zh/hi/ur excluded.",
+    ("ML-LB avg", "Headline. lb_p_err: mean of the 11 open_asr_leaderboard multilingual language means "
+     "(de/es/fr/hi/hy/it/nl/pt/ur/vi/zh); zh is CER; hi is monsoon_hi_in only (the leaderboard's hi has "
+     "one more dataset). Languages without data are skipped.",
      [[LB_PREFIX + ds for ds in datasets] for _, datasets in OPENML_LB_GROUPS]),
     ("EN avg (legacy, 9 sets)", "Legacy. Mean of the 7 public sets plus librispeech-clean/other.",
      [[ds] for ds in OPENASR_DATASETS]),
@@ -310,8 +321,16 @@ HEADLINE_ROWS: List[Tuple[str, str, List[List[str]]]] = [
     ("librispeech-other", "Legacy/extra. Listed, not part of EN-LB7.", [["librispeech-other"]]),
     ("OpenML avg (legacy)", "Legacy. p_err: mean of de/es/fr/hi/it/nl/pt language means.",
      [datasets for _, datasets in OPENASR_ML_GROUPS]),
+    ("ML-LB avg (old, 8 langs)", "Former ML-LB definition. lb_p_err: mean of de/es/fr/hy/it/nl/pt/vi "
+     "language means; zh/hi/ur excluded.",
+     [[LB_PREFIX + ds for ds in datasets] for _, datasets in OPENML_LB_V1_GROUPS]),
 ]
 HEADLINE_LB_ROWS = 2  # first rows are the leaderboard-metric headline
+
+
+def _lb_coverage(metrics: Dict[str, float]) -> str:
+    covered = sum(any(LB_PREFIX + ds in metrics for ds in datasets) for _, datasets in OPENML_LB_GROUPS)
+    return f"{covered}/{len(OPENML_LB_GROUPS)}"
 
 
 def _write_headline_sheet(wb, columns) -> None:
@@ -340,6 +359,9 @@ def _write_headline_sheet(wb, columns) -> None:
                 ws.cell(r, model_cols[i], float(avg)).font = Font(bold=k < HEADLINE_LB_ROWS)
         for j, wc in enumerate(werr_cols):
             _write_average_werr(ws.cell(r, wc), groups, columns[0][1], columns[1 + j][1])
+        if label == "ML-LB avg":
+            definition += " Languages covered: " + "; ".join(
+                f"{name} {_lb_coverage(metrics)}" for name, metrics in columns) + "."
         ws.cell(r, def_col, definition)
         for c in model_cols + werr_cols:
             ws.cell(r, c).number_format = "0.00%"
@@ -427,6 +449,20 @@ def read_existing_metadata(path: Path) -> Tuple[Dict[str, Dict[str, str]], Dict[
     finally:
         wb.close()
     return info, results
+
+
+def _lb_layout_rows(start: int, groups, separate) -> List[Tuple[int, str]]:
+    """(row, dataset) for an OpenML-LB section; ``separate`` groups follow `avg (LB)` (former layout)."""
+    rows: List[Tuple[int, str]] = []
+    r = start
+    for _, datasets in groups:
+        rows.extend((r + k, ds) for k, ds in enumerate(datasets))
+        r += len(datasets) + 1
+    r += 1  # avg (LB)
+    for _, datasets in separate:
+        rows.extend((r + k, ds) for k, ds in enumerate(datasets))
+        r += len(datasets) + (len(datasets) > 1)
+    return rows
 
 
 def _ml_layout() -> Tuple[List[Tuple[str, str]], int]:
@@ -655,7 +691,7 @@ def build_workbook(
         ws.cell(OPENML_LB_HEADER, c, ws.cell(3, c).value).font = bold
     lb_lang_avg_rows = []
 
-    def lb_group(r, lang, datasets, with_avg):
+    def lb_group(r, lang, datasets):
         keys = [LB_PREFIX + ds for ds in datasets]
         for ds, key in zip(datasets, keys):
             ws.cell(r, 1, f"{ds} (LB)")
@@ -665,21 +701,19 @@ def build_workbook(
             for j, wc in enumerate(werr_cols):
                 _write_dataset_werr(ws, r, wc, model_cols[0], model_cols[1 + j])
             r += 1
-        if with_avg:
-            lb_lang_avg_rows.append(r)
-            ws.cell(r, 1, f"{lang} avg (LB)").font = bold
-            for i, (_, metrics) in enumerate(columns):
-                avg = _mean_error(metrics, [keys])
-                if avg is not None:
-                    ws.cell(r, model_cols[i], avg).font = bold
-            for j, wc in enumerate(werr_cols):
-                _write_average_werr(ws.cell(r, wc), [keys], columns[0][1], columns[1 + j][1])
-            r += 1
-        return r
+        lb_lang_avg_rows.append(r)
+        ws.cell(r, 1, f"{lang} avg (LB)").font = bold
+        for i, (_, metrics) in enumerate(columns):
+            avg = _mean_error(metrics, [keys])
+            if avg is not None:
+                ws.cell(r, model_cols[i], avg).font = bold
+        for j, wc in enumerate(werr_cols):
+            _write_average_werr(ws.cell(r, wc), [keys], columns[0][1], columns[1 + j][1])
+        return r + 1
 
     r = OPENML_LB_START
     for lang, datasets in OPENML_LB_GROUPS:
-        r = lb_group(r, lang, datasets, True)
+        r = lb_group(r, lang, datasets)
     assert r == OPENML_LB_AVG
     ws.cell(OPENML_LB_AVG, 1, "avg (LB)").font = bold
     lb_groups = [[LB_PREFIX + ds for ds in datasets] for _, datasets in OPENML_LB_GROUPS]
@@ -689,10 +723,10 @@ def build_workbook(
             ws.cell(OPENML_LB_AVG, model_cols[i], avg).font = bold
     for j, wc in enumerate(werr_cols):
         _write_average_werr(ws.cell(OPENML_LB_AVG, wc), lb_groups, columns[0][1], columns[1 + j][1])
-    r = OPENML_LB_AVG + 1
-    for lang, datasets in OPENML_LB_SEPARATE:
-        r = lb_group(r, lang, datasets, len(datasets) > 1)
-    assert r == LAST_ROW + 1
+    # Partial coverage: avg (LB) averages only languages with data; record how many.
+    ws.cell(OPENML_LB_COVERAGE, 1, "languages (LB)")
+    for i, (_, metrics) in enumerate(columns):
+        ws.cell(OPENML_LB_COVERAGE, model_cols[i], _lb_coverage(metrics))
 
     # Cell formatting: percentages for numeric data, column widths.
     pct_fmt = "0.00%"
@@ -701,7 +735,7 @@ def build_workbook(
         + list(range(ML_START, ml_avg_row + 1))
         + list(range(OPENLONG_START, OPENLONG_AVG + 1))
         + list(range(OPENEXT_START, OPENEXT_AVG + 1))
-        + list(range(OPENML_LB_START, LAST_ROW + 1))
+        + list(range(OPENML_LB_START, OPENML_LB_AVG + 1))
     ):
         for mc in model_cols + werr_cols:
             ws.cell(row=r, column=mc).number_format = pct_fmt
@@ -822,17 +856,15 @@ def read_existing_xlsx(path: Path) -> List[Tuple[str, Dict[str, float]]]:
         raise ValueError(f"{path}: duplicate OpenML-LB section headers")
     lb_rows: List[Tuple[int, str]] = []
     if lb_headers:
-        r = lb_headers[0] + 1
-        for _, datasets in OPENML_LB_GROUPS:
-            lb_rows.extend((r + k, ds) for k, ds in enumerate(datasets))
-            r += len(datasets) + 1
-        r += 1  # avg (LB)
-        for _, datasets in OPENML_LB_SEPARATE:
-            lb_rows.extend((r + k, ds) for k, ds in enumerate(datasets))
-            r += len(datasets) + (len(datasets) > 1)
+        # Current 11-language layout first, then the former 8-language + separate zh/hi/ur layout.
+        for layout_rows in (_lb_layout_rows(lb_headers[0] + 1, OPENML_LB_GROUPS, []),
+                            _lb_layout_rows(lb_headers[0] + 1, OPENML_LB_V1_GROUPS, OPENML_LB_V1_SEPARATE)):
+            if all(ws.cell(r, 1).value == f"{ds} (LB)" for r, ds in layout_rows):
+                lb_rows = layout_rows
+                break
+        else:
+            raise ValueError(f"{path}: incompatible OpenML-LB layout; rebuild with the current schema.")
     for r, ds in lb_rows:
-        if ws.cell(r, 1).value != f"{ds} (LB)":
-            raise ValueError(f"{path}: incompatible OpenML-LB layout at row {r}; rebuild with the current schema.")
         for i, mc in enumerate(model_cols):
             v = ws.cell(r, mc).value
             if isinstance(v, (int, float)):
