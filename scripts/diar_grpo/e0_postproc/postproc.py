@@ -9,7 +9,8 @@ The new file is then scored with the unchanged ``meeting_eval``.
 Speaker labels are never changed. Text is never changed: when a segment is split, its
 original Content is cut into contiguous pieces (whitespace tokens for English, characters
 for Chinese) and the pieces concatenate back to the original string, so speaker-wise and
-time-ordered word streams (WER / ORC-WER / cpWER) are unchanged.
+time-ordered word streams (WER / ORC-WER / cpWER) are unchanged. A DER-scored event tag
+(``[unintelligible speech]``) is not lexical: every piece of it keeps the complete tag.
 
 Variants
   P0  no post-processing (re-serialization only; must reproduce B0 scores)
@@ -355,7 +356,12 @@ def main():
                     texts = split_text_by_duration(seg["text"], args.lang, pieces)
                 if args.pad:
                     pieces = pad_pieces(pieces, args.pad, s, e)
-                assert re.sub(r"\s", "", "".join(texts)) == re.sub(r"\s", "", seg["text"]), (row["id"], seg)
+                if not me.is_spoken(seg):
+                    # A DER-scored event tag such as "[unintelligible speech]" is not lexical: every piece keeps
+                    # the complete tag, so the pieces stay excluded from WER/cpWER exactly like the original.
+                    texts = [seg["text"]] * len(pieces)
+                else:
+                    assert re.sub(r"\s", "", "".join(texts)) == re.sub(r"\s", "", seg["text"]), (row["id"], seg)
                 if len(pieces) > 1:
                     stats["split_segments"] += 1
                 for (ps, pe), t in zip(pieces, texts):
