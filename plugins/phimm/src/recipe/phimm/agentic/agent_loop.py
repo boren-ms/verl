@@ -240,6 +240,12 @@ class ASRAgentLoop(AgentLoopBase):
                 raise ValueError("Teacher-forced ASR KD supports single-segment rows only")
             target = (kwargs.get("reward_model") or {}).get("gt_output")
             output = await self.generate_row(rows[0], sampling_params, validate=False, target=target)
+            # No generation, so no server weight version: the pseudo-label does not
+            # depend on the policy. Tag it with the current weights (the trainer's
+            # staleness metric is then 0 and the span 1, as for on-policy rollouts).
+            weights_version = kwargs["global_steps"] - 1
+            output.extra_fields["min_global_steps"] = weights_version
+            output.extra_fields["max_global_steps"] = weights_version
             outputs = [output]
             texts = [self.tokenizer.decode(output.response_ids, skip_special_tokens=True)]
         else:
