@@ -15,12 +15,11 @@ import numpy as np
 import scipy.signal
 import torch
 import torch.nn as nn
-from transformers import BatchFeature
-
 from hf_qwen35_audio.audio_embedding import (
     build_audio_post_encoder,
     build_flash_audio_encoder,
 )
+from transformers import BatchFeature
 from vllm.config import VllmConfig
 from vllm.config.multimodal import BaseDummyOptions
 from vllm.distributed import get_pp_group
@@ -58,8 +57,8 @@ from vllm.multimodal.parse import (
     MultiModalDataItems,
     MultiModalDataParser,
 )
-from vllm.multimodal.processing import BaseDummyInputsBuilder
 from vllm.multimodal.processing import (
+    BaseDummyInputsBuilder,
     BaseMultiModalProcessor,
     BaseProcessingInfo,
     PromptReplacement,
@@ -83,10 +82,7 @@ class AudioEmbedding(_AudioEmbeddingBase):
     """
 
     def __init__(self, config, **kwargs):
-        if (
-            isinstance(config.audio_processor, Mapping)
-            and config.audio_processor.get("name") == "flash"
-        ):
+        if isinstance(config.audio_processor, Mapping) and config.audio_processor.get("name") == "flash":
             nn.Module.__init__(self)
             self.config = config
             hidden_size = getattr(config, "n_embd", config.hidden_size)
@@ -646,4 +642,3 @@ class Qwen3_5AudioForCausalLM(nn.Module, SupportsLoRA, HasInnerState, IsHybrid, 
     @classmethod
     def get_mamba_state_copy_func(cls):
         return Qwen3_5ForConditionalGeneration.get_mamba_state_copy_func()
-from collections.abc import Mapping
