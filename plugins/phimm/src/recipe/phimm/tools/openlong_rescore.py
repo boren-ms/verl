@@ -62,12 +62,9 @@ def main():
     for run in args.runs:
         metrics = rescore(args.directory, run, args.workers)
         earnings = sum(metrics[f"val-core/earnings{year}/p_err/mean@1"] for year in (21, 22))
-        means = {}
-        # p_err uses the CORAAL macro; it is absent when CORAAL subset coverage is incomplete.
-        if "val-core/openlong/p_err/mean@1" in metrics:
-            means["p_err"] = metrics["val-core/openlong/p_err/mean@1"] * 100
-        if "val-aux/coraal/pooled_p_err/mean@1" in metrics:
-            means["pooled_coraal_p_err"] = (earnings + metrics["val-aux/coraal/pooled_p_err/mean@1"]) / 3 * 100
+        means = {"p_err": (earnings + metrics["val-core/coraal/p_err/mean@1"]) / 3 * 100}
+        if "val-core/openlong/macro_p_err/mean@1" in metrics:
+            means["macro_p_err"] = metrics["val-core/openlong/macro_p_err/mean@1"] * 100
         print(
             json.dumps(
                 {

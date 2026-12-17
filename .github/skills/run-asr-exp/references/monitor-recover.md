@@ -96,8 +96,7 @@ opts out. The table summarizes selected experiments; the curves retain the
 completed validation history. Neither replaces the other.
 
 Use the user's specified datasets; otherwise show OpenLong's Earnings21,
-Earnings22 and CORAAL (the CORAAL macro, `val-core/coraal/p_err`; for runs
-before 2026-12-17 `val-core/coraal/macro_p_err`). Keep this choice separate from final evaluation scope.
+Earnings22 and CORAAL (the CORAAL macro, `val-core/coraal/macro_p_err`). Keep this choice separate from final evaluation scope.
 Use only identified comparison runs and their verified result paths. If a
 baseline is missing, label it pending and continue tracking; do not invent one
 or launch an extra evaluation solely to populate a status figure.
@@ -123,9 +122,9 @@ decoding or coverage rather than presenting them as a matched ablation.
 Compute the additional macro-average WER as the arithmetic mean of complete
 dataset WER rates with equal weights over the fixed selected dataset set;
 label it explicitly. For OpenLong this is (Earnings21 + Earnings22 + CORAAL macro) / 3,
-logged as `val-core/openlong/p_err` (older runs: `val-core/openlong/macro_p_err`).
+logged as `val-core/openlong/macro_p_err`.
 Show macro points only when all three dataset results are complete at that
-step. Do not silently substitute pooled word-count WER; older runs'
+step. Do not silently substitute pooled word-count WER;
 `val-core/coraal/p_err` is pooled and must not be plotted as CORAAL. When showing WERR,
 use the matched baseline rate or matched macro average.
 

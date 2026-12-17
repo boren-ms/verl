@@ -25,8 +25,7 @@ terms, and its headline numbers are their averages: **EN-LB7 avg**, **ML-LB avg*
 and **LF avg** (the `headline` sheet of the openasr-report workbook). Show each
 main table in full (every dataset and average; ML-LB grouped by language with
 language means; LF with the eight CORAAL subsets and the CORAAL macro). Put the
-legacy summaries in an appendix table: the EN 9-set average including
-LibriSpeech, LibriSpeech clean/other, the legacy OpenML and OpenExt averages,
+legacy summaries in an appendix table: the legacy OpenML and OpenExt averages,
 the former 8-language ML-LB and the OpenLong mean with pooled CORAAL. Never drop
 them, and never relabel a legacy number as a headline. The default HTML table is
 `openasr-report/scripts/render_openasr_html.py` (English table content).
@@ -34,7 +33,8 @@ them, and never relabel a legacy number as a headline. The default HTML table is
 - **EN headline**: EN-LB7, the simple mean of the seven open_asr_leaderboard
   public sets (`ami_clean`, `earnings22-cleaned-aa-chunked`, `gigaspeech_clean`,
   `spgispeech_clean`, `urgent2024`, `monsoon_en_in`, `voxpopuli-cleaned-aa`).
-  LibriSpeech clean/other are shown as their own rows and are not averaged.
+  LibriSpeech clean/other and the legacy EN 9-set average are no longer
+  reported (removed 2026-12-17).
 - **ML**: show the legacy metric (`p_err`, scorer `val_openasr_ml`) and the
   leaderboard metric (`lb_p_err`, scorer `val_openasr_ml_lb`) side by side.
   The LB headline `avg (LB)` follows the open_asr_leaderboard multilingual

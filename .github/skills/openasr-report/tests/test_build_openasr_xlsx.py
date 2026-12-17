@@ -36,6 +36,33 @@ def row_of(sheet, label):
     return rows[0]
 
 
+LIBRISPEECH = {"librispeech-clean", "librispeech-other"}
+
+
+def without_librispeech(metrics):
+    return {key: value for key, value in metrics.items() if key not in LIBRISPEECH}
+
+
+def to_former_layout(report, path, columns):
+    """Rewrite a current workbook as one written before 2026-12-17: sheet "openasr" whose rows 3-13
+    hold the nine English datasets (LibriSpeech included) and their mean, with no main tables."""
+    workbook = load_workbook(path)
+    for title in ("headline", "EN-LB7", "ML-LB", "LF"):
+        del workbook[title]
+    sheet = workbook["appendix"]
+    sheet.title = "openasr"
+    sheet.insert_rows(3, report.LEGACY_EN_ROWS)
+    sheet.cell(3, 1, "OpenEN")
+    for i in range(len(columns)):
+        sheet.cell(3, 2 + i, chr(ord("A") + i))
+    for r, ds in enumerate(report.OPENASR_DATASETS, start=report.OPENASR_START):
+        sheet.cell(r, 1, ds)
+        for i, (_, metrics) in enumerate(columns):
+            sheet.cell(r, 2 + i, metrics.get(ds))
+    sheet.cell(report.OPENASR_AVG, 1, "avg")
+    return workbook
+
+
 @pytest.fixture
 def report():
     spec = importlib.util.spec_from_file_location("build_openasr_xlsx", SCRIPT)
@@ -70,12 +97,12 @@ def test_canonical_english_names_populate_rows(report, tmp_path, monkeypatch, so
                         "--dataset-results", str(result_file), "--out", str(output)])
     assert report.main() == 0
     workbook = load_workbook(output)
-    sheet = workbook["appendix"]
-    for row, name in [(4, "ami_clean"), (6, "gigaspeech_clean"), (10, "spgispeech_clean")]:
-        assert sheet.cell(row, 1).value == name
+    sheet = workbook["EN-LB7"]
+    for name in ("ami_clean", "gigaspeech_clean", "spgispeech_clean"):
+        row = row_of(sheet, name)
         assert sheet.cell(row, 3).value == pytest.approx(values[name])
         assert sheet.cell(row, 4).value == f"=1-C{row}/B{row}"
-    assert sheet["C13"].value == pytest.approx(sum(values.values()) / len(values))
+    assert sheet.cell(row_of(sheet, "avg (EN-LB7)"), 3).value == pytest.approx(sum(values.values()) / len(values))
     _, results = report.read_existing_metadata(output)
     assert results["candidate"] == paths
     workbook.close()
@@ -98,13 +125,14 @@ def test_baseline_and_full_report(report, tmp_path, monkeypatch):
     assert report.BASELINE_LABEL == "r2611v1"
     baseline = {key: values[0] / 100 for key, values in SUPPLIED.items()}
     candidate = {key: values[1] / 100 for key, values in SUPPLIED.items()}
-    assert set(report.OPENASR_DATASETS) | {
+    assert set(report.OPENASR_AVG_DATASETS) | {
         key for _, datasets in report.OPENASR_ML_GROUPS for key in datasets
-    } | set(report.LF_DATASETS) == set(SUPPLIED)
+    } | set(report.LF_DATASETS) | LIBRISPEECH == set(SUPPLIED)
+    # Schema 2 JSON may name the CORAAL macro "coraal"; "coraal_macro" is always explicit.
     baseline_source = tmp_path / "historical_baseline.json"
-    baseline_source.write_text(json.dumps(baseline))
+    baseline_source.write_text(json.dumps({"schema_version": 2, **baseline}))
     source = tmp_path / "candidate.json"
-    source.write_text(json.dumps(candidate))
+    source.write_text(json.dumps({("coraal_macro" if k == "coraal" else k): v for k, v in candidate.items()}))
     output = tmp_path / "report.xlsx"
     monkeypatch.setattr(
         sys, "argv", [str(SCRIPT), "B", "--metrics", str(source), "--baseline", str(baseline_source),
@@ -114,10 +142,9 @@ def test_baseline_and_full_report(report, tmp_path, monkeypatch):
     workbook = load_workbook(output)
     assert workbook.sheetnames == ["headline", "EN-LB7", "ML-LB", "LF", "appendix", "model_info", "dataset_results"]
     sheet = workbook["appendix"]
-    assert sheet["A3"].value == "OpenEN"
-    assert sheet["A14"].value == "OpenML"
+    assert sheet["A3"].value == "OpenML"
     seen = set()
-    for row in sheet.iter_rows():
+    for row in [*sheet.iter_rows(), *workbook["EN-LB7"].iter_rows()]:
         name = row[0].value
         if name in SUPPLIED:
             seen.add(name)
@@ -125,44 +152,53 @@ def test_baseline_and_full_report(report, tmp_path, monkeypatch):
             assert row[2].value == pytest.approx(candidate[name])
             assert row[3].value == f"=1-C{row[0].row}/B{row[0].row}"
             assert all(cell.number_format == "0.00%" for cell in row[1:4])
-    assert seen == set(SUPPLIED) - {"coraal"}  # CORAAL macro is only in the LF main table
+    # The CORAAL macro is only in the LF main table; LibriSpeech is not reported at all.
+    assert seen == set(SUPPLIED) - {"coraal"} - LIBRISPEECH
+    for ws in workbook:
+        assert not LIBRISPEECH & {row[0].value for row in ws.iter_rows()}
     lf = workbook["LF"]
     r = row_of(lf, "coraal (macro)")
     assert (lf.cell(r, 2).value, lf.cell(r, 3).value) == pytest.approx((baseline["coraal"], candidate["coraal"]))
     assert lf.cell(r, 4).value == pytest.approx(1 - candidate["coraal"] / baseline["coraal"])
-    # English avg: the seven leaderboard public sets (LibriSpeech is listed, not averaged).
-    assert sheet["B13"].value == pytest.approx(36.06 / 700)
-    assert sheet["C13"].value == pytest.approx(35.90 / 700)
-    assert sheet["B39"].value == pytest.approx(3.6366666666666667 / 100)
-    assert sheet["A39"].value == "avg"
-    assert f"{sheet['B39'].value:.2%}" == "3.64%"
+    # English avg: the seven leaderboard public sets, in the EN-LB7 sheet only.
+    en = workbook["EN-LB7"]
+    en_avg = row_of(en, "avg (EN-LB7)")
+    assert en.cell(en_avg, 2).value == pytest.approx(36.06 / 700)
+    assert en.cell(en_avg, 3).value == pytest.approx(35.90 / 700)
+    assert sheet["B28"].value == pytest.approx(3.6366666666666667 / 100)
+    assert sheet["A28"].value == "avg"
+    assert f"{sheet['B28'].value:.2%}" == "3.64%"
     candidate_ml_mean = sum(
         sum(candidate[ds] for ds in datasets) / len(datasets)
         for _, datasets in report.OPENASR_ML_GROUPS
     ) / len(report.OPENASR_ML_GROUPS)
-    assert sheet["C39"].value == pytest.approx(candidate_ml_mean)
-    assert sheet["D39"].value == pytest.approx(1 - candidate_ml_mean / sheet["B39"].value)
+    assert sheet["C28"].value == pytest.approx(candidate_ml_mean)
+    assert sheet["D28"].value == pytest.approx(1 - candidate_ml_mean / sheet["B28"].value)
     lf = workbook["LF"]
     avg = row_of(lf, "avg (LF)")
     assert lf.cell(avg, 2).value == pytest.approx(0.11226366666666667)
     assert lf.cell(avg, 3).value == pytest.approx(0.32 / 3)
     assert lf.cell(avg, 4).value == pytest.approx(1 - 0.32 / 0.336791)
     # The legacy appendix mean has no pooled CORAAL input here.
-    assert sheet["A44"].value == "avg (pooled CORAAL)"
-    assert sheet["B44"].value == pytest.approx((0.090999 + 0.098599) / 2)
+    assert sheet["A33"].value == "avg (pooled CORAAL)"
+    assert sheet["B33"].value == pytest.approx((0.090999 + 0.098599) / 2)
     summaries = {
-        "avg": "5.15%", "de avg": "2.11%", "es avg": "2.50%",
-        "fr avg": "3.13%", "hi avg": "8.78%", "it avg": "2.36%",
-        "nl avg": "3.35%", "pt avg": "3.23%",
+        "de avg": "2.11%",
+        "es avg": "2.50%",
+        "fr avg": "3.13%",
+        "hi avg": "8.78%",
+        "it avg": "2.36%",
+        "nl avg": "3.35%",
+        "pt avg": "3.23%",
     }
-    for row in sheet.iter_rows(max_row=38):
+    for row in sheet.iter_rows(max_row=27):
         if row[0].value in summaries:
             assert f"{row[1].value:.2%}" == summaries[row[0].value]
     workbook.close()
     columns = report.read_existing_xlsx(output)
     assert columns[0][0] == "2609r2"
-    assert columns[0][1] == pytest.approx(baseline)
-    assert columns[1][1] == pytest.approx(candidate)
+    assert columns[0][1] == pytest.approx(without_librispeech(baseline))
+    assert columns[1][1] == pytest.approx(without_librispeech(candidate))
 
 
 def test_log_names_and_latest_value(report):
@@ -215,19 +251,21 @@ def test_partial_coverage_deltas_use_matched_datasets(report, tmp_path):
     output = tmp_path / "partial.xlsx"
     report.build_workbook([("baseline", baseline), ("candidate", candidate)], output)
     workbook = load_workbook(output)
-    sheet = workbook["appendix"]
+    sheet, en = workbook["appendix"], workbook["EN-LB7"]
+    ami, avg = row_of(en, "ami_clean"), row_of(en, "avg (EN-LB7)")
+    assert en.cell(ami, 4).value == f"=1-C{ami}/B{ami}"
+    assert en.cell(avg, 4).value == pytest.approx(0.50)
+    assert en.cell(avg, 2).value == pytest.approx(0.25)
+    assert en.cell(avg, 3).value == pytest.approx(0.05)
+    assert en.cell(avg, 4).comment is None
     assert sheet["D4"].value == "=1-C4/B4"
-    assert sheet["D13"].value == pytest.approx(0.50)
-    assert sheet["B13"].value == pytest.approx(0.25)
-    assert sheet["C13"].value == pytest.approx(0.05)
-    assert sheet["D13"].comment is None
-    assert sheet["D15"].value == "=1-C15/B15"
-    assert sheet["D17"].value == pytest.approx(-1.0)
-    assert sheet["D39"].value == pytest.approx(-1.0)
-    assert sheet["D39"].comment is None
-    for row in (5, 10, 12, 16):
-        assert sheet.cell(row, 4).value is None
-        assert sheet.cell(row, 4).comment is None
+    assert sheet["D6"].value == pytest.approx(-1.0)
+    assert sheet["D28"].value == pytest.approx(-1.0)
+    assert sheet["D28"].comment is None
+    for ds in ("earnings22-cleaned-aa-chunked", "spgispeech_clean", "urgent2024"):
+        assert en.cell(row_of(en, ds), 4).value is None
+        assert en.cell(row_of(en, ds), 4).comment is None
+    assert sheet["D5"].value is None and sheet["D5"].comment is None
     assert sheet.max_row == report.LAST_ROW
     assert all(cell.comment is None for row in sheet for cell in row)
     assert all(cell.value is None for cell in sheet[1])
@@ -241,14 +279,15 @@ def test_zero_baseline_and_zero_candidate(report, tmp_path):
         ("candidate", {"ami_clean": 0.05, "spgispeech_clean": 0.0, "de_fleurs": 0.0}),
     ], output)
     workbook = load_workbook(output)
-    sheet = workbook["appendix"]
-    assert sheet["D4"].value is None
-    assert sheet["D4"].comment is None
-    assert sheet["D10"].value == "=1-C10/B10"
-    assert sheet["C10"].value == 0
-    assert sheet["D13"].value == pytest.approx(0.5)
-    assert sheet["D39"].value is None
-    assert sheet["D39"].comment is None
+    sheet, en = workbook["appendix"], workbook["EN-LB7"]
+    ami, spgi, avg = (row_of(en, label) for label in ("ami_clean", "spgispeech_clean", "avg (EN-LB7)"))
+    assert en.cell(ami, 4).value is None
+    assert en.cell(ami, 4).comment is None
+    assert en.cell(spgi, 4).value == f"=1-C{spgi}/B{spgi}"
+    assert en.cell(spgi, 3).value == 0
+    assert en.cell(avg, 4).value == pytest.approx(0.5)
+    assert sheet["D28"].value is None
+    assert sheet["D28"].comment is None
     workbook.close()
 
 
@@ -263,10 +302,10 @@ def test_ml_macro_mean_and_werr_use_matched_language_coverage(report, tmp_path):
     report.build_workbook([("baseline", baseline), ("candidate", candidate)], output)
     workbook = load_workbook(output)
     sheet = workbook["appendix"]
-    assert sheet["B39"].value == pytest.approx((0.20 + 2.30 / 3 + 0.90) / 3)
-    assert sheet["C39"].value == pytest.approx((0.05 + 0.175) / 2)
-    assert sheet["D39"].value == pytest.approx(1 - 0.1125 / 0.40)
-    assert sheet["D39"].value != pytest.approx(1 - 0.40 / 1.50)
+    assert sheet["B28"].value == pytest.approx((0.20 + 2.30 / 3 + 0.90) / 3)
+    assert sheet["C28"].value == pytest.approx((0.05 + 0.175) / 2)
+    assert sheet["D28"].value == pytest.approx(1 - 0.1125 / 0.40)
+    assert sheet["D28"].value != pytest.approx(1 - 0.40 / 1.50)
     workbook.close()
 
 
@@ -278,9 +317,9 @@ def test_no_common_ml_language_leaves_werr_blank(report, tmp_path):
     ], output)
     workbook = load_workbook(output)
     sheet = workbook["appendix"]
-    assert sheet["B39"].value == pytest.approx(0.10)
-    assert sheet["C39"].value == pytest.approx(0.20)
-    assert sheet["D39"].value is None
+    assert sheet["B28"].value == pytest.approx(0.10)
+    assert sheet["C28"].value == pytest.approx(0.20)
+    assert sheet["D28"].value is None
     workbook.close()
 
 
@@ -297,11 +336,12 @@ def test_every_model_gets_its_own_delta(report, tmp_path, monkeypatch):
     ])
     assert report.main() == 0
     workbook = load_workbook(output)
-    sheet = workbook["appendix"]
-    assert sheet["E4"].value == "=1-C4/B4"
-    assert sheet["F4"].value == "=1-D4/B4"
-    assert sheet["E13"].value == pytest.approx(0.5)
-    assert sheet["F13"].value == pytest.approx(-1.0)
+    sheet, en = workbook["appendix"], workbook["EN-LB7"]
+    ami, avg = row_of(en, "ami_clean"), row_of(en, "avg (EN-LB7)")
+    assert en.cell(ami, 5).value == f"=1-C{ami}/B{ami}"
+    assert en.cell(ami, 6).value == f"=1-D{ami}/B{ami}"
+    assert en.cell(avg, 5).value == pytest.approx(0.5)
+    assert en.cell(avg, 6).value == pytest.approx(-1.0)
     assert len(sheet.conditional_formatting) == 2
     for key in sheet.conditional_formatting:
         rules = sheet.conditional_formatting[key]
@@ -365,7 +405,7 @@ def test_metadata_round_trip_and_extension(report, tmp_path, monkeypatch):
     assert workbook.sheetnames == ["headline", "EN-LB7", "ML-LB", "LF", "appendix", "model_info", "dataset_results"]
     assert workbook["appendix"].max_row == report.LAST_ROW
     assert workbook["model_info"].max_row == 4
-    assert workbook["dataset_results"].max_row == 1 + 3 * 36
+    assert workbook["dataset_results"].max_row == 1 + 3 * 34  # LibriSpeech is not reported
     assert all(cell.comment is None for sheet in workbook for row in sheet for cell in row)
     workbook.close()
 
@@ -395,34 +435,57 @@ def test_lf_logs_metadata_and_extension(report, tmp_path, monkeypatch):
     baseline = {ds: round(SUPPLIED[ds][0] / 100, 8) for ds in report.LF_DATASETS}
     candidate = {ds: value / 2 for ds, value in baseline.items()}
     baseline_source = tmp_path / "baseline.json"
-    baseline_source.write_text(json.dumps(baseline))
+    baseline_source.write_text(json.dumps({"coraal_macro" if k == "coraal" else k: v for k, v in baseline.items()}))
     logs = tmp_path / "eval.log"
-    # Logs written after the macro switch: coraal p_err is the macro WER, pooled is separate.
-    logs.write_text("\n".join(
-        [f"val-aux/{ds}/p_err/mean@1:{value}" for ds, value in candidate.items()]
-        + [f"val-core/coraal/macro_p_err/mean@1:{candidate['coraal']}",
-           "val-aux/coraal/pooled_p_err/mean@1:0.07", "val-core/openlong/p_err/mean@1:0.5"]
-    ))
-    results = {
-        ds: f"az://account/container/candidate/val_data_gen/{ds}/0.jsonl"
-        for ds in candidate
-    }
+    # coraal/p_err is the pooled WER and coraal/macro_p_err the macro; openlong/macro_p_err is only checked.
+    logs.write_text(
+        "\n".join(
+            [f"val-aux/{ds}/p_err/mean@1:{candidate[ds]}" for ds in ("earnings21", "earnings22")]
+            + [
+                f"val-core/coraal/macro_p_err/mean@1:{candidate['coraal']}",
+                "val-core/coraal/p_err/mean@1:0.07",
+                f"val-core/openlong/macro_p_err/mean@1:{sum(candidate.values()) / 3}",
+            ]
+        )
+    )
+    results = {ds: f"az://account/container/candidate/val_data_gen/{ds}/0.jsonl" for ds in candidate}
     result_file = tmp_path / "results.json"
     result_file.write_text(json.dumps(results))
     prior = tmp_path / "openlong.xlsx"
-    monkeypatch.setattr(sys, "argv", [
-        str(SCRIPT), "candidate", "--from-text", str(logs),
-        "--baseline", str(baseline_source),
-        "--dataset-results", str(result_file), "--out", str(prior),
-    ])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            str(SCRIPT),
+            "candidate",
+            "--from-text",
+            str(logs),
+            "--baseline",
+            str(baseline_source),
+            "--dataset-results",
+            str(result_file),
+            "--out",
+            str(prior),
+        ],
+    )
     assert report.main() == 0
     assert report.read_existing_metadata(prior)[1] == {"candidate": results}
     assert report.read_existing_xlsx(prior)[1] == ("candidate", {**candidate, "coraal_pooled": 0.07})
     output = tmp_path / "extended.xlsx"
-    monkeypatch.setattr(sys, "argv", [
-        str(SCRIPT), "next", "--from-text", str(logs),
-        "--extend-xlsx", str(prior), "--out", str(output),
-    ])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            str(SCRIPT),
+            "next",
+            "--from-text",
+            str(logs),
+            "--extend-xlsx",
+            str(prior),
+            "--out",
+            str(output),
+        ],
+    )
     assert report.main() == 0
     assert report.read_existing_metadata(output)[1] == {"candidate": results}
     workbook = load_workbook(output)
@@ -443,34 +506,40 @@ def test_lf_logs_metadata_and_extension(report, tmp_path, monkeypatch):
         assert cell.fill == report.OVERALL_AVG_FILL
     assert sheet.cell(row_of(sheet, "datasets"), 3).value == "3/3"
     appendix = workbook["appendix"]
-    assert appendix["A40"].value == "OpenLong"
-    assert appendix["A43"].value == "coraal (pooled)"
-    assert appendix["C43"].value == pytest.approx(0.07)
-    assert appendix["B43"].value is None
-    assert appendix["C13"].value is None
-    assert appendix["C39"].value is None
+    assert appendix["A29"].value == "OpenLong"
+    assert appendix["A32"].value == "coraal (pooled)"
+    assert appendix["C32"].value == pytest.approx(0.07)
+    assert appendix["B32"].value is None
+    assert appendix["C28"].value is None
     for key in appendix.conditional_formatting:
         assert str(key.sqref).endswith(str(report.LAST_ROW))
         assert appendix.conditional_formatting[key][0].colorScale.cfvo[1].val == 0
     workbook.close()
 
 
-@pytest.mark.parametrize("candidate, expected_werr", [
-    ({"earnings21": 0.05}, 0.5),
-    ({"earnings21": 0.20}, -1.0),
-    ({"earnings21": 0.0}, 1.0),
-    ({"coraal": 0.05}, None),
-])
+@pytest.mark.parametrize(
+    "candidate, expected_werr",
+    [
+        ({"earnings21": 0.05}, 0.5),
+        ({"earnings21": 0.20}, -1.0),
+        ({"earnings21": 0.0}, 1.0),
+        ({"coraal": 0.05}, None),
+    ],
+)
 def test_lf_partial_coverage_and_zero_baseline(report, tmp_path, candidate, expected_werr):
     output = tmp_path / "partial.xlsx"
-    report.build_workbook([
-        ("baseline", {"earnings21": 0.10, "earnings22": 0.30, "coraal": 0.0}),
-        ("candidate", candidate),
-    ], output)
+    report.build_workbook(
+        [
+            ("baseline", {"earnings21": 0.10, "earnings22": 0.30, "coraal": 0.0}),
+            ("candidate", candidate),
+        ],
+        output,
+    )
     workbook = load_workbook(output)
     sheet = workbook["LF"]
-    e21, e22, coraal, avg = (row_of(sheet, label)
-                             for label in ("earnings21", "earnings22", "coraal (macro)", "avg (LF)"))
+    e21, e22, coraal, avg = (
+        row_of(sheet, label) for label in ("earnings21", "earnings22", "coraal (macro)", "avg (LF)")
+    )
     assert sheet.cell(avg, 2).value == pytest.approx(0.40 / 3)
     assert sheet.cell(avg, 3).value == pytest.approx(next(iter(candidate.values())))
     if expected_werr is None:
@@ -488,7 +557,7 @@ def test_extend_pre_openlong_report_preserves_existing_values(report, tmp_path, 
     columns = [("baseline", {"ami_clean": 0.1}), ("first", {"ami_clean": 0.05})]
     report.build_workbook(columns, prior)
     workbook = load_workbook(prior)
-    workbook["appendix"].delete_rows(40, report.LAST_ROW - 39)
+    workbook["appendix"].delete_rows(29, report.LAST_ROW - 28)
     workbook.save(prior)
     workbook.close()
     assert report.read_existing_xlsx(prior) == columns
@@ -502,8 +571,8 @@ def test_extend_pre_openlong_report_preserves_existing_values(report, tmp_path, 
     assert report.main() == 0
     assert report.read_existing_xlsx(output) == columns + [("long", {"earnings21": 0.05})]
     workbook = load_workbook(output)
-    assert workbook["appendix"]["B41"].value is None
-    assert workbook["appendix"]["F41"].value is None
+    assert workbook["appendix"]["B30"].value is None
+    assert workbook["appendix"]["F30"].value is None
     workbook.close()
 
 
@@ -511,21 +580,22 @@ def test_rejects_mismatched_openlong_layout(report, tmp_path):
     output = tmp_path / "bad.xlsx"
     report.build_workbook([("baseline", report.BASELINE_METRICS)], output)
     workbook = load_workbook(output)
-    workbook["appendix"]["A43"] = "earnings22-cleaned-aa-chunked"
+    workbook["appendix"]["A32"] = "earnings22-cleaned-aa-chunked"
     workbook.save(output)
     workbook.close()
-    with pytest.raises(ValueError, match="incompatible dataset layout at row 43"):
+    with pytest.raises(ValueError, match="incompatible dataset layout at row 32"):
         report.read_existing_xlsx(output)
 
 
-@pytest.mark.parametrize("candidate, expected_mean, expected_werr", [
-    ({"earnings22_cleaned_aa": 0.99}, None, None),
-    ({"earnings21": 0.05, "earnings22_cleaned_aa": 0.99}, 0.05, 0.5),
-    ({"earnings21": 0.20, "earnings22": 0.0, "earnings22_cleaned_aa": 0.99}, 0.10, 0.5),
-])
-def test_lf_avg_excludes_cleaned_and_matches_coverage(
-    report, tmp_path, candidate, expected_mean, expected_werr
-):
+@pytest.mark.parametrize(
+    "candidate, expected_mean, expected_werr",
+    [
+        ({"earnings22_cleaned_aa": 0.99}, None, None),
+        ({"earnings21": 0.05, "earnings22_cleaned_aa": 0.99}, 0.05, 0.5),
+        ({"earnings21": 0.20, "earnings22": 0.0, "earnings22_cleaned_aa": 0.99}, 0.10, 0.5),
+    ],
+)
+def test_lf_avg_excludes_cleaned_and_matches_coverage(report, tmp_path, candidate, expected_mean, expected_werr):
     output = tmp_path / "avg.xlsx"
     baseline = {"earnings21": 0.10, "earnings22": 0.30, "coraal": 0.20, "earnings22_cleaned_aa": 0.01}
     report.build_workbook([("baseline", baseline), ("candidate", candidate)], output)
@@ -564,35 +634,42 @@ def test_extend_drops_redundant_avg0_and_preserves_metrics_and_metadata(report, 
     workbook = load_workbook(output)
     assert workbook["appendix"].max_row == report.LAST_ROW
     assert "avg0" not in [row[0].value for row in workbook["appendix"]]
-    assert workbook["appendix"]["C44"].value == pytest.approx(0.05)
+    assert workbook["appendix"]["C33"].value == pytest.approx(0.05)
     workbook.close()
 
 
 def test_r2611v1_default_scores_and_historical_extension(report, tmp_path, monkeypatch):
-    candidate = {"ami_clean": 0.06, "spgispeech_clean": 0.02,
-                 "urgent2024_clean": 0.04, "earnings22_cleaned_aa": 0.05,
-                 "earnings21": 0.09}
+    candidate = {
+        "ami_clean": 0.06,
+        "spgispeech_clean": 0.02,
+        "urgent2024_clean": 0.04,
+        "earnings22_cleaned_aa": 0.05,
+        "earnings21": 0.09,
+    }
     metrics = tmp_path / "candidate.json"
     metrics.write_text(json.dumps(candidate))
     output = tmp_path / "current.xlsx"
-    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "candidate", "--metrics", str(metrics),
-                                    "--out", str(output)])
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "candidate", "--metrics", str(metrics), "--out", str(output)])
     assert report.main() == 0
     workbook = load_workbook(output)
-    sheet = workbook["appendix"]
+    sheet, en = workbook["appendix"], workbook["EN-LB7"]
     assert sheet["B2"].value == "r2611v1"
-    assert sheet["B4"].value == pytest.approx(0.0668)
-    assert sheet["B10"].value == pytest.approx(0.0210)
-    assert sheet["D10"].value == "=1-C10/B10"
-    assert sheet["B5"].value == pytest.approx(0.0526)
+    ami, e22, spgi, avg = (
+        row_of(en, label)
+        for label in ("ami_clean", "earnings22-cleaned-aa-chunked", "spgispeech_clean", "avg (EN-LB7)")
+    )
+    assert en.cell(ami, 2).value == pytest.approx(0.0668)
+    assert en.cell(spgi, 2).value == pytest.approx(0.0210)
+    assert en.cell(spgi, 4).value == f"=1-C{spgi}/B{spgi}"
+    assert en.cell(e22, 2).value == pytest.approx(0.0526)
     assert "earnings22_cleaned_aa" not in [row[0].value for row in sheet]
-    assert sheet["B13"].value == pytest.approx(0.3577 / 7)
-    assert sheet["D13"].value == pytest.approx(1 - 0.08 / 0.0878)
-    assert sheet["B39"].value == pytest.approx(3.8195238095238095 / 100)
+    assert en.cell(avg, 2).value == pytest.approx(0.3577 / 7)
+    assert en.cell(avg, 4).value == pytest.approx(1 - 0.08 / 0.0878)
+    assert sheet["B28"].value == pytest.approx(3.8195238095238095 / 100)
     # r2611v1 has no pooled CORAAL: the legacy appendix mean covers only Earnings21/22.
-    assert sheet["B43"].value is None
-    assert sheet["B44"].value == pytest.approx((0.0921 + 0.1005) / 2)
-    assert sheet["D44"].value == pytest.approx(1 - 0.09 / 0.0921)
+    assert sheet["B32"].value is None
+    assert sheet["B33"].value == pytest.approx((0.0921 + 0.1005) / 2)
+    assert sheet["D33"].value == pytest.approx(1 - 0.09 / 0.0921)
     lf = workbook["LF"]
     assert lf.cell(row_of(lf, "coraal (macro)"), 2).value == pytest.approx(0.1302)
     assert lf.cell(row_of(lf, "avg (LF)"), 2).value == pytest.approx(0.1076)
@@ -609,7 +686,7 @@ def test_r2611v1_default_scores_and_historical_extension(report, tmp_path, monke
     assert report.main() == 0
     columns = report.read_existing_xlsx(output)
     assert columns[0][0] == "2609r2"
-    assert columns[0][1] == pytest.approx(old_baseline)
+    assert columns[0][1] == pytest.approx(without_librispeech(old_baseline))
 
 
 def test_retired_urgent_clean_is_removed_from_new_and_extended_reports(report, tmp_path, monkeypatch):
@@ -621,12 +698,15 @@ def test_retired_urgent_clean_is_removed_from_new_and_extended_reports(report, t
                              "urgent2024_clean": "/results/clean/0.jsonl"}}
     report.build_workbook(columns, prior, model_info=info, dataset_results=paths)
     workbook = load_workbook(prior)
-    sheet = workbook["appendix"]
-    assert "urgent2024_clean" not in [row[0].value for row in sheet]
-    assert sheet["B13"].value == pytest.approx(0.10)
+    assert all("urgent2024_clean" not in [row[0].value for row in ws] for ws in workbook)
+    en = workbook["EN-LB7"]
+    assert en.cell(row_of(en, "avg (EN-LB7)"), 2).value == pytest.approx(0.10)
     assert "urgent2024_clean" not in [row[1].value for row in workbook["dataset_results"]]
+    workbook.close()
 
     # Simulate the former layout, including retired metrics and result metadata.
+    workbook = to_former_layout(report, prior, columns)
+    sheet = workbook["openasr"]
     sheet.insert_rows(13)
     sheet["A13"] = "urgent2024_clean"
     sheet["B13"] = 0.90
@@ -653,14 +733,14 @@ def test_retired_urgent_clean_is_removed_from_new_and_extended_reports(report, t
     assert final_results == {"historical": {"urgent2024": "/results/urgent/0.jsonl"},
                              "candidate": {"urgent2024": "/candidate/urgent/0.jsonl"}}
     workbook = load_workbook(output)
-    sheet = workbook["appendix"]
+    sheet, en = workbook["appendix"], workbook["EN-LB7"]
     assert sheet.max_row == report.LAST_ROW
-    assert sheet["A13"].value == "avg"
-    assert sheet["B13"].value == pytest.approx(0.10)
-    assert sheet["C13"].value == pytest.approx(0.05)
-    assert sheet["D13"].value == pytest.approx(0.50)
-    assert sheet["B15"].value == pytest.approx(0.03)
-    assert sheet["B41"].value == pytest.approx(0.20)
+    avg = row_of(en, "avg (EN-LB7)")
+    assert en.cell(avg, 2).value == pytest.approx(0.10)
+    assert en.cell(avg, 3).value == pytest.approx(0.05)
+    assert en.cell(avg, 4).value == pytest.approx(0.50)
+    assert sheet["B4"].value == pytest.approx(0.03)
+    assert sheet["B30"].value == pytest.approx(0.20)
     workbook.close()
 
 
@@ -680,9 +760,9 @@ def test_extend_removes_cleaned_earnings22_from_openlong(report, tmp_path, monke
     report.build_workbook([("r2611v1", report.BASELINE_METRICS)], prior)
     workbook = load_workbook(prior)
     sheet = workbook["appendix"]
-    sheet.insert_rows(44)
-    sheet["A44"] = "earnings22_cleaned_aa"
-    sheet["B44"] = 0.0526
+    sheet.insert_rows(33)
+    sheet["A33"] = "earnings22_cleaned_aa"
+    sheet["B33"] = 0.0526
     workbook["dataset_results"].append(["r2611v1", "earnings22_cleaned_aa", "/old/cleaned/0.jsonl"])
     workbook.save(prior)
     workbook.close()
@@ -698,11 +778,12 @@ def test_extend_removes_cleaned_earnings22_from_openlong(report, tmp_path, monke
                                     "--extend-xlsx", str(prior), "--out", str(output)])
     assert report.main() == 0
     workbook = load_workbook(output)
-    sheet = workbook["appendix"]
+    sheet, en = workbook["appendix"], workbook["EN-LB7"]
     assert sheet.max_row == report.LAST_ROW
-    assert sheet["B5"].value == pytest.approx(0.0526)
-    assert sheet["C5"].value == pytest.approx(0.05)
-    assert [sheet.cell(row, 1).value for row in (41, 42, 43)] == ["earnings21", "earnings22", "coraal (pooled)"]
+    e22 = row_of(en, "earnings22-cleaned-aa-chunked")
+    assert en.cell(e22, 2).value == pytest.approx(0.0526)
+    assert en.cell(e22, 3).value == pytest.approx(0.05)
+    assert [sheet.cell(row, 1).value for row in (30, 31, 32)] == ["earnings21", "earnings22", "coraal (pooled)"]
     assert "earnings22_cleaned_aa" not in [row[0].value for row in sheet]
     lf = workbook["LF"]
     row = row_of(lf, "avg (LF)")
@@ -716,8 +797,8 @@ def test_extend_removes_cleaned_earnings22_from_openlong(report, tmp_path, monke
 
 
 @pytest.mark.parametrize("source", ["json", "logs"])
-def test_librispeech_original_sources_populate_report_and_metadata(report, tmp_path, monkeypatch, source):
-    values = {"ls_clean": 0.01, "ls_other": 0.02}
+def test_librispeech_inputs_are_accepted_but_not_reported(report, tmp_path, monkeypatch, source):
+    values = {"ls_clean": 0.01, "ls_other": 0.02, "ami_clean": 0.05}
     metrics = tmp_path / "metrics.json"
     metrics.write_text(json.dumps(values))
     logs = tmp_path / "eval.log"
@@ -731,15 +812,16 @@ def test_librispeech_original_sources_populate_report_and_metadata(report, tmp_p
                                     "--dataset-results", str(results), "--out", str(output)])
     assert report.main() == 0
     workbook = load_workbook(output)
-    sheet = workbook["appendix"]
-    for row, name in [(7, "ls_clean"), (8, "ls_other")]:
-        assert sheet.cell(row, 1).value == report.dataset_key(name)
-        assert sheet.cell(row, 3).value == pytest.approx(values[name])
-        assert sheet.cell(row, 4).value == f"=1-C{row}/B{row}"
-    assert sheet["C13"].value is None  # LibriSpeech is not part of the English average
-    assert report.read_existing_metadata(output)[1]["candidate"] == {
-        report.dataset_key(name): path for name, path in paths.items()}
+    # LibriSpeech is in no sheet (no rows, no legacy English average) and not in the result paths.
+    for ws in workbook:
+        labels = {row[0].value for row in ws.iter_rows()} | {row[1].value for row in ws.iter_rows()}
+        assert not LIBRISPEECH & labels
+        assert "EN avg (legacy, 9 sets)" not in labels
+    en = workbook["EN-LB7"]
+    assert en.cell(row_of(en, "avg (EN-LB7)"), 3).value == pytest.approx(0.05)
     workbook.close()
+    assert report.read_existing_metadata(output)[1]["candidate"] == {"ami_clean": "/results/ami_clean/0.jsonl"}
+    assert report.read_existing_xlsx(output)[1] == ("candidate", {"ami_clean": 0.05})
 
 
 @pytest.mark.parametrize("source", ["json", "logs"])
@@ -756,54 +838,76 @@ def test_openext_inputs_baseline_averages_and_metadata(report, tmp_path, monkeyp
     results.write_text(json.dumps(paths))
     output = tmp_path / "openext.xlsx"
     inputs = ["--metrics", str(metrics)] if source == "json" else ["--from-text", str(logs)]
-    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "candidate", *inputs,
-                                    "--dataset-results", str(results), "--out", str(output)])
+    monkeypatch.setattr(
+        sys, "argv", [str(SCRIPT), "candidate", *inputs, "--dataset-results", str(results), "--out", str(output)]
+    )
     assert report.main() == 0
     workbook = load_workbook(output)
     sheet = workbook["appendix"]
-    assert [sheet.cell(r, 1).value for r in range(45, 53)] == [
-        "OpenExt", "zh_fleurs", "zh_aishell1", "zh avg", "vi_fleurs", "vi_mcv",
-        "vi avg", "avg"]
-    for row, expected in {46: 0.0297, 47: 0.0845, 48: 0.0571,
-                          49: 0.0419, 50: 0.0812, 51: 0.06155, 52: 0.059325}.items():
+    assert [sheet.cell(r, 1).value for r in range(34, 42)] == [
+        "OpenExt",
+        "zh_fleurs",
+        "zh_aishell1",
+        "zh avg",
+        "vi_fleurs",
+        "vi_mcv",
+        "vi avg",
+        "avg",
+    ]
+    for row, expected in {
+        35: 0.0297,
+        36: 0.0845,
+        37: 0.0571,
+        38: 0.0419,
+        39: 0.0812,
+        40: 0.06155,
+        41: 0.059325,
+    }.items():
         assert sheet.cell(row, 2).value == pytest.approx(expected)
-    assert sheet["C52"].value == pytest.approx((0.01 + 0.03) / 2)
-    assert sheet["D52"].value == pytest.approx(1 - 0.02 / ((0.0297 + 0.06155) / 2))
-    assert sheet["D48"].value == pytest.approx(1 - 0.01 / 0.0297)
-    for row in (46, 49, 50):
+    assert sheet["C41"].value == pytest.approx((0.01 + 0.03) / 2)
+    assert sheet["D41"].value == pytest.approx(1 - 0.02 / ((0.0297 + 0.06155) / 2))
+    assert sheet["D37"].value == pytest.approx(1 - 0.01 / 0.0297)
+    for row in (35, 38, 39):
         assert sheet.cell(row, 4).value == f"=1-C{row}/B{row}"
-    assert sheet["C47"].value is None
-    assert sheet["D47"].value is None
+    assert sheet["C36"].value is None
+    assert sheet["D36"].value is None
     assert sheet.max_row == report.LAST_ROW
     assert "eslo_telephony_fr" not in [row[0].value for row in sheet]
     assert "accueil_ubs_fr" not in [row[0].value for row in sheet]
-    for row in range(46, 53):
+    for row in range(35, 42):
         for col in range(2, 5):
             cell = sheet.cell(row, col)
             assert cell.number_format == "0.00%"
             assert cell.alignment.horizontal == "center"
-    assert sheet["A45"].fill == report.HEADER_FILL
-    assert sheet["A48"].fill == report.LANG_AVG_FILL
-    assert sheet["A52"].fill == report.OVERALL_AVG_FILL
+    assert sheet["A34"].fill == report.HEADER_FILL
+    assert sheet["A37"].fill == report.LANG_AVG_FILL
+    assert sheet["A41"].fill == report.OVERALL_AVG_FILL
     workbook.close()
     assert report.read_existing_metadata(output)[1] == {
-        "candidate": {k: v for k, v in report.canonical_mapping(paths).items()
-                      if k not in {"eslo_telephony_fr", "accueil_ubs_fr"}}}
-    assert report.read_existing_xlsx(output)[1] == ("candidate", {k: v for k, v in report.canonical_mapping(values).items()
-                       if k not in {"eslo_telephony_fr", "accueil_ubs_fr"}})
+        "candidate": {
+            k: v for k, v in report.canonical_mapping(paths).items() if k not in {"eslo_telephony_fr", "accueil_ubs_fr"}
+        }
+    }
+    expected = {
+        k: v for k, v in report.canonical_mapping(values).items() if k not in {"eslo_telephony_fr", "accueil_ubs_fr"}
+    }
+    assert report.read_existing_xlsx(output)[1] == ("candidate", expected)
 
 
-@pytest.mark.parametrize("baseline, candidate, expected", [
-    ({"zh_fleurs": 0.10}, {"zh_fleurs": 0.0}, 1.0),
-    ({"zh_fleurs": 0.10}, {"zh_fleurs": 0.20}, -1.0),
-    ({"zh_fleurs": 0.0}, {"zh_fleurs": 0.10}, None),
-    ({"zh_fleurs": 0.10}, {"vi_fleurs": 0.10}, None),
-])
+@pytest.mark.parametrize(
+    "baseline, candidate, expected",
+    [
+        ({"zh_fleurs": 0.10}, {"zh_fleurs": 0.0}, 1.0),
+        ({"zh_fleurs": 0.10}, {"zh_fleurs": 0.20}, -1.0),
+        ({"zh_fleurs": 0.0}, {"zh_fleurs": 0.10}, None),
+        ({"zh_fleurs": 0.10}, {"vi_fleurs": 0.10}, None),
+    ],
+)
 def test_openext_missing_zero_and_negative_werr(report, tmp_path, baseline, candidate, expected):
     output = tmp_path / "edge.xlsx"
     report.build_workbook([("baseline", baseline), ("candidate", candidate)], output)
     workbook = load_workbook(output)
-    value = workbook["appendix"]["D52"].value
+    value = workbook["appendix"]["D41"].value
     assert value is None if expected is None else value == pytest.approx(expected)
     workbook.close()
 
@@ -819,7 +923,7 @@ def test_openext_extension_preserves_metrics_metadata_and_missing_baseline(repor
                           model_info=info, dataset_results=results)
     if legacy:
         workbook = load_workbook(prior)
-        workbook["appendix"].delete_rows(45, 11)
+        workbook["appendix"].delete_rows(34, 11)
         workbook.save(prior)
         workbook.close()
     metrics = tmp_path / "candidate.json"
@@ -835,11 +939,11 @@ def test_openext_extension_preserves_metrics_metadata_and_missing_baseline(repor
     assert loaded_results == results
     workbook = load_workbook(output)
     sheet = workbook["appendix"]
-    assert sheet["B46"].value is None
-    assert sheet["B52"].value is None
-    assert sheet["E52"].value is None
-    assert sheet["F52"].value is None
-    assert sheet["D52"].value == pytest.approx(0.02)
+    assert sheet["B35"].value is None
+    assert sheet["B41"].value is None
+    assert sheet["E41"].value is None
+    assert sheet["F41"].value is None
+    assert sheet["D41"].value == pytest.approx(0.02)
     workbook.close()
 
 
@@ -896,13 +1000,14 @@ def test_openml_lb_section_layout_averages_and_extension(report, tmp_path, monke
     assert sheet.cell(report.OPENML_LB_AVG, 4).value == pytest.approx(0.5)
     assert sheet.cell(report.OPENML_LB_AVG, 1).fill == report.OVERALL_AVG_FILL
     # The legacy OpenML section is unchanged by lb_* inputs.
-    assert sheet["C15"].value == 0.5
+    assert sheet["C4"].value == 0.5
     # Headline sheet: leaderboard metrics first, legacy summaries beside them.
     assert workbook.sheetnames[0] == "headline"
     head = workbook["headline"]
     rows = {head.cell(r, 1).value: r for r in range(3, head.max_row + 1)}
     assert list(rows)[:2] == ["EN-LB7 avg", "ML-LB avg"]
-    assert {"EN avg (legacy, 9 sets)", "librispeech-clean", "librispeech-other", "OpenML avg (legacy)"} <= rows.keys()
+    assert "OpenML avg (legacy)" in rows
+    assert not {"EN avg (legacy, 9 sets)", *LIBRISPEECH} & rows.keys()
     assert head.cell(rows["ML-LB avg"], 3).value == pytest.approx(sheet.cell(report.OPENML_LB_AVG, 3).value)
     assert head.cell(rows["ML-LB avg"], 4).value == pytest.approx(0.5)  # WERR vs 2x baseline
     assert head.cell(rows["OpenML avg (legacy)"], 3).value == pytest.approx(0.5)
@@ -933,7 +1038,7 @@ def test_workbook_without_scoring_version_column_extends(report, tmp_path, monke
     assert info["first"] == {"node": "n1"}
 
 
-def test_headline_sheet_uses_lb7_and_keeps_legacy_averages(report, tmp_path):
+def test_headline_sheet_uses_lb7_without_legacy_english(report, tmp_path):
     baseline = {ds: a / 100 for ds, (a, _) in SUPPLIED.items()}
     candidate = {ds: b / 100 for ds, (_, b) in SUPPLIED.items()}
     output = tmp_path / "headline.xlsx"
@@ -941,23 +1046,22 @@ def test_headline_sheet_uses_lb7_and_keeps_legacy_averages(report, tmp_path):
     workbook = load_workbook(output)
     head, sheet = workbook["headline"], workbook["appendix"]
     rows = {head.cell(r, 1).value: r for r in range(3, head.max_row + 1)}
-    lb7 = [ds for ds in report.OPENASR_AVG_DATASETS]
-    assert "librispeech-clean" not in lb7 and len(lb7) == 7
+    lb7 = list(report.OPENASR_AVG_DATASETS)
+    assert not LIBRISPEECH & set(lb7) and len(lb7) == 7
     en_lb7 = sum(candidate[ds] for ds in lb7) / 7
-    en_legacy = sum(candidate[ds] for ds in report.OPENASR_DATASETS) / 9
     assert head.cell(rows["EN-LB7 avg"], 3).value == pytest.approx(en_lb7)
-    assert head.cell(rows["EN-LB7 avg"], 3).value == pytest.approx(sheet.cell(report.OPENASR_AVG, 3).value)
-    assert head.cell(rows["EN avg (legacy, 9 sets)"], 3).value == pytest.approx(en_legacy)
-    assert head.cell(rows["librispeech-other"], 2).value == pytest.approx(0.0274)
     base_lb7 = sum(baseline[ds] for ds in lb7) / 7
     assert head.cell(rows["EN-LB7 avg"], 4).value == pytest.approx(1 - en_lb7 / base_lb7)
-    assert head.cell(rows["OpenML avg (legacy)"], 3).value == pytest.approx(sheet["C39"].value)
+    # The legacy English average and LibriSpeech rows were removed (2026-12-17).
+    assert not {"EN avg (legacy, 9 sets)", *LIBRISPEECH} & rows.keys()
+    assert "OpenEN" not in [row[0].value for row in sheet]
+    assert head.cell(rows["OpenML avg (legacy)"], 3).value == pytest.approx(sheet["C28"].value)
     # No LB inputs: the ML-LB headline stays blank rather than borrowing legacy values.
     assert head.cell(rows["ML-LB avg"], 3).value is None
     assert head.cell(rows["EN-LB7 avg"], 1).fill == report.OVERALL_AVG_FILL
     workbook.close()
-    # Extending reads the canonical sheet, not the headline sheet.
-    assert report.read_existing_xlsx(output)[1][1] == pytest.approx(candidate)
+    # Extending reads the canonical sheets, not the headline sheet.
+    assert report.read_existing_xlsx(output)[1][1] == pytest.approx(without_librispeech(candidate))
 
 
 def test_openml_lb_partial_coverage_averages_available_languages(report, tmp_path):
@@ -978,7 +1082,7 @@ def test_openml_lb_partial_coverage_averages_available_languages(report, tmp_pat
     workbook.close()
 
 
-# Column A of the OpenML-LB section (rows 54-87) as written before the 11-language ML-LB,
+# Column A of the OpenML-LB section as written before the 11-language ML-LB,
 # fixed here independently of the module's layout constants.
 FORMER_LB_LABELS = [
     "de_fleurs (LB)", "de_mcv (LB)", "de avg (LB)",
@@ -1012,9 +1116,9 @@ def test_extend_xlsx_reads_former_eight_language_lb_layout(report, tmp_path, mon
     # Replace the OpenML-LB section with the historical layout and values.
     workbook = load_workbook(prior)
     sheet = workbook["appendix"]
-    sheet.delete_rows(54, sheet.max_row - 53)
-    assert sheet.cell(53, 1).value == "OpenML-LB"
-    for r, label in enumerate(FORMER_LB_LABELS, start=54):
+    sheet.delete_rows(report.OPENML_LB_START, sheet.max_row - report.OPENML_LB_HEADER)
+    assert sheet.cell(report.OPENML_LB_HEADER, 1).value == "OpenML-LB"
+    for r, label in enumerate(FORMER_LB_LABELS, start=report.OPENML_LB_START):
         sheet.cell(r, 1, label)
         key = report.LB_PREFIX + label[: -len(" (LB)")]
         if key in old:
@@ -1046,32 +1150,50 @@ def test_extend_xlsx_reads_former_eight_language_lb_layout(report, tmp_path, mon
     workbook.close()
 
 
-SUBSETS = {f"coraal_{s}": 0.10 + 0.01 * k for k, s in enumerate(["ATL", "DCA", "DCB", "DTA", "LES", "PRV", "ROC", "VLD"])}
+CORAAL_SUBSET_NAMES = ["ATL", "DCA", "DCB", "DTA", "LES", "PRV", "ROC", "VLD"]
+SUBSETS = {f"coraal_{s}": 0.10 + 0.01 * k for k, s in enumerate(CORAAL_SUBSET_NAMES)}
 SUBSET_MEAN = sum(SUBSETS.values()) / 8
 
 
-@pytest.mark.parametrize("lines, expected", [
-    # After the macro switch: p_err is the macro, pooled is logged separately.
-    (["val-core/coraal/p_err/mean@1:0.13", "val-core/coraal/macro_p_err/mean@1:0.13",
-      "val-aux/coraal/pooled_p_err/mean@1:0.12"], {"coraal": 0.13, "coraal_pooled": 0.12}),
-    (["val-core/coraal/p_err/mean@1:0.13", "val-aux/coraal/pooled_p_err/mean@1:0.12"],
-     {"coraal": 0.13, "coraal_pooled": 0.12}),
-    # 2026-12-11 to the switch: p_err is pooled, macro_p_err the macro.
-    (["val-core/coraal/p_err/mean@1:0.12", "val-core/coraal/macro_p_err/mean@1:0.13"],
-     {"coraal": 0.13, "coraal_pooled": 0.12}),
-    # Older runs (or incomplete coverage): p_err alone is pooled and never becomes the macro.
-    (["val-core/coraal/p_err/mean@1:0.12"], {"coraal_pooled": 0.12}),
-    (["val-aux/coraal/pooled_p_err/mean@1:0.12"], {"coraal_pooled": 0.12}),
-])
+@pytest.mark.parametrize(
+    "lines, expected",
+    [
+        # coraal/p_err is the pooled WER, coraal/macro_p_err the macro.
+        (
+            ["val-core/coraal/p_err/mean@1:0.12", "val-core/coraal/macro_p_err/mean@1:0.13"],
+            {"coraal": 0.13, "coraal_pooled": 0.12},
+        ),
+        # Without macro_p_err (incomplete coverage or an unknown subset id) CORAAL has no macro.
+        (["val-core/coraal/p_err/mean@1:0.12"], {"coraal_pooled": 0.12}),
+        (["val-core/coraal/macro_p_err/mean@1:0.13"], {"coraal": 0.13}),
+        (["val-aux/coraal/p_err/mean@1:0.11", "val-core/coraal/p_err/mean@1:0.12"], {"coraal_pooled": 0.12}),
+    ],
+)
 def test_coraal_log_resolution(report, lines, expected):
-    assert report.parse_wer_lines("\n".join(lines + ["val-core/openlong/p_err/mean@1:0.5"])) == expected
+    assert report.parse_wer_lines("\n".join(lines + ["val-core/openlong/macro_p_err/mean@1:0.5"])) == expected
+
+
+def test_logged_openlong_macro_is_checked_against_lf_mean(report, capsys):
+    lines = [
+        "val-core/earnings21/p_err/mean@1:0.1",
+        "val-core/earnings22/p_err/mean@1:0.2",
+        "val-core/coraal/macro_p_err/mean@1:0.3",
+    ]
+    parsed = report.parse_wer_lines("\n".join(lines + ["val-core/openlong/macro_p_err/mean@1:0.2"]))
+    assert parsed == {"earnings21": 0.1, "earnings22": 0.2, "coraal": 0.3}
+    assert capsys.readouterr().err == ""
+    report.parse_wer_lines("\n".join(lines + ["val-core/openlong/macro_p_err/mean@1:0.25"]))
+    assert "differs from the recomputed LF mean" in capsys.readouterr().err
 
 
 def test_coraal_subsets_and_aliases_from_logs(report):
     text = "\n".join(
         [f"val-aux/{key}/p_err/mean@1:{value}" for key, value in SUBSETS.items()]
-        + ["val-core/coraal_atl/p_err/mean@1:0.5", "val-core/coraal_u2/p_err/mean@1:0.6",
-           "val-core/openlong/macro_p_err/mean@1:0.3"]
+        + [
+            "val-core/coraal_atl/p_err/mean@1:0.5",
+            "val-core/coraal_u2/p_err/mean@1:0.6",
+            "val-core/openlong/macro_p_err/mean@1:0.3",
+        ]
     )
     parsed = report.parse_wer_lines(text)
     assert {key: parsed[key] for key in SUBSETS} == SUBSETS
@@ -1080,8 +1202,9 @@ def test_coraal_subsets_and_aliases_from_logs(report):
     assert "coraal" not in parsed and "openlong" not in parsed
 
 
-def test_coraal_macro_from_subsets_and_consistency(report):
-    assert report.coraal_macro(SUBSETS) == pytest.approx(SUBSET_MEAN)
+def test_coraal_macro_is_never_derived_from_subsets(report):
+    # Eight subset values alone never make a macro: the scorer may have withheld it.
+    assert report.coraal_macro(SUBSETS) is None
     assert report.coraal_macro({**SUBSETS, "coraal": SUBSET_MEAN}) == pytest.approx(SUBSET_MEAN)
     assert report.coraal_macro({"coraal": 0.2, "coraal_ATL": 0.1}) == 0.2
     partial = {key: value for key, value in SUBSETS.items() if key != "coraal_DCA"}
@@ -1093,10 +1216,13 @@ def test_coraal_macro_from_subsets_and_consistency(report):
 def test_lf_missing_subset_is_marked_and_never_uses_pooled(report, tmp_path):
     partial = {key: value for key, value in SUBSETS.items() if key != "coraal_DCA"}
     output = tmp_path / "lf.xlsx"
-    report.build_workbook([
-        ("base", {"earnings21": 0.10, "earnings22": 0.20, **SUBSETS, "coraal_pooled": 0.11}),
-        ("cand", {"earnings21": 0.05, "earnings22": 0.10, **partial, "coraal_pooled": 0.05}),
-    ], output)
+    report.build_workbook(
+        [
+            ("base", {"earnings21": 0.10, "earnings22": 0.20, **SUBSETS, "coraal": SUBSET_MEAN, "coraal_pooled": 0.11}),
+            ("cand", {"earnings21": 0.05, "earnings22": 0.10, **partial, "coraal_pooled": 0.05}),
+        ],
+        output,
+    )
     workbook = load_workbook(output)
     lf = workbook["LF"]
     coraal, avg = row_of(lf, "coraal (macro)"), row_of(lf, "avg (LF)")
@@ -1113,14 +1239,19 @@ def test_lf_missing_subset_is_marked_and_never_uses_pooled(report, tmp_path):
     assert head.cell(rows["LF avg"], 3).value == pytest.approx(0.075)
     assert "cand 2/3 (CORAAL macro missing: no DCA)" in head.cell(rows["LF avg"], 5).value
     assert head.cell(rows["LF avg (legacy, pooled CORAAL)"], 3).value == pytest.approx(0.2 / 3)
-    assert workbook["appendix"]["C43"].value == pytest.approx(0.05)
+    assert workbook["appendix"]["C32"].value == pytest.approx(0.05)
     workbook.close()
 
 
 def test_main_tables_layout_and_notes(report, tmp_path):
-    base = {**{ds: 0.04 for ds in report.OPENASR_DATASETS},
-            **{report.LB_PREFIX + ds: 0.02 for _, group in report.OPENML_LB_GROUPS for ds in group},
-            "earnings21": 0.1, "earnings22": 0.1, **SUBSETS}
+    base = {
+        **{ds: 0.04 for ds in report.OPENASR_AVG_DATASETS},
+        **{report.LB_PREFIX + ds: 0.02 for _, group in report.OPENML_LB_GROUPS for ds in group},
+        "earnings21": 0.1,
+        "earnings22": 0.1,
+        **SUBSETS,
+        "coraal": SUBSET_MEAN,
+    }
     cand = {key: value / 2 for key, value in base.items()}
     output = tmp_path / "main.xlsx"
     report.build_workbook([("base", base), ("cand", cand)], output)
@@ -1129,11 +1260,11 @@ def test_main_tables_layout_and_notes(report, tmp_path):
     en = workbook["EN-LB7"]
     assert [en.cell(r, 1).value for r in range(3, 11)] == report.OPENASR_AVG_DATASETS + ["avg (EN-LB7)"]
     assert en.cell(10, 4).value == pytest.approx(0.5)
-    assert "librispeech-clean" not in [row[0].value for row in en]
+    assert not LIBRISPEECH & {row[0].value for row in en}
     ml = workbook["ML-LB"]
     labels = [ml.cell(r, 1).value for r in range(3, ml.max_row + 1)]
     expected = [x for lang, group in report.OPENML_LB_GROUPS for x in group + [f"{lang} avg"]]
-    assert labels[:len(expected) + 2] == expected + ["avg (ML-LB, 11 langs)", "languages"]
+    assert labels[: len(expected) + 2] == expected + ["avg (ML-LB, 11 langs)", "languages"]
     hy = row_of(ml, "hy avg")
     assert ml.cell(hy, 3).value == pytest.approx(0.01) and ml.cell(hy, 1).fill == report.LANG_AVG_FILL
     assert ml.cell(row_of(ml, "languages"), 3).value == "11/11"
@@ -1149,48 +1280,128 @@ def test_main_tables_layout_and_notes(report, tmp_path):
         assert head.cell(r, 2).value == pytest.approx(sheet.cell(row, 2).value)
         assert head.cell(r, 4).value == pytest.approx(0.5)
     workbook.close()
-    # Extending reads the CORAAL subsets and macro back from the LF sheet.
+    # Extending reads the English sets, CORAAL subsets and macro back from the main tables.
     columns = report.read_existing_xlsx(output)
-    assert columns[1][1] == pytest.approx({**cand, "coraal": SUBSET_MEAN / 2})
+    assert columns[1][1] == pytest.approx(cand)
 
 
 def test_former_pooled_coraal_row_reads_as_pooled(report, tmp_path):
     prior = tmp_path / "former.xlsx"
-    report.build_workbook([("seed", {"earnings21": 0.1, "coraal_pooled": 0.12})], prior)
-    workbook = load_workbook(prior)
-    del workbook["LF"]
-    workbook["appendix"]["A43"] = "coraal"  # label before the LF/macro split
-    workbook["appendix"].title = "openasr"
+    columns = [("seed", {"ami_clean": 0.05, "librispeech-clean": 0.01, "earnings21": 0.1, "coraal_pooled": 0.12})]
+    report.build_workbook(columns, prior)
+    workbook = to_former_layout(report, prior, columns)
+    workbook["openasr"]["A43"] = "coraal"  # label before the LF/macro split
     workbook.save(prior)
     workbook.close()
-    assert report.read_existing_xlsx(prior) == [("seed", {"earnings21": 0.1, "coraal_pooled": 0.12})]
+    # The former English block is read (LibriSpeech dropped) and its CORAAL row is pooled.
+    expected = {"ami_clean": 0.05, "earnings21": 0.1, "coraal_pooled": 0.12}
+    assert report.read_existing_xlsx(prior) == [("seed", expected)]
 
 
 def test_html_renderer_uses_main_tables_and_pairwise_gains(report, tmp_path, monkeypatch):
     spec = importlib.util.spec_from_file_location("render_openasr_html", SCRIPT.with_name("render_openasr_html.py"))
     render = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(render)
-    base = {"ami_clean": 0.10, "lb:de_fleurs": 0.04, "earnings21": 0.10, "earnings22": 0.10, **SUBSETS,
-            "coraal_pooled": 0.2, "de_fleurs": 0.05}
-    columns = [("seed", base), ("mid", {k: v * 0.9 for k, v in base.items()}),
-               ("last", {k: v * 0.8 for k, v in base.items() if k != "coraal_ATL"})]
+    base = {
+        "ami_clean": 0.10,
+        "lb:de_fleurs": 0.04,
+        "earnings21": 0.10,
+        "earnings22": 0.10,
+        **SUBSETS,
+        "coraal": SUBSET_MEAN,
+        "coraal_pooled": 0.2,
+        "de_fleurs": 0.05,
+    }
+    columns = [
+        ("seed", base),
+        ("mid", {k: v * 0.9 for k, v in base.items()}),
+        ("last", {k: v * 0.8 for k, v in base.items() if k not in {"coraal_ATL", "coraal"}}),
+    ]
     output = tmp_path / "three.xlsx"
     report.build_workbook(columns, output)
     page = render.render(output, "OpenASR test")
-    for text in ("EN-LB7 avg", "ML-LB avg", "LF avg", "LF (WER)", "ML-LB (lb_p_err)", "coraal (macro)",
-                 "A → B", "A → C", "B → C", "Smart VAD", "A = seed"):
+    for text in (
+        "EN-LB7 avg",
+        "ML-LB avg",
+        "LF avg",
+        "LF (WER)",
+        "ML-LB (lb_p_err)",
+        "coraal (macro)",
+        "A → B",
+        "A → C",
+        "B → C",
+        "Smart VAD",
+        "A = seed",
+    ):
         assert text in page
     assert "+10.00%" in page and "OpenML legacy" not in page
     assert "OpenML legacy" in render.render(output, "OpenASR test", appendix=True)
     # C lacks a CORAAL subset: no CORAAL macro, so LF gains use Earnings21/22 only (+20%).
-    assert render.row_gain("total", report.LF_GROUPS, columns[0][1], report.read_existing_xlsx(output)[2][1]) == \
-        pytest.approx(0.2)
+    assert render.row_gain(
+        "total", report.LF_GROUPS, columns[0][1], report.read_existing_xlsx(output)[2][1]
+    ) == pytest.approx(0.2)
     # The shown "A → C" WERs use the same matched coverage as the gain (A's full LF avg is 11.17%).
-    lf_a, lf_c, lf_gain = render.matched_pair("total", report.LF_GROUPS, columns[0][1],
-                                              report.read_existing_xlsx(output)[2][1])
+    lf_a, lf_c, lf_gain = render.matched_pair(
+        "total", report.LF_GROUPS, columns[0][1], report.read_existing_xlsx(output)[2][1]
+    )
     assert (lf_a, lf_c, lf_gain) == (pytest.approx(0.10), pytest.approx(0.08), pytest.approx(0.2))
     assert "11.17% → 8.00%" not in page
     out = tmp_path / "page.html"
     monkeypatch.setattr(sys, "argv", ["render", str(output), "--out", str(out), "--pairs", "B:C"])
     assert render.main() == 0
     assert "B → C" in out.read_text() and "A → B" not in out.read_text()
+
+
+def test_metrics_json_requires_explicit_coraal_name(report, tmp_path):
+    path = tmp_path / "metrics.json"
+    # Older JSON stored the pooled CORAAL WER under "coraal": a bare name is refused.
+    path.write_text(json.dumps({"earnings21": 0.1, "coraal": 0.12}))
+    with pytest.raises(ValueError, match="ambiguous"):
+        report.load_metrics_json(path)
+    path.write_text(json.dumps({"earnings21": 0.1, "coraal_macro": 0.13, "coraal_pooled": 0.12}))
+    assert report.load_metrics_json(path) == {"earnings21": 0.1, "coraal": 0.13, "coraal_pooled": 0.12}
+    path.write_text(json.dumps({"schema_version": 2, "coraal": 0.13}))
+    assert report.load_metrics_json(path) == {"coraal": 0.13}
+    path.write_text(json.dumps({"schema_version": 1, "coraal_macro": 0.13}))
+    with pytest.raises(ValueError, match="schema_version"):
+        report.load_metrics_json(path)
+    path.write_text(json.dumps({"schema_version": 2, "coraal": 0.13, "coraal_macro": 0.14}))
+    with pytest.raises(ValueError, match="conflicting"):
+        report.load_metrics_json(path)
+
+
+def test_scorer_withheld_coraal_macro_stays_missing_through_xlsx_and_html(report, tmp_path, caplog):
+    sys.path.insert(0, str(Path(__file__).parents[4] / "plugins/phimm/src"))
+    try:
+        scoring = pytest.importorskip("recipe.phimm.agentic.scoring")
+    finally:
+        sys.path.pop(0)
+    subsets = ["ATL", "DCA", "DCB", "DTA", "LES", "PRV", "ROC", "VLD"]
+    details = [json.dumps({"extra_info": {"id": f"coraal_{s}_test"}}) for s in subsets]
+    # All eight subsets are scored, plus one CORAAL row whose id has no subset.
+    sources = ["coraal"] * 9 + ["earnings21", "earnings22"]
+    rows = {
+        "n_err": [1] * 9 + [1, 2],
+        "n_ref": [10] * 9 + [10, 10],
+        "asr_detail": details + [json.dumps({"extra_info": {"id": "coraal_UNKNOWN_test"}}), None, None],
+    }
+    metrics = scoring.aggregate_error_rates(sources, rows)
+    assert "val-core/coraal/macro_p_err/mean@1" not in metrics  # the scorer fails closed
+    assert "1 unknown rows" in caplog.text
+    log = "\n".join(f"{key}:{value}" for key, value in metrics.items())
+    parsed = report.parse_wer_lines(log)
+    assert "coraal" not in parsed and all(parsed[f"coraal_{s}"] == 0.1 for s in subsets)
+    seed = {"earnings21": 0.2, "earnings22": 0.4, "coraal": 0.2, "coraal_pooled": 0.2}
+    output = tmp_path / "withheld.xlsx"
+    report.build_workbook([("seed", seed), ("cand", parsed)], output)
+    workbook = load_workbook(output)
+    lf = workbook["LF"]
+    assert lf.cell(row_of(lf, "coraal (macro)"), 3).value is None
+    assert lf.cell(row_of(lf, "datasets"), 3).value == "2/3 (CORAAL macro missing)"
+    assert lf.cell(row_of(lf, "avg (LF)"), 4).value == pytest.approx(0.5)  # Earnings21/22 only
+    workbook.close()
+    spec = importlib.util.spec_from_file_location("render_openasr_html", SCRIPT.with_name("render_openasr_html.py"))
+    render = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(render)
+    page = render.render(output, "withheld")
+    assert "30.00% → 15.00%" in page and "+50.00%" in page
