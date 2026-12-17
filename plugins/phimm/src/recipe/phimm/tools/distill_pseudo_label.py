@@ -38,6 +38,9 @@ def load_shards(directory):
     import blobfile as bf
 
     directory = directory.rstrip("/")
+    # batch_infer_score publishes shards under <output_dir>/generations/.
+    if bf.isdir(f"{directory}/generations"):
+        directory = f"{directory}/generations"
     names = sorted(name for name in bf.listdir(directory) if name.startswith("part-") and name.endswith(".jsonl"))
     rows = [json.loads(line) for name in names for line in _read_lines(f"{directory}/{name}")]
     rows.sort(key=lambda row: row["sample_id"])
