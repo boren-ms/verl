@@ -20,11 +20,17 @@ an `.xlsx`; it does not launch jobs or publish results to another repository.
 
 The first sheet, `headline`, holds the headline summary. Its leaderboard-metric
 headline rows come first: **`EN-LB7 avg`** (mean of the seven leaderboard
-public English sets) and **`ML-LB avg`** (`lb_p_err`, mean of
-de/es/fr/hy/it/nl/pt/vi language means). The legacy summaries follow beside
+public English sets) and **`ML-LB avg`** (`lb_p_err`, mean of the language
+means of all 11 open_asr_leaderboard multilingual languages
+de/es/fr/hi/hy/it/nl/pt/ur/vi/zh, matching the leaderboard's multilingual
+Average ER; zh is CER, hi is `monsoon_hi_in` only although the leaderboard's hi
+has one more dataset, ur is `ur_fleurs`). The legacy summaries follow beside
 them and are never dropped: `EN avg (legacy, 9 sets)` (the seven sets plus
-LibriSpeech), `librispeech-clean`, `librispeech-other` and `OpenML avg (legacy)`
-(`p_err`, de/es/fr/hi/it/nl/pt). Each row has one value per model column, a
+LibriSpeech), `librispeech-clean`, `librispeech-other`, `OpenML avg (legacy)`
+(`p_err`, de/es/fr/hi/it/nl/pt) and `ML-LB avg (old, 8 langs)` (the former
+ML-LB definition: de/es/fr/hy/it/nl/pt/vi, zh/hi/ur excluded). With partial
+coverage, `ML-LB avg` averages only languages with data, and its definition cell
+states each model's coverage (for example `seed 11/11; cand 9/11`). Each row has one value per model column, a
 matched-coverage WERR per non-baseline column, and a short definition. Values
 are recomputed from the `openasr` sheet inputs, with the same aggregation rules
 as the matching `openasr` rows. A missing LB input leaves `ML-LB avg` blank and
@@ -62,17 +68,21 @@ for provenance and broader coverage. The `openasr` metrics layout is:
   - vi: `vi_fleurs`, `vi_mcv`, then `vi avg` (row 51)
 - **Row 52** `avg` (OpenExt): unweighted mean of the unrounded available language means, using the same partial-coverage and matched-coverage WERR rules as OpenML. OpenExt is independent of OpenEN, OpenML, and OpenLong averages. Chinese scores are CER; Vietnamese scores are WER, so this section summarizes the configured error rates.
 - **Row 53** `OpenML-LB`: repeated column identifiers for the leaderboard-metric ML section. Values come from `val-core/<ds>/lb_p_err/mean@1` (scorer `val_openasr_ml_lb`, open_asr_leaderboard@7696cace21 normalizer + compound merge; see `plugins/phimm/src/recipe/phimm/utils/open_asr_normalizer/README.md`).
-- **Rows 54–81**: `<ds> (LB)` rows grouped by language, each group followed by `<lang> avg (LB)` (simple mean of that language's datasets):
+- **Rows 54–88**: `<ds> (LB)` rows grouped by the 11 leaderboard languages, each group followed by `<lang> avg (LB)` (simple mean of that language's datasets):
   - de: `de_fleurs`, `de_mcv`
   - es: `es_fleurs`, `es_mcv`, `es_mls`
   - fr: `fr_fleurs`, `fr_mcv`, `fr_mls`
+  - hi: `monsoon_hi_in` (Monsoon OIWER; the leaderboard's hi has one more dataset that we do not evaluate)
   - hy: `hy_fleurs`, `hy_mcv` (LB-only, no legacy row)
   - it: `it_fleurs`, `it_mcv`, `it_mls`
   - nl: `nl_fleurs`, `nl_mcv`, `nl_mls`
   - pt: `pt_fleurs`, `pt_mls`
+  - ur: `ur_fleurs` (LB-only)
   - vi: `vi_fleurs`, `vi_mcv`
-- **Row 82** `avg (LB)`: unweighted mean of the available unrounded language means above (de/es/fr/hy/it/nl/pt/vi), with the same partial-coverage and matched-coverage WERR rules as OpenML.
-- **Rows 83–87**: listed separately and never averaged into `avg (LB)`, as the leaderboard does: `zh_fleurs (LB)`, `zh_aishell1 (LB)`, `zh avg (LB)` (CER), `monsoon_hi_in (LB)` (Monsoon OIWER), `ur_fleurs (LB)` (LB-only).
+  - zh: `zh_fleurs`, `zh_aishell1` (CER)
+- **Row 89** `avg (LB)`: unweighted mean of the available unrounded language means above (all 11 languages), with the same partial-coverage and matched-coverage WERR rules as OpenML. Languages without data are skipped.
+- **Row 90** `languages (LB)`: per model column, how many of the 11 languages entered `avg (LB)` (for example `11/11`). State the coverage beside any ML-LB number below 11/11.
+- Workbooks written with the former layout (8 languages, `avg (LB)`, then zh/hi/ur listed after it) are still accepted by `--extend-xlsx`; the rebuilt workbook uses the 11-language layout.
 - The legacy OpenML/OpenExt rows are kept unchanged so old and LB metrics can be read side by side. The LB metric differs from legacy mainly by merging compounds (usually lower WER) and by not modernizing Portuguese spelling (pt usually higher WER).
 - **WERR columns**: compute `1 - model / baseline` for every available pair with a positive baseline. Per-dataset cells use Excel formulas; average rows store numeric WERR. Positive values mean improvement; negative values mean regression. Do not remove deltas because baseline checkpoint/scoring provenance is incomplete.
 
