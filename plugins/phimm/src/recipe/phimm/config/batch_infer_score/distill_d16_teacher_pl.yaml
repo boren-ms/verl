@@ -1,0 +1,43 @@
+# @package _global_
+# Distill D16 P1: teacher (mixed@1200) greedy pseudo-labels on the loop-transformer
+# earnings baseline training audio (earnings_org 24,868 + quartr_b2_1st74_org 9,435).
+# Run once per source, from the repository root, e.g.
+#   python -m recipe.phimm.tools.batch_infer_score --config-name batch_infer_score/distill_d16_teacher_pl \
+#     batch.dataset_yaml=plugins/phimm/src/recipe/phimm/config/v2611_dev/distill_d16/data/earnings_org_euros_v1.yaml \
+#     batch.output_dir=az://.../distill_d16/pseudo_label/earnings_org
+# The quartr source uses data/train_data/offline_audio/eur_full/quartr_b2_1st74_org_euros_v1.yaml.
+defaults:
+  - /batch_infer_score@_global_
+  - _self_
+
+batch:
+  dataset_yaml: ???
+  limit: -1
+  shard_size: 256
+  concurrency: 256
+  output_dir: ???
+
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur_fisher_mixed/global_step_1200/qwen_hf/
+  rollout:
+    seed: 0
+    tensor_model_parallel_size: 1
+    max_num_seqs: 32
+
+data:
+  val_max_samples: -1
+  max_audio_dur: null
+
+trainer:
+  n_gpus_per_node: 8
+  experiment_name: distill_d16_teacher_pl
+
+# Filtering uses the online English scorer (val_openasr_en); final evaluation uses E7.
+reward_map:
+  earnings_org: val_openasr_en
+  quartr_b2_1st74_org: val_openasr_en
+
+ray_kwargs:
+  ray_init:
+    address: auto

@@ -1,0 +1,39 @@
+# @package _global_
+# P2-OPD: on-policy distillation from the P1-KD endpoint. The student samples
+# (same rollout settings as the loop-transformer earnings RL baseline, n = 8, no
+# greedy baseline), the teacher scores each sampled token, and the per-token
+# advantage is the negative reverse-KL estimate -(log p_s(y_t) - log p_t(y_t))
+# (k1, policy gradient). No task reward and no KL-to-reference loss.
+defaults:
+  - /v2611_dev/earnings/prompt_ctx/remax_2611s3a_org_sc23_v2d_eurs_earnings_baseline@_global_
+  - teacher_base@_global_
+  - _self_
+
+actor_rollout_ref:
+  model:
+    # Merged HF export of the P1-KD endpoint.
+    path: ???
+  actor:
+    use_kl_loss: false
+
+algorithm:
+  adv_estimator: grpo
+
+distillation:
+  distillation_loss:
+    loss_mode: k1
+    topk: null
+    use_task_rewards: false
+    use_policy_gradient: true
+    loss_max_clamp: 10.0
+
+asr:
+  expected_training_steps: ${trainer.total_training_steps}
+
+trainer:
+  experiment_name: distill_d16_p2_opd
+  # Set to match P2-RL GPU hours (measured per-step cost).
+  total_training_steps: ???
+  test_freq: 100
+  save_freq: 100
+  resume_mode: auto

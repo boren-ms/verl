@@ -1,0 +1,68 @@
+# @package _global_
+# Distill D16 P1 (offline KD): teacher-forced training on mixed@1200 greedy
+# pseudo-labels (WER < 10%) of the loop-transformer earnings baseline audio.
+# Student: D16 (adjacent group pairs merged), LoRA on decoder layers only, so the
+# audio encoder, embeddings and lm_head are frozen. The teacher scores the same
+# tokens online (top-k log-probs); nothing is written to disk.
+defaults:
+  - /v2611_dev/earnings/prompt_ctx/remax_2611s3a_org_sc23_v2d_eurs_earnings_baseline@_global_
+  - /data/train_data/offline_audio/distill_d16/pl_earnings_org_wer10@_pl_earnings_org_train
+  - /data/train_data/offline_audio/distill_d16/pl_quartr_b2_1st74_org_wer10@_pl_quartr_org_train
+  - teacher_base@_global_
+  - _self_
+
+data:
+  train_batch_size: 64
+  train_data:
+    - ${_pl_earnings_org_train.0}
+    - ${_pl_quartr_org_train.0}
+  mix:
+    - shuffle: true
+      datasource:
+        # Kept pseudo-label rows (distill_pseudo_label summaries).
+        - {name: earnings_org, sample: '???', shuffle: true}
+        - {name: quartr_b2_1st74_org, sample: '???', shuffle: true}
+
+asr:
+  teacher_forced: true
+  expected_training_rows: ???
+  expected_training_steps: ???
+
+actor_rollout_ref:
+  model:
+    # D16 initialization selected by P0.
+    path: ???
+  actor:
+    use_kl_loss: false
+    loss_agg_mode: token-mean
+    optim:
+      lr: 1.0e-05
+      lr_warmup_steps: 20
+      lr_scheduler_type: constant
+  rollout:
+    # Teacher-forced: one response (the pseudo-label) per row, no sampling.
+    n: 1
+
+algorithm:
+  # No sampled response: no ReMax greedy baseline and no rollout IS correction.
+  adv_estimator: grpo
+  rollout_correction:
+    rollout_is: null
+
+distillation:
+  distillation_loss:
+    loss_mode: forward_kl_topk
+    topk: 32
+    use_task_rewards: false
+    use_policy_gradient: false
+    distillation_loss_coef: 0.8
+    ce_loss_coef: 1.0
+    loss_max_clamp: null
+
+trainer:
+  total_epochs: ???
+  total_training_steps: ???
+  test_freq: 100
+  save_freq: 100
+  val_before_train: true
+  resume_mode: auto
