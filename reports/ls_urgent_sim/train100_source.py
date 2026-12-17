@@ -1,5 +1,6 @@
 """从固定LibriSpeech镜像只读id/text列，补齐完整母体并归档抽样缺失原音频。"""
 
+import argparse
 import gzip
 import hashlib
 import io
@@ -183,10 +184,25 @@ def main():
     }
     (ROOT / "selection.json").write_text(json.dumps(receipt, ensure_ascii=False, indent=2))
     (ROOT / "population.jsonl.gz").write_bytes(gzip.compress(inventory.read_bytes()))
+    publish()
+
+
+def publish():
+    bf.configure(azure_write_chunk_size=1024 * 1024, read_timeout=120, retry_limit=5)
+    receipt = json.loads((ROOT / "selection.json").read_text())
+    selected = (ROOT / "selected.jsonl").read_bytes()
+    if hashlib.sha256(selected).hexdigest() != receipt["selected_sha256"] or len(selected.splitlines()) != COUNT:
+        raise ValueError("发布前抽样清单SHA256或条数不同")
     for name in ("selected.jsonl", "selection.json", "population.jsonl.gz"):
         bf.copy(str(ROOT / name), PREFIX + "/" + name, overwrite=True)
+        print("母体归档已上传", name, flush=True)
     print("TRAIN100_SOURCE_COMPLETE=" + json.dumps(receipt, ensure_ascii=False), flush=True)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", nargs="?", choices=("all", "archive"), default="all")
+    if parser.parse_args().action == "archive":
+        publish()
+    else:
+        main()
