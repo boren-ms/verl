@@ -454,6 +454,25 @@ class TrainingWorker(Worker, DistProfilerExtension):
         return self.engine.load_checkpoint(local_path, hdfs_path, del_local_after_load)
 
 
+_gc_frozen = False
+
+
+def _maybe_freeze_gc(timer) -> None:
+    """With ``VERL_GC_FREEZE=1``, move every object alive after the first weight sync into gc's
+    permanent generation, so later ``gc.collect()`` calls (run around every sync) skip the
+    long-lived model / engine objects. Only cyclic garbage that already exists is kept; tensors
+    and weights are untouched."""
+    global _gc_frozen
+    if _gc_frozen or os.environ.get("VERL_GC_FREEZE", "0") != "1":
+        return
+    import gc
+
+    with timer.phase("gc_freeze"):
+        gc.collect()
+        gc.freeze()
+    _gc_frozen = True
+
+
 def _sync_empty_cache_kwargs() -> dict:
     """Weight-sync empty_cache knobs (default: the stock 3 retries with gc).
 
@@ -868,6 +887,7 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
 
         self.base_sync_done = True
         set_expandable_segments(True)
+        _maybe_freeze_gc(timer)
         if torch.distributed.get_rank() == 0:
             timer.emit(layered_summon=bool(self.layered_summon), merge=bool(self.peft_merge))
 
