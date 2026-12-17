@@ -787,3 +787,15 @@ def test_reference_keeps_malformed_and_inline_headers(header, issues):
         header,
         issues,
     )
+
+
+@pytest.mark.parametrize("suffix", ["", "English\n"])
+def test_unterminated_language_tag_does_not_consume_greedy_body(suffix):
+    header = "<src=English><tgt=English>\n<src=English><tgt=" + suffix
+    response, actual, issues = batch.reference_response(
+        header + "Ladies and gentlemen, old body.", "new ref", "English"
+    )
+    assert actual == header
+    assert response == header + "new ref"
+    assert "old body" not in response
+    assert "malformed_language_header" in issues

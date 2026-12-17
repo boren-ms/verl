@@ -211,8 +211,8 @@ class ServerAdapter:
 def reference_response(raw, reference, language):
     """Keep the greedy response's original leading language and style lines."""
     line_pattern = re.compile(
-        r"[ \t]*(?:<src=[^>\r\n]+><tgt=[^>\r\n]+>[ \t]*(?:\r?\n)?"
-        r"|<(?:src|tgt)=[^\r\n]*(?:\r?\n|$)"
+        r"[ \t]*(?:<(?:src|tgt)=[^>\r\n]+>[ \t]*(?:\r?\n)?"
+        rf"|<(?:src|tgt)=(?:{re.escape(language)}[ \t]*(?:\r?\n|$)|[ \t]*\r?\n)?"
         r"|<(?:VERBAT[^>\r\n]*|LEXICAL|READABLE|TXT)>+[ \t]*(?:\r?\n)?)",
         re.IGNORECASE,
     )
