@@ -70,6 +70,7 @@ def test_training_selects_config_and_synced_sources(submitter, monkeypatch):
     assert kwargs["runtime_env"]["env_vars"]["PYTHONPATH"].split(":") == [
         str(repository / "plugins/phimm/src"),
         str(repository / "plugins/qwen35_audio/src"),
+        str(repository / "plugins/vibevoice_asr/src"),
         str(repository),
         "/existing",
     ]
