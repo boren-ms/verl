@@ -362,11 +362,6 @@ def _json_safe(fields):
 
 @ray.remote
 class ASRWorker(AgentLoopWorkerTQBase):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        options = reference_options(self.config)
-        self.reference_exclusions = load_exclusion_list(options.get("exclude_list")) if options else frozenset()
-
     def _compute_multi_modal_inputs(self, output, input_ids):
         return (output.multi_modal_data or {}).get("multi_modal_inputs")
 
@@ -415,6 +410,8 @@ class ASRWorker(AgentLoopWorkerTQBase):
             raise ValueError("Reference trajectories require actor_rollout_ref.rollout.n >= 2")
         if cf_beta(self.config) is not None:
             raise ValueError("Reference trajectories do not support segment counterfactual credit")
+        if getattr(self, "reference_exclusions", None) is None:
+            self.reference_exclusions = load_exclusion_list(options.get("exclude_list"))
         rows = expand_segments(prompt)
         if len(rows) != 1 or len(agent.greedy_texts) != 1:
             raise ValueError("Reference trajectories require single-segment rows")

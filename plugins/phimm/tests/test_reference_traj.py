@@ -103,7 +103,6 @@ def worker(agent_loop, tmp_path):  # noqa: F811
     )
     worker = agent_loop["ASRWorker"].__new__(agent_loop["ASRWorker"])
     worker.config = config
-    worker.reference_exclusions = load_exclusion_list(str(exclusions))
     worker.tokenizer = SimpleNamespace(encode=lambda text, **kwargs: [ord(char) for char in text])
     namespace = worker._reference_plan.__globals__
     scores = {"reference": {"score": 0.9, **PERFECT}}
