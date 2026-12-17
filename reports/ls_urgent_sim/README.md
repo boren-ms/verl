@@ -78,6 +78,9 @@ nice -n 19 ionice -c 3 python -u -m reports.ls_urgent_sim.train100 all
 
 工具读取归档清单、渲染、逐条核验 16k mono PCM16、打包并生成逐句许可表，
 上传后回读 manifest 与许可条数、整卷 SHA256；真实音频小时数和 CPU 秒/条见 `summary.json`。
+`all` 最后逐条核验 ZIP range payload 的 SHA256 和帧数，要求
+`summary.zip_index_verified_count=12800` 才交付。offset 取真实 local header，
+包含超过4GiB的 Zip64 情形；可单独用 `train100 repair_index` 核验已有音频卷并重发索引，无需重渲染。
 归档：`az://orngwus2cresco/data/boren/data/verl/ls_urgent_sim/train_100step/`。
 
 归档：`az://orngwus2cresco/data/boren/data/verl/ls_urgent_sim/step1/`。

@@ -190,6 +190,8 @@ def main():
     if bf.exists(TRAIN_PREFIX + "/summary.json"):
         with bf.BlobFile(TRAIN_PREFIX + "/summary.json", "r") as stream:
             train = json.load(stream)
+        if train.get("zip_index_verified_count") != 12800:
+            raise ValueError("训练卷尚未完成ZIP64 range逐条核验，不能交付")
         lines += [
             "固定抽样seed=20261217，模拟seed=0；全体281,241条按split条数比例最大余数分层抽12,800条，"
             "一版16k noisy，不保存reference。"
@@ -204,6 +206,9 @@ def main():
             "```",
             "",
             "清单、逐条许可、音频hash和整卷均已归档；summary记录Blob回读条数及SHA256。"
+            f"另已核验{train['zip_index_verified_count']}个ZIP range的实际payload SHA256及帧数，"
+            f"其中{train['zip64_large_offset_count']}个offset跨过4GiB边界；"
+            "offset按local header读取，避免中央目录Zip64 extra与local extra不同造成索引偏移。"
             "100步×batch128正好消费12,800个样本位置，相当于本子集1 epoch；"
             "原v2d_eurs的2,734步若复用本子集，需27.34个样本曝光epoch，需另行调整训练epoch配置，此处未执行。",
         ]

@@ -3,7 +3,9 @@
 import argparse
 import ast
 import hashlib
+import io
 import json
+import struct
 import subprocess
 import sys
 import time
@@ -178,6 +180,20 @@ def render():
     )
 
 
+def zip_offsets(path):
+    """读取local header长度；中央目录的Zip64 offset extra并非local extra。"""
+    offsets = {}
+    with zipfile.ZipFile(path) as archive, Path(path).open("rb") as stream:
+        for info in archive.infolist():
+            stream.seek(info.header_offset)
+            header = stream.read(30)
+            if header[:4] != b"PK\x03\x04":
+                raise ValueError("ZIP local header损坏")
+            name_length, extra_length = struct.unpack("<HH", header[26:30])
+            offsets[info.filename] = (info.header_offset + 30 + name_length + extra_length, info.file_size)
+    return offsets
+
+
 def archive():
     output = ROOT / "render"
     rows = [json.loads(line) for line in (output / "data.jsonl").read_text().splitlines()]
@@ -235,11 +251,7 @@ def archive():
                 }
             )
             stream.write(path, "noisy/" + path.name)
-    with zipfile.ZipFile(archive) as stream:
-        offsets = {
-            info.filename: (info.header_offset + 30 + len(info.filename.encode()) + len(info.extra), info.file_size)
-            for info in stream.infolist()
-        }
+    offsets = zip_offsets(archive)
     for row in rows:
         offset, length = offsets["noisy/" + Path(row["audio_path"]).name]
         row["audio_path"] = PREFIX + f"/audio.zip!{offset}:{length}"
@@ -314,11 +326,53 @@ def archive():
     print("TRAIN100_COMPLETE=" + json.dumps(stats, ensure_ascii=False), flush=True)
 
 
+def repair_index():
+    """复用已校验音频卷，逐项核对实际ZIP payload并发布修正后的range索引。"""
+    archive = ROOT / "audio.zip"
+    stats = json.loads((ROOT / "summary.json").read_text())
+    with archive.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != stats["audio_zip_sha256"]:
+            raise ValueError("待核验音频卷SHA256变化")
+    rows = [json.loads(line) for line in (ROOT / "render/data.jsonl").read_text().splitlines()]
+    digests = {row["id"]: row for row in json.loads((ROOT / "audio_sha256.json").read_text())}
+    if len(rows) != COUNT or {row["id"] for row in rows} != set(digests):
+        raise ValueError("ZIP索引核验覆盖不全")
+    offsets = zip_offsets(archive)
+    large_offsets = 0
+    with archive.open("rb") as stream:
+        for row in rows:
+            offset, length = offsets["noisy/" + Path(row["audio_path"]).name]
+            stream.seek(offset)
+            payload = stream.read(length)
+            if hashlib.sha256(payload).hexdigest() != digests[row["id"]]["sha256"]:
+                raise ValueError("range payload与逐音频SHA256不一致")
+            info = sf.info(io.BytesIO(payload))
+            if info.frames != digests[row["id"]]["frames"] or info.samplerate != 16000 or info.channels != 1:
+                raise ValueError("range payload帧数或格式不符")
+            row["audio_path"] = PREFIX + f"/audio.zip!{offset}:{length}"
+            large_offsets += offset >= 2**32
+    manifest = ROOT / "data.jsonl"
+    manifest.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
+    bf.copy(str(manifest), PREFIX + "/data.jsonl", overwrite=True)
+    with bf.BlobFile(PREFIX + "/data.jsonl", "rb", streaming=True) as stream:
+        back = stream.read()
+    if back != manifest.read_bytes() or len(back.splitlines()) != COUNT:
+        raise ValueError("ZIP索引修正后回读不符")
+    stats.update(
+        manifest_sha256=hashlib.sha256(back).hexdigest(),
+        zip_index_verified_count=COUNT,
+        zip64_large_offset_count=large_offsets,
+    )
+    (ROOT / "summary.json").write_text(json.dumps(stats, ensure_ascii=False, indent=2))
+    bf.copy(str(ROOT / "summary.json"), PREFIX + "/summary.json", overwrite=True)
+    print("TRAIN100_INDEX_VERIFIED=" + json.dumps(stats, ensure_ascii=False), flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["prepare", "render", "archive", "all"])
+    parser.add_argument("action", choices=["prepare", "render", "archive", "repair_index", "all"])
     args = parser.parse_args()
     started = time.monotonic()
-    for name in ["prepare", "render", "archive"] if args.action == "all" else [args.action]:
+    for name in ["prepare", "render", "archive", "repair_index"] if args.action == "all" else [args.action]:
         globals()[name]()
     print("总墙钟秒", time.monotonic() - started, flush=True)
