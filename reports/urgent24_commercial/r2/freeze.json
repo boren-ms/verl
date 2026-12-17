@@ -1,0 +1,36 @@
+{
+  "frozen": true,
+  "created_pst": "2026-12-16T17:01:15.415031-08:00",
+  "offsets": {
+    "TUT": -1.3212290502793302,
+    "DEMAND": -1.5909090909090897,
+    "WHAM": 1.5
+  },
+  "late_gain": 1.0,
+  "training_objective": 0.004694673841834348,
+  "training_count": 1000,
+  "late_candidates": [
+    {
+      "offsets": {
+        "TUT": -1.3212290502793302,
+        "DEMAND": -1.5909090909090897,
+        "WHAM": 1.5
+      },
+      "late_gain": 1.0,
+      "training_objective": 0.004694673841834348,
+      "training_count": 1000
+    },
+    {
+      "offsets": {
+        "TUT": -1.7715053763440867,
+        "DEMAND": -2.818181818181817,
+        "WHAM": 0.75
+      },
+      "late_gain": 0.7,
+      "training_objective": 0.005047879715547851,
+      "training_count": 1000
+    }
+  ],
+  "fit_scope": "全部1000条，正式三版结果偏乐观；主要看OOF插值估计",
+  "preregister_sha256": "916a1ca67ce4523baf4fba5d5c5fb51409380955f599a0f60f21e7d64e91eea3"
+}

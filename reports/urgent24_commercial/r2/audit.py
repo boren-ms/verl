@@ -26,6 +26,18 @@ for row in rows:
 if any(max(counts) - min(counts) > 1 for counts in strata.values()):
     raise ValueError("分层不平衡")
 frozen = json.loads((ROOT / "freeze.json").read_text())
+for filename in ["resource_accounting.json", "pool_final_paused.json", "gpu_clock.json"]:
+    bf.copy(PREFIX + "/" + filename, str(ROOT / filename), overwrite=True)
+accounting = json.loads((ROOT / "resource_accounting.json").read_text())
+paused = json.loads((ROOT / "pool_final_paused.json").read_text())[0]
+if accounting["gpu_hours_upper_bound"] > 8:
+    raise ValueError("超出8 GPU h预算")
+if len(accounting["ray_jobs"]) != 8 or any(
+    row["status"] != "SUCCEEDED" or row["count"] != 1000 for row in accounting["ray_jobs"]
+):
+    raise ValueError("未完整记录8次各1000条的成功解码")
+if paused["spec"]["pause"] is not True or paused["status"]["existing_pods"] != 0:
+    raise ValueError("未暂停或仍有pod")
 checks = []
 for seed in range(3):
     name = "final_seed" + str(seed)
@@ -42,7 +54,18 @@ selections = [json.loads((ROOT / "plans" / name / "noise_selection.json").read_t
 if any(selection != selections[0] for selection in selections[1:]):
     raise ValueError("网格素材分配不是固定seed0")
 readbacks = []
-for filename in ["preregister.json", "folds.json", "freeze.json", "calibration.json", "acceptance.json", "report.md"]:
+for filename in [
+    "preregister.json",
+    "folds.json",
+    "freeze.json",
+    "calibration.json",
+    "acceptance.json",
+    "report.md",
+    "resource_accounting.json",
+    "pool_final_paused.json",
+    "gpu_clock.json",
+    "grid_curves.png",
+]:
     path = ROOT / filename
     local = hashlib.sha256(path.read_bytes()).hexdigest()
     with bf.BlobFile(PREFIX + "/" + filename, "rb") as stream:
@@ -59,6 +82,9 @@ result = {
     "grid_seed0_selection_identical": True,
     "final_plan_matches_freeze": checks,
     "a_only_candidate_prefixes": True,
+    "gpu_budget_passed": True,
+    "eight_decodes_of_1000_complete": True,
+    "pool_paused_zero_pods": True,
     "azure_readbacks": readbacks,
 }
 write_json(ROOT / "delivery_audit.json", result)

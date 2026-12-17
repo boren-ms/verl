@@ -1,5 +1,6 @@
 import analyze
 import numpy as np
+import pipeline
 import pytest
 import run
 
@@ -74,3 +75,12 @@ def test_corpus_wer_and_every_wer_has_gain(monkeypatch):
     assert overall["A"] == pytest.approx(18 / 150)
     assert overall["gain_1_minus_B_over_A"] == [0.0] * 3
     assert overall["passed"] == [True] * 3
+
+
+def test_existing_gpu_clock_cannot_be_reset(monkeypatch, tmp_path):
+    monkeypatch.setattr(pipeline, "ROOT", tmp_path)
+    clock = tmp_path / "gpu_clock.json"
+    clock.write_text('{"start_unix": 123}')
+    with pytest.raises(RuntimeError, match="禁止重置预算"):
+        pipeline.main()
+    assert clock.read_text() == '{"start_unix": 123}'

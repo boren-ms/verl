@@ -176,6 +176,8 @@ def pause():
 def main():
     global CLOCK
     ROOT.mkdir(exist_ok=True, parents=True)
+    if (ROOT / "gpu_clock.json").exists():
+        raise RuntimeError("本轮GPU账本已存在，禁止重置预算或重跑；先核对既有状态，新实验使用新目录与ID。")
     for filename in ["run.py", "analyze.py", "test_calibration.py", "preregister.json"]:
         copy(SOURCE / filename, PREFIX + ("/scripts/" if filename.endswith(".py") else "/") + filename)
     remote(

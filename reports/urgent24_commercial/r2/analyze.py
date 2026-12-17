@@ -160,7 +160,7 @@ def calibrate():
                 "knobs": knobs,
                 "late_candidates": options,
                 "training_ids_sha256": hashlib.sha256(
-                    json.dumps(sorted(row for row in training.tolist())).encode()
+                    json.dumps(sorted(rows[index]["id"] for index in training)).encode()
                 ).hexdigest(),
                 "validation": summarize(rows, baselines, [predicted], validation, False),
             }
@@ -230,7 +230,7 @@ def plot_grid(rows, baselines, curves):
         axis.set_title(name + " (gain = 1 - B/A)")
         axis.set_xlabel("SNR offset (dB)")
         axis.set_ylabel("WER (%)")
-        axis.margins(y=0.25)
+        axis.margins(x=0.16, y=0.25)
         axis.legend(fontsize=7)
     path = ROOT / "grid_curves.png"
     figure.savefig(path, dpi=160)
