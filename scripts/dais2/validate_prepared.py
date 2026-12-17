@@ -34,6 +34,23 @@ def check_self_scores(language, metrics):
             raise ValueError(f"reference self-score mismatch: {language} {metric} {score}")
 
 
+def known_self_score_unavailable(records, references):
+    """Retain official cp ineligibility without accepting missing text or timing."""
+    unavailable = []
+    for row in records:
+        if not row["unavailable"]:
+            continue
+        texts = references[row["id"]].get("text_by_speaker")
+        if (
+            set(row["unavailable"]) != {"cp_text"}
+            or not isinstance(texts, dict)
+            or sum(bool(text) for text in texts.values()) >= 2
+        ):
+            raise ValueError("unexpected reference self-score unavailable: {}".format(row["id"]))
+        unavailable.append({"id": row["id"], "unavailable": row["unavailable"]})
+    return unavailable
+
+
 def english_overlap(prepared, legacy_manifest):
     """Report ID and available exact audio hash matches without fuzzy claims."""
     public = read_records(prepared / "manifests/public-en.jsonl")
@@ -79,11 +96,16 @@ def validate(prepared, destination, leaderboard_counts=None, legacy_manifest=Non
         (destination / f"self-{language}.json").write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
         metrics = result["overall"]
         check_self_scores(language, metrics)
-        unavailable = [row["id"] for row in result["records"] if row["unavailable"]]
-        if unavailable:
-            raise ValueError(f"reference self-score unavailable: {language} {unavailable}")
+        unavailable = known_self_score_unavailable(result["records"], read_records(reference / "official.jsonl"))
         records.extend(result["records"])
-        summaries.append({"language": language, "recordings": len(result["records"]), "metrics": metrics})
+        summaries.append(
+            {
+                "language": language,
+                "recordings": len(result["records"]),
+                "metrics": metrics,
+                "official_cp_unavailable": unavailable,
+            }
+        )
         print(json.dumps({"validated_language": language, "recordings": len(result["records"])}), flush=True)
     receipt = {
         "by_language": summaries,

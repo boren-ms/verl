@@ -53,6 +53,8 @@ DER 调用官方 `score_sample`（collar 0 与 0.25 s，均含重叠），文本
 
 `validate_prepared` 的参考自评仅允许绝对值 1e-12 的 rate 浮点误差，使用 rel_tol=0；RTTM 秒数序列化和时间边界加法可能产生约 1e-15 的 DER。原始官方得分保持不变，容差写入 validation receipt，超过容差或非有限值立即失败。
 
+参考不足两个非空文本说话人时，官方不计算该条 cp 文本得分。全量自评逐条核实这种资格限制，将 ID 与原因写入 official_cp_unavailable，不伪造为 0 或丢弃该会话的 DER/SCA；其他缺失文本或时间指标仍立即失败。
+
 合成参考两人各 2 s、重叠 1 s；扰动假设分别缩短 0.2 s。官方和 `md_eval_22(regions="all")` 的 c0 DER 都是 10%，c25 都是 0%。`regions="nooverlap"` 排除了错误所在的重叠区，c0 变为 0%；它不是官方口径。已有 `_protocol` 默认 c25/nooverlap 不能直接与官方 c0/all 比较。
 
 后续错误率对比统一写收益 `1 − B/A`，并明确 A/B 的模型、split、口径和文本单位。

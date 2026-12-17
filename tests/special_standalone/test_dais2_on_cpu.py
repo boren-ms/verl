@@ -105,6 +105,27 @@ def test_reference_self_score_roundoff_is_bounded(metric, value, accepted):
             check_self_scores("ar", metrics)
 
 
+@pytest.mark.parametrize(
+    "texts,missing,accepted",
+    [
+        ({"alice": "hello", "bob": ""}, {"cp_text": "official ineligible"}, True),
+        ({"alice": "hello", "bob": "world"}, {"cp_text": "missing output"}, False),
+        (None, {"cp_text": "missing reference"}, False),
+        ({"alice": "hello", "bob": ""}, {"der_forced": "missing timing"}, False),
+    ],
+)
+def test_reference_self_score_preserves_official_cp_ineligibility(texts, missing, accepted):
+    from scripts.dais2.validate_prepared import known_self_score_unavailable
+
+    records = [{"id": "synthetic", "unavailable": missing}]
+    references = {"synthetic": {"text_by_speaker": texts}}
+    if accepted:
+        assert known_self_score_unavailable(records, references) == records
+    else:
+        with pytest.raises(ValueError, match="unexpected reference self-score unavailable"):
+            known_self_score_unavailable(records, references)
+
+
 @pytest.mark.parametrize("fraction,bucket", [(0, "low"), (0.0999, "low"), (0.1, "medium"), (0.2, "high"), (1, "high")])
 def test_overlap_boundaries(fraction, bucket):
     assert overlap_bucket(fraction) == bucket
