@@ -33,7 +33,10 @@ def process_matches(config):
         command = Path(f"/proc/{config['launcher_pid']}/cmdline").read_bytes().decode().replace("\0", " ")
     except FileNotFoundError:
         return False
-    return status[21] == config["launcher_start_ticks"] and "reports/ls_urgent_sim/launch_gpu.py" in command
+    return (
+        status[21] == config["launcher_start_ticks"]
+        and config.get("launcher_match", "reports/ls_urgent_sim/launch_gpu.py") in command
+    )
 
 
 def main(path, check_only=False):
@@ -107,6 +110,7 @@ def main(path, check_only=False):
             "定时器及本次截止cron，并按原dispatch发送一次worker_done，说明后续由协调者安排。"
             "若保护脚本失败，先按日志修复并核验只暂停本任务pool；禁止修改其他pool或停止其他人的任务。"
         )
+        prompt = config.get("resume_prompt", prompt)
         if not check_only:
             subprocess.run(
                 [config["codex"], "queue", "--thread", config["thread"], "--message", prompt, "--resume"],
