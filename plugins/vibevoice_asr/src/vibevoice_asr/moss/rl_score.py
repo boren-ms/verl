@@ -209,6 +209,37 @@ def score_span(ref_segments, ref_words, hyp: list[Segment], lo: float, hi: float
     }
 
 
+def window_purity(reference, hypothesis: list[Segment], lo: float, hi: float) -> float:
+    """Reference-speaker-time-weighted segment purity, invariant to Hungarian label mapping.
+
+    Use full segment speech, without DER collars or overlap exclusion. Repeated
+    reference intervals of one speaker count once; simultaneous different
+    speakers each contribute their speaker time. Empty intersections are neutral.
+    """
+    weighted_purity = 0.0
+    reference_speech = 0.0
+    for segment in hypothesis:
+        left, right = max(lo, segment.start), min(hi, segment.end)
+        by_speaker = {}
+        for start, end, speaker in reference:
+            clipped_start, clipped_end = max(left, start), min(right, end)
+            if clipped_end > clipped_start:
+                by_speaker.setdefault(speaker, []).append((clipped_start, clipped_end))
+        durations = []
+        for intervals in by_speaker.values():
+            duration = 0.0
+            previous_end = left
+            for start, end in sorted(intervals):
+                duration += max(0.0, end - max(start, previous_end))
+                previous_end = max(previous_end, end)
+            durations.append(duration)
+        weight = sum(durations)
+        if weight > 0:
+            weighted_purity += max(durations)
+            reference_speech += weight
+    return weighted_purity / reference_speech if reference_speech > 0 else 1.0
+
+
 @dataclass
 class WindowOutput:
     """One rollout window after M3b output mapping (``memory.local_segments``)."""
@@ -254,6 +285,7 @@ def trajectory_reward(
     embed=None,
     linked_weight_win: float = 0.5,
     threshold: float = 0.4,
+    purity_weight: float = 0.0,
 ) -> dict:
     """Reward and monitoring fields for one trajectory.
 
@@ -263,9 +295,14 @@ def trajectory_reward(
     """
     if mode not in ("main", "win"):
         raise ValueError(f"unknown reward mode {mode!r}")
+    if not math.isfinite(purity_weight) or purity_weight < 0:
+        raise ValueError(f"invalid purity weight {purity_weight!r}")
     out = {"n_windows": len(windows), "invalid": int(not all(w.valid for w in windows))}
     wins = [score_span(ref_segments, ref_words, w.segments, w.lo, w.hi) for w in windows]
     out["r_win"] = float(np.mean([s["score"] for s in wins]))
+    purities = [window_purity(ref_segments, w.segments, w.lo, w.hi) for w in windows]
+    out["win_purity"] = float(np.mean(purities))
+    out["purity_penalty"] = purity_weight * (1.0 - out["win_purity"])
     for key in ("der", "cpwer", "spk_err"):
         out[f"win_{key}"] = float(np.mean([s[key] for s in wins]))
     for key in ("ref_s", "miss_s", "fa_s", "conf_s", "cp_err", "cp_len"):
@@ -285,6 +322,7 @@ def trajectory_reward(
     elif mode == "main":
         raise ValueError("R-main needs the CAM++ embedder")
     raw = out["r_linked"] + linked_weight_win * out["r_win"] if mode == "main" else out["r_win"]
+    raw -= out["purity_penalty"]
     out["reward_raw"] = raw
     out["score"] = 0.0 if out["invalid"] else float(raw)
     if not math.isfinite(out["score"]):

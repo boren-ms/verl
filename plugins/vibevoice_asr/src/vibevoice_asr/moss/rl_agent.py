@@ -171,6 +171,7 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
             embed=self._embed(),
             linked_weight_win=float(cfg.get("win_weight", 0.5)),
             threshold=float(cfg.get("link_threshold", 0.4)),
+            purity_weight=float(cfg.get("purity_weight", 0.0)),
         )
 
     @staticmethod
