@@ -560,14 +560,19 @@ class PPOTrainer(ABC):
         # 3. balance batch across data parallel groups
         batch = self._balance_batch(batch, metrics=metrics)
 
-        # 4. compute old_log_prob
-        with marked_timer("old_log_prob", timing_raw, color="blue"):
-            batch = self._compute_old_log_prob(batch, metrics=metrics)
+        # 4+5. old_log_prob and [OPTIONAL] ref_log_prob, fused into one actor call when opted in
+        if self._fuse_old_log_prob_and_ref():
+            with marked_timer("old_log_prob_ref", timing_raw, color="blue"):
+                batch = self._compute_old_and_ref_log_prob(batch, metrics=metrics)
+        else:
+            # 4. compute old_log_prob
+            with marked_timer("old_log_prob", timing_raw, color="blue"):
+                batch = self._compute_old_log_prob(batch, metrics=metrics)
 
-        # 5. [OPTIONAL] compute ref_log_prob
-        if self.use_reference_policy:
-            with marked_timer("ref", timing_raw, color="olive"):
-                batch = self._compute_ref_log_prob(batch, metrics=metrics)
+            # 5. [OPTIONAL] compute ref_log_prob
+            if self.use_reference_policy:
+                with marked_timer("ref", timing_raw, color="olive"):
+                    batch = self._compute_ref_log_prob(batch, metrics=metrics)
 
         # 6. [OPTIONAL] compute critic values
         if self.use_critic:
@@ -1598,6 +1603,59 @@ class PPOTrainer(ABC):
         if self.config.actor_rollout_ref.rollout.calculate_log_probs:
             metrics.update(calculate_debug_metrics(data))
 
+        return batch
+
+    def _fuse_old_log_prob_and_ref(self) -> bool:
+        """Opt-in (``VERL_FUSE_OLD_LOG_PROB_REF=1``): one actor call computes both old and ref log probs.
+
+        Only applies when the reference policy is the actor with LoRA disabled and old log probs are
+        recomputed (not bypassed); otherwise the two separate calls are used.
+        """
+        if os.environ.get("VERL_FUSE_OLD_LOG_PROB_REF", "0") != "1":
+            return False
+        rollout_corr_config = self.config.algorithm.get("rollout_correction", None)
+        bypass = rollout_corr_config and rollout_corr_config.get("bypass_mode", False)
+        return bool(self.use_reference_policy and self.ref_in_actor and not bypass)
+
+    def _compute_old_and_ref_log_prob(self, batch: KVBatchMeta, metrics: dict) -> KVBatchMeta:
+        """Same results as ``_compute_old_log_prob`` then ``_compute_ref_log_prob`` with ``ref_in_actor``."""
+        batch.extra_info.update(
+            {
+                "calculate_entropy": True,
+                "compute_loss": False,
+                "temperature": self.config.actor_rollout_ref.rollout.temperature,
+            }
+        )
+        output: KVBatchMeta = self.actor_rollout_wg.compute_log_prob_and_ref(batch)
+        assert len(output) == len(batch)
+        # leave extra_info as the separate ref call would have
+        batch.extra_info.update({"calculate_entropy": False, "no_lora_adapter": True})
+
+        fields = ["entropy", "log_probs", "ref_log_probs", "response_mask"]
+        if self.config.actor_rollout_ref.rollout.calculate_log_probs:
+            fields.extend(["responses", "rollout_log_probs"])
+        data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=fields)
+
+        data["old_log_probs"] = response_from_nested(data.pop("log_probs"), data["response_mask"])
+        data["entropy"] = response_from_nested(data.pop("entropy"), data["response_mask"])
+        data["ref_log_prob"] = response_from_nested(data.pop("ref_log_probs"), data["response_mask"])
+        batch = tq.kv_batch_put(
+            keys=batch.keys,
+            partition_id=batch.partition_id,
+            fields=data.select("old_log_probs", "entropy", "ref_log_prob"),
+        )
+
+        data = DataProto(batch=data.to_padded_tensor())
+        actor_config = self.config.actor_rollout_ref.actor
+        entropy_agg = agg_loss(
+            loss_mat=data.batch["entropy"],
+            loss_mask=data.batch["response_mask"],
+            loss_agg_mode=actor_config.loss_agg_mode,
+            loss_scale_factor=actor_config.loss_scale_factor,
+        )
+        metrics["actor/entropy"] = entropy_agg.detach().item()
+        if self.config.actor_rollout_ref.rollout.calculate_log_probs:
+            metrics.update(calculate_debug_metrics(data))
         return batch
 
     def _compute_ref_log_prob(self, batch: KVBatchMeta, metrics: dict) -> KVBatchMeta:
