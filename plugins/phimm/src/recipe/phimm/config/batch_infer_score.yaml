@@ -13,6 +13,9 @@ batch:
   concurrency: 8
   # Optional paired training-reward scoring; only supported for single-segment rows.
   score_reference: false
+  # CPU-only: read completed output shards and rescore references without inference.
+  reference_only_from: null
+  reference_only_nonstandard: false
 
 data:
   val_data: null

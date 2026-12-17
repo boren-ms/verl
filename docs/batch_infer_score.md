@@ -163,3 +163,21 @@ rebase 无冲突；上游新增 random-split 模式和训练配置，未改变�
 11:07:35 PST 全部验收通过并写好证据，11:07:57 PST 立即 pause 原专用 pool，随后确认状态为 `Paused` 且 Pod 已删除；没有操作其他训练 pool。正式目录的 `evidence/` 保存 `acceptance.json`、强杀/续传/重复运行/本地往返日志、`acceptance_driver.py` 和 `node-identity.txt`，其中 JSON 记录时间、实际 commit、kill 返回码、已完成片 SHA256/mtime、逐条比较及 WER；不需要依赖已 pause 节点的临时磁盘复核结果。
 
 最终轻量单测 **49 passed**，同接口参数化覆盖本地与 fake Azure 的中断上传、完成标记缺失/损坏、数据 SHA256/行数损坏、缺 payload、只补未完成片、manifest 冲突、旧布局只读拒绝，以及本地/远程目录往返和 CLI 入口续传；Ruff 0.12.2 的 check/format 与 `git diff --check` 通过。pre-commit 其余 hook 通过；上述三个全仓失败在 `eb7e8174e` 的独立快照中复现，不在本轮修改。PR 为 `https://github.com/boren-ms/verl/pull/13`，base 为 `boren/main_2611_dev`，保留 draft 等待人类逐行审核及亲自测试，不自动 merge 或 approve。
+
+### CPU-only reference rescoring
+
+Set `batch.reference_only_from` to an existing completed output prefix to read
+its saved greedy responses and run reference scoring through the same training
+`reward_map`, without initializing Ray or a model. It defaults to `null`.
+Use a different `batch.output_dir`; the original dataset, effective non-batch
+configuration and shard size must match. Source shards are checked against
+their completion hashes. The output manifest records the source commit and
+manifest hash. Existing greedy scores and raw responses remain unchanged.
+
+`batch.reference_only_nonstandard=true` only re-scores responses previously
+flagged with abnormal headers and copies the other rows. It defaults to false.
+The mode republishes a complete dataset so sample IDs and shard resume semantics
+remain unchanged. Use low CPU concurrency (for example 2), `CUDA_VISIBLE_DEVICES=''`
+and `nice` on a remote node. All leading language/style header lines, including
+repeated language headers, are preserved verbatim before appending the original
+reference. Repeated headers remain flagged and are not repaired.

@@ -210,19 +210,24 @@ class ServerAdapter:
 
 def reference_response(raw, reference, language):
     """Keep the greedy response's original leading language and style lines."""
-    match = re.match(
-        r"\A(?P<language>[ \t]*<src=(?P<src>[^>\r\n]+)><tgt=(?P<tgt>[^>\r\n]+)>[ \t]*\r?\n)?"
-        r"(?P<style>(?:[ \t]*<(?:VERBATIM|LEXICAL|READABLE|TXT)>[ \t]*\r?\n)*)",
-        raw,
+    line_pattern = re.compile(
+        r"[ \t]*(?:<src=[^>\r\n]+><tgt=[^>\r\n]+>|<(?:VERBATIM|LEXICAL|READABLE|TXT)>)[ \t]*\r?\n",
         re.IGNORECASE,
     )
-    header = match[0]
+    end = 0
+    while match := line_pattern.match(raw, end):
+        end = match.end()
+    header = raw[:end]
+    language_headers = re.findall(r"<src=([^>\r\n]+)><tgt=([^>\r\n]+)>", header, re.IGNORECASE)
     issues = []
-    if not match["language"]:
+    if not language_headers:
         issues.append("missing_language_header")
-    elif match["src"] != language or match["tgt"] != language:
+    elif any(src != language or tgt != language for src, tgt in language_headers):
         issues.append("unexpected_language_header")
-    if match["style"] != "<VERBATIM>\n":
+    if len(language_headers) > 1:
+        issues.append("repeated_language_header")
+    style = re.sub(r"[ \t]*<src=[^>\r\n]+><tgt=[^>\r\n]+>[ \t]*\r?\n", "", header, flags=re.IGNORECASE)
+    if style != "<VERBATIM>\n":
         issues.append("nonstandard_verbatim_header")
     return header + reference, header, issues
 
@@ -299,6 +304,84 @@ async def generate_sample(config, row, replica, model, index):
         return result
     except Exception as error:
         raise RuntimeError(f"Sample {index} audio_path={paths!r}: {error}") from error
+
+
+def rescore_reference(config, row, result):
+    """Score a saved response's reference through the training reward map on CPU."""
+    from recipe.phimm.agentic.details import expand_segments
+    from recipe.phimm.agentic.scoring import score_response
+
+    segments = expand_segments(row)
+    if len(segments) != 1:
+        raise ValueError("Reference scoring requires a single-segment row")
+    if result["ref"] != row["reward_model"]["ground_truth"] or result["data_source"] != row["data_source"]:
+        raise ValueError("Saved response does not match the scoring dataset")
+    raw = result["raw"]
+    if isinstance(raw, list):
+        if len(raw) != 1:
+            raise ValueError("Reference scoring requires one saved response")
+        raw = raw[0]
+    info = {**(segments[0].get("extra_info") or {}), "n_segments": 1}
+    response, header, issues = reference_response(raw, result["ref"], info.get("language", "English"))
+    scores = score_response(
+        config,
+        {**segments[0], "reward_model": row["reward_model"]},
+        [response],
+        extra_info={**info, "greedy_reward": result["scores"]},
+    )
+    return dict(
+        result,
+        reference_raw=response,
+        reference_header=header,
+        reference_header_issues=issues,
+        reference_scores=scores,
+        reference_advantage=float(scores["score"]) - float(result["scores"]["score"]),
+    )
+
+
+def reference_source(config, rows, resolved, directory):
+    """Verify the immutable source manifest before CPU-only reference rescoring."""
+    source = OutputStore(str(config.batch.reference_only_from), directory)
+    path = directory / "source-manifest.json"
+    source.storage.copy(source.path("manifest.json"), str(path), overwrite=True)
+    manifest = json.loads(path.read_text())
+    if manifest["dataset_size"] != len(rows) or manifest["data_sha256"] != input_digest(rows):
+        raise ValueError("Reference source data mismatch")
+    if {k: v for k, v in manifest["config"].items() if k != "batch"} != {
+        k: v for k, v in resolved.items() if k != "batch"
+    } or manifest["config"]["batch"]["shard_size"] != config.batch.shard_size:
+        raise ValueError("Reference-only mode requires the original configuration and shard size")
+    return source, dict(
+        path=source.destination,
+        commit=manifest["commit"],
+        manifest_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+    )
+
+
+async def rescore_shards(config, rows, pending, source, output):
+    """Republish validated source shards, optionally rescoring only abnormal headers."""
+    asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=config.batch.concurrency))
+    semaphore = asyncio.Semaphore(config.batch.concurrency)
+
+    async def score(row, result):
+        if config.batch.get("reference_only_nonstandard", False) and not result.get("reference_header_issues"):
+            return result
+        async with semaphore:
+            return await asyncio.to_thread(rescore_reference, config, row, result)
+
+    for _, start, end, path in pending:
+        marker = path.with_suffix(".complete.json")
+        source.storage.copy(source.path(path.name), str(path), overwrite=True)
+        source.storage.copy(source.path(marker.name), str(marker), overwrite=True)
+        if not complete_shard(path, start, end) or json.loads(marker.read_text()) != source.record(path, start, end):
+            raise ValueError(f"Invalid reference source shard: {path.name}")
+        saved = [json.loads(line) for line in path.read_text().splitlines()]
+        results = await asyncio.gather(
+            *(score(rows[index], result) for index, result in zip(range(start, end), saved, strict=False))
+        )
+        atomic_jsonl(path, results)
+        await asyncio.to_thread(output.publish, path, start, end)
+        print(f"reference-only published {path.name} rows={len(results)}", flush=True)
 
 
 async def publish_shards(config, rows, pending, replicas, model, output=None):
@@ -387,6 +470,11 @@ def main(config):
             dataset_size=len(rows),
             data_sha256=input_digest(rows),
         )
+        source = None
+        if config.batch.get("reference_only_from"):
+            if str(config.batch.reference_only_from).rstrip("/") == destination.rstrip("/"):
+                raise ValueError("Reference-only output must differ from its source")
+            source, manifest["reference_source"] = reference_source(config, rows, resolved, directory)
         output.check_manifest(manifest)
         pending = [
             (shard, start, end, directory / f"part-{shard:06d}.jsonl")
@@ -395,7 +483,10 @@ def main(config):
         ]
         print(f"samples={len(rows)} pending_shards={len(pending)}", flush=True)
         if pending:
-            asyncio.run(infer(config, rows, pending, output))
+            if source is not None:
+                asyncio.run(rescore_shards(config, rows, pending, source, output))
+            else:
+                asyncio.run(infer(config, rows, pending, output))
 
 
 if __name__ == "__main__":

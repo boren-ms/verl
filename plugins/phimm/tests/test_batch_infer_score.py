@@ -69,6 +69,8 @@ def test_archived_run_configs(monkeypatch, name, source, limit, shard_size, conc
         shard_size=shard_size,
         concurrency=concurrency,
         score_reference=False,
+        reference_only_from=None,
+        reference_only_nonstandard=False,
     )
     assert resolved["data"]["val_data"][0]["post_process"]["add_field"]["fields"]["data_source"] == source
     assert resolved["reward_map"][source] == "val_openasr_en"
@@ -647,3 +649,122 @@ def test_shared_ray_environment_preserves_caller_paths(monkeypatch):
     assert result.KEEP == "existing"
     assert result.VLLM_CUDART_SO_PATH == "/verified/libcudart.so"
     assert all(result[key] == f"/custom/{key}" for key in keys)
+
+
+def test_reference_keeps_all_repeated_headers():
+    header = "<src=English><tgt=English>\n<src=English><tgt=English>\n<VERBATIM>\n"
+    response, actual, issues = batch.reference_response(header + "old", "  New Ref! ", "English")
+    assert response == header + "  New Ref! "
+    assert actual == header
+    assert issues == ["repeated_language_header"]
+    header += "<READABLE>\n"
+    assert batch.reference_response(header + "old", "ref", "English") == (
+        header + "ref",
+        header,
+        ["repeated_language_header", "nonstandard_verbatim_header"],
+    )
+
+
+def test_reference_only_calls_training_scorer_with_saved_greedy(monkeypatch):
+    header = "<src=English><tgt=English>\n<src=English><tgt=English>\n<VERBATIM>\n"
+    row = dict(data_source="test", reward_model=dict(ground_truth="Ref"), extra_info=dict(language="English"))
+    result = dict(sample_id=0, data_source="test", ref="Ref", raw=[header + "hyp"], scores=dict(score=0, word=0.5))
+    scorer = Mock(return_value=dict(score=0.4))
+    monkeypatch.setitem(sys.modules, "recipe.phimm.agentic.details", SimpleNamespace(expand_segments=lambda row: [row]))
+    monkeypatch.setitem(sys.modules, "recipe.phimm.agentic.scoring", SimpleNamespace(score_response=scorer))
+    actual = batch.rescore_reference({}, row, result)
+    assert scorer.call_args.args[2] == [header + "Ref"]
+    assert scorer.call_args.kwargs["extra_info"]["greedy_reward"] == result["scores"]
+    assert actual["reference_advantage"] == 0.4
+    assert actual["reference_header_issues"] == ["repeated_language_header"]
+    assert "reference_raw" not in result
+    with pytest.raises(ValueError, match="does not match"):
+        batch.rescore_reference({}, {**row, "data_source": "other"}, result)
+
+
+@pytest.mark.parametrize("corrupt", [False, True])
+def test_reference_only_shards_preserve_source_and_skip_normal(tmp_path, monkeypatch, corrupt):
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    source = batch.OutputStore(str(source_dir), stage)
+    path = stage / "part-000000.jsonl"
+    saved = [
+        dict(r, reference_header_issues=["repeated_language_header"] if r["sample_id"] == 1 else []) for r in rows(0, 2)
+    ]
+    batch.atomic_jsonl(path, saved)
+    source.publish(path, 0, 2)
+    original = (source_dir / "generations" / path.name).read_bytes()
+    if corrupt:
+        (source_dir / "generations" / path.name).write_text(original.decode().replace("raw", "bad"))
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    output = batch.OutputStore(str(dest), stage)
+    scorer = Mock(side_effect=lambda config, row, result: dict(result, reference_advantage=0.8))
+    monkeypatch.setattr(batch, "rescore_reference", scorer)
+    config = OmegaConf.create(dict(batch=dict(concurrency=1, reference_only_nonstandard=True)))
+    if corrupt:
+        with pytest.raises(ValueError, match="Invalid reference source shard"):
+            asyncio.run(batch.rescore_shards(config, [{}, {}], [(0, 0, 2, path)], source, output))
+        scorer.assert_not_called()
+    else:
+        asyncio.run(batch.rescore_shards(config, [{}, {}], [(0, 0, 2, path)], source, output))
+        assert scorer.call_count == 1
+        result = [json.loads(line) for line in (dest / "generations" / path.name).read_text().splitlines()]
+        assert result[0] == saved[0]
+        assert result[1]["reference_advantage"] == 0.8
+        assert (source_dir / "generations" / path.name).read_bytes() == original
+
+
+def test_main_reference_only_never_calls_inference_and_checks_source(tmp_path, monkeypatch):
+    class Dataset(list):
+        groups = [[0], [1]]
+
+        @property
+        def ds(self):
+            return self
+
+    dataset = Dataset(
+        dict(data_source="test", audio_path=f"{i}.wav", reward_model=dict(ground_truth="ref")) for i in range(2)
+    )
+    for name in ("recipe", "recipe.phimm", "recipe.phimm.main_asr_remax"):
+        monkeypatch.setitem(sys.modules, name, SimpleNamespace())
+    monkeypatch.setattr(batch, "code_revision", lambda: "test")
+    monkeypatch.setattr(batch, "load_rows", lambda config: dataset)
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    source = batch.OutputStore(str(source_dir), stage)
+    source.check_manifest(
+        dict(
+            config=dict(batch=dict(shard_size=2)), dataset_size=2, data_sha256=batch.input_digest(dataset), commit="old"
+        )
+    )
+    path = stage / "part-000000.jsonl"
+    batch.atomic_jsonl(path, rows(0, 2))
+    source.publish(path, 0, 2)
+    infer = AsyncMock(side_effect=AssertionError("GPU inference must not run"))
+    monkeypatch.setattr(batch, "infer", infer)
+    monkeypatch.setattr(batch, "rescore_reference", lambda config, row, result: dict(result, reference_advantage=0.3))
+    config = OmegaConf.create(
+        dict(
+            batch=dict(
+                output_dir=str(tmp_path / "dest"), concurrency=1, shard_size=2, reference_only_from=str(source_dir)
+            )
+        )
+    )
+    batch.main.__wrapped__(config)
+    infer.assert_not_called()
+    manifest = json.loads((tmp_path / "dest" / "manifest.json").read_text())
+    assert manifest["reference_source"]["commit"] == "old"
+    assert (source_dir / "generations" / "part-000000.jsonl").exists()
+    config.batch.output_dir = str(tmp_path / "other")
+    config.batch.shard_size = 1
+    with pytest.raises(ValueError, match="original configuration"):
+        batch.main.__wrapped__(config)
+    config.batch.shard_size = 2
+    dataset[0]["audio_path"] = "different.wav"
+    with pytest.raises(ValueError, match="source data mismatch"):
+        batch.main.__wrapped__(config)
