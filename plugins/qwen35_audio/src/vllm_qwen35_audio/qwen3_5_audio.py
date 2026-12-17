@@ -69,6 +69,8 @@ from vllm.multimodal.processing import (
 from vllm.sequence import IntermediateTensors
 from vllm.utils.tensor_schema import TensorSchema, TensorShape
 
+from .quant import language_model_ignored_layers
+
 
 class AudioEmbedding(_AudioEmbeddingBase):
     """AudioEmbedding without the vision projection layer.
@@ -492,6 +494,10 @@ class Qwen3_5AudioForCausalLM(nn.Module, SupportsLoRA, HasInnerState, IsHybrid, 
         self.multimodal_config = multimodal_config
         self.quant_config = quant_config
         self.vllm_config = vllm_config
+        # The language model below is built with an empty prefix; make the
+        # (HF->vLLM mapped) ignored layers match those prefixes too.
+        if quant_config is not None and getattr(quant_config, "ignored_layers", None):
+            quant_config.ignored_layers = language_model_ignored_layers(quant_config.ignored_layers)
 
         assert get_pp_group().world_size == 1, "pipeline parallel is not supported"
 
