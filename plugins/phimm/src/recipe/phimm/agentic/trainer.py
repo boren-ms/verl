@@ -9,10 +9,12 @@ import numpy as np
 import torch
 import transfer_queue as tq
 
+from recipe.phimm.agentic.llm_client import ASRFullyAsyncLLMServerClient, check_ngram_history_processor
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
 from verl.trainer.ppo.v1.trainer_base import _tq_supports_checkpoint
 from verl.trainer.ppo.v1.trainer_colocate_async import PPOTrainerColocateAsync
+from verl.trainer.ppo.v1.trainer_separate_async import PPOTrainerSeparateAsync
 from verl.trainer.ppo.v1.trainer_sync import PPOTrainerSync
 from verl.utils.azure_io import upload_path
 from verl.utils.fs import copy_to_local
@@ -149,3 +151,15 @@ class ASRTrainerSync(ASRTrainerMixin, PPOTrainerSync):
 
 class ASRTrainerColocateAsync(ASRTrainerMixin, PPOTrainerColocateAsync):
     """ASR artifacts with colocated async V1 scheduling and partial rollout."""
+
+    def get_llm_client(self):
+        check_ngram_history_processor(self.config)
+        return self.llm_server_manager.get_client(client_cls=ASRFullyAsyncLLMServerClient)
+
+
+class ASRTrainerSeparateAsync(ASRTrainerMixin, PPOTrainerSeparateAsync):
+    """ASR artifacts with separate trainer/rollout GPUs and partial rollout."""
+
+    def get_llm_client(self):
+        check_ngram_history_processor(self.config)
+        return self.standalone_server_manager.get_client(client_cls=ASRFullyAsyncLLMServerClient)
