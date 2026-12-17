@@ -774,8 +774,11 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
 
         timer = SyncTimer("trainer")
         with timer.phase("prepare_empty_cache"):
-            set_expandable_segments(False)
-            aggressive_empty_cache(force_sync=True)
+            with timer.phase("prepare/sync_before"):
+                get_torch_device().synchronize()
+            with timer.phase("prepare/set_expandable_segments"):
+                set_expandable_segments(False)
+            aggressive_empty_cache(force_sync=True, timer=timer, prefix="prepare/")
         log_gpu_memory_usage("Before resume weights", logger=logger)
 
         # 1. resume rollout memory (weights were released during sleep)
@@ -824,7 +827,7 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
         with timer.phase("offload_empty_cache"):
             if self.actor.engine.is_param_offload_enabled:
                 self.actor.engine.to("cpu", model=True, optimizer=False, grad=False)
-            aggressive_empty_cache(force_sync=True)
+            aggressive_empty_cache(force_sync=True, timer=timer, prefix="offload/")
 
         # 4. resume kv_cache
         if self.config.rollout.free_cache_engine:
