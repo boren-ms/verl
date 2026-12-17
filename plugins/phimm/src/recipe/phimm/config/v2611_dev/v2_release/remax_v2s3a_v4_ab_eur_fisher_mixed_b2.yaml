@@ -5,9 +5,12 @@
 # using the EUR-rewritten manifest (eur-prefix-to-euros-suffix-v1, as for the other Verb sources).
 # 4 calls also appear in earnings_org under other event ids; kept by decision.
 # Like the other Quartr sources, each view is sampled once (sample = unique rows) and routed to
-# train_formatted_identity. Steps, batch, optimizer, validation and save/test cadence are mixed's.
-# The b2 entries are appended so every existing source keeps its mixed shuffle seed; the fixed
-# 1200-step budget means other sources are consumed ~5.3% less (293,048 -> 309,476 pool rows).
+# train_formatted_identity. Batch, optimizer, validation and save/test cadence are mixed's.
+# The b2 entries are appended so every existing source keeps its mixed shuffle seed.
+# Budget (owner decision 2026-12-16): one full epoch over the 309,476-row pool instead of 1,200
+# steps. drop_last=True gives floor(309476 / 128) = 2417 steps (309,376 rows; the last 100 rows
+# of the shuffled pool are not seen). lr: inherited cosine 2.4e-6 -> 2.4e-7 (min_lr_ratio 0.1),
+# no warmup, over these 2417 steps. Every checkpoint (save_freq 100) is kept for selection.
 # Launch on boren/main_2611_dev HEAD: it includes b95a1f169 (new openasr_en training normalizer for
 # train_librispeech English rows), so this run differs from mixed@1200 in both b2 and that reward.
 # Hydra replaces lists, so train_data and mix restate mixed's resolved lists plus the b2 entries.
@@ -59,8 +62,13 @@ data:
     - {name: quartr_b2_2nd33_rs23, sample: 8214, shuffle: true}
 asr:
   expected_training_rows: 309476
+  expected_training_steps: 2417
 trainer:
   experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_b2
+  total_epochs: 1
+  total_training_steps: 2417
+  max_actor_ckpt_to_keep: null
+  val_at_end: true
 reward_map:
   quartr_b2_2nd33_org: train_formatted_identity
   quartr_b2_2nd33_rs23: train_formatted_identity
