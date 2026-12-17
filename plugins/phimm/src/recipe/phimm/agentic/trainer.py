@@ -111,10 +111,10 @@ class ASRTrainerMixin:
             )
         )
         if options.get("debug_print", False):
-            advantages = tq.kv_batch_get(
+            rewards = tq.kv_batch_get(
                 keys=batch.keys, partition_id=batch.partition_id, select_fields=["rm_scores", "reward_baselines"]
-            )
-            scores = advantages["rm_scores"].to_padded_tensor().sum(-1) - advantages["reward_baselines"].reshape(-1)
+            ).to_padded_tensor()
+            scores = rewards["rm_scores"].sum(-1) - rewards["reward_baselines"].reshape(-1)
             for index in is_reference.nonzero().flatten()[:4].tolist():
                 mask = padded.batch["response_mask"][index].bool()
                 log_probs = padded.batch["old_log_probs"][index][mask].float()
