@@ -238,3 +238,32 @@ def test_old_vllm_fusedmoe_class_still_supported():
     mod.fp8_state.seen_params.clear()
     mod.fp8_state.fp8_param_names.clear()
     assert mod.is_fp8_weight("model.layers.0.mlp.experts.0.gate_proj.weight", model) is True
+
+
+class _PrefixMapper:
+    """Stand-in for vLLM's ``WeightsMapper`` (only ``_map_name`` is used)."""
+
+    def __init__(self, prefixes):
+        self.prefixes = prefixes
+
+    def _map_name(self, key):
+        for old, new in self.prefixes.items():
+            if key.startswith(old):
+                return new + key[len(old) :]
+        return key
+
+
+def test_hf_to_vllm_mapper_is_applied_before_module_lookup():
+    """Multimodal wrappers rename HF keys; fp8 detection must follow the same mapping."""
+    mod, ns = _load_quant_utils(fused_moe_is_function=True)
+    language_model = _build_model(ns)
+    wrapper = torch.nn.Module()
+    wrapper.language_model = language_model
+    wrapper.packed_modules_mapping = PACKED_MODULES_MAPPING
+    wrapper.hf_to_vllm_mapper = _PrefixMapper({"model.layers.": "language_model.model.layers."})
+
+    name = "model.layers.0.self_attn.q_proj.weight"
+    qkv_proj = language_model.model.layers[0].self_attn.qkv_proj
+    assert mod.get_module_from_param_name(wrapper, name) is qkv_proj
+    assert mod.is_fp8_weight(name, wrapper)
+    assert not mod.is_fp8_weight("model.layers.0.mlp.gate.weight", wrapper)

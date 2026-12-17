@@ -161,7 +161,22 @@ def _resolve_expert_weight_module(module):
     return module
 
 
+def _to_vllm_param_name(model, name: str) -> str:
+    """Apply the model's HF -> vLLM name mapper, as ``model.load_weights`` will.
+
+    Multimodal wrappers (e.g. ``model.layers.*`` -> ``language_model.model.layers.*``)
+    rename checkpoint keys before loading; resolving the module without that step
+    misses every fp8 linear, so bf16 weights would be copied into fp8 params unscaled.
+    """
+    mapper = getattr(model, "hf_to_vllm_mapper", None)
+    if mapper is None:
+        return name
+    mapped = mapper._map_name(name)
+    return name if mapped is None else mapped
+
+
 def get_module_from_param_name(model, name: str):
+    name = _to_vllm_param_name(model, name)
     # Split the name into parts (e.g., 'layers', '0', 'self_attn', 'q_proj', 'weight')
     # The module path is all but the last part (the parameter's own name)
     path_parts = name.split(".")
