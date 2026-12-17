@@ -175,10 +175,10 @@ reward_map:
   earnings21: val_openasr_en
   earnings22: val_openasr_en
   coraal: val_openasr_en
-  zh_fleurs: val_openasr_expansion
-  zh_aishell1: val_openasr_expansion
-  vi_fleurs: val_openasr_expansion
-  vi_mcv: val_openasr_expansion
+  zh_fleurs: val_openasr_ml_lb
+  zh_aishell1: val_openasr_ml_lb
+  vi_fleurs: val_openasr_ml_lb
+  vi_mcv: val_openasr_ml_lb
   eslo_telephony_fr: val_openasr_expansion
   accueil_ubs_fr: val_openasr_expansion
   coraal_atl: val_openasr_en
@@ -207,22 +207,26 @@ reward_map:
   monsoon_en_in: val_openasr_en
   urgent2024: val_openasr_en
   urgent2024_clean: val_openasr_en
-  de_fleurs: val_openasr_ml
-  fr_fleurs: val_openasr_ml
-  it_fleurs: val_openasr_ml
-  es_fleurs: val_openasr_ml
-  pt_fleurs: val_openasr_ml
-  de_mcv: val_openasr_ml
-  fr_mcv: val_openasr_ml
-  it_mcv: val_openasr_ml
-  es_mcv: val_openasr_ml
-  fr_mls: val_openasr_ml
-  it_mls: val_openasr_ml
-  es_mls: val_openasr_ml
-  pt_mls: val_openasr_ml
-  nl_fleurs: val_openasr_ml
-  nl_mcv: val_openasr_ml
-  nl_mls: val_openasr_ml
+  de_fleurs: val_openasr_ml_lb
+  fr_fleurs: val_openasr_ml_lb
+  it_fleurs: val_openasr_ml_lb
+  es_fleurs: val_openasr_ml_lb
+  pt_fleurs: val_openasr_ml_lb
+  de_mcv: val_openasr_ml_lb
+  fr_mcv: val_openasr_ml_lb
+  it_mcv: val_openasr_ml_lb
+  es_mcv: val_openasr_ml_lb
+  fr_mls: val_openasr_ml_lb
+  it_mls: val_openasr_ml_lb
+  es_mls: val_openasr_ml_lb
+  pt_mls: val_openasr_ml_lb
+  nl_fleurs: val_openasr_ml_lb
+  nl_mcv: val_openasr_ml_lb
+  nl_mls: val_openasr_ml_lb
+  # Leaderboard-only languages (open_asr_leaderboard@7696cace21 normalizers).
+  hy_fleurs: val_openasr_ml_lb
+  hy_mcv: val_openasr_ml_lb
+  ur_fleurs: val_openasr_ml_lb
   enus_conv_fy21q1: val_inhouse_all
   enus_conv_om_fy25q3: val_inhouse_all
   enus_dict_office_fy24q3: val_inhouse_all

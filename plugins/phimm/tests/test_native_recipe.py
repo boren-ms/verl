@@ -398,10 +398,10 @@ def test_evaluation_composes_native_base_without_training_manifests(compose_reci
     assert config.data.val_batch_size == 768
     assert config.data.train_data == config.data.val_data
     configs = [item for group in config.data.val_data for item in (group if OmegaConf.is_list(group) else [group])]
-    assert len(configs) == 33
+    assert len(configs) == 36  # includes hy_fleurs, hy_mcv and ur_fleurs
     sources = {item.post_process.add_field.fields.data_source for item in configs}
     assert {"eslo_telephony_fr", "accueil_ubs_fr"}.isdisjoint(sources)
-    assert {"zh_fleurs", "zh_aishell1", "vi_fleurs", "vi_mcv"} <= sources
+    assert {"zh_fleurs", "zh_aishell1", "vi_fleurs", "vi_mcv", "hy_fleurs", "hy_mcv", "ur_fleurs"} <= sources
     for source in sources:
         scorer = config.reward_map.get(source, source)
         assert scorer.startswith("val_"), source

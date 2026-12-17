@@ -13,8 +13,35 @@ chosen reference and model order. Explicitly override the workbook builder's
 default baseline when the requested reference is another experiment. Record
 checkpoint steps, code/scoring identities and coverage in the evidence.
 
-Keep the canonical dataset order and OpenEN, OpenML and OpenLong sections in the source workbook,
-including language means and group means. Preserve supplementary results in a
+Keep the canonical dataset order and OpenEN, OpenML, OpenLong, OpenExt and
+OpenML-LB sections in the source workbook, including language means and group means.
+
+## OpenASR headline metrics
+
+Headline numbers use the leaderboard metric: **EN-LB7 avg** and **ML-LB avg**
+(the `headline` sheet of the openasr-report workbook). Always show the legacy
+summaries beside them: the EN 9-set average including LibriSpeech, LibriSpeech
+clean/other and the legacy OpenML average. Never drop them, and never relabel
+a legacy number as a headline.
+
+- **EN headline**: EN-LB7, the simple mean of the seven open_asr_leaderboard
+  public sets (`ami_clean`, `earnings22-cleaned-aa-chunked`, `gigaspeech_clean`,
+  `spgispeech_clean`, `urgent2024`, `monsoon_en_in`, `voxpopuli-cleaned-aa`).
+  LibriSpeech clean/other are shown as their own rows and are not averaged.
+- **ML**: show the legacy metric (`p_err`, scorer `val_openasr_ml`) and the
+  leaderboard metric (`lb_p_err`, scorer `val_openasr_ml_lb`) side by side.
+  The LB headline `avg (LB)` first averages each language's datasets, then
+  averages the language means over de/es/fr/hy/it/nl/pt/vi. zh (CER), hi
+  (Monsoon) and ur are listed separately and never enter that average. hy and
+  ur exist only under the LB metric.
+- **Version labels**: state the data/metric version beside every headline
+  table: VoxPopuli full 628 rows vs the old presegmented 631 segments, and the
+  ML scorer (legacy vs LB @7696cace21). Do not compare runs across VoxPopuli
+  versions, or LB numbers against legacy numbers, as if they were the same metric.
+- **Gains**: always relative, `1 - B/A`, written as `WER A → B（收益 1−B/A）`.
+  Timestamps are in Seattle time labelled PST.
+
+Preserve supplementary results in a
 separate table/image and data file; do not insert them into canonical means.
 Keep Chinese CER separate from WER. A missing result stays missing; do not fill
 it from a baseline or infer completion from an existing workbook cell.

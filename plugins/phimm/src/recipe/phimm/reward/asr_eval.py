@@ -185,6 +185,8 @@ def openasr_eval(solution_str: str | list[str], ground_truth, **kwargs):
         "c61c0927f63e14b2a4406db505109926438d838e",
         "7ce7b7e4573abf85ca3c5b099839ab550e727ae5",
         "4ff2b1e95b0c968ddca586f716305360fe25dad7",
+        # Vietnamese rows re-pinned to hf-audio; same parquets as c61c0927.
+        "fe1a37252229ee76ae742d62657bd13be1671ad3",
     }:
         from recipe.phimm.reward.openasr_expansion import openasr_expansion_eval
 
@@ -216,6 +218,9 @@ def openasr_hi_in_eval(solution_str: str | list[str], ground_truth, **kwargs):
         "wer": result["wer"],
         "n_err": result["n_err"],
         "n_ref": result["n_ref"],
+        # The leaderboard scores Hindi with the same voi_oiwer counts (lb_p_err).
+        "lb_n_err": result["n_err"],
+        "lb_n_ref": result["n_ref"],
     }
 
 

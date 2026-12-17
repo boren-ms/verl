@@ -100,6 +100,12 @@ rewards:
     name: openasr_eval
     reward_kwargs:
       version: 2609
+  val_openasr_ml_lb:
+    # Legacy OpenASR-ML fields plus open_asr_leaderboard@7696cace21 lb_* counts (lb_p_err).
+    path: recipe/phimm/reward/openasr_ml_lb.py
+    name: openasr_ml_lb_eval
+    reward_kwargs:
+      version: 2609
   val_openasr_en:
     path: recipe/phimm/reward/asr_eval.py
     name: openasr_en_eval

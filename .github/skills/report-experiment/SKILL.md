@@ -223,7 +223,11 @@ comparison workbook and a table image covering the requested evaluation scope, w
 separate request. Use [openasr-report](../openasr-report/SKILL.md) with the exact
 reference chosen for this comparison, and follow
 [evaluation comparison tables](references/evaluation-comparison-table.md) for
-rendering, verification and delivery. For an OpenLong-focused comparison, use
+rendering, verification and delivery, including the
+[OpenASR headline metrics](references/evaluation-comparison-table.md#openasr-headline-metrics)
+(headline EN-LB7 avg and ML-LB avg, with the legacy EN 9-set, LibriSpeech and
+OpenML averages beside them; hy/ur; VoxPopuli version label; relative gains
+`1 - B/A`). For an OpenLong-focused comparison, use
 experiments as rows, dataset WERs as columns, then average WER and WERR versus
 the selected baseline; hide other evaluation suites in the displayed table.
 Keep measured results from stopped experiments, with their status/provenance.

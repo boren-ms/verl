@@ -1,6 +1,6 @@
-# Pinned English evaluation normalizer
+# Pinned Open ASR Leaderboard normalizers
 
-Last updated: 12/12/2026
+Last updated: 12/16/2026
 
 `normalizer.py` and `english_abbreviations.py` are verbatim copies from [huggingface/open_asr_leaderboard@50e55c29b5](https://github.com/huggingface/open_asr_leaderboard/tree/50e55c29b5/normalizer), apart from the source-commit header. Keep them separate from the legacy normalizers: those are shared with training rewards and non-English evaluation.
 
@@ -28,3 +28,11 @@ PYTHONPATH=src pytest tests/test_asr_metrics.py tests/test_english_eval_scoring.
 ```
 
 The rescoring command uses `score_response` with the shared v2611_dev reward map and registry, including response parsing and keyword scoring. It reads `output`, `gts`, and `asr_detail.extra_info.id` without altering inputs and prints explicitly named percentage-valued metrics. It does not reuse stored legacy counts.
+
+## Multilingual leaderboard scoring (`val_openasr_ml_lb`)
+
+`chinese_normalizer.py`, `armenian_normalizer.py`, `urdu_normalizer.py` and `multilingual.py` are copied from [huggingface/open_asr_leaderboard@7696cace21](https://github.com/huggingface/open_asr_leaderboard/tree/7696cace212dd1f0ae15122b43016a3df4370794/normalizer). `normalizer.py` is unchanged between 50e55c29b5 and 7696cace21, so it is shared. `multilingual.py` holds `MultilingualNormalizer`/`ml_normalizer` from `data_utils.py` and `CER_LANGUAGES`, `split_characters`, `normalize_compound_pairs` and the per-pair body of `_align_pair` (multilingual) from `eval_utils.py`, verbatim apart from imports.
+
+`reward/openasr_ml_lb.py` keeps each dataset's legacy fields (`n_err`/`n_ref` from `openasr_eval`, or the MOE 18143a6e expansion scorer for the zh/vi rows) and adds `lb_n_*` counts: `ml_normalizer(text, lang=...)` on both sides (keep-marks symbol removal, `regex` punctuation removal, per-language dispatch: zh Chinese, hy Armenian, ur Urdu, vi number/tone rules), then CER over graphemes for zh, otherwise `normalize_compound_pairs` and `kaldialign.edit_distance(..., merge_compounds=True)`. There is no Portuguese modernization and no per-utterance minimum reference length; raw references that are empty or `ignore time segment in scoring` are dropped as in `run_eval_ml.py`. `aggregate_error_rates` pools them per corpus into `val-core/<source>/lb_p_err/mean@1`. Hindi (`val_openasr_hi_in`) mirrors its voi_oiwer counts into `lb_n_*`. Armenian and Urdu have no legacy scorer, so their legacy fields equal the leaderboard counts.
+
+The leaderboard averages each language over its datasets (e.g. fr = mean of FLEURS, MCV, MLS WER); zh (CER), hi and ur are reported on their own. `tests/test_openasr_ml_lb.py` checks sampled pairs against a checkout of the leaderboard at that commit when `OPEN_ASR_LEADERBOARD_DIR` is set.

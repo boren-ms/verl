@@ -107,7 +107,7 @@ def test_baseline_and_full_report(report, tmp_path, monkeypatch):
     )
     assert report.main() == 0
     workbook = load_workbook(output)
-    assert workbook.sheetnames == ["openasr", "model_info", "dataset_results"]
+    assert workbook.sheetnames == ["headline", "openasr", "model_info", "dataset_results"]
     sheet = workbook["openasr"]
     assert sheet["A3"].value == "OpenEN"
     assert sheet["A14"].value == "OpenML"
@@ -121,8 +121,9 @@ def test_baseline_and_full_report(report, tmp_path, monkeypatch):
             assert row[3].value == f"=1-C{row[0].row}/B{row[0].row}"
             assert all(cell.number_format == "0.00%" for cell in row[1:4])
     assert seen == set(SUPPLIED)
-    assert sheet["B13"].value == pytest.approx(40.06 / 900)
-    assert sheet["C13"].value == pytest.approx(40.05 / 900)
+    # English avg: the seven leaderboard public sets (LibriSpeech is listed, not averaged).
+    assert sheet["B13"].value == pytest.approx(36.06 / 700)
+    assert sheet["C13"].value == pytest.approx(35.90 / 700)
     assert sheet["B39"].value == pytest.approx(3.6366666666666667 / 100)
     assert sheet["A39"].value == "avg"
     assert f"{sheet['B39'].value:.2%}" == "3.64%"
@@ -137,7 +138,7 @@ def test_baseline_and_full_report(report, tmp_path, monkeypatch):
     assert sheet["D44"].value == pytest.approx(1 - 0.32 / 0.336791)
     assert sheet["A44"].value == "avg"
     summaries = {
-        "avg": "4.45%", "de avg": "2.11%", "es avg": "2.50%",
+        "avg": "5.15%", "de avg": "2.11%", "es avg": "2.50%",
         "fr avg": "3.13%", "hi avg": "8.78%", "it avg": "2.36%",
         "nl avg": "3.35%", "pt avg": "3.23%",
     }
@@ -214,7 +215,7 @@ def test_partial_coverage_deltas_use_matched_datasets(report, tmp_path):
     for row in (5, 10, 12, 16):
         assert sheet.cell(row, 4).value is None
         assert sheet.cell(row, 4).comment is None
-    assert sheet.max_row == 52
+    assert sheet.max_row == report.LAST_ROW
     assert all(cell.comment is None for row in sheet for cell in row)
     assert all(cell.value is None for cell in sheet[1])
     workbook.close()
@@ -348,10 +349,10 @@ def test_metadata_round_trip_and_extension(report, tmp_path, monkeypatch):
     assert info == {"r2611v1": {}, "first": first, "second": second}
     assert results == {"first": first_results, "second": second_results}
     workbook = load_workbook(output)
-    assert workbook.sheetnames == ["openasr", "model_info", "dataset_results"]
-    assert workbook["openasr"].max_row == 52
+    assert workbook.sheetnames == ["headline", "openasr", "model_info", "dataset_results"]
+    assert workbook["openasr"].max_row == report.LAST_ROW
     assert workbook["model_info"].max_row == 4
-    assert workbook["dataset_results"].max_row == 100
+    assert workbook["dataset_results"].max_row == 1 + 3 * 36
     assert all(cell.comment is None for sheet in workbook for row in sheet for cell in row)
     workbook.close()
 
@@ -427,7 +428,7 @@ def test_openlong_logs_metadata_and_extension(report, tmp_path, monkeypatch):
     assert sheet["C13"].value is None
     assert sheet["C39"].value is None
     for key in sheet.conditional_formatting:
-        assert str(key.sqref).endswith("52")
+        assert str(key.sqref).endswith(str(report.LAST_ROW))
         assert sheet.conditional_formatting[key][0].colorScale.cfvo[1].val == 0
     workbook.close()
 
@@ -463,7 +464,7 @@ def test_extend_pre_openlong_report_preserves_existing_values(report, tmp_path, 
     columns = [("baseline", {"ami_clean": 0.1}), ("first", {"ami_clean": 0.05})]
     report.build_workbook(columns, prior)
     workbook = load_workbook(prior)
-    workbook["openasr"].delete_rows(40, 16)
+    workbook["openasr"].delete_rows(40, report.LAST_ROW - 39)
     workbook.save(prior)
     workbook.close()
     assert report.read_existing_xlsx(prior) == columns
@@ -535,7 +536,7 @@ def test_extend_drops_redundant_avg0_and_preserves_metrics_and_metadata(report, 
     assert report.read_existing_xlsx(output) == columns
     assert report.read_existing_metadata(output) == (info, results)
     workbook = load_workbook(output)
-    assert workbook["openasr"].max_row == 52
+    assert workbook["openasr"].max_row == report.LAST_ROW
     assert "avg0" not in [row[0].value for row in workbook["openasr"]]
     assert workbook["openasr"]["C44"].value == pytest.approx(0.05)
     workbook.close()
@@ -559,7 +560,7 @@ def test_r2611v1_default_scores_and_historical_extension(report, tmp_path, monke
     assert sheet["D10"].value == "=1-C10/B10"
     assert sheet["B5"].value == pytest.approx(0.0526)
     assert "earnings22_cleaned_aa" not in [row[0].value for row in sheet]
-    assert sheet["B13"].value == pytest.approx(0.3965 / 9)
+    assert sheet["B13"].value == pytest.approx(0.3577 / 7)
     assert sheet["D13"].value == pytest.approx(1 - 0.08 / 0.0878)
     assert sheet["B39"].value == pytest.approx(3.8195238095238095 / 100)
     assert sheet["B44"].value == pytest.approx(0.1076)
@@ -620,7 +621,7 @@ def test_retired_urgent_clean_is_removed_from_new_and_extended_reports(report, t
                              "candidate": {"urgent2024": "/candidate/urgent/0.jsonl"}}
     workbook = load_workbook(output)
     sheet = workbook["openasr"]
-    assert sheet.max_row == 52
+    assert sheet.max_row == report.LAST_ROW
     assert sheet["A13"].value == "avg"
     assert sheet["B13"].value == pytest.approx(0.10)
     assert sheet["C13"].value == pytest.approx(0.05)
@@ -665,7 +666,7 @@ def test_extend_removes_cleaned_earnings22_from_openlong(report, tmp_path, monke
     assert report.main() == 0
     workbook = load_workbook(output)
     sheet = workbook["openasr"]
-    assert sheet.max_row == 52
+    assert sheet.max_row == report.LAST_ROW
     assert sheet["B5"].value == pytest.approx(0.0526)
     assert sheet["C5"].value == pytest.approx(0.05)
     assert [sheet.cell(row, 1).value for row in (41, 42, 43)] == ["earnings21", "earnings22", "coraal"]
@@ -701,7 +702,7 @@ def test_librispeech_original_sources_populate_report_and_metadata(report, tmp_p
         assert sheet.cell(row, 1).value == report.dataset_key(name)
         assert sheet.cell(row, 3).value == pytest.approx(values[name])
         assert sheet.cell(row, 4).value == f"=1-C{row}/B{row}"
-    assert sheet["C13"].value == pytest.approx(0.015)
+    assert sheet["C13"].value is None  # LibriSpeech is not part of the English average
     assert report.read_existing_metadata(output)[1]["candidate"] == {
         report.dataset_key(name): path for name, path in paths.items()}
     workbook.close()
@@ -739,7 +740,7 @@ def test_openext_inputs_baseline_averages_and_metadata(report, tmp_path, monkeyp
         assert sheet.cell(row, 4).value == f"=1-C{row}/B{row}"
     assert sheet["C47"].value is None
     assert sheet["D47"].value is None
-    assert sheet.max_row == 52
+    assert sheet.max_row == report.LAST_ROW
     assert "eslo_telephony_fr" not in [row[0].value for row in sheet]
     assert "accueil_ubs_fr" not in [row[0].value for row in sheet]
     for row in range(46, 53):
@@ -806,3 +807,99 @@ def test_openext_extension_preserves_metrics_metadata_and_missing_baseline(repor
     assert sheet["F52"].value is None
     assert sheet["D52"].value == pytest.approx(0.02)
     workbook.close()
+
+
+def test_openml_lb_section_layout_averages_and_extension(report, tmp_path, monkeypatch):
+    lines = []
+    candidate = {}
+    for lang, datasets in report.OPENML_LB_GROUPS + report.OPENML_LB_SEPARATE:
+        for k, ds in enumerate(datasets):
+            value = 0.01 * (k + 1) + (0.10 if lang == "hy" else 0.0)
+            candidate[ds] = value
+            # Corpus-first names are accepted for the new languages as well.
+            name = f"{ds.split('_', 1)[1]}_{lang}" if ds.startswith(f"{lang}_") else ds
+            lines.append(f"val-core/{name}/lb_p_err/mean@1:{value}")
+    lines.append("val-core/de_fleurs/p_err/mean@1:0.5")
+    log = tmp_path / "eval.log"
+    log.write_text("\n".join(lines))
+    parsed = report.parse_wer_lines(log.read_text())
+    assert parsed["de_fleurs"] == 0.5
+    assert parsed["lb:de_fleurs"] == pytest.approx(0.01)
+    assert parsed["lb:hy_mcv"] == pytest.approx(0.12)
+    assert parsed["lb:ur_fleurs"] == pytest.approx(0.01)
+    baseline = {key: value * 2 for key, value in parsed.items()}
+    output = tmp_path / "lb.xlsx"
+    report.build_workbook([("seed", baseline), ("cand", parsed)], output,
+                          model_info={"cand": {"scoring_version": "VoxPopuli full 628; lb@7696cace21"}},
+                          dataset_results={"cand": {"hy_fleurs": "/r/hy.jsonl"}})
+    workbook = load_workbook(output)
+    sheet = workbook["openasr"]
+    assert sheet.cell(report.OPENML_LB_HEADER, 1).value == "OpenML-LB"
+    labels = [sheet.cell(r, 1).value for r in range(report.OPENML_LB_START, report.LAST_ROW + 1)]
+    assert labels[:3] == ["de_fleurs (LB)", "de_mcv (LB)", "de avg (LB)"]
+    assert "hy avg (LB)" in labels and "vi avg (LB)" in labels
+    assert labels[labels.index("avg (LB)") + 1:] == [
+        "zh_fleurs (LB)", "zh_aishell1 (LB)", "zh avg (LB)", "monsoon_hi_in (LB)", "ur_fleurs (LB)"]
+    # Each language averages its datasets; avg (LB) averages de/es/fr/hy/it/nl/pt/vi only.
+    lang_means = [
+        sum(candidate[ds] for ds in datasets) / len(datasets) for _, datasets in report.OPENML_LB_GROUPS
+    ]
+    assert sheet.cell(report.OPENML_LB_AVG, 3).value == pytest.approx(sum(lang_means) / len(lang_means))
+    assert sheet.cell(report.OPENML_LB_AVG, 4).value == pytest.approx(0.5)
+    assert sheet.cell(report.OPENML_LB_AVG, 1).fill == report.OVERALL_AVG_FILL
+    # The legacy OpenML section is unchanged by lb_* inputs.
+    assert sheet["C15"].value == 0.5
+    # Headline sheet: leaderboard metrics first, legacy summaries beside them.
+    assert workbook.sheetnames[0] == "headline"
+    head = workbook["headline"]
+    rows = {head.cell(r, 1).value: r for r in range(3, head.max_row + 1)}
+    assert list(rows)[:2] == ["EN-LB7 avg", "ML-LB avg"]
+    assert {"EN avg (legacy, 9 sets)", "librispeech-clean", "librispeech-other", "OpenML avg (legacy)"} <= rows.keys()
+    assert head.cell(rows["ML-LB avg"], 3).value == pytest.approx(sheet.cell(report.OPENML_LB_AVG, 3).value)
+    assert head.cell(rows["ML-LB avg"], 4).value == pytest.approx(0.5)  # WERR vs 2x baseline
+    assert head.cell(rows["OpenML avg (legacy)"], 3).value == pytest.approx(0.5)
+    workbook.close()
+    columns = report.read_existing_xlsx(output)
+    assert columns[1][1] == pytest.approx(parsed)
+    info, results = report.read_existing_metadata(output)
+    assert info["cand"]["scoring_version"].startswith("VoxPopuli full")
+    assert results["cand"] == {"hy_fleurs": "/r/hy.jsonl"}
+
+
+def test_workbook_without_scoring_version_column_extends(report, tmp_path, monkeypatch):
+    prior = tmp_path / "old.xlsx"
+    report.build_workbook([("seed", {"ami_clean": 0.1}), ("first", {"ami_clean": 0.05})], prior,
+                          model_info={"first": {"node": "n1"}})
+    workbook = load_workbook(prior)
+    workbook["model_info"].delete_cols(len(report.MODEL_INFO_HEADER))
+    workbook.save(prior)
+    workbook.close()
+    info, _ = report.read_existing_metadata(prior)
+    assert info["first"] == {"node": "n1"}
+
+
+def test_headline_sheet_uses_lb7_and_keeps_legacy_averages(report, tmp_path):
+    baseline = {ds: a / 100 for ds, (a, _) in SUPPLIED.items()}
+    candidate = {ds: b / 100 for ds, (_, b) in SUPPLIED.items()}
+    output = tmp_path / "headline.xlsx"
+    report.build_workbook([("base", baseline), ("cand", candidate)], output)
+    workbook = load_workbook(output)
+    head, sheet = workbook["headline"], workbook["openasr"]
+    rows = {head.cell(r, 1).value: r for r in range(3, head.max_row + 1)}
+    lb7 = [ds for ds in report.OPENASR_AVG_DATASETS]
+    assert "librispeech-clean" not in lb7 and len(lb7) == 7
+    en_lb7 = sum(candidate[ds] for ds in lb7) / 7
+    en_legacy = sum(candidate[ds] for ds in report.OPENASR_DATASETS) / 9
+    assert head.cell(rows["EN-LB7 avg"], 3).value == pytest.approx(en_lb7)
+    assert head.cell(rows["EN-LB7 avg"], 3).value == pytest.approx(sheet.cell(report.OPENASR_AVG, 3).value)
+    assert head.cell(rows["EN avg (legacy, 9 sets)"], 3).value == pytest.approx(en_legacy)
+    assert head.cell(rows["librispeech-other"], 2).value == pytest.approx(0.0274)
+    base_lb7 = sum(baseline[ds] for ds in lb7) / 7
+    assert head.cell(rows["EN-LB7 avg"], 4).value == pytest.approx(1 - en_lb7 / base_lb7)
+    assert head.cell(rows["OpenML avg (legacy)"], 3).value == pytest.approx(sheet["C39"].value)
+    # No LB inputs: the ML-LB headline stays blank rather than borrowing legacy values.
+    assert head.cell(rows["ML-LB avg"], 3).value is None
+    assert head.cell(rows["EN-LB7 avg"], 1).fill == report.OVERALL_AVG_FILL
+    workbook.close()
+    # Extending reads the canonical sheet, not the headline sheet.
+    assert report.read_existing_xlsx(output)[1][1] == pytest.approx(candidate)

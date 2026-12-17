@@ -1,5 +1,7 @@
 # @package data.val_data
 # ZIP-backed OpenASR-ML evaluation with verbatim prompts and known-language hints.
+# v2611_dev maps these sources to val_openasr_ml_lb: legacy p_err plus the
+# open_asr_leaderboard@7696cace21 metric lb_p_err (see utils/open_asr_normalizer/upstream/README.md).
 
 - dataset_name: jsonl
   jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_ml_jsonl/fleurs/de/data_zip.jsonl
@@ -225,6 +227,9 @@
       extra_keys: ["lattice"]
 
 # MOE 18143a6e supplementary coverage (excluded from headline averages).
+# Vietnamese rows carry source_revision fe1a37252229 (hf-audio/open-asr-leaderboard-multilingual-datasets,
+# vi added in ac4a3bfff9); MOE 18143a6e had pinned zohuyhieuzo03/open-asr-leaderboard-vietnamese@c61c0927,
+# whose fleurs_vi/mcv_vi parquets are byte-identical (same LFS sha256). Audio zips are unchanged.
 - dataset_name: jsonl
   jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_ml_expansion/18143a6e/fleurs_zh/data_zip.jsonl
   add_task_info:
@@ -266,7 +271,7 @@
       - metric
       - include_in_average_wer
 - dataset_name: jsonl
-  jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_ml_expansion/18143a6e/fleurs_vi/data_zip.jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_ml_expansion/18143a6e/fleurs_vi/data_zip_fe1a3725.jsonl
   add_task_info:
     style: verb
     language: Vietnamese
@@ -286,7 +291,7 @@
       - metric
       - include_in_average_wer
 - dataset_name: jsonl
-  jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_ml_expansion/18143a6e/mcv_vi/data_zip.jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_ml_expansion/18143a6e/mcv_vi/data_zip_fe1a3725.jsonl
   add_task_info:
     style: verb
     language: Vietnamese
@@ -305,3 +310,45 @@
       - source_row
       - metric
       - include_in_average_wer
+
+# Armenian FLEURS: Metric-AI/open-asr-leaderboard-multilingual-datasets fleurs_hy test @ 3b8e6565 (932 rows).
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_ml_jsonl/fleurs/hy/data_zip.jsonl
+  add_task_info:
+    style: verb
+    language: Armenian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: hy_fleurs
+    verl_format:
+      prompt_key: prompt
+
+# Armenian MCV: Metric-AI/open-asr-leaderboard-multilingual-datasets mcv_hy test @ 3b8e6565 (6892 rows).
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_ml_jsonl/mcv/hy/data_zip.jsonl
+  add_task_info:
+    style: verb
+    language: Armenian
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: hy_mcv
+    verl_format:
+      prompt_key: prompt
+
+# Urdu FLEURS: google/fleurs ur_pk test @ 70bb2e84 (299 rows, transcription column).
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_ml_jsonl/fleurs/ur/data_zip.jsonl
+  add_task_info:
+    style: verb
+    language: Urdu
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ur_fleurs
+    verl_format:
+      prompt_key: prompt
