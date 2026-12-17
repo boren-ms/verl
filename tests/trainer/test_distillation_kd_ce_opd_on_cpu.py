@@ -179,3 +179,25 @@ def test_on_policy_distillation_advantage_is_negative_reverse_kl():
     for row, p, r, rk in zip(range(2), PROMPT_LENS, RESPONSE_LENS, reverse_kl, strict=True):
         start = offsets[row].item() + p - 1
         torch.testing.assert_close(grads[start : start + r], rk / num_tokens)
+
+
+@pytest.mark.parametrize("strategy", ["fsdp2", "veomni"])
+def test_topk_logits_processor_supports_fsdp2(strategy):
+    """FSDP2 and VeOmni run the same remove-padding top-k loss as FSDP."""
+    from verl.trainer.distillation.losses import compute_topk_loss
+
+    gen = torch.Generator().manual_seed(0)
+    vocab, topk, lens = 11, 4, [3, 5]
+    student_logits = torch.randn(1, sum(lens), vocab, generator=gen)
+    teacher_ids = _nested([torch.stack([torch.randperm(vocab, generator=gen)[:topk] for _ in range(n)]) for n in lens])
+    teacher_logprobs = _nested([torch.log_softmax(torch.randn(n, topk, generator=gen), dim=-1) for n in lens])
+    data = TensorDict({"teacher_ids": teacher_ids, "teacher_logprobs": teacher_logprobs}, batch_size=[2])
+    config = _kd_config(0.8, 1.0)
+
+    expected = compute_topk_loss(SimpleNamespace(strategy="fsdp"), config, data, student_logits, "thd")
+    actual = compute_topk_loss(SimpleNamespace(strategy=strategy), config, data, student_logits, "thd")
+
+    assert actual.keys() == expected.keys()
+    for key in expected:
+        torch.testing.assert_close(actual[key], expected[key])
+    assert expected["distillation_losses"].shape == (1, sum(lens))
