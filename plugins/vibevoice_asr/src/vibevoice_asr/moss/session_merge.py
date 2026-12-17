@@ -41,7 +41,8 @@ import numpy as np
 
 from .convert import read_raw
 from .format import Segment, window_prefix
-from .memory import clean_intervals, global_index, local_segments, replay_windows
+from .format_fallback import local_windows
+from .memory import clean_intervals, global_index, replay_windows
 from .prefix_control import CONTROL_MODES
 from .speaker_link import SR, CamPP, constrained_ahc_sets, load_audio, speaker_intervals_from_segments
 
@@ -108,9 +109,9 @@ def merge_globals(
 def m2_windows(windows: list[dict]) -> list[tuple[int, float, float, list[Segment]]]:
     """M3b local outputs as M1 windows ``(index, lo, hi, segments labelled w{index}_{Sxx})``."""
     out = []
-    for w, m in zip(sorted(windows, key=lambda w: w["index"]), replay_windows(windows), strict=True):
+    for w, segments in local_windows(windows):
         pre = window_prefix(w["index"])
-        segs = [Segment(s.start, s.end, pre + s.speaker, s.text) for s in local_segments(m)]
+        segs = [Segment(s.start, s.end, pre + s.speaker, s.text) for s in segments]
         out.append((w["index"], w["offset"], w["offset"] + w["length"], segs))
     return out
 
@@ -159,6 +160,8 @@ def main(argv=None):
             raise ValueError(f"{row['id']}: expected an m3b or prefix-control row, got {row.get('mode')}")
         if args.out_m3c is not None and row["mode"] != "m3b":
             raise ValueError(f"{row['id']}: M3c needs m3b rows (use --out-m2 only for {row['mode']})")
+        if args.out_m3c is not None and any("format_fallback" in window for window in row["windows"]):
+            raise ValueError("format fallback supports M2 only; omit --out-m3c")
         wav = load_audio(map_path(row["audio_path"], remap))
         if abs(len(wav) / SR - row["duration"]) > 0.05:
             raise ValueError(f"{row['id']}: audio {len(wav) / SR:.3f} s != row duration {row['duration']}")

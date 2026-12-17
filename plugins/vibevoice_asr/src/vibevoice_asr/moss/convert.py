@@ -27,20 +27,24 @@ import json
 from pathlib import Path
 
 from .format import Segment, has_loop, merge_windows, parse_moss, to_vibevoice_json, window_prefix
-from .memory import local_segments, replay, replay_windows
+from .format_fallback import local_windows
+from .memory import replay
 from .prefix_control import CONTROL_MODES
 
 
 def convert_row(raw_row: dict, speaker_map: dict[str, str] | None = None) -> dict:
     windows = raw_row["windows"]
+    has_fallback = any("format_fallback" in window for window in windows)
+    if has_fallback and (speaker_map is None or any(not key.startswith("w") for key in speaker_map)):
+        raise ValueError("format fallback requires a local-unit M2 speaker map")
     if raw_row.get("mode") in ("m3", "m3b", *CONTROL_MODES):
         if speaker_map is None:
             segments = replay(windows)
         elif all(k.startswith("w") for k in speaker_map):  # M2-on-M3b: local labels
             segments = []
-            for w, m in zip(sorted(windows, key=lambda w: w["index"]), replay_windows(windows), strict=True):
+            for w, window_segments in local_windows(windows):
                 pre = window_prefix(w["index"])
-                segments += [Segment(s.start, s.end, speaker_map[pre + s.speaker], s.text) for s in local_segments(m)]
+                segments += [Segment(s.start, s.end, speaker_map[pre + s.speaker], s.text) for s in window_segments]
         elif all(k.startswith("S") for k in speaker_map):  # M3c: global labels
             segments = [Segment(s.start, s.end, speaker_map[s.speaker], s.text) for s in replay(windows)]
         else:
@@ -54,15 +58,20 @@ def convert_row(raw_row: dict, speaker_map: dict[str, str] | None = None) -> dic
         "id": raw_row["id"],
         "raw_response": to_vibevoice_json(segments),
         "truncated": False,
-        "moss_truncated": any(w["truncated"] for w in windows),
-        "moss_loop": any(has_loop(w["raw"]) for w in windows),
-        "n_windows": len(windows),
+        "moss_truncated": any(w["truncated"] for w in effective_windows(windows)),
+        "moss_loop": any(has_loop(w["raw"]) for w in effective_windows(windows)),
+        "n_windows": len(effective_windows(windows)),
         "n_segments": len(segments),
         "n_speakers": len({s.speaker for s in segments}),
-        "generated_tokens": sum(w["generated_tokens"] for w in windows),
+        "generated_tokens": sum(w["generated_tokens"] for w in windows)
+        + sum(w["generated_tokens"] for parent in windows for w in parent.get("format_fallback", [])),
         "generate_s": raw_row["generate_s"],
         "duration": raw_row["duration"],
     }
+
+
+def effective_windows(windows):
+    return [child for window in windows for child in window.get("format_fallback", [window])]
 
 
 def read_raw(pattern: str) -> list[dict]:
