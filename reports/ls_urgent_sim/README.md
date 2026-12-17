@@ -44,6 +44,9 @@ donor、来源、冻结 SNR 偏移、原始及实际退化参数。
 - `launch_gpu.py` 恢复并最终暂停专用 pool，记录 4 GPU h 账本。
   `--continue-existing` 保留既有计费，只用剩余预算恢复失败的启动。
   正常排队的 0 pods 不产生新的 GPU 计费，取得资源后预留 150 秒停止及暂停。
+- `admission_guard.py` 由本地单次截止 cron 调用，2026-12-16 23:00 PST
+  仍未获 GPU 时核对 pool 身份并中断本轮 launcher，核验 Paused/0 pods 后唤醒原线程交付。
+  已分配时继续原预算内解码；日期过期时不执行，避免残留 cron 在以后误操作。
 - `signals.py` 比较官方配对音频和 LS 样例的相同信号指标。
 - `report.py` 严格配对逐句计数，分别报告实际类型和原 donor 类型分组。
 
