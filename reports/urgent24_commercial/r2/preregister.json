@@ -1,0 +1,22 @@
+{
+  "round": 2,
+  "base_commit": "b7d756af79980fb8d7969a1ac0ba2324005e6fe3",
+  "scheme": "A",
+  "grid_db": [-3.0, -1.5, 0.0, 1.5],
+  "grid_material_seed": 0,
+  "late_gains": [1.0, 0.7],
+  "late_probe_offset_db": -1.5,
+  "late_interpolation": "逐句误差曲线加上 late0.7 与 late1.0 在 -1.5dB 的误差数差；仅有 RIR 的句子应用；截断到非负，不假定已实测完整二维网格。",
+  "family_offsets": ["TUT", "DEMAND", "WHAM"],
+  "fit": "仅训练折：各 noise_family 独立最小化预测错误数与官方三次平均错误数的绝对差；逐段线性插值，只比较端点和零点；平局选绝对偏移最小、再选较小偏移。",
+  "late_selection": "两种 late_gain 分别拟合 family 偏移；以训练折 overall 及条数不少于100的各报告组的相对偏差平方均值最小者获选；平局优先1.0。",
+  "folds": "退化类型×有无RIR×fs×noise_family 分层；每层按 SHA256(r2-fold-v1:id) 排序，贪心分配到该层当前条数最少且全局条数最少的折，折号破平局。",
+  "cv": "每折只用另外两折拟合，包括late选择；验证折逐句插值预测，不额外解码；合并 OOF 为主要未见数据偏差，必须标注为插值估计而非实测新旋钮解码。",
+  "final": "全量拟合后冻结，真实渲染seed0/1/2并各解码一次；不按正式结果改参。",
+  "source_policy": "仅A档FSD50K CC0/CC BY与BUT、既有合成RIR；素材和信号匹配规则保持不变；不得按逐句WER挑选素材。",
+  "gpu_budget_hours": 8.0,
+  "gpu_soft_stop_hours": 7.3,
+  "gpu_definition": "从本轮resume请求起到paused且0pods核验的8卡墙钟，包含启动、失败、空档；与Ray计时分别列出不相加。",
+  "cpu": "仅远程nice19、OMP/OPENBLAS/MKL线程1，最多2个渲染worker；不使用GPU计算信号或拟合。",
+  "scheme_b": "仅A完成且含停机余量的预算足够完成同一流程时启动，否则明确未运行。"
+}

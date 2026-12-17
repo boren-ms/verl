@@ -1,0 +1,20 @@
+# @package _global_
+
+defaults:
+  - /v2611_dev/urgent/eval_urgent24_seed@_global_
+  - _self_
+
+data:
+  val_data:
+    - dataset_name: jsonl
+      jsonl_paths: ${oc.env:URGENT24_NOISY_MANIFEST}
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: urgent2024
+        verl_format:
+          prompt_key: prompt

@@ -1,0 +1,54 @@
+# @package _global_
+
+defaults:
+  - /v2611_dev/eval/eval_base@_global_
+  - _self_
+
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/fast-llm-2611v2-qwen9b-s3-flashenc-mtp-v1-1/15/qwen_hf/
+    lora_rank: 0
+  rollout:
+    val_kwargs:
+      do_sample: false
+      temperature: 0.0
+      n: 1
+
+asr:
+  context_aware:
+    enable: false
+    validation_source: null
+    max_history: 0
+
+data:
+  val_data:
+    - dataset_name: jsonl
+      jsonl_paths: ${oc.env:URGENT24_NOISY_MANIFEST,az://orngwus2cresco/data/boren/data/openasr_jsonl/urgent2024/data_zip.jsonl}
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: urgent2024
+        verl_format:
+          prompt_key: prompt
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/urgent2024_clean/data_zip.jsonl
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: urgent2024_clean
+        verl_format:
+          prompt_key: prompt
+
+trainer:
+  nnodes: 1
+  n_gpus_per_node: 8
+  val_only: true
+  resume_mode: disable
