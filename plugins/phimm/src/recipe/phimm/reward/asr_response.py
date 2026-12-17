@@ -92,3 +92,69 @@ def get_hyp_text(solution_str: str | list[str], version=None):
     task_outputs = parse_response_outputs(solution_str, version=version)
     cleaned = (clean_text(segment["text"] or "") for output in task_outputs for segment in output)
     return " ".join(filter(None, cleaned))
+
+
+# Speaker-JSONL responses (diarization models). These helpers are independent
+# of the 2609 parser above, which remains the ASR reward default.
+class JsonlSegment(TypedDict, total=False):
+    language: str | None
+    text: str
+    format: str
+    spk: int
+    start: int
+    end: int
+
+
+def _parse_jsonl_line(line: str) -> JsonlSegment:
+    import json
+
+    from recipe.phimm.data.speaker_jsonl import is_speaker_segment
+
+    fallback: JsonlSegment = {"language": None, "text": line}
+    if not line.lstrip(" \t").startswith("{"):
+        return fallback
+    try:
+        pairs = json.loads(line, object_pairs_hook=list)
+    except (ValueError, RecursionError):
+        return fallback
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        return fallback
+    language, text = fields.get("language"), fields.get("text")
+    if fields.keys() == {"language", "text"} and isinstance(language, str) and language.strip():
+        if isinstance(text, str):
+            return {"language": language.strip(), "text": text}
+    elif is_speaker_segment(fields, allow_empty_text=True):
+        return {"language": None, "format": "speaker_jsonl", **fields}
+    elif isinstance(text, str) and not fields.keys() - {"spk", "text", "start", "end"}:
+        # A bad timestamp must not turn a readable transcript into JSON syntax
+        # for ASR scoring, but the response is not a valid diarization record.
+        return {"language": None, "format": "invalid_speaker_jsonl", "text": text}
+    return fallback
+
+
+def is_jsonl_segment(segment: JsonlSegment) -> bool:
+    """Check JSONL response syntax independently of language prediction."""
+    return segment["language"] is not None or segment.get("format") == "speaker_jsonl"
+
+
+def parse_jsonl_response(segment_text: str) -> list[JsonlSegment]:
+    """Parse JSONL in order, preserving invalid lines as raw text."""
+    return [_parse_jsonl_line(line) for line in segment_text.removesuffix("\n").split("\n")]
+
+
+def parse_jsonl_outputs(solution_str: str | list[str]) -> list[list[JsonlSegment]]:
+    """Parse one JSONL response or an ordered list, preserving independent boundaries."""
+    responses = solution_str if isinstance(solution_str, list) else [solution_str]
+    if not responses:
+        raise ValueError("ASR reward requires at least one segment response")
+    if any(not isinstance(response, str) for response in responses):
+        raise TypeError("ASR reward expects a string or a list of strings")
+    return [parse_jsonl_response(segment_text) for segment_text in responses]
+
+
+def get_jsonl_hyp_text(solution_str: str | list[str]):
+    """Join cleaned text from one JSONL response or ordered independent responses."""
+    task_outputs = parse_jsonl_outputs(solution_str)
+    cleaned = (clean_text(segment["text"]) for output in task_outputs for segment in output)
+    return " ".join(filter(None, cleaned))

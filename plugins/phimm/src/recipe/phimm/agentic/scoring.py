@@ -49,6 +49,9 @@ def aggregate_error_rates(data_sources, extra_infos):
         "eer_n_": "eer_p_",
         "nc_": "pc_",
         "lb_n_": "lb_p_",
+        "hf_n_": "hf_p_",
+        "der_n_": "der_p_",
+        "wder_n_": "wder_p_",
     }
     for i, source in enumerate(data_sources):
         for key, values in extra_infos.items():
@@ -58,6 +61,9 @@ def aggregate_error_rates(data_sources, extra_infos):
     metrics = {}
     for source, counts in totals.items():
         for prefix, output_prefix in prefixes.items():
+            # A diarization corpus rate is reported only when every row was scorable.
+            if prefix in {"der_n_", "wder_n_"} and counts.get(prefix.removesuffix("n_") + "unavailable", 0):
+                continue
             denominator = counts.get(prefix + "ref", 0)
             if denominator <= 0:
                 continue

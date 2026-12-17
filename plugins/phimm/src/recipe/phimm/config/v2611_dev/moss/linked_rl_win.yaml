@@ -1,0 +1,9 @@
+# @package _global_
+# diar-grpo P3 v3 (R-win): same as R-main but the reward is mean R_win only (no CAM++ in the
+# reward; R_linked is still computed and logged for monitoring).
+defaults:
+- linked_rl_main@_global_
+- _self_
+asr:
+  moss:
+    reward_mode: win
