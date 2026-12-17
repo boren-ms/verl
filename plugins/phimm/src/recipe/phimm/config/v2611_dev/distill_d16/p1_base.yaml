@@ -12,7 +12,9 @@ defaults:
   - _self_
 
 data:
-  train_batch_size: 64
+  # 7 student GPUs (1 GPU is the teacher): the batch must divide by DP=7, so 63
+  # instead of the baseline's 64.
+  train_batch_size: 63
   train_data:
     - ${_pl_earnings_org_train.0}
     - ${_pl_quartr_org_train.0}
@@ -27,14 +29,15 @@ data:
 asr:
   teacher_forced: true
   expected_training_rows: 30815
-  # floor(30,815 / 64) = 481 batches per epoch; two epochs.
-  expected_training_steps: 962
+  # floor(30,815 / 63) = 489 batches per epoch; two epochs.
+  expected_training_steps: 978
 
 actor_rollout_ref:
   model:
     # D16 initialization selected by P0.
     path: ???
   actor:
+    ppo_mini_batch_size: ${data.train_batch_size}
     use_kl_loss: false
     loss_agg_mode: token-mean
     optim:
@@ -65,7 +68,7 @@ distillation:
 
 trainer:
   total_epochs: 2
-  total_training_steps: 962
+  total_training_steps: 978
   test_freq: 100
   save_freq: 100
   val_before_train: true
