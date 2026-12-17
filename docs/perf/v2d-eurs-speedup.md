@@ -22,7 +22,7 @@ Last updated: 12/17/2026
 | fuse | `91fbabc02` | `VERL_FUSE_OLD_LOG_PROB_REF='1'`；`PPOTrainer._compute_old_and_ref_log_prob` → `ActorRolloutRefWorker.compute_log_prob_and_ref`，同一批数据依次进行 actor 与关闭 LoRA 的 ref forward |
 | preprocess cache | `9ad7e1a8a` | `ASR_PREPROCESS_CACHE='1'`；`ASRAgentLoop.generate_row` → `_audio_source_key`/`_shared`/`_copy_features`，共享确定性音频和同 prompt 特征，每个请求复制自己的 tensor；增强和内联音频不共享 |
 
-逐函数 AST 对照确认 `_audio_source_key`、`_shared`、`_copy_features`、`ASRWorker._concurrent_greedy`、`_greedy_fields`、`_run_agent_loop`、worker `compute_log_prob_and_ref`、trainer `_fuse_old_log_prob_and_ref` 和 `_compute_old_and_ref_log_prob` 与 P3-A 相同。手动核对 `_run_prompt` 的差异只有删除 `gen_trace.PROMPT.set`；`generate_row` 除删除 trace 外，只增加缓存关闭时不构造 key、不复制 tensor 的保护，开启后的计算与 P3-A 相同。
+逐函数 AST 对照确认 `_shared`、`_copy_features`、`ASRWorker._concurrent_greedy`、`_greedy_fields`、`_run_agent_loop`、worker `compute_log_prob_and_ref`、trainer `_fuse_old_log_prob_and_ref` 和 `_compute_old_and_ref_log_prob` 与 P3-A 相同。手动核对 `_run_prompt` 的差异只有删除 `gen_trace.PROMPT.set`；`generate_row` 除删除 trace 外，只增加缓存关闭时不构造 key、不复制 tensor 的保护，确定性源开启后的计算与 P3-A 相同。review 修复后的 `_audio_source_key` 是额外安全差异：沿 loader 的 `parse_audio_spec` / `audio_spec_source` 路径逐层检查，任意嵌套 JSON 源出现增强字段即不缓存，避免 P3-A 来源快照中只检查外层导致随机增强共享的问题。
 
 针对 P3-A 的 `effective-config.yaml` 逐字段核对上述设置、三个字符串环境变量、三个 `*_max_token_len_per_gpu=4864` 与 `save_freq=100` 均一致。原 `remax_2611s3a_org_sc23_v2d_eurs.yaml` 与 base 字节一致。
 
@@ -71,11 +71,13 @@ Phase 2b 三项为一起测量，不把联合收益冒充各项独立归因。Ph
 
 对应 run 分别为 `v2deff_p0_base_20261216b`、`v2deff_p1_g_b1_b2_c_e_20261217b` 和 `v2deff_p2b_uwr1_fuse_pc_20261217b`。这是训练短跑的对照，含并发调度带来的 run 间波动，不能宣称逐 token 完全一致或准确率已经无损。
 
+真实 LoRA/TransferQueue/FSDP 的 GPU 端等价证据采用 P3-A（`v2deff_p3a_20261217`）前 50 步与 `v2deff_p2b_uwr1_fuse_pc_20261217b` 的 reward、ppo_kl、clipfrac、rollout_probs_diff 和 IS 截断指标对照，属于训练集成的经验验证，不能由 fake actor 单测代替。截至 2026-12-17 14:42 PST，本地只读 P3-A `job.log` 快照仅到第 8 步，尚无完整前 50 步汇总；该项对照待补齐，本文已有三列表格只包含 P0、Phase 1 和 Phase 2b，不冒充 P3-A 的数值。
+
 ## 回归与 CI
 
-新增 CI `.github/workflows/asr_speedup_cpu.yml` 在目标 `boren/main_2611_dev` PR 上运行既有 agent-loop、native recipe、submit、context 和 engine-worker 测试，以及并发 greedy、缓存、fuse、cleanup 回归。fuse 测试比较输入相关的 policy/ref log-softmax 与分开调用，严格 `rtol=0, atol=0`；缓存测试覆盖九请求合并、失败重试、输出 tensor 隔离、关闭时不共享及 snr/reverb/采样范围独立处理。
+新增 CI `.github/workflows/asr_speedup_cpu.yml` 在目标 `boren/main_2611_dev` PR 上运行既有 agent-loop、native recipe、submit、context 和 engine-worker 测试，以及并发 greedy、缓存、fuse、cleanup 回归。fuse 测试使用 fake actor 比较输入相关的 policy/ref log-softmax 与分开调用，严格 `rtol=0, atol=0`，仅验证 CPU 控制流和数据拼接，未覆盖真实 LoRA/TransferQueue/FSDP 集成；缓存测试覆盖九请求合并、失败重试、输出 tensor 隔离、关闭时不共享及 snr/reverb/采样范围独立处理。新增回归保留真实 `load_audio` 的递归路径，仅替换文件读取和增强 draw，覆盖开关两侧、dict/JSON 字符串外壳、一层/三层嵌套的 snr/reverb/atempo，验证九请求各有独立 draw；另覆盖确定性嵌套源仍可缓存及非法内层源禁缓存。
 
-本地同一测试集结果：389 passed，0 skipped，耗时约 66 s，CPU torch 2.11.0 / tensordict 0.10.0 / transformers 5.3.0。未启动 GPU 训练，也未操作任何 pool 或 job。
+本地同一测试集结果：416 passed，0 skipped，耗时 64.57 s，CPU torch 2.11.0 / tensordict 0.10.0 / transformers 5.3.0。未启动 GPU 训练，也未操作任何 pool 或 job。
 
 ```bash
 PYTHONPATH=plugins/phimm/src:plugins/qwen35_audio/src:. .venv/bin/python -m pytest -q \
@@ -86,7 +88,7 @@ PYTHONPATH=plugins/phimm/src:plugins/qwen35_audio/src:. .venv/bin/python -m pyte
   tests/workers/test_engine_workers_mini_batch_trace_on_cpu.py
 ```
 
-全局 pre-commit 的既有阻塞包括五份旧文档缺少 `Last updated`、`.github/skills/ppt-master/scripts/tests/test_embed_icons.py` 缺少 license，以及既有 `tests/skills`/`tests/recipe` 目录不在允许列表。本 PR 不扩大到这些文件；本次文件的格式、类型、配置生成等检查单独运行并在 PR 记录。
+全局 pre-commit 的既有阻塞包括五份旧文档缺少 `Last updated`、既有 `.github/skills/ppt-master` Python 文件缺少 license，以及既有 `tests/skills`/`tests/recipe` 目录不在允许列表。本 PR 不扩大到这些文件；本次文件的格式、类型、配置生成等检查单独运行并在 PR 记录。
 
 ## 暂不纳入的通用与兼容性修复
 

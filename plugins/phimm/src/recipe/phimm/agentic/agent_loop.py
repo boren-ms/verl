@@ -23,7 +23,7 @@ from recipe.phimm.agentic.scoring import score_response
 from recipe.phimm.agentic.segment_cf import cf_alpha, cf_beta, counterfactual_scores
 from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
-from verl.audio_source import AUDIO_AUGMENT_FIELDS, parse_audio_spec
+from verl.audio_source import AUDIO_AUGMENT_FIELDS, audio_spec_source, parse_audio_spec
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutput, DictConfigWrap, register
 from verl.trainer.ppo.v1.agent_loop_tq import AgentLoopManagerTQ, AgentLoopWorkerTQBase
 from verl.utils.profiler import simple_timer
@@ -43,11 +43,14 @@ def _audio_source_key(row):
     source = row.get("audio_path") or row.get("audio_file") or row.get("audio_chunk")
     if not isinstance(source, str | dict) or not source:
         return None
+    nested_source = source
     try:
-        spec = parse_audio_spec(source)
+        # Match _load_audio_source: every JSON envelope can enclose another one.
+        while (spec := parse_audio_spec(nested_source)) is not None:
+            if spec.keys() & AUDIO_AUGMENT_FIELDS:
+                return None
+            nested_source = audio_spec_source(spec)
     except ValueError:
-        return None
-    if spec is not None and spec.keys() & AUDIO_AUGMENT_FIELDS:
         return None
     return json.dumps(source, sort_keys=True, default=str)
 

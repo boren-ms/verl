@@ -1,7 +1,10 @@
 import asyncio
+import json
+from threading import Lock
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+import numpy as np
 import pytest
 import torch
 from test_agent_loop import agent_loop as loop_namespace  # noqa: F401
@@ -139,3 +142,61 @@ def test_generate_row_shares_only_deterministic_inputs(agent_loop, monkeypatch, 
     features[0].add_(1)
     for feature in features[1:]:
         torch.testing.assert_close(feature, torch.ones_like(feature))
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+@pytest.mark.parametrize("depth", [1, 3])
+@pytest.mark.parametrize("outer_json", [False, True])
+@pytest.mark.parametrize(
+    "settings",
+    [{"snr": [5, 20]}, {"reverb": {"rir_path": "/r.wav"}}, {"atempo": [0.8, 1.2]}],
+)
+def test_nested_augmentation_uses_nine_loader_draws(agent_loop, monkeypatch, enabled, depth, outer_json, settings):
+    from recipe.phimm.utils import audio
+
+    monkeypatch.setenv("ASR_PREPROCESS_CACHE", "1" if enabled else "0")
+    source = {"audio_path": "/a.wav", **settings}
+    for _ in range(depth):
+        source = {"audio_path": json.dumps(source)}
+    if outer_json:
+        source = json.dumps(source)
+    row = {"audio_path": source}
+    assert agent_loop._audio_source_key(row) is None
+
+    # Keep the real recursive loader; only replace file I/O and augmentation draws.
+    monkeypatch.setattr(audio, "sf_read", lambda path: (np.zeros(3200, dtype=np.float32), 16000))
+    draws = []
+    lock = Lock()
+
+    def augment(data, sr, settings):
+        if settings:
+            with lock:
+                draws.append(len(draws) + 1)
+                data = np.full_like(data, draws[-1])
+        return data, sr
+
+    monkeypatch.setattr(audio, "postprocess_audio", augment)
+
+    async def compute():
+        return await asyncio.to_thread(audio.load_audio, row)
+
+    async def main():
+        agent_loop._preprocess_cache.clear()
+        key = agent_loop._audio_source_key(row)
+        return await asyncio.gather(*[agent_loop._shared(key, compute) for _ in range(9)])
+
+    outputs = asyncio.run(main())
+    assert len(draws) == 9
+    assert sorted(float(output[0][0]) for output in outputs) == list(range(1, 10))
+
+
+@pytest.mark.parametrize("depth", [1, 3])
+def test_nested_deterministic_sources_remain_cacheable(agent_loop, depth):
+    source = {"audio_path": "/a.wav", "start": 1, "end": 2}
+    for _ in range(depth):
+        source = {"audio_path": json.dumps(source)}
+    assert agent_loop._audio_source_key({"audio_path": source}) is not None
+
+
+def test_nested_invalid_source_is_not_cached(agent_loop):
+    assert agent_loop._audio_source_key({"audio_path": {"audio_path": "{invalid JSON"}}) is None
