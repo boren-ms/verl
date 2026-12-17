@@ -80,6 +80,31 @@ def test_transfer_audit_requires_every_file_and_digest(tmp_path):
         compare(local, remote, "internal/raw")
 
 
+@pytest.mark.parametrize(
+    "metric,value,accepted",
+    [
+        ("der_forced", 8.650734243542135e-16, True),
+        ("der_forced", 1e-10, False),
+        ("cp_wer", 0, True),
+        ("cp_wer", 0.001, False),
+        ("sca", 1, True),
+        ("sca", 0.99, False),
+        ("der_forced", float("nan"), False),
+        ("der_forced", float("inf"), False),
+    ],
+)
+def test_reference_self_score_roundoff_is_bounded(metric, value, accepted):
+    from scripts.dais2.validate_prepared import check_self_scores
+
+    metrics = {metric: {"value": value}}
+    if accepted:
+        check_self_scores("ar", metrics)
+        assert metrics[metric]["value"] == value
+    else:
+        with pytest.raises(ValueError, match="reference self-score mismatch"):
+            check_self_scores("ar", metrics)
+
+
 @pytest.mark.parametrize("fraction,bucket", [(0, "low"), (0.0999, "low"), (0.1, "medium"), (0.2, "high"), (1, "high")])
 def test_overlap_boundaries(fraction, bucket):
     assert overlap_bucket(fraction) == bucket

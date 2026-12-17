@@ -17,10 +17,21 @@
 import argparse
 import csv
 import json
+import math
 from pathlib import Path
 
 from scripts.dais2.prepare_testsets import LANGUAGES
 from scripts.dais2.score_rttm import aggregate, read_records, score_files
+
+SELF_SCORE_ABSOLUTE_TOLERANCE = 1e-12
+
+
+def check_self_scores(language, metrics):
+    """Allow only floating-point roundoff while retaining the original scores."""
+    for metric, score in metrics.items():
+        expected = 1 if metric == "sca" else 0
+        if not math.isclose(score["value"], expected, rel_tol=0, abs_tol=SELF_SCORE_ABSOLUTE_TOLERANCE):
+            raise ValueError(f"reference self-score mismatch: {language} {metric} {score}")
 
 
 def english_overlap(prepared, legacy_manifest):
@@ -67,17 +78,18 @@ def validate(prepared, destination, leaderboard_counts=None, legacy_manifest=Non
         )
         (destination / f"self-{language}.json").write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
         metrics = result["overall"]
-        for metric, score in metrics.items():
-            expected = 1 if metric == "sca" else 0
-            if score["value"] != expected:
-                raise ValueError(f"reference self-score mismatch: {language} {metric} {score}")
+        check_self_scores(language, metrics)
         unavailable = [row["id"] for row in result["records"] if row["unavailable"]]
         if unavailable:
             raise ValueError(f"reference self-score unavailable: {language} {unavailable}")
         records.extend(result["records"])
         summaries.append({"language": language, "recordings": len(result["records"]), "metrics": metrics})
         print(json.dumps({"validated_language": language, "recordings": len(result["records"])}), flush=True)
-    receipt = {"by_language": summaries, "overall": aggregate(records)}
+    receipt = {
+        "by_language": summaries,
+        "overall": aggregate(records),
+        "self_score_absolute_tolerance": SELF_SCORE_ABSOLUTE_TOLERANCE,
+    }
     if leaderboard_counts:
         with leaderboard_counts.open(encoding="utf-8") as handle:
             expected_counts = {row["language"]: row for row in csv.DictReader(handle)}
