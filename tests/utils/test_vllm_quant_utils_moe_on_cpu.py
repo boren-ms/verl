@@ -267,3 +267,21 @@ def test_hf_to_vllm_mapper_is_applied_before_module_lookup():
     assert mod.get_module_from_param_name(wrapper, name) is qkv_proj
     assert mod.is_fp8_weight(name, wrapper)
     assert not mod.is_fp8_weight("model.layers.0.mlp.gate.weight", wrapper)
+
+
+def test_fp8_block_ignored_layers_keep_routers_and_gdn_ba_in_bf16():
+    mod, _ = _load_quant_utils(fused_moe_is_function=True)
+    text = types.SimpleNamespace(num_hidden_layers=4, layer_types=["linear_attention", "full_attention"] * 2)
+    ignored = mod.fp8_block_ignored_layers(types.SimpleNamespace(text_config=text))
+
+    assert [f"model.layers.{i}.mlp.gate" for i in range(4)] == ignored[:4]
+    for layer in (0, 2):
+        for prefix in ("model.layers", "model.language_model.layers"):
+            assert f"{prefix}.{layer}.linear_attn.in_proj_b" in ignored
+            assert f"{prefix}.{layer}.linear_attn.in_proj_a" in ignored
+    assert not any(".1.linear_attn" in name or ".3.linear_attn" in name for name in ignored)
+    assert not any("in_proj_qkv" in name for name in ignored)
+
+    # Configs without linear attention keep the previous behaviour (routers only).
+    plain = mod.fp8_block_ignored_layers(types.SimpleNamespace(num_hidden_layers=2))
+    assert plain == ["model.layers.0.mlp.gate", "model.layers.1.mlp.gate"]
