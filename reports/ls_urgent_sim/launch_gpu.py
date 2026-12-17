@@ -92,6 +92,24 @@ def main(continue_existing=False):
                 if attempt == 59:
                     raise
                 time.sleep(5)
+        with (ROOT / "gpu_pods_ready.json").open("w") as evidence:
+            run(
+                [
+                    "kubectl",
+                    "--context",
+                    "prod-westus2-cw-6",
+                    "-n",
+                    "boren",
+                    "get",
+                    "pods",
+                    "-l",
+                    "experiment_name=" + POOL,
+                    "-o",
+                    "json",
+                ],
+                stdout=evidence,
+                timeout=20,
+            )
         remote(
             "cd /root/code/verl && git rev-parse HEAD && ray status && ray job list && "
             "nvidia-smi --query-gpu=index,name,utilization.gpu,memory.used --format=csv,noheader && "
@@ -104,19 +122,22 @@ def main(continue_existing=False):
         stop = (
             "import ray,sys; from ray.job_submission import JobSubmissionClient; "
             "ray.init(address='auto',log_to_driver=False); "
+            "own=ray.get_runtime_context().get_job_id().hex(); "
             "c=JobSubmissionClient('http://'+ray._private.worker.global_worker.node.address_info['webui_url']); "
-            "jobs={j.submission_id:j for j in c.list_jobs()}; "
+            "jobs={j.submission_id or j.job_id:j for j in c.list_jobs()}; "
             "key='ls-urgent-step1-seed-six-groups-20261216'; "
-            "other=[k for k,j in jobs.items() if not j.status.is_terminal() and k!=key]; "
+            "other=[k for k,j in jobs.items() if not j.status.is_terminal() and k not in (key,own)]; "
             "print({'unexpected_active_jobs':other}); "
+            "print('LS_STOP_BLOCKED') if other else None; "
             "sys.exit(42) if other else None; "
             "c.stop_job(key) if key in jobs and not jobs[key].status.is_terminal() else None; "
             "ray.shutdown()"
         )
         try:
-            remote("python -c " + shlex.quote(stop), timeout=40)
+            result = remote("python -c " + shlex.quote(stop), timeout=40, text=True, capture_output=True)
+            print(result.stdout, flush=True)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-            if isinstance(error, subprocess.CalledProcessError) and error.returncode == 42:
+            if isinstance(error, subprocess.CalledProcessError) and "LS_STOP_BLOCKED" in (error.stdout or ""):
                 raise RuntimeError("出现非本任务活动job，禁止暂停整个pool") from error
             # 启动失败时可能尚无Ray；保存错误后仍回收本轮专用资源。
             (ROOT / "stop_check_error.txt").write_text(now() + " 停止检查失败，见本地完整日志\n")

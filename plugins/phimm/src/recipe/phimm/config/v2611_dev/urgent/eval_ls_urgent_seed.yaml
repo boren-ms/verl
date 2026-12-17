@@ -4,6 +4,14 @@ defaults:
   - eval_urgent24_seed@_global_
   - _self_
 
+reward_map:
+  ls_test_clean_original: val_openasr_en
+  ls_test_clean_seed0: val_openasr_en
+  ls_test_clean_seed1: val_openasr_en
+  ls_test_other_original: val_openasr_en
+  ls_test_other_seed0: val_openasr_en
+  ls_test_other_seed1: val_openasr_en
+
 data:
   val_data:
     - dataset_name: jsonl

@@ -10,7 +10,10 @@ from pathlib import Path
 
 import blobfile as bf
 import ray
+import yaml
 from ray.job_submission import JobSubmissionClient
+
+from recipe.phimm.agentic.scoring import score_response
 
 ROOT = Path("/tmp/ls_urgent_sim/step1")
 PREFIX = "az://orngwus2cresco/data/boren/data/verl/ls_urgent_sim/step1"
@@ -60,6 +63,17 @@ def main():
         "trainer.experiment_name=" + EXPERIMENT,
     ]
     effective = subprocess.check_output(command + ["--cfg", "job", "--resolve"], text=True)
+    config = yaml.safe_load(effective)
+    # 在模型加载前实际调用六组scorer，防止新增data_source漏配造成整批丢失。
+    for dataset in config["data"]["val_data"]:
+        source = dataset["post_process"]["add_field"]["fields"]["data_source"]
+        result = score_response(
+            config,
+            {"data_source": source, "reward_model": {"ground_truth": "THE QUICK BROWN FOX"}},
+            "THE QUICK BROWN FOX",
+        )
+        if result["n_err"] != 0 or result["n_ref"] != 4:
+            raise ValueError("scorer预检失败: " + source)
     (ROOT / "effective_eval.yaml").write_text(effective)
     bf.copy(str(ROOT / "effective_eval.yaml"), PREFIX + "/effective_eval.yaml", overwrite=True)
     ray.init(address="auto", log_to_driver=False)
