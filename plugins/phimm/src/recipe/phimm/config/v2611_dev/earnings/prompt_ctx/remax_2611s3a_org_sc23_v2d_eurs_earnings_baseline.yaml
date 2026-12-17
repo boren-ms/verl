@@ -3,6 +3,7 @@
 # Select entry zero: the inherited org group also contains Fisher.
 defaults:
   - remax_2611s3a_org_sc23_v2d_eurs@_global_
+  - /data/val_data/openasr/openlong_all_2parents_error_2609r2b_u2@_baseline_u2_val
   - _self_
 
 data:
@@ -15,7 +16,7 @@ data:
         - {name: earnings_org, sample: 24868, shuffle: true}
         - {name: quartr_b2_1st74_org, sample: 9435, shuffle: true}
   val_data:
-    - ${_openlong_gspo.0}
+    - ${_baseline_u2_val}
 
 asr:
   expected_training_rows: 34303
@@ -26,6 +27,10 @@ trainer:
   # floor(34,303 / 128) = 267 full batches, with 127 rows dropped.
   total_epochs: 1
   total_training_steps: 267
-  test_freq: 100
+  # 10 validations during training, plus the initial step-zero validation.
+  test_freq: 27
+  # V1 requires a positive frequency even for the final checkpoint.
+  # With frequency equal to the full budget, only step 267 is saved.
+  save_freq: ${trainer.total_training_steps}
   val_before_train: true
   nnodes: 1
