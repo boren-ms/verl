@@ -7,6 +7,7 @@ defaults:
   - _self_
 
 data:
+  train_batch_size: 64
   train_data:
     - ${_eur_full_org_train.0}
     - ${_eur_full_quartr_org_train}
@@ -16,21 +17,19 @@ data:
         - {name: earnings_org, sample: 24868, shuffle: true}
         - {name: quartr_b2_1st74_org, sample: 9435, shuffle: true}
   val_data:
-    - ${_baseline_u2_val}
+    - ${_baseline_u2_val.0}
 
 asr:
   expected_training_rows: 34303
-  expected_training_steps: 267
+  expected_training_steps: 535
 
 trainer:
   experiment_name: remax_2611s3a_org_sc23_v2d_eurs_earnings_baseline_20261217
-  # floor(34,303 / 128) = 267 full batches, with 127 rows dropped.
+  # floor(34,303 / 64) = 535 full batches, with 63 rows dropped.
   total_epochs: 1
-  total_training_steps: 267
-  # 10 validations during training, plus the initial step-zero validation.
-  test_freq: 27
-  # V1 requires a positive frequency even for the final checkpoint.
-  # With frequency equal to the full budget, only step 267 is saved.
-  save_freq: ${trainer.total_training_steps}
+  total_training_steps: 535
+  # V1 also validates and saves at the final step, even off this cadence.
+  test_freq: 100
+  save_freq: 100
   val_before_train: true
   nnodes: 1
