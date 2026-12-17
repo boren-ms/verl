@@ -12,7 +12,7 @@ data:
   train_batch_size: 128
   train_data:
     - dataset_name: jsonl
-      jsonl_paths: az://orngwus2cresco/data/boren/data/verl/ls_urgent_sim/train_100step/data.jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/verl/ls_urgent_sim/train_100step_lowercase_ref_v1/data.jsonl
       add_task_info: {style: verb, language: English, lang_hint: true}
       post_process:
         add_field: {fields: {data_source: ls_urgent_train}}
@@ -33,6 +33,7 @@ reward_map:
   ls_test_other_seed0: val_openasr_en
 
 asr:
+  training_manifest_sha256: 031ac6a7b8e16a59010ae74106a24c30087b856726b9e4660b14245bad797092
   expected_training_rows: 12800
   expected_training_steps: 100
 

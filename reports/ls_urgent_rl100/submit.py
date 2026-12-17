@@ -1,6 +1,7 @@
 """研究线：显式授权、代码和数据双重钉住后才允许向已分配pool提交。"""
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import os
@@ -8,11 +9,28 @@ import subprocess
 import sys
 from pathlib import Path
 
-from reports.ls_urgent_rl100.prepare import CONFIG_NAME, EXPECTED_MANIFEST, ROOT, TRAIN_PREFIX, digest, now
+from reports.ls_urgent_rl100.prepare import (
+    CONFIG_NAME,
+    EXPECTED_MANIFEST,
+    ROOT,
+    TRAIN_PREFIX,
+    configuration,
+    digest,
+    now,
+    verify_configuration,
+)
 
 WANDB = {"WANDB_BASE_URL": "https://msaip.wandb.io", "WANDB_ENTITY": "genai", "WANDB_PROJECT": "v2611"}
 TN_PATH = "plugins/phimm/src/recipe/phimm/utils/tn.py"
 RUN = "remax_2611s3a_lsurgent_rl100_20261217"
+TRAIN_MANIFEST_SHA256 = "031ac6a7b8e16a59010ae74106a24c30087b856726b9e4660b14245bad797092"
+
+
+def check_manifest(manifest, config):
+    if config.asr.training_manifest_sha256 != TRAIN_MANIFEST_SHA256 or EXPECTED_MANIFEST != TRAIN_MANIFEST_SHA256:
+        raise ValueError("配置、CPU核验与提交脚本的manifest SHA256必须一致")
+    if hashlib.sha256(manifest).hexdigest() != TRAIN_MANIFEST_SHA256 or len(manifest.splitlines()) != 12800:
+        raise ValueError("开训前manifest SHA256或条数不符")
 
 
 def check_pin(pin):
@@ -21,7 +39,11 @@ def check_pin(pin):
         raise ValueError("HEAD与训练钉住commit不符")
     if pin["tn_path"] != TN_PATH or digest(ROOT / TN_PATH) != pin["tn_sha256"]:
         raise ValueError("实际TN路径或SHA256不符")
-    subprocess.run(["git", "diff", "--quiet", "HEAD", "--", "plugins", "verl", "reports/ls_urgent_rl100"], cwd=ROOT, check=True)
+    if pin.get("manifest_sha256") != TRAIN_MANIFEST_SHA256 or pin.get("manifest_uri") != TRAIN_PREFIX + "/data.jsonl":
+        raise ValueError("训练钉住回执的manifest路径或SHA256不符")
+    subprocess.run(
+        ["git", "diff", "--quiet", "HEAD", "--", "plugins", "verl", "reports/ls_urgent_rl100"], cwd=ROOT, check=True
+    )
     return head
 
 
@@ -43,11 +65,27 @@ def check_approval(approval):
 def execute(pin_path, approval_path, execute_job):
     pin = json.loads(pin_path.read_text())
     approval = json.loads(approval_path.read_text())
+    config = configuration()
+    verify_configuration(config)
     check_approval(approval)
     head = check_pin(pin)
-    command = [sys.executable, "plugins/phimm/submit.py", "--submission-id", RUN, "--config-path", "config/v2611_dev/earnings/prompt_ctx", "--config-name", CONFIG_NAME.rsplit("/", 1)[-1]]
+    command = [
+        sys.executable,
+        "plugins/phimm/submit.py",
+        "--submission-id",
+        RUN,
+        "--config-path",
+        "config/v2611_dev/earnings/prompt_ctx",
+        "--config-name",
+        CONFIG_NAME.rsplit("/", 1)[-1],
+    ]
     if not execute_job:
-        print(json.dumps({"line": "研究线", "observed_pst": now(), "commit": head, "command": command, "submitted": False}, ensure_ascii=False))
+        print(
+            json.dumps(
+                {"line": "研究线", "observed_pst": now(), "commit": head, "command": command, "submitted": False},
+                ensure_ascii=False,
+            )
+        )
         return
     if ROOT != Path("/root/code/verl"):
         raise ValueError("只允许在已分配节点的/root/code/verl执行")
@@ -58,7 +96,23 @@ def execute(pin_path, approval_path, execute_job):
             raise ValueError("W&B非秘密配置与原run不一致：" + key)
     if not os.environ.get("WANDB_API_KEY"):
         raise ValueError("W&B凭据未注入；不得打印凭据")
-    subprocess.run(["uv", "pip", "install", "--system", "--no-deps", "-e", ".", "-e", "plugins/phimm", "-e", "plugins/qwen35_audio"], check=True, cwd=ROOT)
+    subprocess.run(
+        [
+            "uv",
+            "pip",
+            "install",
+            "--system",
+            "--no-deps",
+            "-e",
+            ".",
+            "-e",
+            "plugins/phimm",
+            "-e",
+            "plugins/qwen35_audio",
+        ],
+        check=True,
+        cwd=ROOT,
+    )
     for module in ("verl", "recipe.phimm", "hf_qwen35_audio"):
         spec = importlib.util.find_spec(module)
         if spec is None or spec.origin is None or not Path(spec.origin).is_relative_to(ROOT):
@@ -68,11 +122,7 @@ def execute(pin_path, approval_path, execute_job):
     from ray.job_submission import JobSubmissionClient
 
     with bf.BlobFile(TRAIN_PREFIX + "/data.jsonl", "rb") as stream:
-        import hashlib
-
-        manifest = stream.read()
-        if hashlib.sha256(manifest).hexdigest() != EXPECTED_MANIFEST or len(manifest.splitlines()) != 12800:
-            raise ValueError("开训前manifest SHA256或条数不符")
+        check_manifest(stream.read(), config)
     ray.init(address="auto", log_to_driver=False)
     try:
         nodes = [node for node in ray.nodes() if node["Alive"] and node["Resources"].get("GPU", 0) > 0]

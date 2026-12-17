@@ -16,6 +16,10 @@ PYTHONPATH=plugins/phimm/src:. .venv/bin/python -m pytest -q reports/ls_urgent_r
 
 `prepare.py` 核验训练manifest完整SHA256、12,800条唯一ID、ZIP64核验回执、LS clean/noisy
 参考和ID严格配对、训练/LS测试无重叠，以及URGENT两份参考一致。
+主人已选定小写manifest `train_100step_lowercase_ref_v1/data.jsonl`，完整SHA256为
+`031ac6a7b8e16a59010ae74106a24c30087b856726b9e4660b14245bad797092`；配置和提交脚本双重断言。
+音频及原始ZIP回执仍在 `train_100step`；CPU逐条核验小写派生仅改变四个批准字段，
+原始manifest仍核验 `e3f1485716a2429bbea5e6c1f4fe40938cc3048ffa442c8c09f18f42ce4a9797`，不覆盖原数据。
 OpenLong沿用原配方全部URI并枚举展开清单，每个语料读取第一份manifest；其余未逐份下载核SHA256。
 CPU检查不等同于完整GPU dataset loader dry-run，不声称已重新解码seed@0。
 
