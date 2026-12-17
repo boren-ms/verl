@@ -96,7 +96,14 @@ def response_prompt_logprobs(
     window = slice(total - 1 - count, total - 1)
     scored_ids = [int(entry[0]) for entry in prompt_ids[window]]
     if scored_ids != response:
-        raise ValueError("Teacher prompt-logprob tokens do not match the sampled response")
+        first = next(i for i, (a, b) in enumerate(zip(scored_ids, response, strict=True)) if a != b)
+        raise ValueError(
+            "Teacher prompt-logprob tokens do not match the sampled response: "
+            f"entries={total} response={count} first_mismatch={first} "
+            f"scored[{first}:{first + 8}]={scored_ids[first : first + 8]} "
+            f"response[{first}:{first + 8}]={response[first : first + 8]} "
+            f"scored_tail={[int(e[0]) for e in prompt_ids[-count - 4 :]]}"
+        )
     values = [float(entry[0]) for entry in prompt_logprobs[window]]
     if not all(math.isfinite(value) and value <= 1e-4 for value in values):
         raise ValueError("Teacher log probabilities must be finite and non-positive")
