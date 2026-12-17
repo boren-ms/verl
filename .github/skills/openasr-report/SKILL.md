@@ -1,11 +1,11 @@
 ---
 name: openasr-report
-description: Build or extend the canonical OpenASR + OpenASR_ML + OpenExt Excel comparison workbook from completed evaluation metrics, metadata, and exact result paths. Use for baseline-aware WER/WERR reporting; do not use it to launch evaluations, analyze utterance-level errors, or update an Obsidian vault.
+description: Build or extend the canonical OpenASR + OpenASR_ML + OpenExt + OpenML-LB Excel comparison workbook from completed evaluation metrics, metadata, and exact result paths. Use for baseline-aware WER/WERR reporting; do not use it to launch evaluations, analyze utterance-level errors, or update an Obsidian vault.
 ---
 
 # OpenASR Comparison Report (xlsx)
 
-Generate an Excel report (`.xlsx`) that compares a new model column against the `r2611v1` baseline (and any other model columns already present in a prior report). The updated layout includes cleaned English datasets, Monsoon English/Hindi, URGENT2024, Dutch, a separate grouped OpenLong section, and OpenExt expansion datasets.
+Generate an Excel report (`.xlsx`) that compares a new model column against the `r2611v1` baseline (and any other model columns already present in a prior report). The updated layout includes cleaned English datasets, Monsoon English/Hindi, URGENT2024, Dutch, a separate grouped OpenLong section, OpenExt expansion datasets, and an OpenML-LB section scored with the open_asr_leaderboard metric.
 
 This skill is report-only. It consumes completed evaluation evidence and writes
 an `.xlsx`; it does not launch jobs or publish results to another repository.
@@ -29,7 +29,7 @@ for provenance and broader coverage. The `openasr` metrics layout is:
 - **Row 2** `Header`: `<baseline-label>`, `<model-label-1>`, `<model-label-2>`, ..., `WERR` (one WERR header per non-baseline model column).
 - **Row 3** `OpenEN`: `A`, `B`, `C`, ..., `A->B`, `A->C`, ...
 - **Rows 4–12**: OpenASR datasets — `ami_clean`, `earnings22-cleaned-aa-chunked`, `gigaspeech_clean`, `librispeech-clean`, `librispeech-other`, `monsoon_en_in`, `spgispeech_clean`, `voxpopuli-cleaned-aa`, `urgent2024`.
-- **Row 13** `avg`: numeric mean across the nine OpenASR datasets per column.
+- **Row 13** `avg` (EN-LB7): numeric mean across the seven open_asr_leaderboard public sets per column: `ami_clean`, `earnings22-cleaned-aa-chunked`, `gigaspeech_clean`, `monsoon_en_in`, `spgispeech_clean`, `voxpopuli-cleaned-aa`, `urgent2024`. LibriSpeech clean/other stay in their rows but are not averaged (the leaderboard lists them in its separate "extra" table).
 - **Row 14** `OpenML`: repeated column identifiers for the ML section.
 - **Rows 15–38**: ML datasets grouped by language with per-language `<lang> avg` rows interleaved:
   - de: `de_fleurs`, `de_mcv`
@@ -39,7 +39,7 @@ for provenance and broader coverage. The `openasr` metrics layout is:
   - it: `it_fleurs`, `it_mcv`, `it_mls`
   - nl: `nl_fleurs`, `nl_mcv`, `nl_mls`
   - pt: `pt_fleurs`, `pt_mls`
-- **Row 39** `avg` (ML): numeric unweighted mean of the seven unrounded language means per column. With partial coverage, include only languages with available datasets.
+- **Row 39** `avg` (ML, legacy metric `p_err`): numeric unweighted mean of the seven unrounded language means per column. With partial coverage, include only languages with available datasets.
 - **Row 40** `OpenLong`: repeated column identifiers for the long-audio section.
 - **Rows 41–43**: `earnings21`, `earnings22`, `coraal`.
 - **Row 44** `avg` (OpenLong): numeric unweighted mean across all three OpenLong datasets per column. With partial coverage, average only available datasets; never fill missing candidate metrics from the baseline. Its numeric WERR uses matched dataset coverage, independently of the English and ML averages.
@@ -48,21 +48,34 @@ for provenance and broader coverage. The `openasr` metrics layout is:
   - zh: `zh_fleurs`, `zh_aishell1`, then `zh avg` (row 48)
   - vi: `vi_fleurs`, `vi_mcv`, then `vi avg` (row 51)
 - **Row 52** `avg` (OpenExt): unweighted mean of the unrounded available language means, using the same partial-coverage and matched-coverage WERR rules as OpenML. OpenExt is independent of OpenEN, OpenML, and OpenLong averages. Chinese scores are CER; Vietnamese scores are WER, so this section summarizes the configured error rates.
+- **Row 53** `OpenML-LB`: repeated column identifiers for the leaderboard-metric ML section. Values come from `val-core/<ds>/lb_p_err/mean@1` (scorer `val_openasr_ml_lb`, open_asr_leaderboard@7696cace21 normalizer + compound merge; see `plugins/phimm/src/recipe/phimm/utils/open_asr_normalizer/README.md`).
+- **Rows 54–81**: `<ds> (LB)` rows grouped by language, each group followed by `<lang> avg (LB)` (simple mean of that language's datasets):
+  - de: `de_fleurs`, `de_mcv`
+  - es: `es_fleurs`, `es_mcv`, `es_mls`
+  - fr: `fr_fleurs`, `fr_mcv`, `fr_mls`
+  - hy: `hy_fleurs`, `hy_mcv` (LB-only, no legacy row)
+  - it: `it_fleurs`, `it_mcv`, `it_mls`
+  - nl: `nl_fleurs`, `nl_mcv`, `nl_mls`
+  - pt: `pt_fleurs`, `pt_mls`
+  - vi: `vi_fleurs`, `vi_mcv`
+- **Row 82** `avg (LB)`: unweighted mean of the available unrounded language means above (de/es/fr/hy/it/nl/pt/vi), with the same partial-coverage and matched-coverage WERR rules as OpenML.
+- **Rows 83–87**: listed separately and never averaged into `avg (LB)`, as the leaderboard does: `zh_fleurs (LB)`, `zh_aishell1 (LB)`, `zh avg (LB)` (CER), `monsoon_hi_in (LB)` (Monsoon OIWER), `ur_fleurs (LB)` (LB-only).
+- The legacy OpenML/OpenExt rows are kept unchanged so old and LB metrics can be read side by side. The LB metric differs from legacy mainly by merging compounds (usually lower WER) and by not modernizing Portuguese spelling (pt usually higher WER).
 - **WERR columns**: compute `1 - model / baseline` for every available pair with a positive baseline. Per-dataset cells use Excel formulas; average rows store numeric WERR. Positive values mean improvement; negative values mean regression. Do not remove deltas because baseline checkpoint/scoring provenance is incomplete.
 
 Formatting:
 - All data columns (everything except column A) center-aligned.
-- Header / section header rows (`OpenEN`, `OpenML`, `OpenLong`, `OpenExt`): light blue.
+- Header / section header rows (`OpenEN`, `OpenML`, `OpenLong`, `OpenExt`, `OpenML-LB`): light blue.
 - Per-language `<lang> avg` rows: light yellow.
-- `avg` rows (English, ML, OpenLong, and OpenExt): light green.
+- `avg` rows (English, ML, OpenLong, OpenExt, and `avg (LB)`): light green.
 - WERR columns carry a 3-color scale rule (red ← 0 → green) with midpoint fixed at 0.
 - Numeric cells formatted as `0.00%`.
 - Keep `openasr` limited to the canonical table. Do not add notes, disclaimers, cell comments, coverage banners, or footers. Put the requested structured model information and result paths in the two metadata sheets instead.
 
 ### Model information and dataset result files
 
-- `model_info`: one row per baseline/model column, with `Model`, `Model path`, `Config`, `Node`, `Ray job ID`, `W&B URL`, and `Code snapshot`.
-- `dataset_results`: one row per model and canonical dataset, with `Model`, `Dataset`, and `Result filepath`. Use the exact local or remote detailed-result file, such as `az://.../val_data_gen/<source>/0.jsonl` or `result_details.jsonl`, not just its parent directory or a metrics summary.
+- `model_info`: one row per baseline/model column, with `Model`, `Model path`, `Config`, `Node`, `Ray job ID`, `W&B URL`, `Code snapshot`, and `Scoring/data version`. Always fill `scoring_version` for new columns, naming at least the VoxPopuli variant and the ML scorer, e.g. `VoxPopuli full 628 (voxpopuli_cleaned_aa_v1_full_zip); ML legacy p_err + lb_p_err @7696cace21`. Results from the older 631-segment VoxPopuli jsonl (`*_presegment*`) must say `VoxPopuli presegmented 631` because they are not comparable to the full version. Older workbooks without this column are still accepted and get a blank value.
+- `dataset_results`: one row per model and canonical dataset (including LB-only `hy_fleurs`, `hy_mcv`, `ur_fleurs`), with `Model`, `Dataset`, and `Result filepath`. Use the exact local or remote detailed-result file, such as `az://.../val_data_gen/<source>/0.jsonl` or `result_details.jsonl`, not just its parent directory or a metrics summary.
 - Collect these fields from the actual run and artifact records. Leave unavailable fields blank; do not invent baseline checkpoint paths or paths for datasets that were not evaluated.
 - Keep result paths associated with the correct model when extending a workbook. Existing metadata is preserved. Metric-only older workbooks with the current dataset layout can still be extended; their unknown metadata remains blank.
 
@@ -70,10 +83,10 @@ Formatting:
 
 1. Determine the model label (e.g. `remax_qwen_bad_bracket_e1a@step80`).
 2. Collect per-dataset metrics from one of:
-   - **Ray job(s)**: `--from-ray <node> <job-id>`. Repeat for separate openasr / openasr_ml jobs. The script runs `brix ssh <node> -- ray job logs <id>` and parses `val-core/<dataset>/p_err/mean@1:<float>` or `val-aux/<dataset>/p_err/mean@1:<float>`. Prefer core when both namespaces occur for a dataset; do not substitute `val-aux/*/wer` for `p_err`.
+   - **Ray job(s)**: `--from-ray <node> <job-id>`. Repeat for separate openasr / openasr_ml jobs. The script runs `brix ssh <node> -- ray job logs <id>` and parses `val-core/<dataset>/p_err/mean@1:<float>` or `val-aux/<dataset>/p_err/mean@1:<float>`, plus `val-core/<dataset>/lb_p_err/mean@1:<float>` for the OpenML-LB section. Prefer core when both namespaces occur for a dataset; do not substitute `val-aux/*/wer` for `p_err`.
    - **Text dump**: `--from-text <path>` containing lines like `val-core/ami_clean/p_err/mean@1:0.0705`.
-   - **JSON**: `--metrics <path>` with `{"ami_clean": 0.0705, ...}` (fractions, not percent). ML/OpenExt language-first names in either order (`fleurs_de` / `de_fleurs`, `fleurs_zh` / `zh_fleurs`, `aishell1_zh` / `zh_aishell1`) are accepted for logs and JSON, including baseline overrides.
-3. Optionally pass `--extend-xlsx <prior.xlsx>` to append the new model as the next column after the existing baseline/model columns. Reports with the current English/ML layout but no OpenLong or OpenExt section can be extended: the missing sections are added while existing baseline/model values remain unchanged, including missing OpenLong/OpenExt baselines. Do not backfill the new default OpenExt baseline into an existing workbook. Rebuild from original candidate metrics to adopt the new baseline defaults. Other incompatible dataset layouts are rejected rather than misreading rows. Do not alias uncleaned English datasets to cleaned versions.
+   - **JSON**: `--metrics <path>` with `{"ami_clean": 0.0705, "lb:de_fleurs": 0.0177, ...}` (fractions, not percent; prefix `lb:` marks leaderboard-metric values). ML/OpenExt language-first names in either order (`fleurs_de` / `de_fleurs`, `fleurs_zh` / `zh_fleurs`, `aishell1_zh` / `zh_aishell1`) are accepted for logs and JSON, including baseline overrides.
+3. Optionally pass `--extend-xlsx <prior.xlsx>` to append the new model as the next column after the existing baseline/model columns. Reports with the current English/ML layout but no OpenLong, OpenExt or OpenML-LB section can be extended: the missing sections are added while existing baseline/model values remain unchanged, including missing OpenLong/OpenExt baselines. Do not backfill the new default OpenExt baseline into an existing workbook. Rebuild from original candidate metrics to adopt the new baseline defaults. Other incompatible dataset layouts are rejected rather than misreading rows. Do not alias uncleaned English datasets to cleaned versions.
    Collect the new model's metadata and pass `--model-info <model.json>` and `--dataset-results <results.json>`:
    ```json
    {
@@ -106,11 +119,22 @@ so a naming mismatch is resolved rather than reported as missing evaluation.
 
 Before delivery, inspect rows4 (`ami_clean`),6 (`gigaspeech_clean`), and10
 (`spgispeech_clean`) in every evaluated model column: completed values,
-eligible WERR formulas and result paths must be present. Include all completed English datasets in the English average; missing baseline
-scores remain blank and average WERR uses matched coverage.
+eligible WERR formulas and result paths must be present. The English average includes only the seven leaderboard public sets (EN-LB7);
+LibriSpeech is shown but not averaged. Missing baseline scores remain blank and
+average WERR uses matched coverage.
+
+### VoxPopuli version
+
+`voxpopuli-cleaned-aa` now points at the unsegmented 628-row jsonl
+`az://orngwus2cresco/data/boren/data/Evaluation/ArtificialAnalysis_full/VoxPopuli-Cleaned-AA/voxpopuli_cleaned_aa_v1_full_zip.jsonl`
+(the leaderboard's ground truth). Earlier runs used the 631-segment
+presegmented version under the same data_source name. Record the version in
+`scoring_version` and do not compare full-version results with presegmented
+results (including the r2611v1 baseline value) without saying so.
 
 ### Required delta handling
 
+- WERR/gain is always relative: `1 - B/A`. In prose write `WER A → B（收益 1−B/A）`; never report absolute-point differences as gains. Report timestamps in Seattle time labelled PST.
 - Use the supplied `r2611v1` baseline by default. Missing checkpoint or scoring metadata must not suppress WERR or cause notes or comments to be added.
 - Never fill missing candidate metrics from the baseline. A dataset WERR is unavailable only when either value is missing or the baseline is zero; leave that delta blank without a note or comment. A zero candidate against a positive baseline is a valid 100% WERR.
 - For English and language average deltas, use the same intersection of available datasets for baseline and candidate: `1 - mean(candidate_common) / mean(baseline_common)`. For overall ML and OpenExt WERR, first compute each language mean over its matched datasets, then average those unrounded means with equal language weights on both sides. Do not average individual WERR values or compare means with different coverage. Displayed means summarize each column's available datasets with the same aggregation rules.
@@ -206,8 +230,12 @@ language-first names above. The supplied `coraal_avg` identifies the grouped
 The user explicitly confirmed that the supplied `spgispeech` score belongs
 to `spgispeech_clean`; this confirmation applies to this baseline and does not
 introduce a general English dataset alias. The Armenian scores are preserved
-in `BASELINE_SUPPLEMENTARY_METRICS`; the current workbook keeps its
-seven-language layout (de/es/fr/hi/it/nl/pt) and has no Armenian rows.
+in `BASELINE_SUPPLEMENTARY_METRICS`; the legacy OpenML section keeps its
+seven-language layout (de/es/fr/hi/it/nl/pt) and has no Armenian rows. Armenian
+and Urdu appear only in OpenML-LB. r2611v1 has no `lb_p_err` scores, so the
+OpenML-LB baseline column is blank and LB WERR stays blank unless a baseline
+with LB metrics is supplied via `--baseline` (keys `lb:<ds>`). Do not copy the
+legacy or supplementary scores into LB rows.
 
 `urgent2024_clean` is excluded from the report, including result-path metadata
 and averages, even when supplied as input. Extending an older report with that
@@ -229,7 +257,8 @@ means, giving **3.82%** for r2611v1; the supplied ML summaries use a different
 aggregation and must not replace this calculation. OpenLong `avg` gives
 **10.76%** across `earnings21`, `earnings22`, and `coraal`. OpenLong has one
 summary row, `avg`; extending older workbooks drops the redundant `avg0` row. English
-averages its nine available canonical datasets, giving **4.41%**.
+previously averaged nine datasets (giving the supplied **4.41%**); the EN-LB7
+average excludes LibriSpeech and gives **5.11%** for r2611v1.
 Use matched coverage for all average WERR calculations as described above.
 
 Use these supplied scores for WERR even when full baseline provenance is

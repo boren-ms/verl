@@ -10,8 +10,8 @@ jobs, create timers, rerun evaluation or change evaluation scope.
 
 Use this default column order for OpenASR/OpenLong monitoring:
 
-| Experiment | Short description | OpenLong avg WER (%) ↓ | Current training step / target | OpenEN avg WER (%) ↓ | OpenML avg WER (%) ↓ | ES_MLS WER (%) ↓ |
-| --- | --- | ---: | --- | ---: | ---: | ---: |
+| Experiment | Short description | OpenLong avg WER (%) ↓ | Current training step / target | OpenEN-LB7 avg WER (%) ↓ | OpenML avg WER (%) ↓ | OpenML-LB avg WER (%) ↓ | ES_MLS WER (%) ↓ |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: |
 
 Each identified experiment/checkpoint is one row. Preserve the user's experiment
 order and baseline choice; include only requested or already tracked runs.
@@ -31,8 +31,8 @@ for stopped runs and label their status.
 
 Resolve exact dataset identities and groups using the canonical definitions in
 [openasr-report](../../openasr-report/SKILL.md), including its builder's
-`canonical_mapping`, `OPENLONG_DATASETS`, `OPENASR_DATASETS` and
-`OPENASR_ML_GROUPS`. Never alias cleaned and uncleaned datasets by resemblance.
+`canonical_mapping`, `OPENLONG_DATASETS`, `OPENASR_DATASETS`,
+`OPENASR_AVG_DATASETS`, `OPENASR_ML_GROUPS` and `OPENML_LB_GROUPS`. Never alias cleaned and uncleaned datasets by resemblance.
 Aggregate unrounded WER fractions first, multiply by 100 for display and normally
 show three decimals. Do not compute an overall mean across these suite columns.
 
@@ -42,17 +42,24 @@ show three decimals. Do not compute an overall mean across these suite columns.
   the last complete cohort and identify its step. Otherwise show `Pending`.
   Replace it with final evaluation scores only after the exact final evaluation
   succeeds and its requested coverage and producer checkpoint pass audit.
-- **OpenEN:** mean of the nine canonical English dataset WERs. Show `Pending`
+- **OpenEN (EN-LB7):** mean of the seven open_asr_leaderboard public English
+  sets (`OPENASR_AVG_DATASETS`); LibriSpeech clean/other are not averaged.
+  Label the VoxPopuli version (full 628 rows vs old presegmented 631). Show `Pending`
   until the audited final evaluation is complete; do not infer it from a few
   training-validation datasets.
 - **OpenML:** equal mean of seven language means over the 17 canonical datasets.
   Compute each language mean first; do not average all 17 datasets directly.
-  Keep `Pending` until the audited final evaluation is complete.
+  Keep `Pending` until the audited final evaluation is complete. This is the
+  legacy `p_err` metric.
+- **OpenML-LB:** leaderboard metric (`lb_p_err`, scorer `val_openasr_ml_lb`):
+  mean of per-language means over de/es/fr/hy/it/nl/pt/vi; zh, hi and ur are
+  excluded and reported separately when needed. Keep `Pending` until complete.
 - **ES_MLS:** latest complete audited native validation for that exact dataset,
   then replace with the audited final evaluation value. Its validation checkpoint
   can differ from the latest complete OpenLong cohort; retain both identities.
 
-The default full evaluation has 33 datasets, including Chinese/Vietnamese OpenExt.
+The default full evaluation has 36 datasets, including Chinese/Vietnamese OpenExt
+and the LB-only Armenian/Urdu sets (`hy_fleurs`, `hy_mcv`, `ur_fleurs`).
 OpenExt stays in that evaluation and its full report but is omitted from this
 compact table. A narrower explicit evaluation scope stays narrower; unsupported
 suite columns remain pending or follow the user's requested layout. Never launch
@@ -67,7 +74,8 @@ Disclose differing source revisions, budgets, reward normalization, validation
 cadence, context, decoding and reference normalization where material. Do not
 present a historical comparison as an isolated ablation or a paired error-count
 improvement without supporting evidence. If WERR is explicitly requested, follow
-the canonical report's matched-coverage arithmetic and provenance rules.
+the canonical report's matched-coverage arithmetic and provenance rules; WERR is
+always relative (`1 - B/A`), never a percentage-point delta.
 
 ## Figure and delivery
 

@@ -249,7 +249,8 @@ Use `remote-development` for generic Brix setup when needed.
 
 After training reaches its persisted target `T` and final checkpoint writes and
 uploads complete, export that exact final checkpoint and evaluate the full
-OpenEN, OpenML, OpenLong and OpenExt (Chinese/Vietnamese) suites. Follow
+OpenEN, OpenML (legacy + leaderboard metric, including hy/ur), OpenLong and
+OpenExt (Chinese/Vietnamese) suites. Follow
 [references/openasr-pipeline.md](references/openasr-pipeline.md), preserving
 explicit dataset, resource and reference choices. Never substitute an earlier
 checkpoint for the final one or change training to obtain evaluation evidence.
