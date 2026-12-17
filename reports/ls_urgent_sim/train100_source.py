@@ -1,5 +1,6 @@
 """从固定LibriSpeech镜像只读id/text列，补齐完整母体并归档抽样缺失原音频。"""
 
+import gzip
 import hashlib
 import io
 import json
@@ -112,10 +113,15 @@ def main():
     selected = select_rows(rows, COUNT, SAMPLE_SEED, POPULATION)
     inventory = ROOT / "population.jsonl"
     inventory.write_text("".join(json.dumps(row) + "\n" for row in rows))
-    known_source = ROOT / "source.tsv"
+    known_source = ROOT / "existing_ids.json.gz"
     if not known_source.exists():
-        bf.copy(RAW + "asr_train_transcribe.tsv", str(known_source))
-    known = {line.split("\t", 1)[0].removesuffix(".flac") for line in known_source.read_text().splitlines()}
+        temporary = known_source.with_suffix(".download")
+        bf.copy(PREFIX + "/existing_ids.json.gz", str(temporary))
+        temporary.replace(known_source)
+    existing = json.loads(gzip.decompress(known_source.read_bytes()))
+    known = set(existing["ids"])
+    if len(known) != len(existing["ids"]) or not known <= {row["id"] for row in rows}:
+        raise ValueError("已有原始音频索引重复或超出完整母体")
     supplemented = []
     for row in selected:
         if row["id"] in known:
@@ -168,13 +174,16 @@ def main():
         "source_revision": REVISION,
         "source": "openslr/librispeech_asr all，固定镜像，仅读id/text列",
         "existing_raw_count": len(known),
+        "existing_index_sha256": hashlib.sha256(known_source.read_bytes()).hexdigest(),
+        "existing_tsv_source_sha256": existing["source_sha256"],
         "supplemented_selected_originals": supplemented,
         "population_sha256": hashlib.sha256(inventory.read_bytes()).hexdigest(),
         "selected_sha256": hashlib.sha256(selected_path.read_bytes()).hexdigest(),
         "selection": "分层内按SHA256(seed\\0split\\0id)排序取前n，最大余数分配配额",
     }
     (ROOT / "selection.json").write_text(json.dumps(receipt, ensure_ascii=False, indent=2))
-    for name in ("population.jsonl", "selected.jsonl", "selection.json"):
+    (ROOT / "population.jsonl.gz").write_bytes(gzip.compress(inventory.read_bytes()))
+    for name in ("selected.jsonl", "selection.json", "population.jsonl.gz"):
         bf.copy(str(ROOT / name), PREFIX + "/" + name, overwrite=True)
     print("TRAIN100_SOURCE_COMPLETE=" + json.dumps(receipt, ensure_ascii=False), flush=True)
 

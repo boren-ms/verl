@@ -57,7 +57,7 @@ def prepare():
     if (ROOT / "selected.jsonl").exists():
         return
     if bf.exists(PREFIX + "/selection.json"):
-        for name in ("selection.json", "selected.jsonl", "population.jsonl"):
+        for name in ("selection.json", "selected.jsonl"):
             bf.copy(PREFIX + "/" + name, str(ROOT / name), overwrite=True)
         receipt = json.loads((ROOT / "selection.json").read_text())
         if receipt["count"] != COUNT or receipt["sample_seed"] != SAMPLE_SEED:
