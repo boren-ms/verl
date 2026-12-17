@@ -226,9 +226,16 @@ def score(args):
     ``n_err``/``n_ref`` and ``kw_*`` follow the manifest reference (acoustic for v2,
     matching MoE; canonical for v1). ``acoustic_*`` and ``canonical_*`` WER,
     canonical normalized keywords and display keywords are reported for both manifests.
+    ``canonical_basic_*`` adds BasicTextNormalizer WER and keyword WER without
+    changing the existing metrics. Keyword matching retains ``compute_kw_score`` semantics.
     """
     from recipe.phimm.data.u2_full_reference import read_rows
-    from recipe.phimm.reward.asr_eval import _english_eval_normalizer, measure_openasr_en_wer, openasr_en_eval
+    from recipe.phimm.reward.asr_eval import (
+        _english_eval_normalizer,
+        measure_basic_wer,
+        measure_openasr_en_wer,
+        openasr_en_eval,
+    )
     from recipe.phimm.reward.asr_measure import _keyword_indices, compute_kw_score
     from recipe.phimm.reward.asr_response import get_hyp_text
 
@@ -267,6 +274,7 @@ def score(args):
         main = openasr_en_eval(result["output"], row["text"], version=2609, extra_info=row)
         acoustic = measure_openasr_en_wer(hypothesis, row["acoustic"])
         canonical = measure_openasr_en_wer(hypothesis, canonical_text)
+        canonical_basic = measure_basic_wer(hypothesis, canonical_text)
         wer_counts = {
             "n_err": main["n_err"],
             "n_ref": main["n_ref"],
@@ -275,6 +283,8 @@ def score(args):
             "acoustic_n_ref": acoustic["n_ref"],
             "canonical_n_err": canonical["n_err"],
             "canonical_n_ref": canonical["n_ref"],
+            "canonical_basic_n_err": canonical_basic["n_err"],
+            "canonical_basic_n_ref": canonical_basic["n_ref"],
         }
         groups["all"].update(wer_counts)
         entities = collections.defaultdict(list)
@@ -285,6 +295,13 @@ def score(args):
             keywords, canonical_keywords = [pair[0] for pair in pairs], [pair[1] for pair in pairs]
             kw_err, kw_ref, matched = keyword_counts(row["text"], hypothesis, keywords)
             canonical_err, canonical_ref, _ = keyword_counts(canonical_text, hypothesis, canonical_keywords)
+            basic_keywords = compute_kw_score(
+                canonical_text,
+                hypothesis,
+                keywords=canonical_keywords,
+                text_norm="basic",
+                include_char=False,
+            )
             display = display_keyword_counts(canonical_text, hypothesis, canonical_keywords)
             groups[group].update(
                 {
@@ -292,6 +309,8 @@ def score(args):
                     "kw_nref": kw_ref,
                     "canonical_kw_nerr": canonical_err,
                     "canonical_kw_nref": canonical_ref,
+                    "canonical_basic_kw_nerr": basic_keywords["kw_nerr"],
+                    "canonical_basic_kw_nref": basic_keywords["kw_nref"],
                     "display_kw_nerr": display["kw_nerr"],
                     "display_kw_nref": display["kw_nref"],
                     "entities": len(pairs),
@@ -313,7 +332,16 @@ def score(args):
     output = {}
     for name, counts in sorted(groups.items()):
         output[name] = dict(counts)
-        for prefix in ("", "acoustic_", "canonical_", "kw_", "canonical_kw_", "display_kw_"):
+        for prefix in (
+            "",
+            "acoustic_",
+            "canonical_",
+            "kw_",
+            "canonical_kw_",
+            "display_kw_",
+            "canonical_basic_",
+            "canonical_basic_kw_",
+        ):
             err, ref = (prefix + "nerr", prefix + "nref") if "kw_" in prefix else (prefix + "n_err", prefix + "n_ref")
             if ref in counts:
                 output[name][prefix + "wer"] = counts[err] / counts[ref] if counts[ref] else None

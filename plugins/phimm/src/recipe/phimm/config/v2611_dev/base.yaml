@@ -192,6 +192,7 @@ reward_map:
   mixlang_fy26q2: val_inhouse_zh
   name_val: val_openasr_en
   voice_code_bench: val_openasr_en
+  voice_code_bench_canonical_basic: val_openasr_canonical_basic
   gigaspeech_clean: val_openasr_en
   voxpopuli-cleaned-aa: val_openasr_en
   earnings22-cleaned-aa-chunked: val_openasr_en

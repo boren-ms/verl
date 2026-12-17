@@ -21,6 +21,52 @@ from recipe.phimm.utils.open_asr_normalizer.upstream.normalizer import EnglishTe
 _english_eval_normalizer = EnglishTextNormalizer()
 
 
+def measure_basic_wer(hyp_text, ground_truth):
+    """Count BasicTextNormalizer tokens without compound merging or English number rewriting."""
+    from kaldialign import edit_distance
+
+    from recipe.phimm.utils.tn import TN_DICT
+
+    ref_words = TN_DICT["basic"](ground_truth).split()
+    hyp_words = TN_DICT["basic"](hyp_text).split()
+    result = edit_distance(ref_words, hyp_words)
+    return {
+        "wer": result["total"] / max(len(ref_words), 1),
+        "n_err": result["total"],
+        "n_ref": len(ref_words),
+        "n_ins": result["ins"],
+        "n_del": result["del"],
+        "n_sub": result["sub"],
+    }
+
+
+def openasr_canonical_basic_eval(solution_str: str | list[str], ground_truth, **kwargs):
+    """Evaluate canonical references and canonical entity keywords with basic normalization."""
+    from recipe.phimm.reward.asr_measure import compute_kw_score
+
+    extra_info = kwargs.get("extra_info") or {}
+    hyp_text = get_hyp_text(solution_str, version=kwargs.get("version"))
+    result = measure_basic_wer(hyp_text, ground_truth)
+    keyword_result = compute_kw_score(
+        ground_truth,
+        hyp_text,
+        keywords=extra_info.get("keywords") or [],
+        text_norm="basic",
+        tgt_lang="english",
+        include_char=False,
+    )
+    return {
+        "score": 1.0 - result["wer"],
+        "wer": result["wer"],
+        "n_err": result["n_err"],
+        "n_ref": result["n_ref"],
+        "nb_err": keyword_result["kw_nerr"],
+        "nb_ref": keyword_result["kw_nref"],
+        "word_kw": keyword_result["word_kw"],
+        "keyword": keyword_result["keyword"],
+    }
+
+
 def measure_openasr_en_wer(hyp_text, ground_truth):
     """Measure short- and long-form English WER with the pinned upstream scorer."""
     from kaldialign import edit_distance

@@ -15,6 +15,7 @@ import pyarrow as pa
 import pyarrow.json as pjson
 from datasets import Dataset, Sequence, Value, concatenate_datasets
 from omegaconf import OmegaConf
+
 from recipe.phimm.data.prompts import get_task_output, get_task_prompt, resolve_language
 from recipe.phimm.utils.languages import LANGUAGES
 from recipe.phimm.utils.shared import (
@@ -23,7 +24,6 @@ from recipe.phimm.utils.shared import (
     get_value,
     rank_print,
 )
-
 from verl.audio_cache import submit_audio_cache_dataset
 from verl.audio_source import (
     AUDIO_AUGMENT_FIELDS,
@@ -401,6 +401,19 @@ def random_split(ds, *, count=(2, 3), seed=42, mode="uniform", jitter=0.2, enabl
     return ds.map(split, with_indices=True, num_proc=num_proc, desc="Random percentage audio splitting")
 
 
+def voice_code_bench_canonical_ds(ds, **kwargs):
+    """Select existing canonical transcript/entity fields without changing audio or SVAD."""
+
+    def select_reference(row):
+        return {
+            "text": row["canonical"],
+            "keywords": [entity["canonical"] for entity in row["entities"]],
+            "reference": "canonical",
+        }
+
+    return ds.map(select_reference, **pop_map_kwargs(kwargs), desc="Selecting VCB canonical references")
+
+
 def process_ds(ds, **kwargs):
     """Post process the dataset."""
     map_kwargs = pop_map_kwargs(kwargs)
@@ -414,11 +427,14 @@ def process_ds(ds, **kwargs):
         "cache_audio",
         "add_field",
         "verl_format",
+        "voice_code_bench_canonical",
     }
     if unsupported:
         raise ValueError(f"Unsupported Base3a data transforms: {sorted(unsupported)}")
     if input_egs_limit := kwargs.get("input_egs_limit", None):
         ds = limit_ds(ds, egs_limit=input_egs_limit)
+    if "voice_code_bench_canonical" in kwargs:
+        ds = voice_code_bench_canonical_ds(ds, **merge_kwargs(map_kwargs, kwargs["voice_code_bench_canonical"] or {}))
     if path_map_kwargs := kwargs.get("path_map", {}):
         ds = path_map(ds, **merge_kwargs(map_kwargs, path_map_kwargs))
     if rename_fields_kwargs := kwargs.get("rename_fields", {}):
