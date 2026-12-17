@@ -97,18 +97,26 @@ def percent(value):
 
 
 def write_pending(root, output, urgent, target, lower, upper):
+    stopped = (root / "admission_deadline_reached.json").exists()
+    resource_note = (
+        "2026-12-16 23:00 PST截止时仍未获得GPU，本轮LS解码未做，后续由协调者安排。"
+        "暂停证据见pool_deadline_paused.json；该文件存在才代表已经核验Paused/0pods。"
+        if stopped
+        else "专用pool `seed-s3v2-enus-n1-critical` 已恢复，当前Unallocated、0pods，正常等待调度。"
+        "已安装2026-12-16 23:00 PST截止保护：届时仍未获GPU则暂停核验并交回；"
+        "已获GPU则继续原预算内解码。完成ETA取决于调度；获得资源后预计约20分钟。"
+    )
     lines = [
         "# LibriSpeech URGENT 模拟，第1步阶段报告",
         "",
-        "**状态：CPU、素材核验及估算已完成，GPU尚未分配；LS未解码，不能判断一致性。**",
+        "**状态：CPU、素材核验及估算已完成；LS未解码，不能判断一致性。**",
         "",
         f"报告时间：{datetime.now(ZoneInfo('America/Los_Angeles')).isoformat()}（PST）。",
         f"base commit：`{BASE}`；代码分支：`exp/ls-urgent-sim`，已推送实现提交`c4c49d4a`，未开PR。",
         "",
-        "专用pool `seed-s3v2-enus-n1-critical` 已恢复，当前Unallocated、0pods，正常等待调度。"
-        "不占用或暂停其他pool。首次等待已保守记0.305512 GPU h，后续0pods等待不增计费；"
-        "同一账本累计上限4 GPU h，取得资源后继续六组一次加载greedy解码，并最终核验Paused且0pods。"
-        "完成ETA取决于调度；获得资源后预计约20分钟。",
+        resource_note,
+        "首次等待已保守记0.305512 GPU h，后续0pods等待不增计费；同一账本累计上限4 GPU h。"
+        "资源状态和计费以gpu_clock.json及pool状态证据为准，未操作其他pool。",
         "",
         "## 已有URGENT基准",
         "",
@@ -162,7 +170,7 @@ def write_pending(root, output, urgent, target, lower, upper):
         "",
         "## 验证与待办",
         "",
-        "远程模拟器回归115 passed、0 skipped；新增工具和配对WERR测试本地5 passed。"
+        "远程模拟器回归115 passed、0 skipped；新增工具和配对WERR测试本地5 passed，截止保护测试1 passed。"
         "适用pre-commit检查通过；全库既有check-docs-time-info、check-license、"
         "validate-structure、check-naming-conventions失败，保留原始日志并在定向提交中跳过，未改无关文件。",
         "",
@@ -192,7 +200,13 @@ def generate(root, output, allow_pending=False):
         write_pending(root, output, urgent, target, lower, upper)
         write_json(
             output.with_suffix(".json"),
-            {"status": "等待GPU，LS未解码", "URGENT": urgent, "WERR_U_preregistered": target},
+            {
+                "status": "截止未获GPU，LS未解码"
+                if (root / "admission_deadline_reached.json").exists()
+                else "等待GPU，LS未解码",
+                "URGENT": urgent,
+                "WERR_U_preregistered": target,
+            },
         )
         return
     summaries = {}
