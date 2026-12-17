@@ -19,14 +19,16 @@ data:
   mix:
     - shuffle: true
       datasource:
-        # Kept pseudo-label rows (distill_pseudo_label summaries).
-        - {name: earnings_org, sample: '???', shuffle: true}
-        - {name: quartr_b2_1st74_org, sample: '???', shuffle: true}
+        # Kept pseudo-label rows (distill_pseudo_label summaries, 12-17 PST):
+        # earnings_org 22,100 / 24,868; quartr_b2_1st74_org 8,715 / 9,435.
+        - {name: earnings_org, sample: 22100, shuffle: true}
+        - {name: quartr_b2_1st74_org, sample: 8715, shuffle: true}
 
 asr:
   teacher_forced: true
-  expected_training_rows: ???
-  expected_training_steps: ???
+  expected_training_rows: 30815
+  # floor(30,815 / 64) = 481 batches per epoch; two epochs.
+  expected_training_steps: 962
 
 actor_rollout_ref:
   model:
@@ -60,8 +62,8 @@ distillation:
     loss_max_clamp: null
 
 trainer:
-  total_epochs: ???
-  total_training_steps: ???
+  total_epochs: 2
+  total_training_steps: 962
   test_freq: 100
   save_freq: 100
   val_before_train: true
