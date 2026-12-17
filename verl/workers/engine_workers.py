@@ -448,6 +448,11 @@ class TrainingWorker(Worker, DistProfilerExtension):
         return self.engine.load_checkpoint(local_path, hdfs_path, del_local_after_load)
 
 
+def _sync_empty_cache_kwargs() -> dict:
+    """Opt in to fewer weight-sync cleanup rounds; keep the stock three rounds by default."""
+    return {"max_retries": int(os.environ.get("VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES", "3"))}
+
+
 class ActorRolloutRefWorker(Worker, DistProfilerExtension):
     """Hybrid worker that includes actor model, rollout and optional ref model.
     For standalone actor or rollout, use ActorWorker or BaseRollout respectively.
@@ -783,7 +788,7 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
             return metrics or {}
 
         set_expandable_segments(False)
-        aggressive_empty_cache(force_sync=True)
+        aggressive_empty_cache(force_sync=True, **_sync_empty_cache_kwargs())
         log_gpu_memory_usage("Before resume weights", logger=logger)
 
         # 1. resume rollout memory (weights were released during sleep)
@@ -827,7 +832,7 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
         # 3. offload model to cpu
         if self.actor.engine.is_param_offload_enabled:
             self.actor.engine.to("cpu", model=True, optimizer=False, grad=False)
-        aggressive_empty_cache(force_sync=True)
+        aggressive_empty_cache(force_sync=True, **_sync_empty_cache_kwargs())
 
         # 4. resume kv_cache
         if self.config.rollout.free_cache_engine:
