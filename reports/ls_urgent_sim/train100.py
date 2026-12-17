@@ -1,0 +1,235 @@
+"""按全量LS三个split比例固定抽12800条，单进程模拟并回读归档。"""
+
+import argparse
+import ast
+import hashlib
+import json
+import subprocess
+import sys
+import time
+import zipfile
+from collections import defaultdict
+from pathlib import Path
+
+import blobfile as bf
+import soundfile as sf
+
+POPULATION = {"train-clean-100": 28539, "train-clean-360": 104014, "train-other-500": 148688}
+SAMPLE_SEED = 20261217
+SIM_SEED = 0
+COUNT = 12800
+ROOT = Path("/tmp/ls_urgent_sim/train_100step")
+PREFIX = "az://orngwus2cresco/data/boren/data/verl/ls_urgent_sim/train_100step"
+SOURCE = "az://orngwus2cresco/data/boren/data/LibriSpeech/asr_train_transcribe.tsv"
+MATERIAL = Path("/tmp/urgent24_commercial")
+
+
+def quotas(count, population):
+    total = sum(population.values())
+    result = {k: count * n // total for k, n in population.items()}
+    order = sorted(population, key=lambda k: (-(count * population[k] % total), k))
+    for key in order[: count - sum(result.values())]:
+        result[key] += 1
+    return result
+
+
+def select_rows(rows, count, seed, population):
+    groups = defaultdict(list)
+    for row in rows:
+        groups[row["ls_split"]].append(row)
+    if {key: len(value) for key, value in groups.items()} != population:
+        raise ValueError("不是要求的完整LS三分区母体")
+    if len({row["id"] for row in rows}) != sum(population.values()):
+        raise ValueError("母体ID重复")
+    selected = []
+    for split, n in quotas(count, population).items():
+
+        def rank(row, split=split):
+            return hashlib.sha256(f"{seed}\0{split}\0{row['id']}".encode()).digest(), row["id"]
+
+        selected.extend(sorted(groups[split], key=rank)[:n])
+    return selected
+
+
+def prepare():
+    ROOT.mkdir(parents=True, exist_ok=True)
+    if (ROOT / "selected.jsonl").exists():
+        return
+    source = ROOT / "source.tsv"
+    if not source.exists():
+        bf.copy(SOURCE, str(source))
+    rows = []
+    for line in source.read_text().splitlines():
+        identifier, paths, messages = line.split("\t", 2)
+        paths = ast.literal_eval(paths)
+        messages = ast.literal_eval(messages)
+        if len(paths) != 1 or len(messages) != 1:
+            raise ValueError("不是独立LS句子")
+        path = paths[0].split("/LibriSpeech/", 1)[1]
+        split = path.split("/")[0]
+        if split not in POPULATION:
+            raise ValueError("TSV包含非训练split")
+        transcripts = [m["content"] for m in messages[0]["messages"] if m["role"] == "assistant"]
+        if len(transcripts) != 1:
+            raise ValueError("缺少唯一原始transcript")
+        rows.append(
+            {
+                "id": identifier.removesuffix(".flac"),
+                "text": transcripts[0],
+                "audio_path": "az://orngwus2cresco/data/boren/data/LibriSpeech/" + path,
+                "sampling_rate": 16000,
+                "ls_split": split,
+            }
+        )
+    selected = select_rows(rows, COUNT, SAMPLE_SEED, POPULATION)
+    (ROOT / "selected.jsonl").write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in selected))
+    receipt = {
+        "source": SOURCE,
+        "source_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+        "population": POPULATION,
+        "population_total": sum(POPULATION.values()),
+        "selected": quotas(COUNT, POPULATION),
+        "sample_seed": SAMPLE_SEED,
+        "simulation_seed": SIM_SEED,
+        "count": COUNT,
+        "selection": "分层内按SHA256(seed\\0split\\0id)排序取前n，配额按最大余数法分配",
+        "selected_sha256": hashlib.sha256((ROOT / "selected.jsonl").read_bytes()).hexdigest(),
+    }
+    (ROOT / "selection.json").write_text(json.dumps(receipt, ensure_ascii=False, indent=2))
+    print(json.dumps(receipt, ensure_ascii=False), flush=True)
+    for name in ("selected.jsonl", "selection.json"):
+        bf.copy(str(ROOT / name), PREFIX + "/" + name, overwrite=True)
+
+
+def render():
+    if (ROOT / "render/audit.json").exists():
+        return
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "recipe.phimm.tools.ls_urgent_simulate",
+            "--manifest",
+            str(ROOT / "selected.jsonl"),
+            "--output",
+            str(ROOT / "render"),
+            "--meta",
+            "/tmp/urgent24_offset_task/meta.tsv",
+            "--material-root",
+            str(MATERIAL),
+            "--noise-selection",
+            str(MATERIAL / "plans/cal_minus/noise_selection.json"),
+            "--freeze",
+            "reports/urgent24_commercial/r2/freeze.json",
+            "--official-checkout",
+            str(MATERIAL / "eval/urgent24_official_survey"),
+            "--seed",
+            str(SIM_SEED),
+            "--reference-count",
+            "0",
+        ],
+        check=True,
+    )
+
+
+def archive():
+    output = ROOT / "render"
+    rows = [json.loads(line) for line in (output / "data.jsonl").read_text().splitlines()]
+    if len(rows) != COUNT or len({row["id"] for row in rows}) != COUNT:
+        raise ValueError("条数不符")
+    if (output / "reference").exists():
+        raise ValueError("本轮不得生成reference")
+    digests = []
+    frames = 0
+    archive = ROOT / "audio.zip"
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as stream:
+        for row in rows:
+            path = Path(row["audio_path"])
+            info = sf.info(path)
+            if info.samplerate != 16000 or info.channels != 1 or info.subtype != "PCM_16":
+                raise ValueError("输出不是16k mono PCM16")
+            frames += info.frames
+            digests.append(
+                {
+                    "id": row["id"],
+                    "file": "noisy/" + path.name,
+                    "frames": info.frames,
+                    "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                }
+            )
+            stream.write(path, "noisy/" + path.name)
+    with zipfile.ZipFile(archive) as stream:
+        offsets = {
+            info.filename: (info.header_offset + 30 + len(info.filename.encode()) + len(info.extra), info.file_size)
+            for info in stream.infolist()
+        }
+    for row in rows:
+        offset, length = offsets["noisy/" + Path(row["audio_path"]).name]
+        row["audio_path"] = PREFIX + f"/audio.zip!{offset}:{length}"
+    manifest = ROOT / "data.jsonl"
+    manifest.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
+    (ROOT / "audio_sha256.json").write_text(json.dumps(digests, indent=2))
+    with archive.open("rb") as stream:
+        archive_digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    bf.copy(str(archive), PREFIX + "/audio.zip", overwrite=True)
+    for path in [
+        manifest,
+        ROOT / "selected.jsonl",
+        ROOT / "selection.json",
+        ROOT / "audio_sha256.json",
+        *output.glob("*.json"),
+    ]:
+        bf.copy(str(path), PREFIX + "/" + path.name, overwrite=True)
+    for source in [
+        MATERIAL / "fsd_official/manifest.json",
+        MATERIAL / "fsd_official/ATTRIBUTION.md",
+        MATERIAL / "plans/cal_minus/noise_selection.json",
+    ]:
+        bf.copy(str(source), PREFIX + "/materials/" + source.name, overwrite=True)
+    for source in (MATERIAL / "licenses").iterdir():
+        if source.is_file():
+            bf.copy(str(source), PREFIX + "/materials/licenses/" + source.name, overwrite=True)
+    with bf.BlobFile(PREFIX + "/data.jsonl", "rb", streaming=True) as stream:
+        manifest_back = stream.read()
+    if manifest_back != manifest.read_bytes() or len(manifest_back.splitlines()) != COUNT:
+        raise ValueError("manifest回读计数或SHA256不一致")
+    with bf.BlobFile(PREFIX + "/audio.zip", "rb", streaming=True) as stream:
+        readback = hashlib.file_digest(stream, "sha256").hexdigest()
+    if readback != archive_digest:
+        raise ValueError("音频整卷回读SHA256不同")
+    audit = json.loads((output / "audit.json").read_text())
+    if frames != audit["samples"]:
+        raise ValueError("帧数不符")
+    stats = {
+        "count": COUNT,
+        "sample_seed": SAMPLE_SEED,
+        "simulation_seed": SIM_SEED,
+        "population": POPULATION,
+        "selected": quotas(COUNT, POPULATION),
+        "audio_hours": frames / 16000 / 3600,
+        "render_cpu_s": audit["cpu_s"],
+        "cpu_s_per_utterance": audit["cpu_s"] / COUNT,
+        "render_wall_s": audit["wall_s"],
+        "wall_s_per_utterance": audit["wall_s"] / COUNT,
+        "audio_zip_bytes": archive.stat().st_size,
+        "audio_zip_sha256": archive_digest,
+        "manifest_sha256": hashlib.sha256(manifest_back).hexdigest(),
+        "readback_count": COUNT,
+        "readback_audio_zip_sha256": readback,
+        "saved_reference_count": 0,
+        "training_submitted": False,
+        "render_concurrency": 1,
+    }
+    (ROOT / "summary.json").write_text(json.dumps(stats, ensure_ascii=False, indent=2))
+    bf.copy(str(ROOT / "summary.json"), PREFIX + "/summary.json", overwrite=True)
+    print("TRAIN100_COMPLETE=" + json.dumps(stats, ensure_ascii=False), flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["prepare", "render", "archive", "all"])
+    args = parser.parse_args()
+    started = time.monotonic()
+    for name in ["prepare", "render", "archive"] if args.action == "all" else [args.action]:
+        globals()[name]()
+    print("总墙钟秒", time.monotonic() - started, flush=True)

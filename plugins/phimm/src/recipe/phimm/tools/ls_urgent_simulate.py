@@ -159,8 +159,12 @@ def main():
     parser.add_argument("--audio-root", type=Path)
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--reference-count", type=int, default=12, help="诊断reference条数；训练数据用0")
     args = parser.parse_args()
+    if args.reference_count < 0:
+        raise ValueError("reference-count不能为负")
     started = time.monotonic()
+    cpu_started = time.process_time()
     samples = [json.loads(line) for line in args.manifest.read_text().splitlines() if line.strip()]
     if args.limit:
         samples = samples[: args.limit]
@@ -192,7 +196,7 @@ def main():
     plans = make_plan(samples, donors, selection, candidates, rir_paths, families, freeze, args.seed)
     # 禁止混用旧产物；不在错误中留下貌似完整的 data.jsonl。
     args.output.mkdir(parents=True, exist_ok=False)
-    for folder in ("noisy", "reference"):
+    for folder in ("noisy", "reference") if args.reference_count else ("noisy",):
         (args.output / folder).mkdir()
     official = load_official(args.official_checkout)
     write_json(args.output / "plan.json", plans)
@@ -214,8 +218,8 @@ def main():
         noisy_path = args.output / "noisy" / filename
         reference_path = args.output / "reference" / filename
         sf.write(noisy_path, noisy.T, plan["fs"], subtype="PCM_16")
-        # 只保留前12条reference，避免给训练集制造一份无用音频。
-        if index < 12:
+        # 只保存显式指定数量的诊断reference；不改变noisy及共同缩放。
+        if index < args.reference_count:
             sf.write(reference_path, reference.T, plan["fs"], subtype="PCM_16")
             diagnostics.append(
                 {
@@ -255,6 +259,8 @@ def main():
             "count": len(samples),
             "seed": args.seed,
             "wall_s": time.monotonic() - started,
+            "cpu_s": time.process_time() - cpu_started,
+            "saved_reference_count": min(len(samples), args.reference_count),
             "samples": total_samples,
             "audio_bytes": sum(path.stat().st_size for path in (args.output / "noisy").iterdir()),
             "effective_types": dict(Counter(row["augmentation"]["kind"] for row in plans)),
