@@ -105,6 +105,11 @@ rewards:
     name: openasr_en_eval
     reward_kwargs:
       version: 2609
+  val_openasr_canonical_basic:
+    path: recipe/phimm/reward/asr_eval.py
+    name: openasr_canonical_basic_eval
+    reward_kwargs:
+      version: 2609
   val_openasr_hi_in:
     path: recipe/phimm/reward/asr_eval.py
     name: openasr_hi_in_eval

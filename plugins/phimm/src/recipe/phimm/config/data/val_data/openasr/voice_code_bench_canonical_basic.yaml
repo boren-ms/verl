@@ -1,0 +1,17 @@
+# @package data.val_data
+- dataset_name: jsonl
+  val_batch_size: -1
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/voice_code_bench_20261215_v2/data.jsonl
+  pre_process:
+    voice_code_bench_canonical: {}
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: voice_code_bench_canonical_basic
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_id, entities, entity_types, acoustic, canonical, reference, source_revision, svad_bounds, reference_scope]

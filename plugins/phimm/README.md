@@ -28,6 +28,25 @@ validation limits. Historical reproduction reports remain unchanged.
 See [REFERENCE_CONTEXT.md](REFERENCE_CONTEXT.md) for parallel segment rollout
 with fixed preceding-reference context and its offline data preparation.
 
+## VoiceCodeBench canonical + basic 并列口径
+
+`v2611_dev/eval/eval_voice_code_bench_canonical_basic.yaml` 使用新的
+`voice_code_bench_canonical_basic` data_source，reward 为
+`openasr_canonical_basic_eval`。它复用原 v2 `data.jsonl` 的
+`canonical` 整句和 `entities[].canonical`，音频、SVAD 及 verbatim + lid2
+提示均保持不变；现有 `eval_voice_code_bench.yaml` 的 acoustic + OpenASR
+英文 normalizer 口径不变。
+
+新 WER 使用 `TN_DICT["basic"]`（whisper_normalizer 的 `BasicTextNormalizer`）
+后按空白切词，调用 `kaldialign.edit_distance`，不合并 compound；keyword WER
+沿用 `compute_kw_score(text_norm="basic")`。大小写、标点不计错，
+`SKU-OLV-4832` 变成 `sku olv 4832`，`$214.77` 变成 `214 77`；
+`S K U dash ...` 等 acoustic 拼读不会被改写成 canonical 缩写或数字。
+
+`python -m recipe.phimm.tools.voice_code_bench score` 会在总体及 type/bucket
+分组中新增 `canonical_basic_wer`、`canonical_basic_kw_wer` 及对应分子/分母；
+所有旧字段（包括 `canonical_wer` 和 `display_kw_wer`）保留原值和原含义。
+
 反事实逐段奖励（默认关闭）、A1/N1 示例配置和 CPU 测试说明见 [SEGMENT_CREDIT.md](SEGMENT_CREDIT.md)。
 
 Install into the existing GPU environment without replacing its dependencies:
