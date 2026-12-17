@@ -320,6 +320,15 @@ az://orngwus2cresco/data/boren/data/verl/vibevoice_asr/paper-ami/
 
 ## Diarization RL integration
 
+> **Not available on `boren/main_2611_dev`.** The VibeVoice ReMax recipes described in this
+> section (`v2611_dev/vibevoice/remax_vibevoice_ami_ls`, `smoke_vibevoice_ami_ls`) need the
+> speaker-JSONL phimm data/prompt stack (`jsonl_schema: diarization`, `target_format:
+> speaker_jsonl`) that only exists on the source branches (`exp/b0-error-analysis` @ `1bad504e8`,
+> `exp/diar-grpo-linked-rl` @ `0c10735bc`); main keeps the 2609 response format, so they were not
+> ported and composing them here raises `MissingConfigException`. Run them from those branches.
+> The diarization RL recipe on main is the MOSS P3v3 one, see
+> [MOSS P3v3 linked RL](#moss-p3v3-linked-rl-diar-grpo-p3-v3) below.
+
 The experimental Main ReMax recipes are
 `v2611_dev/vibevoice/remax_vibevoice_ami_ls` and
 `v2611_dev/vibevoice/smoke_vibevoice_ami_ls`. They use the official offline
@@ -455,3 +464,37 @@ the longest becomes global `i`, new local speakers get new global ids, and
 times are shifted by `window_offset - prefix_len`. Tests:
 `tests/test_moss_memory.py`. Pod scripts and analysis:
 `experiments/diar_grpo_mwin/`.
+
+## MOSS P3v3 linked RL (diar-grpo P3 v3)
+
+Recipes: `plugins/phimm/src/recipe/phimm/config/v2611_dev/moss/linked_rl_main.yaml` (R-main:
+`R_linked + 0.5 * mean R_win`) and `linked_rl_win.yaml` (R-win: `mean R_win`). Both compose on top of
+main's `v2611_dev/base.yaml`; relative to `exp/diar-grpo-linked-rl` @ `0c10735bc` the composed config
+differs only in main-side defaults that the MOSS path does not read (`data.version: 2609`, main's
+additional reward registrations and mappings, the default-off `asr.segment_cf` and validation-baseline
+settings). The training path is `vibevoice_asr.moss.rl_agent`: `MossTrajectoryDataset` ->
+`MossTrajectoryAgentLoop` (selected through `asr.agent_loop_class`, used for both the ReMax greedy
+baseline and the sampled rollouts) -> `MossTrainerSync`, with its own MOSS output parser and
+`rl_score.trajectory_reward`; it does not use phimm's 2609/JSONL response rewards.
+
+Inputs (environment variables forwarded by `plugins/phimm/submit.py`): `MOSS_RL_MODEL` (HF dir of
+`OpenMOSS-Team/MOSS-Transcribe-Diarize` @ `10304d92`), `MOSS_RL_DATA` (trajectory JSONL from
+`vibevoice_asr.moss.rl_traj`) and `MOSS_RL_CAMPPLUS` (3D-Speaker CAM++ checkpoint). R-win also needs
+CAM++: the agent loop uses it to restore the M3b speaker memory, and R_linked is still logged.
+The vLLM plugin must be installed (`pip install --no-deps -e plugins/vibevoice_asr`).
+
+```bash
+export MOSS_RL_MODEL=/root/data/bmc/models/moss-10304d92
+export MOSS_RL_DATA=/root/data/lrl/traj/p3v3_train.jsonl
+export MOSS_RL_CAMPPLUS=/root/data/bmc/models/campplus-zh-en/campplus_cn_en_common.pt
+export PYTHONPATH=/root/data/bmc/MOSS-Transcribe-Diarize
+python plugins/phimm/submit.py --submission-id p3v3-rwin-UNIQUE \
+  --config-path config/v2611_dev/moss --config-name linked_rl_win \
+  trainer.default_local_dir=/root/data/lrl/ckpt/p3v3-rwin-UNIQUE
+```
+
+The recipe defaults to `trainer.nnodes=2` (2x8 H100). FSDP wraps only `Qwen3DecoderLayer` (separate
+`WhisperEncoderLayer` units deadlock NCCL on verl's text-only batch-padding samples), and actor, ref and
+rollout log-prob use one sequence per micro batch without dynamic batching (packed padding samples OOM in
+`entropy_from_logits`); `tests/test_moss_rl_recipe.py` checks both. Pod setup, training, checkpoint export
+and PX evaluation scripts: `experiments/diar_grpo_mwin/p3v3_*.sh`.
