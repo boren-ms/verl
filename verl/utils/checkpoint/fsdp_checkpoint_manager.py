@@ -15,6 +15,7 @@
 import json
 import logging
 import os
+import time
 import warnings
 from dataclasses import asdict, dataclass
 from typing import Optional
@@ -293,6 +294,17 @@ class FSDPCheckpointManager(BaseCheckpointManager):
         # record the previous global step
         self.previous_global_step = global_step
 
+        from verl.utils.sync_timing import SyncTimer
+
+        save_timer = SyncTimer("checkpoint_save")
+        mark = time.perf_counter()
+
+        def _lap(name):
+            nonlocal mark
+            now = time.perf_counter()
+            save_timer.add(name, now - mark)
+            mark = now
+
         # With node-local Azure-backed checkpoints, every rank tracks retention
         # so files on nonzero nodes are removed too. No previous upload is live
         # here: Azure publication is synchronous and ends with a rank barrier.
@@ -302,6 +314,7 @@ class FSDPCheckpointManager(BaseCheckpointManager):
 
         local_path = local_mkdir_safe(local_path)
         torch.distributed.barrier()
+        _lap("capacity_and_barrier")
 
         # check if the checkpoint_save_contents is valid
         if self.should_save_model:
@@ -350,11 +363,13 @@ class FSDPCheckpointManager(BaseCheckpointManager):
                         )
                     torch.save(model_state_dict, model_path)
                     log_with_rank(f"Saved model to {os.path.abspath(model_path)}", rank=self.rank, logger=logger)
+                    _lap("model_shard")
 
                 if self.should_save_optimizer:
                     optimizer_state_dict = self.optimizer.state_dict()
                     torch.save(optimizer_state_dict, optim_path)
                     log_with_rank(f"Saved optim to {os.path.abspath(optim_path)}", rank=self.rank, logger=logger)
+                    _lap("optim_shard")
 
                 if self.should_save_extra:
                     lr_scheduler_state_dict = self.lr_scheduler.state_dict() if self.lr_scheduler is not None else None
@@ -420,8 +435,10 @@ class FSDPCheckpointManager(BaseCheckpointManager):
                 json.dump(asdict(fsdp_config), f, indent=4)
             self._save_lora_train_meta(local_path, unwrap_model)
 
+        _lap("extra_and_rank0_meta")
         # wait for everyone to dump to local
         torch.distributed.barrier()
+        _lap("barrier_after_shards")
 
         if self.should_save_hf_model:
             # Only rank 0 will save hf model and,
@@ -475,6 +492,7 @@ class FSDPCheckpointManager(BaseCheckpointManager):
 
             # wait for rank0 to dump hf_model to local
             torch.distributed.barrier()
+            _lap("hf_model")
 
         if azure_checkpoint:
             from verl.utils.azure_io import upload_path
@@ -491,7 +509,11 @@ class FSDPCheckpointManager(BaseCheckpointManager):
                     metadata = os.path.join(local_path, filename)
                     if os.path.isfile(metadata):
                         upload_path(metadata, hdfs_path.rstrip("/") + "/" + filename)
+            _lap("upload_own")
             torch.distributed.barrier()
+            _lap("upload_barrier")
 
         if self.rank == 0 or azure_checkpoint:
             self.register_checkpoint(local_path, max_ckpt_to_keep)
+        _lap("register")
+        save_timer.emit(rank=self.rank, global_step=global_step)
