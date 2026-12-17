@@ -1,16 +1,15 @@
 """Qwen ASR rollout using main's agent/LLM-client and TransferQueue interfaces."""
 
 import asyncio
-import contextvars
 import copy
 import json
-import os
 import time
 from uuid import uuid4
 
 import ray
 import torch
 
+from recipe.phimm.agentic import gen_trace
 from recipe.phimm.agentic.context_prompt import (
     DEFAULT_CONTEXT_MODE,
     DEFAULT_MAX_BIAS_TERMS,
@@ -27,22 +26,6 @@ from recipe.phimm.utils.audio import load_audio
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutput, DictConfigWrap, register
 from verl.trainer.ppo.v1.agent_loop_tq import AgentLoopManagerTQ, AgentLoopWorkerTQBase
 from verl.utils.profiler import simple_timer
-
-_TRACE_KIND = contextvars.ContextVar("asr_trace_kind", default=None)
-_TRACE_PROMPT = contextvars.ContextVar("asr_trace_prompt", default=(None, None))
-
-
-def _trace_request(**record):
-    """Profiling only: append one JSON line per vLLM request when ASR_GEN_TRACE_DIR is set."""
-    directory = os.environ.get("ASR_GEN_TRACE_DIR")
-    if not directory:
-        return
-    for key, value in record.items():
-        if hasattr(value, "item"):
-            record[key] = value.item()
-    os.makedirs(directory, exist_ok=True)
-    with open(os.path.join(directory, f"gen-{os.uname().nodename}-{os.getpid()}.jsonl"), "a") as handle:
-        handle.write(json.dumps(record, default=str) + "\n")
 
 
 @register("asr")
@@ -79,7 +62,7 @@ class ASRAgentLoop(AgentLoopBase):
         inference_prompt_ids = self.tokenizer.encode(text, add_special_tokens=False)
         params = sampling_params_for_row(self.rollout_config, sampling_params, validate=validate)
         metrics = {}
-        kind = _TRACE_KIND.get() or ("val" if validate else "sampled")
+        kind = gen_trace.KIND.get() or ("val" if validate else "sampled")
         started = time.time()
         with simple_timer("generate_sequences", metrics):
             output = await self.server_manager.generate(
@@ -88,13 +71,13 @@ class ASRAgentLoop(AgentLoopBase):
                 sampling_params=params,
                 audio_data=[audio],
             )
-        _trace_request(
+        gen_trace.record(
             kind=kind,
             start=started,
             end=time.time(),
-            uid=_TRACE_PROMPT.get()[0],
+            uid=gen_trace.PROMPT.get()[0],
             source=row.get("data_source"),
-            step=_TRACE_PROMPT.get()[1],
+            step=gen_trace.PROMPT.get()[1],
             prompt_tokens=len(inference_prompt_ids),
             response_tokens=len(output.token_ids or []),
             has_context=bool(previous_context),
@@ -124,7 +107,7 @@ class ASRAgentLoop(AgentLoopBase):
         training = not validate if training_context is None else training_context
         config = context_options(getattr(self.config, "asr", {}))
         source = context_source(config, training=training, global_steps=global_steps)
-        _TRACE_KIND.set("sampled" if not validate else ("greedy" if training else "val"))
+        gen_trace.KIND.set("sampled" if not validate else ("greedy" if training else "val"))
 
         if source == "generated":
             chain_size = config.get("chain_size", -1)
@@ -358,7 +341,7 @@ class ASRWorker(AgentLoopWorkerTQBase):
         return bool((getattr(self.config, "asr", None) or {}).get("concurrent_greedy_baseline", False))
 
     async def _run_prompt(self, prompt, sampling_params, trajectory, trace=False):
-        _TRACE_PROMPT.set((prompt.get("uid"), prompt.get("global_steps")))
+        gen_trace.PROMPT.set((prompt.get("uid"), prompt.get("global_steps")))
         if trajectory["validate"] or self.config.algorithm.adv_estimator != "remax":
             return await super()._run_prompt(prompt, sampling_params, trajectory, trace)
         if self._concurrent_greedy() and not trace:
