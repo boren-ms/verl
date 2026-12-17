@@ -1,3 +1,17 @@
+# Copyright 2026 Individual Contributor: Bo Ren
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Prepare internal DAIS-2 mixed mono manifests using the pinned official policies."""
 
 import argparse
@@ -7,6 +21,8 @@ import json
 from collections import Counter, defaultdict
 from dataclasses import asdict
 from pathlib import Path
+
+from scripts.dais2.score_rttm import toolkit_provenance
 
 LANGUAGES = "ar bn de en es fr hi id it ja ko mr pt ru ta te th tl tr vi zh".split()
 
@@ -78,6 +94,7 @@ def prepare(source, destination, blob_prefix):
     from dai_asr_i18n.datasets.validation import load_selection
     from dai_asr_i18n.evaluation.connector import reference_from_clip
 
+    provenance = toolkit_provenance()
     selection = load_selection(source)
     if {clip.language for clip in selection.clips} != set(LANGUAGES):
         raise ValueError("selection must contain exactly the 21 public languages")
@@ -207,6 +224,7 @@ def prepare(source, destination, blob_prefix):
         writer.writerows(statistics)
     (destination / "audio.sha256").write_text("".join(audio_hashes), encoding="utf-8")
     receipt = {
+        "toolkit_provenance": provenance,
         "dataset_revision": selection.resolved_revision,
         "source_selection_sha256": selection.selection_sha256,
         "recordings": len(selection.clips),

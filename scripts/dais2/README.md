@@ -6,6 +6,8 @@
 
 官方工具包使用 `withdavid-ai/dai-asr-i18n` commit `8b142ae2115a8f70785efc42d492034170a578f5`（2.2.0），需要 `.[audio,speaker]`。`meeteval==0.4.3` 仅用于口径对照。应保存实际 checkout commit、`uv.lock`、下载 receipt 与文件 SHA256，不能只凭包版本证明来源。
 
+转换 receipt 与评分输出包含实际安装 provenance：优先读取 `direct_url.json` 的 VCS commit，本地 editable 安装读取 checkout HEAD 并拒绝 tracked 修改；发现 commit 不匹配立即失败。普通 wheel 无法独立证明源 commit 时明确标记 `unverified`，不会把期望 SHA 冒充实际 SHA；这种离线安装须另保存 wheel 构建源 checkout 与传输校验记录。
+
 ## 排行榜
 
 先保存页面 HTML，再提取 `publicData`，不使用 `initialData`：
@@ -46,6 +48,8 @@ python -m scripts.dais2.validate_synthetic --output synthetic-validation
 假设 sidecar 每条必须含 `id`、`status: "ok"`。文本优先提供 `text_segments: [{"speaker": "1", "text": "..."}]`，以保留官方逐段 model cleaner 的边界；也接受 `text_by_speaker`，此时每个说话人的整段文字作为单个 segment 清理，无法恢复原始分段边界。RTTM 无法表达文本，因此不能只凭 RTTM 得到 cpWER；也不能把失败、缺失请求偷偷当作成功静音。成功空输出必须显式声明 `status: "ok"`。参考与假设 JSONL 必须 ID 集合完全一致。
 
 DER 调用官方 `score_sample`（collar 0 与 0.25 s，均含重叠），文本调用其公开 `score_speakers`，不伪造词时间。zh/ja/ko/th 使用 cpCER，vi 使用 cpSER，其他语言 cpWER；参考不足两个非空说话人时保留官方不可用语义。输出率值为 fraction，DER 分子分母为毫秒说话人时长；跨语言先累加分子分母，不取语言宏平均，也不混合不同文本单位。SCA 的 1 表示 100%。
+
+如果参考 JSONL 包含 `forced_segments`，会按 speaker/start/end 与 RTTM 检查一致性（时间容差 1e-8 s），不允许两套互相矛盾的参考悄悄进入打分。
 
 合成参考两人各 2 s、重叠 1 s；扰动假设分别缩短 0.2 s。官方和 `md_eval_22(regions="all")` 的 c0 DER 都是 10%，c25 都是 0%。`regions="nooverlap"` 排除了错误所在的重叠区，c0 变为 0%；它不是官方口径。已有 `_protocol` 默认 c25/nooverlap 不能直接与官方 c0/all 比较。
 

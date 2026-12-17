@@ -1,13 +1,88 @@
+# Copyright 2026 Individual Contributor: Bo Ren
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Score explicit successful RTTM hypotheses with the official DAIS-2 CPU scorer."""
 
 import argparse
 import importlib.metadata
 import json
 import math
+import subprocess
 from collections import defaultdict
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 TOOLKIT_COMMIT = "8b142ae2115a8f70785efc42d492034170a578f5"
+
+
+def toolkit_provenance():
+    """Record observed installation provenance without claiming an unverified SHA."""
+    distribution = importlib.metadata.distribution("dai-asr-i18n")
+    direct_url = json.loads(distribution.read_text("direct_url.json") or "{}")
+    actual = direct_url.get("vcs_info", {}).get("commit_id")
+    source = "vcs" if actual else "installed_archive"
+    dirty = None
+    location = urlparse(direct_url.get("url", ""))
+    if not actual and direct_url.get("dir_info") is not None and location.scheme == "file":
+        checkout = Path(unquote(location.path))
+        try:
+            actual = subprocess.check_output(
+                ["git", "-C", str(checkout), "rev-parse", "HEAD"], text=True, timeout=10
+            ).strip()
+            dirty = bool(
+                subprocess.check_output(
+                    ["git", "-C", str(checkout), "status", "--porcelain", "--untracked-files=no"],
+                    text=True,
+                    timeout=10,
+                ).strip()
+            )
+            source = "local_checkout"
+        except (OSError, subprocess.SubprocessError):
+            actual = None
+    if actual and actual != TOOLKIT_COMMIT:
+        raise ValueError(f"toolkit commit mismatch: expected {TOOLKIT_COMMIT}, observed {actual}")
+    if dirty:
+        raise ValueError("toolkit checkout has modified tracked files")
+    return {
+        "version": distribution.version,
+        "expected_commit": TOOLKIT_COMMIT,
+        "actual_commit": actual,
+        "commit_verification": "verified" if actual else "unverified",
+        "installation_kind": source,
+        "tracked_checkout_dirty": dirty,
+    }
+
+
+def validate_forced_segments(metadata, reference_segments):
+    """Reject disagreement between duplicated JSONL and RTTM reference activity."""
+    if "forced_segments" not in metadata:
+        return
+    from dai_asr_i18n.scoring.diarization import DiarizationSegment
+
+    expected = sorted(
+        (segment.speaker, segment.start_s, segment.end_s)
+        for item in metadata["forced_segments"]
+        for segment in [DiarizationSegment(item["speaker"], item["start_s"], item["end_s"])]
+    )
+    observed = sorted((segment.speaker, segment.start_s, segment.end_s) for segment in reference_segments)
+    if len(expected) != len(observed) or any(
+        wanted[0] != found[0]
+        or not math.isclose(wanted[1], found[1], abs_tol=1e-8, rel_tol=0)
+        or not math.isclose(wanted[2], found[2], abs_tol=1e-8, rel_tol=0)
+        for wanted, found in zip(expected, observed, strict=False)
+    ):
+        raise ValueError("forced_segments and reference RTTM disagree")
 
 
 def read_records(source):
@@ -107,6 +182,7 @@ def score_record(metadata, reference_segments, hypothesis_segments, hypothesis_r
         raise ValueError("language is required")
     if hypothesis_record.get("status") != "ok":
         raise ValueError("hypothesis must explicitly declare status=ok, including empty output")
+    validate_forced_segments(metadata, reference_segments)
     reference_text = speaker_texts(metadata)
     hypothesis_text = hypothesis_texts(hypothesis_record, language)
     reference = BenchmarkReference(
@@ -172,6 +248,7 @@ def aggregate(rows):
 
 def score_files(reference_jsonl, reference_rttm, hypothesis_jsonl, hypothesis_rttm):
     """Require exact ID coverage so failed and missing requests cannot score as silence."""
+    provenance = toolkit_provenance()
     references = read_records(reference_jsonl)
     hypotheses = read_records(hypothesis_jsonl)
     if references.keys() != hypotheses.keys():
@@ -192,6 +269,7 @@ def score_files(reference_jsonl, reference_rttm, hypothesis_jsonl, hypothesis_rt
     return {
         "toolkit_version": importlib.metadata.version("dai-asr-i18n"),
         "expected_toolkit_commit": TOOLKIT_COMMIT,
+        "toolkit_provenance": provenance,
         "protocol": {
             "der_overlap": "include",
             "collars_s": [0.0, 0.25],

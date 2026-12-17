@@ -6,6 +6,7 @@ on:
     paths:
       - scripts/dais2/**
       - tests/special_standalone/test_dais2_on_cpu.py
+      - tests/special_sanity/check_license.py
       - .github/workflows/dais2_cpu_tests.yml
   workflow_dispatch:
 

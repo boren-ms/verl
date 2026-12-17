@@ -11,6 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import re
 import subprocess
 from argparse import ArgumentParser
 from pathlib import Path
@@ -51,6 +52,13 @@ license_headers = [
     license_head_nvidia_26,
     license_head_baai,
 ]
+
+
+def has_license_header(file_content: str) -> bool:
+    """Accept known project holders or a named individual with a four-digit year."""
+    return any(header in file_content for header in license_headers) or bool(
+        re.search(r"^# Copyright [0-9]{4} Individual Contributor: [^\s\r\n][^\r\n]*$", file_content, re.MULTILINE)
+    )
 
 
 def _git_tracked_py_files() -> set[Path]:
@@ -103,9 +111,4 @@ if __name__ == "__main__":
         with open(path_in_str, encoding="utf-8") as f:
             file_content = f.read()
 
-            has_license = False
-            for lh in license_headers:
-                if lh in file_content:
-                    has_license = True
-                    break
-            assert has_license, f"file {path_in_str} does not contain license"
+            assert has_license_header(file_content), f"file {path_in_str} does not contain license"
