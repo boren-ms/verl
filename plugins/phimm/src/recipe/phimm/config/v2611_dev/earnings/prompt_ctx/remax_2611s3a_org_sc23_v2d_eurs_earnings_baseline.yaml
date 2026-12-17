@@ -1,0 +1,36 @@
+# @package _global_
+# Earnings-only baseline for small shared-layer loop-transformer comparisons.
+# Select entry zero: the inherited org/sc23 groups also contain Fisher.
+defaults:
+  - remax_2611s3a_org_sc23_v2d_eurs@_global_
+  - /data/val_data/openasr/earnings22_long_verb_langhint_zip@_earnings22_baseline_val
+  - _self_
+
+data:
+  train_data:
+    - ${_eur_full_org_train.0}
+    - ${_eur_full_sc23_train.0}
+    - ${_eur_full_quartr_org_train}
+    - ${_eur_full_quartr_sc23_train}
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: earnings_org, sample: 24868, shuffle: true}
+        - {name: earnings_sc23, sample: 22481, shuffle: true}
+        - {name: quartr_b2_1st74_org, sample: 9435, shuffle: true}
+        - {name: quartr_b2_1st74_sc23, sample: 9219, shuffle: true}
+  val_data:
+    - ${_earnings22_baseline_val}
+
+asr:
+  expected_training_rows: 66003
+  expected_training_steps: 515
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v2d_eurs_earnings_baseline_20261217
+  # floor(66,003 / 128) = 515 full batches, with 83 rows dropped.
+  total_epochs: 1
+  total_training_steps: 515
+  test_freq: 100
+  val_before_train: true
+  nnodes: 1
