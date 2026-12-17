@@ -838,7 +838,18 @@ def test_openml_lb_section_layout_averages_and_extension(report, tmp_path, monke
     labels = [sheet.cell(r, 1).value for r in range(report.OPENML_LB_START, report.LAST_ROW + 1)]
     assert labels[:3] == ["de_fleurs (LB)", "de_mcv (LB)", "de avg (LB)"]
     assert [lang for lang, _ in report.OPENML_LB_GROUPS] == [
-        "de", "es", "fr", "hi", "hy", "it", "nl", "pt", "ur", "vi", "zh"]
+        "de",
+        "es",
+        "fr",
+        "hi",
+        "hy",
+        "it",
+        "nl",
+        "pt",
+        "ur",
+        "vi",
+        "zh",
+    ]
     assert {"hi avg (LB)", "hy avg (LB)", "ur avg (LB)", "vi avg (LB)", "zh avg (LB)"} <= set(labels)
     assert labels[-2:] == ["avg (LB)", "languages (LB)"]
     assert sheet.cell(report.OPENML_LB_COVERAGE, 3).value == "11/11"
@@ -861,8 +872,11 @@ def test_openml_lb_section_layout_averages_and_extension(report, tmp_path, monke
     assert head.cell(rows["ML-LB avg"], 3).value == pytest.approx(sheet.cell(report.OPENML_LB_AVG, 3).value)
     assert head.cell(rows["ML-LB avg"], 4).value == pytest.approx(0.5)  # WERR vs 2x baseline
     assert head.cell(rows["OpenML avg (legacy)"], 3).value == pytest.approx(0.5)
-    old_means = [sum(candidate[ds] for ds in datasets) / len(datasets)
-                 for lang, datasets in report.OPENML_LB_GROUPS if lang not in {"zh", "hi", "ur"}]
+    old_means = [
+        sum(candidate[ds] for ds in datasets) / len(datasets)
+        for lang, datasets in report.OPENML_LB_GROUPS
+        if lang not in {"zh", "hi", "ur"}
+    ]
     assert head.cell(rows["ML-LB avg (old, 8 langs)"], 3).value == pytest.approx(sum(old_means) / 8)
     assert "cand 11/11" in head.cell(rows["ML-LB avg"], 5).value
     workbook.close()
@@ -930,42 +944,69 @@ def test_openml_lb_partial_coverage_averages_available_languages(report, tmp_pat
     workbook.close()
 
 
-def test_extend_reads_former_eight_language_lb_layout(report, tmp_path):
-    lb = {report.LB_PREFIX + ds: 0.01 * (k + 1) for k, (_, datasets) in enumerate(report.OPENML_LB_GROUPS)
-          for ds in datasets}
+# Column A of the OpenML-LB section (rows 54-87) as written before the 11-language ML-LB,
+# fixed here independently of the module's layout constants.
+FORMER_LB_LABELS = [
+    "de_fleurs (LB)", "de_mcv (LB)", "de avg (LB)",
+    "es_fleurs (LB)", "es_mcv (LB)", "es_mls (LB)", "es avg (LB)",
+    "fr_fleurs (LB)", "fr_mcv (LB)", "fr_mls (LB)", "fr avg (LB)",
+    "hy_fleurs (LB)", "hy_mcv (LB)", "hy avg (LB)",
+    "it_fleurs (LB)", "it_mcv (LB)", "it_mls (LB)", "it avg (LB)",
+    "nl_fleurs (LB)", "nl_mcv (LB)", "nl_mls (LB)", "nl avg (LB)",
+    "pt_fleurs (LB)", "pt_mls (LB)", "pt avg (LB)",
+    "vi_fleurs (LB)", "vi_mcv (LB)", "vi avg (LB)",
+    "avg (LB)",
+    "zh_fleurs (LB)", "zh_aishell1 (LB)", "zh avg (LB)",
+    "monsoon_hi_in (LB)",
+    "ur_fleurs (LB)",
+]  # fmt: skip
+
+
+def test_extend_xlsx_reads_former_eight_language_lb_layout(report, tmp_path, monkeypatch):
+    datasets = [label[: -len(" (LB)")] for label in FORMER_LB_LABELS if "avg" not in label]
+    assert len(datasets) == 24
+    old = {report.LB_PREFIX + ds: 0.01 + 0.001 * k for k, ds in enumerate(datasets)}
+    seed = {"ami_clean": 0.1, "de_fleurs": 0.03, **{key: 2 * value for key, value in old.items()}}
+    first = {"ami_clean": 0.08, "de_fleurs": 0.02, **old}
     prior = tmp_path / "prior.xlsx"
-    report.build_workbook([("seed", {"ami_clean": 0.1, **lb}), ("first", lb)], prior)
-    # Rewrite the OpenML-LB section in the former layout: 8 languages, avg (LB), then zh/hi/ur.
+    report.build_workbook(
+        [("seed", seed), ("first", first)],
+        prior,
+        model_info={"first": {"node": "n1"}},
+        dataset_results={"first": {"hy_fleurs": "/r/hy.jsonl"}},
+    )
+    # Replace the OpenML-LB section with the historical layout and values.
     workbook = load_workbook(prior)
     sheet = workbook["openasr"]
-    sheet.delete_rows(report.OPENML_LB_START, report.LAST_ROW - report.OPENML_LB_START + 1)
-    r = report.OPENML_LB_START
-
-    def put(label, key=None):
-        nonlocal r
+    sheet.delete_rows(54, sheet.max_row - 53)
+    assert sheet.cell(53, 1).value == "OpenML-LB"
+    for r, label in enumerate(FORMER_LB_LABELS, start=54):
         sheet.cell(r, 1, label)
-        if key is not None:
-            sheet.cell(r, 2, lb[key])
-            sheet.cell(r, 3, lb[key])
-        r += 1
-
-    for lang, datasets in report.OPENML_LB_V1_GROUPS:
-        for ds in datasets:
-            put(f"{ds} (LB)", report.LB_PREFIX + ds)
-        put(f"{lang} avg (LB)")
-    put("avg (LB)")
-    for lang, datasets in report.OPENML_LB_V1_SEPARATE:
-        for ds in datasets:
-            put(f"{ds} (LB)", report.LB_PREFIX + ds)
-        if len(datasets) > 1:
-            put(f"{lang} avg (LB)")
+        key = report.LB_PREFIX + label[: -len(" (LB)")]
+        if key in old:
+            sheet.cell(r, 2, seed[key])
+            sheet.cell(r, 3, first[key])
     workbook.save(prior)
     workbook.close()
-    columns = report.read_existing_xlsx(prior)
-    assert {k: v for k, v in columns[1][1].items() if k.startswith(report.LB_PREFIX)} == pytest.approx(lb)
-    # Rebuilding writes the current 11-language layout.
-    output = tmp_path / "rebuilt.xlsx"
-    report.build_workbook(columns, output)
+
+    candidate = tmp_path / "candidate.json"
+    candidate.write_text(json.dumps({f"lb:{ds}": 0.01 for ds in datasets if ds != "ur_fleurs"}))
+    output = tmp_path / "extended.xlsx"
+    monkeypatch.setattr(sys, "argv", [
+        str(SCRIPT), "second", "--metrics", str(candidate),
+        "--extend-xlsx", str(prior), "--out", str(output),
+    ])  # fmt: skip
+    assert report.main() == 0
+    columns = report.read_existing_xlsx(output)
+    assert [label for label, _ in columns] == ["seed", "first", "second"]
+    assert columns[0][1] == pytest.approx(seed)
+    assert columns[1][1] == pytest.approx(first)
+    info, results = report.read_existing_metadata(output)
+    assert info["first"] == {"node": "n1"}
+    assert results["first"] == {"hy_fleurs": "/r/hy.jsonl"}
     workbook = load_workbook(output)
-    assert workbook["openasr"].cell(report.OPENML_LB_COVERAGE, 3).value == "11/11"
+    sheet = workbook["openasr"]
+    assert sheet.cell(report.OPENML_LB_AVG, 1).value == "avg (LB)"
+    assert [sheet.cell(report.OPENML_LB_COVERAGE, c).value for c in (2, 3, 4)] == ["11/11", "11/11", "10/11"]
+    assert sheet.cell(report.OPENML_LB_AVG, 4).value == pytest.approx(0.01)
     workbook.close()
