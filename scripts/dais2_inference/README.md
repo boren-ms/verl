@@ -1,6 +1,6 @@
 # DAIS-2 推理与打分准备
 
-更新时间：2026-12-16 23:15 PST（America/Los_Angeles）。本目录只包含代码，不包含 gated 音频、参考转录、真实会话 ID 或凭据。
+更新时间：2026-12-17 07:25 PST（America/Los_Angeles）。本目录只包含代码，不包含 gated 音频、参考转录、真实会话 ID 或凭据。
 
 ## 固定版本与资源门禁
 
@@ -45,6 +45,8 @@ python -m scripts.dais2_inference.summarize --runs /internal/eight-runs.json --m
 ```
 
 `eight-runs.json` 为八项列表，每项提供 `system`（M0/PX/R-win/B0）、`repeat`（1/2）、`scoring_root`。必须八组齐全。输出采用 long CSV，所有比例为 fraction（展示百分比时乘 100），MAE 是人数。每次结果和两次均值都保留，overall DER 累加说话人时长分子分母；不做语言宏平均。官方 cpWER/cpCER/cpSER 分开聚合，不能混用单位。DER 按 low/medium/high 另列。
+
+两次结果要求参考条数完全一致；参考时长比较只容忍浮点累加尾差（`rel_tol=1e-12`、`abs_tol=1e-9`），仍拒绝实质时长或条数变化。该容差只作用于汇总 gate，不改变已保存的推理结果、评分结果或分子分母。
 
 收益固定为 `1 − B/A`；MOSS 各组 A=B0，R-win 另外 A=PX。同语言、同口径、同 variant、同重复或同均值配对；A=0 或缺失时留空。SCA 本身不是错误率，不对 SCA 直接计算该收益。
 

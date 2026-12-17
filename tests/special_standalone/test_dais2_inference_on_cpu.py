@@ -235,6 +235,28 @@ def test_mean_rejects_missing_repeat_or_unequal_coverage():
         add_means_ranks_gains(rows)
 
 
+def test_mean_accepts_float_roundoff_in_reference_duration():
+    rows = summary_fixture()
+    rows[0]["denominator"] = 3973154.1029999987
+    rows[2]["denominator"] = 3973154.102999999
+    result = add_means_ranks_gains(rows)
+    assert len([row for row in result if row["repeat"] == "mean"]) == 8
+
+
+def test_mean_rejects_different_recording_count():
+    rows = summary_fixture()
+    rows[0]["recordings"] = 2
+    with pytest.raises(ValueError, match="coverage differs"):
+        add_means_ranks_gains(rows)
+
+
+def test_mean_rejects_materially_different_reference_duration():
+    rows = summary_fixture()
+    rows[0]["denominator"] += 0.0001
+    with pytest.raises(ValueError, match="coverage differs"):
+        add_means_ranks_gains(rows)
+
+
 def test_official_multilingual_weighting_and_cp_unit_separation(tmp_path):
     metadata = {}
     for index, language in enumerate(LANGUAGES, 1):

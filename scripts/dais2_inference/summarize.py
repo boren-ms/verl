@@ -194,7 +194,9 @@ def add_means_ranks_gains(rows, require_complete=True):
             continue
         if any(row["value"] is None for row in members):
             continue
-        if len({(row["denominator"], row["recordings"]) for row in members}) != 1:
+        if len({row["recordings"] for row in members}) != 1 or not math.isclose(
+            members[0]["denominator"], members[1]["denominator"], rel_tol=1e-12, abs_tol=1e-9
+        ):
             raise ValueError("repeat reference coverage differs")
         averages.append(
             {
