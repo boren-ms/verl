@@ -21,6 +21,7 @@ import json
 from collections import Counter, defaultdict
 from dataclasses import asdict
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from scripts.dais2.score_rttm import toolkit_provenance
 
@@ -90,10 +91,24 @@ def validate_clip(clip):
 
 def prepare(source, destination, blob_prefix):
     """Mix sequentially on CPU and write both portable and node-local manifests."""
-    from dai_asr_i18n.audio.mixing import build_mono_mix
-    from dai_asr_i18n.datasets.validation import load_selection
+    from dai_asr_i18n.audio.mixing import build_mono_mix, mono_mix_manifest
+    from dai_asr_i18n.datasets.validation import load_selection, verify_clip_assets
     from dai_asr_i18n.evaluation.connector import reference_from_clip
 
+    prefix = urlsplit(blob_prefix)
+    if (
+        prefix.scheme != "az"
+        or not prefix.netloc
+        or not prefix.path.strip("/")
+        or prefix.username is not None
+        or prefix.password is not None
+        or "?" in blob_prefix
+        or "#" in blob_prefix
+        or "%" in blob_prefix
+        or "\\" in blob_prefix
+        or any(character.isspace() for character in blob_prefix)
+    ):
+        raise ValueError("blob prefix must be a credential-free az://account/container/path")
     provenance = toolkit_provenance()
     selection = load_selection(source)
     if {clip.language for clip in selection.clips} != set(LANGUAGES):
@@ -102,6 +117,7 @@ def prepare(source, destination, blob_prefix):
         raise ValueError("destination must be empty to avoid mixing revisions")
     for clip in selection.clips:
         validate_clip(clip)
+    files_checked, total_bytes = verify_clip_assets(source, selection.clips)
     grouped = defaultdict(list)
     audio_root = destination / "audio"
     audio_root.mkdir(parents=True, exist_ok=True)
@@ -227,6 +243,8 @@ def prepare(source, destination, blob_prefix):
         "toolkit_provenance": provenance,
         "dataset_revision": selection.resolved_revision,
         "source_selection_sha256": selection.selection_sha256,
+        "source_audio_verification": {"files_checked": files_checked, "total_bytes": total_bytes},
+        "mono_mix_manifest": mono_mix_manifest(),
         "recordings": len(selection.clips),
         "languages": LANGUAGES,
         "audio_manifest_sha256": hashlib.sha256("".join(audio_hashes).encode()).hexdigest(),

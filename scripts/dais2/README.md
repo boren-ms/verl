@@ -36,7 +36,7 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 nice -n 19 ionice -c 3 python -m script
 - `speaker_words.seglst.json` 与 `speaker_words.jsonl`：词级起止时间、说话人和文本，供 `_protocol`/MeetEval 使用；与 transcript 文本来源分开保留。
 - `statistics.csv`、`audio.sha256`、`prepare-receipt.json`：各语言统计与转换 provenance。
 
-转换先验证恰好 21 种语言、仅 public、v1/v2 和重叠标签一致，再串行混音。输出目录必须为空，避免混合 revision；异常不丢弃样本，失败后应保留日志并使用新的输出目录重跑。
+转换先验证恰好 21 种语言、仅 public、v1/v2 和重叠标签一致，再调用官方 `verify_clip_assets` 校验所有源音频的 SHA256、时长、格式与路径边界，全部通过才创建输出目录并串行混音。receipt 记录源校验的文件数、字节数，以及官方 `mono_mix_manifest()` 返回的 numpy、soundfile、librosa、soxr 和 libsndfile 版本；实际环境快照应与 receipt 一起保存。`--blob-prefix` 只接受无凭据的内部 `az://` 路径，拒绝 query、fragment、userinfo、百分号编码及空白，错误信息不回显输入。输出目录必须为空，避免混合 revision；异常不丢弃样本，失败后应保留日志并使用新的输出目录重跑。
 
 ## RTTM 离线打分
 
@@ -45,7 +45,7 @@ python -m scripts.dais2.score_rttm --reference-jsonl prepared/references/en/offi
 python -m scripts.dais2.validate_synthetic --output synthetic-validation
 ```
 
-假设 sidecar 每条必须含 `id`、`status: "ok"`。文本优先提供 `text_segments: [{"speaker": "1", "text": "..."}]`，以保留官方逐段 model cleaner 的边界；也接受 `text_by_speaker`，此时每个说话人的整段文字作为单个 segment 清理，无法恢复原始分段边界。RTTM 无法表达文本，因此不能只凭 RTTM 得到 cpWER；也不能把失败、缺失请求偷偷当作成功静音。成功空输出必须显式声明 `status: "ok"`。参考与假设 JSONL 必须 ID 集合完全一致。
+假设 sidecar 每条必须含 `id` 及明确的 `status: "ok"` 或 `status: "failed"`。成功请求的文本优先提供 `text_segments: [{"speaker": "1", "text": "..."}]`，以保留官方逐段 model cleaner 的边界；也接受 `text_by_speaker`，此时每个说话人的整段文字作为单个 segment 清理，无法恢复原始分段边界。RTTM 无法表达文本，因此不能只凭 RTTM 得到 cpWER。显式失败不能携带预测活动或文本，按官方空预测规则保留在分母：DER/JER 100%、SCA 0、MAE 等于参考人数，符合人数条件的 cp 文本错误率 100%；返回结果保留失败状态。成功空输出必须显式声明 `status: "ok"`。参考与假设 JSONL 必须 ID 集合完全一致，缺失请求仍拒绝，不能静默补成成功或失败。
 
 DER 调用官方 `score_sample`（collar 0 与 0.25 s，均含重叠），文本调用其公开 `score_speakers`，不伪造词时间。zh/ja/ko/th 使用 cpCER，vi 使用 cpSER，其他语言 cpWER；参考不足两个非空说话人时保留官方不可用语义。输出率值为 fraction，DER 分子分母为毫秒说话人时长；跨语言先累加分子分母，不取语言宏平均，也不混合不同文本单位。SCA 的 1 表示 100%。
 

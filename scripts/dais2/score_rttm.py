@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Score explicit successful RTTM hypotheses with the official DAIS-2 CPU scorer."""
+"""Score explicit successful or failed requests with the official DAIS-2 CPU scorer."""
 
 import argparse
 import importlib.metadata
@@ -180,11 +180,16 @@ def score_record(metadata, reference_segments, hypothesis_segments, hypothesis_r
     language = metadata.get("language")
     if not isinstance(language, str) or not language.strip():
         raise ValueError("language is required")
-    if hypothesis_record.get("status") != "ok":
-        raise ValueError("hypothesis must explicitly declare status=ok, including empty output")
+    status = hypothesis_record.get("status")
+    if status not in {"ok", "failed"}:
+        raise ValueError("hypothesis must explicitly declare status=ok or status=failed")
+    if status == "failed" and (
+        hypothesis_segments or hypothesis_record.get("text_segments") or hypothesis_record.get("text_by_speaker")
+    ):
+        raise ValueError("failed requests must not carry hypothesis activity or text")
     validate_forced_segments(metadata, reference_segments)
     reference_text = speaker_texts(metadata)
-    hypothesis_text = hypothesis_texts(hypothesis_record, language)
+    hypothesis_text = {} if status == "failed" else hypothesis_texts(hypothesis_record, language)
     reference = BenchmarkReference(
         language=language,
         text_by_speaker=reference_text or {},
@@ -226,6 +231,7 @@ def score_record(metadata, reference_segments, hypothesis_segments, hypothesis_r
         score = score_speakers(reference_text, hypothesis_text, language=language, metric=unit)
         result["metrics"]["cp" + unit] = score.to_dict()
     result["id"] = metadata["id"]
+    result["status"] = status
     return result
 
 
@@ -247,7 +253,7 @@ def aggregate(rows):
 
 
 def score_files(reference_jsonl, reference_rttm, hypothesis_jsonl, hypothesis_rttm):
-    """Require exact ID coverage so failed and missing requests cannot score as silence."""
+    """Require exact ID coverage and score declared failures as official empty predictions."""
     provenance = toolkit_provenance()
     references = read_records(reference_jsonl)
     hypotheses = read_records(hypothesis_jsonl)

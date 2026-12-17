@@ -179,7 +179,9 @@ def test_reference_sidecar_preserves_count_timeline():
     assert rttm_rows("clip", forced)[0].split()[7] == "alice"
 
 
-def test_prepare_synthetic_all_languages(tmp_path, monkeypatch):
+@pytest.mark.parametrize("source_change", [None, "checksum", "duration"])
+def test_prepare_synthetic_all_languages(tmp_path, monkeypatch, source_change):
+    import hashlib
     from types import SimpleNamespace
 
     import numpy as np
@@ -198,6 +200,11 @@ def test_prepare_synthetic_all_languages(tmp_path, monkeypatch):
     source.mkdir()
     for channel in ("ch1", "ch2"):
         sf.write(source / f"{channel}.wav", np.zeros(32000), 16000, subtype="PCM_16")
+    if source_change == "duration":
+        sf.write(source / "ch1.wav", np.zeros(16000), 16000, subtype="PCM_16")
+    digests = {
+        channel: hashlib.sha256((source / f"{channel}.wav").read_bytes()).hexdigest() for channel in ("ch1", "ch2")
+    }
     clips = []
     for language in LANGUAGES:
         clips.append(
@@ -205,7 +212,7 @@ def test_prepare_synthetic_all_languages(tmp_path, monkeypatch):
                 clip_id=f"synthetic-{language}",
                 language=language,
                 duration_s=2,
-                audio={channel: AudioAsset(f"{channel}.wav", "a" * 64, 2) for channel in ("ch1", "ch2")},
+                audio={channel: AudioAsset(f"{channel}.wav", digests[channel], 2) for channel in ("ch1", "ch2")},
                 references={},
                 word_alignments={
                     channel: (
@@ -231,7 +238,17 @@ def test_prepare_synthetic_all_languages(tmp_path, monkeypatch):
         lambda root: SimpleNamespace(clips=clips, resolved_revision="b" * 40, selection_sha256="c" * 64),
     )
     output = tmp_path / "prepared"
+    if source_change == "checksum":
+        sf.write(source / "ch1.wav", np.ones(32000) * 0.1, 16000, subtype="PCM_16")
+    if source_change is not None:
+        with pytest.raises(ValueError, match=f"{source_change} mismatch"):
+            prepare(source, output, "az://internal/container/prepared")
+        assert not output.exists()
+        return
     prepare(source, output, "az://internal/container/prepared")
+    receipt = json.loads((output / "prepare-receipt.json").read_text())
+    assert receipt["source_audio_verification"]["files_checked"] == 42
+    assert receipt["mono_mix_manifest"]["policy"] == "mono-mix-v1"
     manifest = json.loads((output / "manifests/public-en.jsonl").read_text())
     assert manifest["audio_path"] == "az://internal/container/prepared/audio/synthetic-en.wav"
     assert manifest["n_speakers"] == 2
@@ -322,12 +339,60 @@ def test_rttm_requires_explicit_empty_success(tmp_path):
     from dai_asr_i18n.scoring.diarization import DiarizationSegment
 
     reference = [DiarizationSegment("alice", 0, 1)]
-    with pytest.raises(ValueError, match="status=ok"):
-        score_record(metadata, reference, [], {"id": "clip", "status": "failed"})
+    with pytest.raises(ValueError, match="status=ok or status=failed"):
+        score_record(metadata, reference, [], {"id": "clip"})
     result = score_record(metadata, reference, [], {"id": "clip", "status": "ok"})
     assert result["metrics"]["der_forced"]["value"] == 1
     assert "cp_text" in result["unavailable"]
     assert "cpwer" not in result["metrics"]
+
+
+@pytest.mark.parametrize("language,metric", [("en", "cpwer"), ("zh", "cpcer"), ("vi", "cpser")])
+def test_mixed_success_failure_matches_official(language, metric):
+    from dai_asr_i18n.evaluation.references import BenchmarkReference
+    from dai_asr_i18n.evaluation.scoring import score_sample
+    from dai_asr_i18n.scoring.diarization import DiarizationSegment
+
+    timeline = (DiarizationSegment("alice", 0, 1), DiarizationSegment("bob", 1, 2))
+    texts = {"alice": "hello world", "bob": "good morning"}
+    metadata = {"id": "clip", "language": language, "duration_s": 3, "text_by_speaker": texts}
+    reference = BenchmarkReference(language, texts, "", timeline, timeline, 3, 0)
+    official = score_sample(
+        reference, {"verbatim": {"segments": []}}, condition="mono", transcribes=True, diarizes=True
+    )
+    failed = score_record(metadata, timeline, [], {"status": "failed"})
+    success = score_record(metadata, timeline, timeline, {"status": "ok", "text_by_speaker": texts})
+    assert failed["status"] == "failed"
+    combined = aggregate([success, failed])
+    for name in ("der_forced", "der_forced_c25", "jer_forced", "sca", "spk_count_mae", metric):
+        for field in ("value", "numerator", "denominator"):
+            assert failed["metrics"][name][field] == pytest.approx(official["metrics"][name][field])
+        assert combined[name]["recordings"] == 2
+    assert combined["der_forced"]["value"] == 0.5
+    assert combined["sca"]["value"] == 0.5
+    assert combined[metric]["value"] == 0.5
+    with pytest.raises(ValueError, match="failed requests"):
+        score_record(metadata, timeline, timeline, {"status": "failed"})
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    [
+        "https://internal/container/path",
+        "az://user:synthetic@internal/container/path",
+        "az://internal/container/path?sig=SYNTHETIC",
+        "az://internal/container/path#fragment",
+        "az://internal/container/path?",
+        "az://internal/container/%3Fsig",
+        "az://internal",
+    ],
+)
+def test_prepare_rejects_credential_prefix_before_io(tmp_path, prefix):
+    from scripts.dais2.prepare_testsets import prepare
+
+    with pytest.raises(ValueError, match="credential-free"):
+        prepare(tmp_path / "missing", tmp_path / "output", prefix)
+    assert not (tmp_path / "output").exists()
 
 
 @pytest.mark.parametrize(
