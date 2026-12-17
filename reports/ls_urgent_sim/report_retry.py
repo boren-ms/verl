@@ -248,7 +248,7 @@ def main():
         + TRAIN_PREFIX
         + "/`。",
         "",
-        "本轮未提交任何训练，未操作其他pool。",
+        "本轮未提交任何训练，仅暂停本任务专用GPU pool；未更改其他pool配置或停止他人任务。",
     ]
     OUTPUT.write_text("\n".join(lines) + "\n")
     OUTPUT.with_suffix(".json").write_text(
