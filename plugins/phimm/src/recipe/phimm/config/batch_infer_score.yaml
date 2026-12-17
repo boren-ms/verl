@@ -11,6 +11,8 @@ batch:
   limit: -1
   shard_size: 256
   concurrency: 8
+  # Optional paired training-reward scoring; only supported for single-segment rows.
+  score_reference: false
 
 data:
   val_data: null

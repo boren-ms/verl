@@ -5,6 +5,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -207,6 +208,25 @@ class ServerAdapter:
         )
 
 
+def reference_response(raw, reference, language):
+    """Keep the greedy response's original leading language and style lines."""
+    match = re.match(
+        r"\A(?P<language>[ \t]*<src=(?P<src>[^>\r\n]+)><tgt=(?P<tgt>[^>\r\n]+)>[ \t]*\r?\n)?"
+        r"(?P<style>(?:[ \t]*<(?:VERBATIM|LEXICAL|READABLE|TXT)>[ \t]*\r?\n)*)",
+        raw,
+        re.IGNORECASE,
+    )
+    header = match[0]
+    issues = []
+    if not match["language"]:
+        issues.append("missing_language_header")
+    elif match["src"] != language or match["tgt"] != language:
+        issues.append("unexpected_language_header")
+    if match["style"] != "<VERBATIM>\n":
+        issues.append("nonstandard_verbatim_header")
+    return header + reference, header, issues
+
+
 async def generate_sample(config, row, replica, model, index):
     from recipe.phimm.agentic.agent_loop import ASRAgentLoop, DictConfigWrap
     from recipe.phimm.agentic.dataset import ASRDataset
@@ -217,6 +237,9 @@ async def generate_sample(config, row, replica, model, index):
     paths = row["audio_path"]
     try:
         segments = expand_segments(row)
+        score_reference = config.get("batch", {}).get("score_reference", False)
+        if score_reference and len(segments) != 1:
+            raise ValueError("Reference scoring requires a single-segment row")
         paths = [segment["audio_path"] for segment in segments]
         adapter = ServerAdapter(replica)
         agent = ASRAgentLoop(
@@ -243,7 +266,7 @@ async def generate_sample(config, row, replica, model, index):
             texts,
             extra_info={**(segments[0].get("extra_info") or {}), "n_segments": len(segments)},
         )
-        return dict(
+        result = dict(
             sample_id=index,
             source_id=(row.get("extra_info") or {}).get("id"),
             data_source=row["data_source"],
@@ -254,6 +277,26 @@ async def generate_sample(config, row, replica, model, index):
             cleaned=get_hyp_text(texts, version=config.data.version),
             scores=scores,
         )
+        if score_reference:
+            info = {**(segments[0].get("extra_info") or {}), "n_segments": 1}
+            reference_raw, header, issues = reference_response(
+                texts[0], row["reward_model"]["ground_truth"], info.get("language", "English")
+            )
+            reference_scores = await asyncio.to_thread(
+                score_response,
+                config,
+                {**segments[0], "reward_model": row["reward_model"]},
+                [reference_raw],
+                extra_info={**info, "greedy_reward": scores},
+            )
+            result.update(
+                reference_raw=reference_raw,
+                reference_header=header,
+                reference_header_issues=issues,
+                reference_scores=reference_scores,
+                reference_advantage=float(reference_scores["score"]) - float(scores["score"]),
+            )
+        return result
     except Exception as error:
         raise RuntimeError(f"Sample {index} audio_path={paths!r}: {error}") from error
 

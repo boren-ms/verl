@@ -54,6 +54,25 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 nice -n 10 python -u -m recipe.phimm.to
 
 ## 输出与续传
 
+### 可选参考响应打分（2026-12-17 PST）
+
+`batch.score_reference=true` 仅支持单段行，默认关闭，不修改 greedy 解码或原有 `scores`。
+工具保留 greedy 响应正文前的语言头和格式行原文，后接原样 ground truth，保存为
+`reference_raw`；不补写或纠正语言/格式标签。非标准头的原因记在
+`reference_header_issues`（语言头缺失、与样本 language 不符、不是独立的
+`<VERBATIM>\n` 行），分析时可单独剔除。该标记是格式审计，训练 reward 的
+语言/格式分项仍由原 scorer 判断。
+
+参考响应仍通过 `score_response` 和原 `reward_map` 打分，传入同条 greedy 的
+measure 字典作为 `extra_info.greedy_reward`，与 sampled training 的条件评分语义一致。
+新增 `reference_scores` 和 `reference_advantage = reference_scores.score - scores.score`。
+对于 `asr_vote`，原 greedy 调用没有 baseline，`scores.score=0` 是 baseline 收集角色的
+实际返回值；参考调用有 baseline，计算 delta/absolute votes。应分别报告两次实际返回值，
+不能把该训练角色差值简化成两个独立的无 baseline 调用（后者都会返回零），也不能
+把它默认等同于 WER。保留各 measure、vote、clip、语言/格式项以便审计。
+
+此选项不实现参考注入、LUFFY、训练或 context-aware batch 生成。
+
 每片为 `part-000000.jsonl`，每行包含：`sample_id`（从 0 开始的稳定 validation group 序号）、`source_id`、`data_source`、`audio_path`、实测 `audio_duration`（秒）、原样 `ref`、`raw`、`cleaned`、`scores`。单音频 raw 为字符串，原音频列表或多行合并组的 raw 为有序字符串列表，audio_path 同步保存全部分段路径；cleaned 是 `get_hyp_text` 去语言头/TXT 等标记后的合并文本，**不是 normalizer 后文本**。
 
 打分直接调用 `score_response(config, row, texts, extra_info=...)`：与 `main_asr_eval` 一样保留 raw 分段给 scorer，scorer 内部执行自己的去标记和 normalization，避免提前抹掉语言/格式信息导致 reward 改义；cleaned 保存对应的去标记视图。逐样本按原 `data_source`、`reward_map`、`rewards` 及 kwargs 路由，保存返回的全部分项；无额外 scorer 或自写映射表。

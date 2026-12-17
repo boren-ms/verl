@@ -68,6 +68,7 @@ def test_archived_run_configs(monkeypatch, name, source, limit, shard_size, conc
         limit=limit,
         shard_size=shard_size,
         concurrency=concurrency,
+        score_reference=False,
     )
     assert resolved["data"]["val_data"][0]["post_process"]["add_field"]["fields"]["data_source"] == source
     assert resolved["reward_map"][source] == "val_openasr_en"
@@ -551,9 +552,49 @@ def test_generation_reuses_agent_raw_segments_scoring_and_adapter(monkeypatch):
     cleaner.assert_called_once_with(texts, version="v3")
     assert remote.await_count == 2
     assert set(remote.call_args.kwargs) == {"request_id", "prompt_ids", "sampling_params", "audio_data"}
+    assert "reference_scores" not in result
+    config.batch = dict(score_reference=True)
+    with pytest.raises(RuntimeError, match="Reference scoring requires a single-segment row"):
+        asyncio.run(batch.generate_sample(config, row, replica, model, 5))
+    single = {**row, "asr_segments": row["asr_segments"][:1]}
+    texts[:] = ["<src=English><tgt=English>\n<VERBATIM>\nhypothesis"]
+    scorer.reset_mock()
+    paired = asyncio.run(batch.generate_sample(config, single, replica, model, 5))
+    assert scorer.call_count == 2
+    greedy_call, reference_call = scorer.call_args_list
+    assert greedy_call.args[2] is texts
+    assert reference_call.args[2] == ["<src=English><tgt=English>\n<VERBATIM>\n" + row["reward_model"]["ground_truth"]]
+    assert "greedy_reward" not in greedy_call.kwargs["extra_info"]
+    assert reference_call.kwargs["extra_info"]["greedy_reward"] is paired["scores"]
+    assert reference_call.kwargs["extra_info"]["n_segments"] == 1
+    assert paired["reference_header_issues"] == []
+    assert paired["reference_advantage"] == 0
+    config.batch.score_reference = False
     remote.side_effect = ValueError("bad audio")
     with pytest.raises(RuntimeError, match=r"Sample 5 audio_path=.*a.*b.*bad audio"):
         asyncio.run(batch.generate_sample(config, row, replica, model, 5))
+
+
+@pytest.mark.parametrize(
+    "raw,header,issues",
+    [
+        ("<src=English><tgt=English>\n<VERBATIM>\nold", "<src=English><tgt=English>\n<VERBATIM>\n", []),
+        (
+            "<src=French><tgt=French>\n<VERBATIM>\nold",
+            "<src=French><tgt=French>\n<VERBATIM>\n",
+            ["unexpected_language_header"],
+        ),
+        ("<src=English><tgt=English>\nold", "<src=English><tgt=English>\n", ["nonstandard_verbatim_header"]),
+        ("<VERBATIM>\nold", "<VERBATIM>\n", ["missing_language_header"]),
+        ("old", "", ["missing_language_header", "nonstandard_verbatim_header"]),
+    ],
+)
+def test_reference_keeps_original_header_and_reference(raw, header, issues):
+    reference = "  Original Ref [noise].\n"
+    response, actual_header, actual_issues = batch.reference_response(raw, reference, "English")
+    assert response == header + reference
+    assert actual_header == header
+    assert actual_issues == issues
 
 
 @pytest.mark.parametrize("failure", [False, True])
