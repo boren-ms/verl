@@ -96,7 +96,85 @@ def percent(value):
     return "未定义" if value is None else f"{100 * value:.4f}"
 
 
-def generate(root, output):
+def write_pending(root, output, urgent, target, lower, upper):
+    lines = [
+        "# LibriSpeech URGENT 模拟，第1步阶段报告",
+        "",
+        "**状态：CPU、素材核验及估算已完成，GPU尚未分配；LS未解码，不能判断一致性。**",
+        "",
+        f"报告时间：{datetime.now(ZoneInfo('America/Los_Angeles')).isoformat()}（PST）。",
+        f"base commit：`{BASE}`；代码分支：`exp/ls-urgent-sim`，已推送实现提交`c4c49d4a`，未开PR。",
+        "",
+        "专用pool `seed-s3v2-enus-n1-critical` 已恢复，当前Unallocated、0pods，正常等待调度。"
+        "不占用或暂停其他pool。首次等待已保守记0.305512 GPU h，后续0pods等待不增计费；"
+        "同一账本累计上限4 GPU h，取得资源后继续六组一次加载greedy解码，并最终核验Paused且0pods。"
+        "完成ETA取决于调度；获得资源后预计约20分钟。",
+        "",
+        "## 已有URGENT基准",
+        "",
+        "所有WER由逐句n_err/n_ref总和计算。收益WERR = 1 − B/A，A为同一数据集、同组句子的clean，B为noisy。"
+        "clean复用A1/A2，noisy复用A1/A2/A3，未重跑URGENT。",
+        f"主判定采用主人给定数值：WERR_U = 1 − 9.0447/4.0766 = {percent(target)}%。"
+        f"LS两seed均须落在[{percent(lower)}%, {percent(upper)}%]；两个test split分别判定。",
+        "",
+        "| 分组 | 条数 | A clean WER % | B noisy WER % | 收益 WERR % |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for group, row in sorted(urgent.items()):
+        lines.append(
+            f"| {group} | {row['count']} | {percent(row['A_clean'])} | "
+            f"{percent(row['B_noisy'])} | {percent(row['WERR'])} |"
+        )
+    lines += [
+        "",
+        "## 已完成的数据与核验",
+        "",
+        "四个split各生成seed0/1。全部音频逐文件头核验为16k、mono、PCM16，"
+        "条数和时长均与清单一致；50条探针与正式渲染SHA256逐字节相同。"
+        "213条噪声文件哈希与归档一致：76 CC0、79 CC BY 3.0、58 BUT CC BY 4.0。"
+        "逐条许可、署名、RIR映射、冻结旋钮及音频已归档。",
+        "",
+        "LS为干声，直接卷积完整可商用RIR，不走λ逆。early RIR reference只用于诊断，"
+        "原始LS clean才是WER分母。按seed+稳定id整组抽取URGENT meta donor；"
+        "16k下仅低于16k的带宽目标生效，其他目标归入none。",
+        "",
+        "| 数据 | 条数 | 原donor none/bandwidth/clipping % | 实际 none/bandwidth/clipping % | 有RIR % |",
+        "|---|---:|---|---|---:|",
+        "| URGENT | 1000 | 31.4/33.9/34.7 | 31.4/33.9/34.7 | 17.4 |",
+    ]
+    for path in sorted((root / "renders").glob("*/audit.json")):
+        row = json.loads(path.read_text())
+        percentages = []
+        for key in ("donor_types", "effective_types"):
+            percentages.append(
+                "/".join(
+                    f"{100 * row[key].get(kind, 0) / row['count']:.3f}"
+                    for kind in ("none", "bandwidth_limitation", "clipping")
+                )
+            )
+        lines.append(
+            f"| {path.parent.name} | {row['count']} | {percentages[0]} | "
+            f"{percentages[1]} | {100 * row['rir_count'] / row['count']:.3f} |"
+        )
+    for filename in ("signals.md", "estimates.md"):
+        lines += ["", (root / filename).read_text()]
+    lines += [
+        "",
+        "## 验证与待办",
+        "",
+        "远程模拟器回归115 passed、0 skipped；新增工具和配对WERR测试本地5 passed。"
+        "适用pre-commit检查通过；全库既有check-docs-time-info、check-license、"
+        "validate-structure、check-naming-conventions失败，保留原始日志并在定向提交中跳过，未改无关文件。",
+        "",
+        "待办：获得专用GPU后完成16,677条greedy解码，严格配对LS组内clean，补充LS与URGENT WERR并列、"
+        "差值百分点及两seed一致性结论；保存结果并核验pool Paused。第2步仅估算，未执行。",
+        "",
+        "归档：`az://orngwus2cresco/data/boren/data/verl/ls_urgent_sim/step1/`。",
+    ]
+    output.write_text("\n".join(lines) + "\n")
+
+
+def generate(root, output, allow_pending=False):
     meta = read_meta(root / "official_meta.tsv")
     official = root / "official"
     clean = [load_details(official / f"A{number}.jsonl", "urgent2024_clean") for number in (1, 2)]
@@ -110,6 +188,13 @@ def generate(root, output):
     target = 1 - 9.0447 / ((4.0658 + 4.0874) / 2)
     lower, upper = sorted((target * 1.15, target * 0.85))
     details = root / "results.jsonl"
+    if not details.exists() and allow_pending:
+        write_pending(root, output, urgent, target, lower, upper)
+        write_json(
+            output.with_suffix(".json"),
+            {"status": "等待GPU，LS未解码", "URGENT": urgent, "WERR_U_preregistered": target},
+        )
+        return
     summaries = {}
     for split in ("test-clean", "test-other"):
         label = "ls_" + split.replace("-", "_")
@@ -253,5 +338,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path("/tmp/ls_urgent_sim/step1"))
     parser.add_argument("--output", type=Path, default=Path("/tmp/ls_urgent_sim_step1.md"))
+    parser.add_argument("--allow-pending", action="store_true", help="缺少LS结果时明确输出未完成的阶段报告")
     args = parser.parse_args()
-    generate(args.root, args.output)
+    generate(args.root, args.output, args.allow_pending)

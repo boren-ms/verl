@@ -49,7 +49,7 @@ donor、来源、冻结 SNR 偏移、原始及实际退化参数。
 
 WERR（收益）= `1 − WER_noisy / WER_clean`，A 为同一数据集、同一组的 clean。
 主人确认的主门槛为 `|WERR_LS / WERR_U − 1| ≤ 15%`，两个 seed 都须通过，
-test-clean 和 test-other 分开判定。UR​​GENT 复用已有结果，不重新解码。
+test-clean 和 test-other 分开判定。URGENT 复用已有结果，不重新解码。
 
 本轮只估算第 2 步：新训练数据全部使用模拟 LS noisy，不混原 v2d_eurs 数据或 LS clean，
 不执行训练集渲染和训练。旧配方的 20,424 条 noisy_ls 预算只作为规模对照。
