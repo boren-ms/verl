@@ -1,0 +1,311 @@
+"""CPU-only checks for DAIS-2 public-data export and offline RTTM scoring."""
+
+import json
+
+import pytest
+
+from scripts.dais2.audit_transfer import compare, inventory
+from scripts.dais2.export_leaderboard import diarization_rows, extract_public_data, sca_denominators
+from scripts.dais2.prepare_testsets import overlap_bucket, reference_record, rttm_rows, validate_clip
+from scripts.dais2.score_rttm import aggregate, hypothesis_texts, read_records, read_rttm, score_files, score_record
+
+pytest.importorskip("dai_asr_i18n", reason="DAIS-2 requires its dedicated CPU dependency environment")
+
+
+def test_official_model_cleaner_preserves_segment_boundaries():
+    result = hypothesis_texts(
+        {
+            "text_segments": [
+                {"speaker": "alice", "text": "speaker_A|>"},
+                {"speaker": "alice", "text": "hello [noise] world"},
+            ]
+        },
+        "en",
+    )
+    assert result["alice"] == "hello world"
+
+
+def test_transfer_audit_requires_every_file_and_digest(tmp_path):
+    (tmp_path / "audio.flac").write_bytes(b"synthetic")
+    local = inventory(tmp_path)
+    remote = [
+        {
+            "name": "internal/raw/audio.flac",
+            "properties": {"contentLength": 9, "contentSettings": {"contentMd5": local["files"][0]["md5_base64"]}},
+        }
+    ]
+    assert compare(local, remote, "internal/raw")["md5_verified_files"] == 1
+    with pytest.raises(ValueError, match="coverage"):
+        compare(local, [], "internal/raw")
+    remote[0]["properties"]["contentLength"] = 1
+    with pytest.raises(ValueError, match="size"):
+        compare(local, remote, "internal/raw")
+    remote[0]["properties"]["contentLength"] = 9
+    remote[0]["properties"]["contentSettings"]["contentMd5"] = "wrong"
+    with pytest.raises(ValueError, match="MD5"):
+        compare(local, remote, "internal/raw")
+
+
+@pytest.mark.parametrize("fraction,bucket", [(0, "low"), (0.0999, "low"), (0.1, "medium"), (0.2, "high"), (1, "high")])
+def test_overlap_boundaries(fraction, bucket):
+    assert overlap_bucket(fraction) == bucket
+
+
+@pytest.mark.parametrize("fraction", [-0.1, 1.1, float("nan"), "low"])
+def test_invalid_overlap_fraction(fraction):
+    with pytest.raises(ValueError):
+        overlap_bucket(fraction)
+
+
+def test_clip_metadata_fail_closed():
+    from types import SimpleNamespace
+
+    clip = SimpleNamespace(
+        clip_id="clip",
+        language="en",
+        audio={"ch1": None, "ch2": None},
+        metadata={"benchmark_set": "private", "version": "v1", "clip_overlap_frac": 0.1, "overlap_type": "medium"},
+    )
+    with pytest.raises(ValueError, match="public"):
+        validate_clip(clip)
+    clip.metadata["benchmark_set"] = "public"
+    assert validate_clip(clip) == "medium"
+    clip.metadata["overlap_type"] = "low"
+    with pytest.raises(ValueError, match="overlap"):
+        validate_clip(clip)
+
+
+def test_reference_sidecar_preserves_count_timeline():
+    from types import SimpleNamespace
+
+    from dai_asr_i18n.evaluation.references import BenchmarkReference
+    from dai_asr_i18n.scoring.diarization import DiarizationSegment
+
+    forced = (DiarizationSegment("alice", 0, 1), DiarizationSegment("bob", 1, 2))
+    counts = forced + (DiarizationSegment("silent", 2, 3),)
+    reference = BenchmarkReference(
+        language="en",
+        text_by_speaker={"alice": "hello", "bob": "morning"},
+        mixed_text="hello morning",
+        forced_timeline=forced,
+        speaker_count_timeline=counts,
+        evaluation_duration_s=4,
+        pseudo_segments=0,
+    )
+    metadata = reference_record(SimpleNamespace(clip_id="clip", transcript=(), word_alignments={}), reference)
+    result = score_record(metadata, forced, forced, {"status": "ok", "text_by_speaker": reference.text_by_speaker})
+    assert result["metrics"]["sca"]["value"] == 0
+    assert result["metrics"]["spk_count_mae"]["value"] == 1
+    assert rttm_rows("clip", forced)[0].split()[7] == "alice"
+
+
+def test_prepare_synthetic_all_languages(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    import numpy as np
+    import soundfile as sf
+    from dai_asr_i18n.datasets.models import AlignedWord, AudioAsset, BenchmarkClip, WordAlignmentSegment
+
+    from scripts.dais2.prepare_testsets import LANGUAGES, prepare
+
+    source = tmp_path / "source"
+    source.mkdir()
+    for channel in ("ch1", "ch2"):
+        sf.write(source / f"{channel}.wav", np.zeros(16000), 16000, subtype="PCM_16")
+    clips = []
+    for language in LANGUAGES:
+        clips.append(
+            BenchmarkClip(
+                clip_id=f"synthetic-{language}",
+                language=language,
+                duration_s=1,
+                audio={channel: AudioAsset(f"{channel}.wav", "a" * 64, 1) for channel in ("ch1", "ch2")},
+                references={},
+                word_alignments={
+                    channel: (WordAlignmentSegment(0, 1, None, (AlignedWord("hello", 0.1, 0.9),)),)
+                    for channel in ("ch1", "ch2")
+                },
+                metadata={"benchmark_set": "public", "version": "v2", "clip_overlap_frac": 0.3, "overlap_type": "high"},
+            )
+        )
+    monkeypatch.setattr(
+        "dai_asr_i18n.datasets.validation.load_selection",
+        lambda root: SimpleNamespace(clips=clips, resolved_revision="b" * 40, selection_sha256="c" * 64),
+    )
+    output = tmp_path / "prepared"
+    prepare(source, output, "az://internal/container/prepared")
+    manifest = json.loads((output / "manifests/public-en.jsonl").read_text())
+    assert manifest["audio_path"] == "az://internal/container/prepared/audio/synthetic-en.wav"
+    assert manifest["n_speakers"] == 2
+    assert manifest["version"] == "v2"
+    reference = json.loads((output / "references/en/official.jsonl").read_text())
+    assert len(reference["speaker_count_segments"]) == 2
+    assert (output / "references/en/reference.rttm").read_text().count("SPEAKER") == 2
+    assert json.loads((output / "prepare-receipt.json").read_text())["recordings"] == 21
+    from scripts.dais2.validate_prepared import validate
+
+    validation = tmp_path / "validation"
+    validate(output, validation)
+    summary = json.loads((validation / "validation-summary.json").read_text())
+    assert summary["overall"]["sca"]["value"] == 1
+    assert summary["overall"]["der_forced"]["value"] == 0
+
+
+def write_jsonl(destination, rows):
+    """Save synthetic sidecars only."""
+    destination.write_text("".join(json.dumps(row) + "\n" for row in rows))
+
+
+def test_export_uses_public_not_initial_data():
+    payload = {"systems": [], "results": []}
+    flight = json.dumps({"initialData": {"wrong": True}, "publicData": payload})
+    html = "<script>self.__next_f.push(" + json.dumps([1, flight]) + ")</script>"
+    assert extract_public_data(html) == payload
+    with pytest.raises(ValueError, match="publicData"):
+        extract_public_data("<html></html>")
+
+
+def test_export_missing_bucket_metrics_remain_blank():
+    payload = {
+        "systems": [{"id": "model", "name": "Model"}],
+        "results": [
+            {"model": "model", "language": "en", "channel": "mono", "metric": metric, "score": score}
+            for metric, score in (("der", 20.0), ("cpwer", 8.0), ("sca", 100.0), ("der_low", 5.0))
+        ],
+    }
+    rows = diarization_rows(payload)
+    assert rows[0]["cpwer"] == 8.0
+    assert rows[1]["overlap_bucket"] == "low"
+    assert rows[1]["der"] == 5.0
+    assert rows[1]["cpwer"] is None
+    assert rows[1]["sca"] is None
+
+
+def test_sca_counts_are_compatible_not_unique():
+    payload = {"results": [{"language": "en", "channel": "mono", "metric": "sca", "score": 100 * 57 / 58}]}
+    english = next(row for row in sca_denominators(payload) if row["language"] == "en")
+    assert english["minimum_compatible_count"] == 58
+    assert "116" in english["candidate_counts_le_1000"].split(";")
+
+
+def test_rttm_synthetic_reference_self_score(tmp_path):
+    reference = tmp_path / "reference.jsonl"
+    hypothesis = tmp_path / "hypothesis.jsonl"
+    rttm = tmp_path / "reference.rttm"
+    rttm.write_text("SPEAKER clip 1 0 2 <NA> <NA> alice <NA> <NA>\nSPEAKER clip 1 1 2 <NA> <NA> bob <NA> <NA>\n")
+    text = {"alice": "hello world", "bob": "good morning"}
+    write_jsonl(reference, [{"id": "clip", "language": "en", "duration_s": 4, "text_by_speaker": text}])
+    write_jsonl(hypothesis, [{"id": "clip", "status": "ok", "text_by_speaker": text}])
+    result = score_files(reference, rttm, hypothesis, rttm)
+    scores = result["overall"]
+    for metric in ("der_forced", "der_forced_c25", "jer_forced", "cpwer"):
+        assert scores[metric]["value"] == 0
+    assert scores["sca"]["value"] == 1
+    assert scores["spk_count_mae"]["value"] == 0
+    assert scores["der_forced"]["denominator"] == 4000
+
+
+def test_rttm_requires_explicit_empty_success(tmp_path):
+    metadata = {"id": "clip", "language": "en", "duration_s": 2}
+    from dai_asr_i18n.scoring.diarization import DiarizationSegment
+
+    reference = [DiarizationSegment("alice", 0, 1)]
+    with pytest.raises(ValueError, match="status=ok"):
+        score_record(metadata, reference, [], {"id": "clip", "status": "failed"})
+    result = score_record(metadata, reference, [], {"id": "clip", "status": "ok"})
+    assert result["metrics"]["der_forced"]["value"] == 1
+    assert "cp_text" in result["unavailable"]
+    assert "cpwer" not in result["metrics"]
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        "SPEAKER clip 2 0 1 <NA> <NA> alice <NA> <NA>\n",
+        "SPEAKER clip 1 -1 1 <NA> <NA> alice <NA> <NA>\n",
+        "SPEAKER clip 1 0 0 <NA> <NA> alice <NA> <NA>\n",
+        "SPEAKER clip 1 0 nan <NA> <NA> alice <NA> <NA>\n",
+    ],
+)
+def test_invalid_rttm_is_rejected(tmp_path, row):
+    source = tmp_path / "invalid.rttm"
+    source.write_text(row)
+    with pytest.raises(ValueError):
+        read_rttm(source)
+
+
+def test_duplicate_and_missing_ids_rejected(tmp_path):
+    source = tmp_path / "duplicate.jsonl"
+    write_jsonl(source, [{"id": "clip"}, {"id": "clip"}])
+    with pytest.raises(ValueError, match="duplicate"):
+        read_records(source)
+    reference = tmp_path / "reference.jsonl"
+    hypothesis = tmp_path / "hypothesis.jsonl"
+    write_jsonl(reference, [{"id": "clip", "language": "en", "duration_s": 2}])
+    write_jsonl(hypothesis, [{"id": "another", "status": "ok"}])
+    with pytest.raises(ValueError, match="IDs must match"):
+        score_files(reference, source, hypothesis, source)
+
+
+@pytest.mark.parametrize(
+    "language,text,metric",
+    [
+        ("zh", {"alice": "你好世界", "bob": "今天很好"}, "cpcer"),
+        ("ja", {"alice": "こんにちは", "bob": "おはよう"}, "cpcer"),
+        ("ko", {"alice": "안녕하세요", "bob": "좋은 아침"}, "cpcer"),
+        ("th", {"alice": "สวัสดี", "bob": "ขอบคุณ"}, "cpcer"),
+        ("vi", {"alice": "xin chào", "bob": "cảm ơn"}, "cpser"),
+    ],
+)
+def test_primary_text_units(language, text, metric):
+    from dai_asr_i18n.scoring.diarization import DiarizationSegment
+
+    segments = [DiarizationSegment("alice", 0, 1), DiarizationSegment("bob", 1, 2)]
+    result = score_record(
+        {"id": "clip", "language": language, "duration_s": 3, "text_by_speaker": text},
+        segments,
+        segments,
+        {"id": "clip", "status": "ok", "text_by_speaker": text},
+    )
+    assert result["metrics"][metric]["value"] == 0
+    assert "cpwer" not in result["metrics"]
+
+
+def test_der_aggregation_uses_speaker_time():
+    rows = [
+        {"metrics": {"der_forced": {"numerator": 1, "denominator": 2}}},
+        {"metrics": {"der_forced": {"numerator": 0, "denominator": 8}}},
+    ]
+    assert aggregate(rows)["der_forced"]["value"] == 0.1
+
+
+def test_adapter_matches_direct_official_der_and_score_sample():
+    from dai_asr_i18n.evaluation.references import BenchmarkReference
+    from dai_asr_i18n.evaluation.scoring import score_sample
+    from dai_asr_i18n.scoring.diarization import DiarizationSegment, der
+
+    reference = [DiarizationSegment("alice", 0, 2), DiarizationSegment("bob", 1, 3)]
+    hypothesis = [DiarizationSegment("first", 0, 1.8), DiarizationSegment("second", 1.2, 3)]
+    text = {"alice": "hello world", "bob": "good morning"}
+    hyp_text = {"first": "hello world", "second": "good evening"}
+    metadata = {"id": "clip", "language": "en", "duration_s": 4, "text_by_speaker": text}
+    result = score_record(metadata, reference, hypothesis, {"status": "ok", "text_by_speaker": hyp_text})
+    for collar, key in ((0, "der_forced"), (0.25, "der_forced_c25")):
+        direct = der(reference, hypothesis, collar_s=collar, evaluation_duration_s=4)
+        assert result["metrics"][key]["value"] == pytest.approx(direct.numerator / direct.denominator)
+    benchmark = BenchmarkReference("en", text, "", tuple(reference), tuple(reference), 4, 0)
+    blob = {
+        "verbatim": {
+            "segments": [
+                {
+                    "speaker_external_id": segment.speaker,
+                    "start_ms": 1000 * segment.start_s,
+                    "end_ms": 1000 * segment.end_s,
+                    "text": hyp_text[segment.speaker],
+                }
+                for segment in hypothesis
+            ]
+        }
+    }
+    full = score_sample(benchmark, blob, condition="mono", transcribes=True, diarizes=True)
+    assert result["metrics"]["cpwer"]["value"] == full["metrics"]["cpwer"]["value"]
