@@ -417,25 +417,31 @@ class TrainingWorker(Worker, DistProfilerExtension):
         # for sft training, we need to compute loss in eval
         loss_function = self.loss_fn if compute_loss else None
 
+        from verl.utils.sync_timing import SyncTimer
+
+        sync_timer = SyncTimer("infer_batch")
         with (
             self.engine.eval_mode(disable_auto_offload=disable_auto_offload),
             Timer(name="eval_batch", logger=None) as timer,
         ):
             adapter_ctx = self.engine.disable_adapter() if no_lora_adapter else nullcontext()
-            with adapter_ctx:
+            with adapter_ctx, sync_timer.phase("forward"):
                 output = self.engine.infer_batch(data, loss_function=loss_function)
         delta_time = timer.last
 
-        if self.engine.is_mp_src_rank_with_outputs():
-            final_output = self._postprocess_output(
-                output,
-                global_token_num=global_token_num,
-                delta_time=delta_time,
-                forward_only=True,
-                images_seqlens=images_seqlens,
-            ).cpu()
-        else:
-            final_output = None
+        with sync_timer.phase("postprocess"):
+            if self.engine.is_mp_src_rank_with_outputs():
+                final_output = self._postprocess_output(
+                    output,
+                    global_token_num=global_token_num,
+                    delta_time=delta_time,
+                    forward_only=True,
+                    images_seqlens=images_seqlens,
+                ).cpu()
+            else:
+                final_output = None
+        if torch.distributed.get_rank() == 0:
+            sync_timer.emit(no_lora_adapter=bool(no_lora_adapter), eval_batch=round(delta_time, 4))
 
         return final_output
 
