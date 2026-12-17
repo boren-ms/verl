@@ -1,0 +1,2 @@
+meeteval==0.4.3
+sacrebleu==1.5.1
