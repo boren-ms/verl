@@ -280,11 +280,16 @@ def archive():
     if readback != archive_digest:
         raise ValueError("音频整卷回读SHA256不同")
     audit = json.loads((output / "audit.json").read_text())
+    selection = json.loads((ROOT / "selection.json").read_text())
     if frames != audit["samples"]:
         raise ValueError("帧数不符")
     stats = {
         "count": COUNT,
         "sample_seed": SAMPLE_SEED,
+        "population_source_revision": selection.get("source_revision"),
+        "existing_raw_count": selection.get("existing_raw_count"),
+        "supplemented_original_count": len(selection.get("supplemented_selected_originals", [])),
+        "selection_sha256": hashlib.sha256((ROOT / "selection.json").read_bytes()).hexdigest(),
         "simulation_seed": SIM_SEED,
         "population": POPULATION,
         "selected": quotas(COUNT, POPULATION),

@@ -21,12 +21,13 @@ def collect():
     completed = {}
     for source, count in SOURCES.items():
         remote = PREFIX + "/groups/" + source
-        if not bf.exists(remote + "/complete.json"):
-            continue
         local = ROOT / "groups" / source
-        local.mkdir(parents=True, exist_ok=True)
-        for name in ("complete.json", "results.jsonl"):
-            bf.copy(remote + "/" + name, str(local / name), overwrite=True)
+        if not all((local / name).exists() for name in ("complete.json", "results.jsonl")):
+            if not bf.exists(remote + "/complete.json"):
+                continue
+            local.mkdir(parents=True, exist_ok=True)
+            for name in ("complete.json", "results.jsonl"):
+                bf.copy(remote + "/" + name, str(local / name), overwrite=True)
         marker = json.loads((local / "complete.json").read_text())
         path = local / "results.jsonl"
         split = "test-clean" if "test_clean" in source else "test-other"
@@ -99,9 +100,10 @@ def main():
         lines += ["", f"{split}：{conclusion}。"]
     lines += [
         "",
-        "四项总体收益均比URGENT更负，按约定WERR门槛不一致；本轮未据此调整冻结旋钮。"
+        "一致性按上表逐项判定，本轮未据此调整冻结旋钮。"
         "LS的clean基线低于URGENT，WERR分母不同会放大相对退化；"
         "分组表同时保留A/B的绝对WER，不能仅凭noisy WER接近就判断退化一致。",
+        "总体差值pp对主人给定四舍五入输入计算；分组差值pp对官方逐句计数的精确值计算。",
     ]
     for panel in ("实际生效类型", "原donor类型"):
         lines += [
@@ -127,6 +129,15 @@ def main():
         "",
         f"六组共16,677条，当前完整组{len(completed)}/6，完整条数{sum(len(rows) for rows in completed.values())}；"
         "没有完整提交标记的组不报WER。",
+        "解码沿用012002a7c的模型、greedy、素材、旋钮和模拟音频；"
+        "5bb8c5fcc增加同一次模型加载中的120条真实预检和逐组完整持久化。"
+        "六组均Ray SUCCEEDED，先完成120条结果写出核验再开始全量。"
+        "精确有效配置见retry5g_20261216/effective_eval.yaml，"
+        "逐句覆盖及合并SHA256见retry5g_20261216/decode_verification.json。",
+        "模型为seed V2S3A："
+        "`az://orngwus2cresco/data/speech/projects/xiaojul/amlt-results/"
+        "fast-llm-2611v2-qwen9b-s3-flashenc-mtp-v1-1/15/qwen_hf/`；"
+        "LoRA rank=0，temperature=0、do_sample=false、n=1，8×H100。",
     ]
     clock = json.loads((ROOT / "gpu_clock.json").read_text())
     lines += [
@@ -183,6 +194,10 @@ def main():
             "固定抽样seed=20261217，模拟seed=0；全体281,241条按split条数比例最大余数分层抽12,800条，"
             "一版16k noisy，不保存reference。"
             "nice19、ionice3、单进程、BLAS线程1，在独立CPU节点执行，未提交训练。",
+            "已有TSV和原始Blob目录均只有280,393条，缺848条，故不能直接充当完整母体。"
+            "实际从固定revision的openslr/librispeech_asr镜像只读id/text列建立281,241条完整清单，"
+            "按条数比例抽样；仅对入选且Blob缺失的句子补取原始FLAC，逐句核对id/text和16k mono。"
+            "镜像revision、补齐ID及原音频SHA256在selection.json存档，完整母体清单也已归档。",
             "",
             "```json",
             json.dumps(train, ensure_ascii=False, indent=2),
