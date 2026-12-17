@@ -1,0 +1,21 @@
+# @package _global_
+# Loop transformer (research line) P1-KD, R1: pure sharing. Identical to the distill
+# D16 P1-KD recipe (same pseudo-labels, loss, batch 63 / DP=7, steps, lr, LoRA r320)
+# except the model structure: the student is a loop checkpoint (4 shared groups, each
+# run twice: 32 effective layers), so the LoRA targets the physical layers under
+# model.loop_layers (one adapter per physical module, shared by both depths). Loop
+# models sync merged weights to vLLM, expanded to the plain per-depth layout.
+defaults:
+  - /v2611_dev/distill_d16/p1_kd@_global_
+  - _self_
+
+actor_rollout_ref:
+  model:
+    # Compact loop checkpoint with the init selected by P0.
+    path: ???
+    target_modules: model.loop_layers.*(gate_proj|up_proj|down_proj|q_proj|k_proj|v_proj|o_proj|in_proj_qkv|out_proj).*
+    lora:
+      merge: true
+
+trainer:
+  experiment_name: loop_r1_p1_kd

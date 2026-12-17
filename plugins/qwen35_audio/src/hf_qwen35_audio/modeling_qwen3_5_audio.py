@@ -34,7 +34,7 @@ from .cascade_encoder import ConformerEncoder  # noqa: F401 — force HF to copy
 from .processing_qwen3_5_audio import Qwen3_5AudioProcessor  # noqa: F401
 from .audio_embedding import AudioEmbedding
 from .flash_encoder import RotaryEmbedding
-from .loop import get_loop_config, install_loop, physical_config
+from .loop import get_loop_config, install_loop, materialize_loop_state, physical_config
 
 try:
     from transformers.models.qwen3_5.modeling_qwen3_5 import (
@@ -761,6 +761,13 @@ class Qwen3_5AudioForCausalLM(Qwen3_5CausalLMBase):
         install_loop(self.model, loop_config)
         self.config = config
         self.model.config = config
+
+    def rollout_state_items(self, items, to_tensor=None):
+        """Weights in the plain per-depth layout that vLLM loads (loop models only)."""
+        loop_config = get_loop_config(self.config)
+        if not loop_config:
+            return items
+        return materialize_loop_state(items, loop_config, to_tensor=to_tensor)
 
     def forward(self, input_ids=None, attention_mask=None, position_ids=None,
                 past_key_values=None, inputs_embeds=None, labels=None,

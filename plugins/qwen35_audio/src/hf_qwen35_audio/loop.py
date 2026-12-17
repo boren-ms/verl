@@ -188,14 +188,15 @@ def physical_config(config):
 
 
 def materialize_loop_state(
-    items: Iterable[tuple[str, torch.Tensor]], loop_config: dict, to_tensor=None
+    items: Iterable[tuple[str, torch.Tensor]], loop_config: dict, to_tensor=None, delta_device=None
 ) -> Iterator[tuple[str, torch.Tensor]]:
     """Expand ``model.loop_layers.<p>.*`` into per-depth ``model.layers.<d>.*``.
 
     Non-loop tensors pass through unchanged and in order. Loop tensors are buffered
     (by reference) until the end; ``to_tensor`` materializes one buffered value (e.g.
     ``DTensor.full_tensor``) right before it is used. Per-depth deltas are merged in
-    fp32: ``W_d = W + B[r] @ A[r]``, cast back to ``W``'s dtype.
+    fp32 (on ``delta_device`` if given): ``W_d = W + B[r] @ A[r]``, cast back to
+    ``W``'s dtype and device.
     """
     to_tensor = to_tensor or (lambda value: value)
     buffered: dict[int, dict[str, object]] = defaultdict(dict)
@@ -221,9 +222,11 @@ def materialize_loop_state(
             tensor = to_tensor(value)
             key = weight_key.get(rest)
             if key is not None and f"loop_delta.{key}.A" in tensors:
-                a = to_tensor(tensors[f"loop_delta.{key}.A"])[repeat].float()
-                b = to_tensor(tensors[f"loop_delta.{key}.B"])[repeat].float()
-                tensor = (tensor.float() + b @ a).to(tensor.dtype)
+                device = delta_device or tensor.device
+                a = to_tensor(tensors[f"loop_delta.{key}.A"])[repeat].to(device, torch.float32)
+                b = to_tensor(tensors[f"loop_delta.{key}.B"])[repeat].to(device, torch.float32)
+                merged = tensor.to(device, torch.float32) + b @ a
+                tensor = merged.to(device=tensor.device, dtype=tensor.dtype)
             yield f"{head}model.layers.{depth}.{rest}", tensor
 
 

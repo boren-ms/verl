@@ -1,0 +1,16 @@
+# @package _global_
+# Loop transformer (research line) P1-KD, R2 (Relaxed): R1 plus per-depth LoRA deltas
+# (rank 256, SVD init, stored in the checkpoint as model.loop_layers.*.loop_delta.*),
+# which train together with the shared LoRA adapters.
+defaults:
+  - p1_r1_kd@_global_
+  - _self_
+
+actor_rollout_ref:
+  model:
+    lora:
+      extra_trainable:
+        - .loop_delta.
+
+trainer:
+  experiment_name: loop_r2_p1_kd
