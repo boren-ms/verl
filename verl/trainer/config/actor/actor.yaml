@@ -79,6 +79,10 @@ policy_loss:
   # Must be set to a positive value when policy_loss.loss_mode is "dro".
   dro_beta: null
 
+  # LUFFY policy shaping gamma, f(p) = p / (p + gamma), for rows marked as reference
+  # trajectories by a per-row luffy_reference field. null disables; required when marked rows exist.
+  off_policy_shaping_gamma: null
+
 # Constant C in Dual-clip PPO; clips when advantage < 0 and ratio > C
 clip_ratio_c: 3.0
 

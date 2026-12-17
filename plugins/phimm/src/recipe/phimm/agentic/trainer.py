@@ -8,14 +8,26 @@ import blobfile as bf
 import numpy as np
 import torch
 import transfer_queue as tq
+from tensordict import TensorDict
 
+from recipe.phimm.agentic.reference_traj import (
+    REFERENCE_FIELD,
+    luffy_reward_metrics,
+    reference_options,
+    reference_row_mask,
+    reference_token_metrics,
+    split_reward_infos,
+)
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
+from verl.protocol import DataProto
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
 from verl.trainer.ppo.v1.trainer_base import _tq_supports_checkpoint
 from verl.trainer.ppo.v1.trainer_colocate_async import PPOTrainerColocateAsync
 from verl.trainer.ppo.v1.trainer_sync import PPOTrainerSync
 from verl.utils.azure_io import upload_path
+from verl.utils.debug.metrics import calculate_debug_metrics
 from verl.utils.fs import copy_to_local
+from verl.workers.utils.padding import response_to_nested
 
 
 class ASRCheckpointCallback(CheckpointCallback):
@@ -42,6 +54,23 @@ class ASRTrainerMixin:
     def _compute_metrics(self, batch, metrics, timing_raw, global_steps, epoch):
         super()._compute_metrics(batch, metrics, timing_raw, global_steps, epoch)
         data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=["extra_fields"])
+        if reference_options(self.config):
+            rows = [
+                (tag, record.get("reward_extra_info", {}))
+                for tag, record in zip(batch.tags, list(data["extra_fields"]), strict=True)
+                if not tag.get("is_padding", False)
+            ]
+            records = [record for _, record in rows]
+            # Reference rows and per-prompt injection fields stay out of the on-policy reward metrics.
+            reward_infos, prompt_infos, reference_infos = split_reward_infos(records)
+            metrics.update(_compute_reward_metrics(reward_infos))
+            metrics.update(
+                luffy_reward_metrics(prompt_infos, reference_infos, self.config.actor_rollout_ref.rollout.n - 1)
+            )
+            lengths = [tag["response_len"] for tag, record in rows if not record.get("luffy_reference")]
+            if lengths:
+                metrics["luffy/onpolicy_response_length_mean"] = float(np.mean(lengths))
+            return
         reward_infos = defaultdict(list)
         # TransferQueue may return a tensordict LinkedList, which has no tolist().
         for tag, record in zip(batch.tags, list(data["extra_fields"]), strict=True):
@@ -50,6 +79,42 @@ class ASRTrainerMixin:
             for key, value in record.get("reward_extra_info", {}).items():
                 reward_infos[key].append(value)
         metrics.update(_compute_reward_metrics(reward_infos))
+
+    def _compute_old_log_prob(self, batch, metrics):
+        batch = super()._compute_old_log_prob(batch, metrics)
+        options = reference_options(self.config)
+        if not options:
+            return batch
+        fields = [REFERENCE_FIELD, "old_log_probs", "entropy", "rollout_log_probs", "response_mask", "responses"]
+        data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=fields)
+        response_mask = data["response_mask"]
+        padded = DataProto(batch=data.to_padded_tensor())
+        is_reference = reference_row_mask(padded.batch[REFERENCE_FIELD], padded.batch["response_mask"])
+        # Reference rows have no behaviour-policy log-probabilities (pi_phi = 1 placeholder).
+        # Use the actor's own values so rollout correction gives them unit weight.
+        rollout = torch.where(
+            is_reference.unsqueeze(-1), padded.batch["old_log_probs"], padded.batch["rollout_log_probs"]
+        )
+        tq.kv_batch_put(
+            keys=batch.keys,
+            partition_id=batch.partition_id,
+            fields=TensorDict({"rollout_log_probs": response_to_nested(rollout, response_mask)}, batch_size=len(batch)),
+        )
+        gamma = self.config.actor_rollout_ref.actor.policy_loss.get("off_policy_shaping_gamma")
+        metrics.update(
+            reference_token_metrics(
+                padded.batch["old_log_probs"],
+                padded.batch["entropy"],
+                padded.batch["response_mask"],
+                is_reference,
+                gamma,
+            )
+        )
+        if self.config.actor_rollout_ref.rollout.calculate_log_probs:
+            # The generic debug metrics compared reference rows against their placeholder; recompute on-policy only.
+            on_policy = (~is_reference & (padded.batch["response_mask"].sum(-1) > 0)).nonzero().flatten()
+            metrics.update(calculate_debug_metrics(padded.select_idxs(on_policy)))
+        return batch
 
     def _init_dataloader(self):
         super()._init_dataloader()
