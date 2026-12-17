@@ -42,8 +42,10 @@ actor_rollout_ref:
       lr_warmup_steps: 20
       lr_scheduler_type: constant
   rollout:
-    # Teacher-forced: one response (the pseudo-label) per row, no sampling.
+    # Teacher-forced: one response (the pseudo-label) per row, no sampling and
+    # therefore no rollout log-probs.
     n: 1
+    calculate_log_probs: false
 
 algorithm:
   # No sampled response: no ReMax greedy baseline and no rollout IS correction.
