@@ -1,0 +1,49 @@
+{
+  "frozen": true,
+  "time_pst": "2026-12-16T15:13:37.902044-08:00",
+  "selection_policy": "仅dev overall绝对收益最小；同值依次优先零偏移、小绝对偏移、大偏移。",
+  "selected": {
+    "name": "cal_minus",
+    "offset_db": -1.0,
+    "A": 0.09725676796078007,
+    "B": 0.09084027252081757,
+    "gain_1_minus_B_over_A": 0.06597479614529278
+  },
+  "candidates": [
+    {
+      "name": "cal_zero",
+      "offset_db": 0.0,
+      "A": 0.09725676796078007,
+      "B": 0.08619011571320428,
+      "gain_1_minus_B_over_A": 0.11378799110452187
+    },
+    {
+      "name": "cal_plus",
+      "offset_db": 1.0,
+      "A": 0.09725676796078007,
+      "B": 0.0807829566345842,
+      "gain_1_minus_B_over_A": 0.1693847294292068
+    },
+    {
+      "name": "cal_minus",
+      "offset_db": -1.0,
+      "A": 0.09725676796078007,
+      "B": 0.09084027252081757,
+      "gain_1_minus_B_over_A": 0.06597479614529278
+    }
+  ],
+  "test_candidates_decoded": false,
+  "preregister_sha256": "1510649e8fbb00fd0a2ebb3d54ca047c316f5c43a03da85e25eec797c8210c34",
+  "holdout_sha256": "f37908efcba1072b5276b914d10692d32b6ec7b1a2f966ebcd14e9a46384f9be",
+  "knobs": {
+    "category_weights": {},
+    "late_gain": 1.0,
+    "snr_offsets": {
+      "crowd": -1.0,
+      "transport": -1.0,
+      "urban": -1.0,
+      "indoor": -1.0,
+      "nature": -1.0
+    }
+  }
+}

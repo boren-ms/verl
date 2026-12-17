@@ -1,0 +1,11 @@
+{
+  "snr_offsets": {
+    "crowd": -1.5,
+    "transport": -1.5,
+    "urban": -1.5,
+    "indoor": -1.5,
+    "nature": -1.5
+  },
+  "category_weights": {},
+  "late_gain": 1.0
+}
