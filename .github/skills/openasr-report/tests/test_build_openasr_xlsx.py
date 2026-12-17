@@ -1185,6 +1185,11 @@ def test_html_renderer_uses_main_tables_and_pairwise_gains(report, tmp_path, mon
     # C lacks a CORAAL subset: no CORAAL macro, so LF gains use Earnings21/22 only (+20%).
     assert render.row_gain("total", report.LF_GROUPS, columns[0][1], report.read_existing_xlsx(output)[2][1]) == \
         pytest.approx(0.2)
+    # The shown "A → C" WERs use the same matched coverage as the gain (A's full LF avg is 11.17%).
+    lf_a, lf_c, lf_gain = render.matched_pair("total", report.LF_GROUPS, columns[0][1],
+                                              report.read_existing_xlsx(output)[2][1])
+    assert (lf_a, lf_c, lf_gain) == (pytest.approx(0.10), pytest.approx(0.08), pytest.approx(0.2))
+    assert "11.17% → 8.00%" not in page
     out = tmp_path / "page.html"
     monkeypatch.setattr(sys, "argv", ["render", str(output), "--out", str(out), "--pairs", "B:C"])
     assert render.main() == 0

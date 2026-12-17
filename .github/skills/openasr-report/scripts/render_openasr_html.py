@@ -37,11 +37,19 @@ def row_values(kind, payload, metrics):
     return payload(metrics)  # coverage text
 
 
-def row_gain(kind, payload, old, new):
+def matched_pair(kind, payload, old, new):
+    """(old WER, new WER, gain) over the datasets both models cover, so the shown A → B matches the gain."""
     if kind == "data":
-        return gain(old.get(payload), new.get(payload))
-    common = [[ds for ds in group if ds in old and ds in new] for group in payload]
-    return gain(b._mean_error(old, common), b._mean_error(new, common))
+        a, c = old.get(payload), new.get(payload)
+    else:
+        common = [[ds for ds in group if ds in old and ds in new] for group in payload]
+        a, c = b._mean_error(old, common), b._mean_error(new, common)
+    g = gain(a, c)
+    return (a, c, g) if g is not None else (None, None, None)
+
+
+def row_gain(kind, payload, old, new):
+    return matched_pair(kind, payload, old, new)[2]
 
 
 def default_pairs(n):
@@ -109,9 +117,7 @@ def table_rows(specs, columns, pairs):
             out.append(f'<tr class="cov"><th>{html.escape(label)}</th>{cells}<td colspan="{len(pairs)}"></td></tr>')
             continue
         cells = "".join(f"<td>{pct(v, 4)}</td>" for v in values)
-        gains = "".join(
-            gain_cell(values[i], values[j], row_gain(kind, payload, columns[i][1], columns[j][1])) for i, j in pairs
-        )
+        gains = "".join(gain_cell(*matched_pair(kind, payload, columns[i][1], columns[j][1])) for i, j in pairs)
         cls = {"data": "data", "group": "lang", "total": "total"}[kind]
         out.append(f'<tr class="{cls}"><th>{html.escape(label)}</th>{cells}{gains}</tr>')
     return "\n".join(out)
@@ -136,9 +142,7 @@ def render(path, title, pairs=None, appendix=False):
             continue
         values = [b._mean_error(m, groups) for _, m in columns]
         cls = "hl" if label in ("EN-LB7 avg", "ML-LB avg", "LF avg") else "legacy"
-        gains = "".join(
-            gain_cell(values[i], values[j], row_gain("total", groups, columns[i][1], columns[j][1])) for i, j in pairs
-        )
+        gains = "".join(gain_cell(*matched_pair("total", groups, columns[i][1], columns[j][1])) for i, j in pairs)
         headline.append(
             f'<tr class="{cls}"><th>{html.escape(label)}</th>'
             + "".join(f"<td>{pct(v, 4)}</td>" for v in values)
