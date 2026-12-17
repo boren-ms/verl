@@ -122,7 +122,7 @@ def main(continue_existing=False):
         stop = (
             "import ray,sys; from ray.job_submission import JobSubmissionClient; "
             "ray.init(address='auto',log_to_driver=False); "
-            "own=ray.get_runtime_context().get_job_id().hex(); "
+            "own=ray.get_runtime_context().get_job_id(); own=own.hex() if hasattr(own,'hex') else str(own); "
             "c=JobSubmissionClient('http://'+ray._private.worker.global_worker.node.address_info['webui_url']); "
             "jobs={j.submission_id or j.job_id:j for j in c.list_jobs()}; "
             "key='ls-urgent-step1-seed-six-groups-20261216'; "
@@ -140,7 +140,9 @@ def main(continue_existing=False):
             if isinstance(error, subprocess.CalledProcessError) and "LS_STOP_BLOCKED" in (error.stdout or ""):
                 raise RuntimeError("出现非本任务活动job，禁止暂停整个pool") from error
             # 启动失败时可能尚无Ray；保存错误后仍回收本轮专用资源。
-            (ROOT / "stop_check_error.txt").write_text(now() + " 停止检查失败，见本地完整日志\n")
+            (ROOT / "stop_check_error.txt").write_text(
+                now() + " 停止检查失败\n" + str(error) + "\n" + str(error.stdout) + "\n" + str(error.stderr)
+            )
         run(BRIX + ["pause"] + SCOPE, timeout=70)
         for attempt in range(12):
             paused = run(BRIX + ["pools", "-a"] + SCOPE + ["-o", "json"], text=True, capture_output=True, timeout=15)

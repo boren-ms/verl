@@ -59,3 +59,13 @@ test-clean 和 test-other 分开判定。URGENT 复用已有结果，不重新�
 
 归档：`az://orngwus2cresco/data/boren/data/verl/ls_urgent_sim/step1/`。
 最终中文报告：`/tmp/ls_urgent_sim_step1.md`。
+
+## 本轮阶段结果（2026-12-16 PST）
+
+八份test/dev模拟共22,252条已生成并归档，远程回归115 passed。
+首轮GPU因六组新增data_source漏配scorer失败，已修复并通过六组真实scorer回归。
+恢复轮未在预算保留线前完成16,677条解码；21:47:36 PST已核验专用pool Paused/0pods，
+累计保守计费3.726211 GPU h，未突破4 GPU h。
+URGENT收益WERR = 1 − 9.0447/4.0766 = −121.8687%，A为官方clean运行均值。
+LS及各分组WERR尚无法计算，一致性未判定，后续解码需协调者另行安排资源和预算。
+详细失败、恢复及资源证据见归档中的`attempt1/`、`attempt2/`及`gpu_clock.json`。

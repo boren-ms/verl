@@ -101,12 +101,32 @@ def write_pending(root, output, urgent, target, lower, upper):
     clock = json.loads((root / "gpu_clock.json").read_text()) if (root / "gpu_clock.json").exists() else {}
     charged = clock.get("gpu_hours_upper_bound", clock.get("prior_gpu_hours_upper_bound", 0))
     current_allocation = clock.get("allocation_start_unix") is not None
+    round_closed = clock.get("end_unix") is not None
+    state_note = (
+        "本轮已结束，尚无完整逐句结果，资源回收证据见pool_final_paused.json。"
+        if round_closed
+        else "已获资源，本轮尚无完整逐句结果。"
+        if current_allocation
+        else "正常等待调度，0pods。"
+    )
+    status = (
+        "截止未获GPU，LS未完成有效解码"
+        if stopped
+        else "本轮GPU已回收，LS未完成有效解码"
+        if round_closed
+        else "GPU运行中，LS未完成有效解码"
+        if current_allocation
+        else "等待GPU，LS未完成有效解码"
+    )
     resource_note = (
         "2026-12-16 23:00 PST截止时仍未获得GPU，本轮LS解码未做，后续由协调者安排。"
         "暂停证据见pool_deadline_paused.json；该文件存在才代表已经核验Paused/0pods。"
         if stopped
+        else "专用pool `seed-s3v2-enus-n1-critical` 本轮已结束；资源回收证据见pool_final_paused.json。"
+        "尚无完整逐句结果，后续解码需要协调者另行安排资源和预算，本轮不再恢复。"
+        if round_closed
         else "专用pool `seed-s3v2-enus-n1-critical` 当前"
-        + ("已获资源，本轮尚无完整逐句结果。" if current_allocation else "正常等待调度，0pods。")
+        + state_note
         + "已安装2026-12-16 23:00 PST截止保护：届时仍未获GPU则暂停核验并交回；"
         "已获GPU则继续原预算内解码。完成ETA取决于调度、模型启动及实测解码速度；"
         "剩余预算不足时停止并报告未完成，不延长4 GPU h上限。"
@@ -114,13 +134,13 @@ def write_pending(root, output, urgent, target, lower, upper):
     lines = [
         "# LibriSpeech URGENT 模拟，第1步阶段报告",
         "",
-        "**状态：CPU、素材核验及估算已完成；LS未解码，不能判断一致性。**",
+        "**状态：CPU、素材核验及估算已完成；LS未完成有效解码，不能判断一致性。**",
         "",
         f"报告时间：{datetime.now(ZoneInfo('America/Los_Angeles')).isoformat()}（PST）。",
         f"base commit：`{BASE}`；代码分支：`exp/ls-urgent-sim`，已推送实现提交`c4c49d4a`，未开PR。",
         "",
         resource_note,
-        f"已入账{charged:.6f} GPU h，当前分配期间的新增用量另计，0pods等待不增计费；同一账本累计上限4 GPU h。"
+        f"已入账{charged:.6f} GPU h，0pods等待不增计费；同一账本累计上限4 GPU h。"
         "资源状态和计费以gpu_clock.json及pool状态证据为准，未操作其他pool。",
         "",
         "## 已有URGENT基准",
@@ -138,6 +158,14 @@ def write_pending(root, output, urgent, target, lower, upper):
             f"| {group} | {row['count']} | {percent(row['A_clean'])} | "
             f"{percent(row['B_noisy'])} | {percent(row['WERR'])} |"
         )
+    lines += [
+        "",
+        "| LS数据 | seed | A原始clean WER | B模拟noisy WER | 收益WERR = 1 − B/A | 与URGENT差pp | 一致性 |",
+        "|---|---:|---|---|---|---|---|",
+    ]
+    for split in ("test-clean", "test-other"):
+        for seed in (0, 1):
+            lines.append(f"| {split} | {seed} | 待完整解码 | 待完整解码 | 无法计算 | 无法计算 | 未判定 |")
     lines += [
         "",
         "## 已完成的数据与核验",
@@ -188,6 +216,7 @@ def write_pending(root, output, urgent, target, lower, upper):
     if recovery.exists():
         lines += ["", recovery.read_text()]
     output.write_text("\n".join(lines) + "\n")
+    return status
 
 
 def generate(root, output, allow_pending=False):
@@ -205,13 +234,11 @@ def generate(root, output, allow_pending=False):
     lower, upper = sorted((target * 1.15, target * 0.85))
     details = root / "results.jsonl"
     if not details.exists() and allow_pending:
-        write_pending(root, output, urgent, target, lower, upper)
+        pending_status = write_pending(root, output, urgent, target, lower, upper)
         write_json(
             output.with_suffix(".json"),
             {
-                "status": "截止未获GPU，LS未解码"
-                if (root / "admission_deadline_reached.json").exists()
-                else "等待GPU，LS未解码",
+                "status": pending_status,
                 "URGENT": urgent,
                 "WERR_U_preregistered": target,
             },
