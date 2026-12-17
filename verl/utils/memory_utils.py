@@ -28,7 +28,9 @@ logger = logging.getLogger(__file__)
 logger.setLevel(os.getenv("VERL_LOGGING_LEVEL", "WARN"))
 
 
-def aggressive_empty_cache(force_sync: bool = True, max_retries: int = 3, timer=None, prefix: str = "") -> None:
+def aggressive_empty_cache(
+    force_sync: bool = True, max_retries: int = 3, timer=None, prefix: str = "", run_gc: bool = True
+) -> None:
     """
     More aggressive GPU memory cleanup function, tries to release PyTorch reserved
     but unallocated memory.
@@ -38,6 +40,7 @@ def aggressive_empty_cache(force_sync: bool = True, max_retries: int = 3, timer=
         max_retries: Maximum number of retries
         timer: Optional :class:`verl.utils.sync_timing.SyncTimer`; when given, gc / empty_cache /
             synchronize seconds and the attempt count are charged to ``{prefix}gc`` etc.
+        run_gc: Whether to run ``gc.collect()`` before each ``empty_cache``.
     """
     from contextlib import nullcontext
 
@@ -57,8 +60,9 @@ def aggressive_empty_cache(force_sync: bool = True, max_retries: int = 3, timer=
             timer.add(f"{prefix}attempts", 1)
 
         # Run garbage collection
-        with _phase("gc"):
-            gc.collect()
+        if run_gc:
+            with _phase("gc"):
+                gc.collect()
 
         # Clear PyTorch cache
         with _phase("empty_cache"):

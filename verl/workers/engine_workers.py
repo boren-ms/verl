@@ -454,6 +454,19 @@ class TrainingWorker(Worker, DistProfilerExtension):
         return self.engine.load_checkpoint(local_path, hdfs_path, del_local_after_load)
 
 
+def _sync_empty_cache_kwargs() -> dict:
+    """Weight-sync empty_cache knobs (default: the stock 3 retries with gc).
+
+    ``VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES`` caps the gc/empty_cache/synchronize rounds and
+    ``VERL_WEIGHT_SYNC_EMPTY_CACHE_GC=0`` skips ``gc.collect()``. Neither touches weights; they
+    only change how much cached allocator memory is handed back before vLLM resumes.
+    """
+    return {
+        "max_retries": int(os.environ.get("VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES", "3")),
+        "run_gc": os.environ.get("VERL_WEIGHT_SYNC_EMPTY_CACHE_GC", "1") != "0",
+    }
+
+
 class ActorRolloutRefWorker(Worker, DistProfilerExtension):
     """Hybrid worker that includes actor model, rollout and optional ref model.
     For standalone actor or rollout, use ActorWorker or BaseRollout respectively.
@@ -778,7 +791,7 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
                 get_torch_device().synchronize()
             with timer.phase("prepare/set_expandable_segments"):
                 set_expandable_segments(False)
-            aggressive_empty_cache(force_sync=True, timer=timer, prefix="prepare/")
+            aggressive_empty_cache(force_sync=True, timer=timer, prefix="prepare/", **_sync_empty_cache_kwargs())
         log_gpu_memory_usage("Before resume weights", logger=logger)
 
         # 1. resume rollout memory (weights were released during sleep)
@@ -827,7 +840,7 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
         with timer.phase("offload_empty_cache"):
             if self.actor.engine.is_param_offload_enabled:
                 self.actor.engine.to("cpu", model=True, optimizer=False, grad=False)
-            aggressive_empty_cache(force_sync=True, timer=timer, prefix="offload/")
+            aggressive_empty_cache(force_sync=True, timer=timer, prefix="offload/", **_sync_empty_cache_kwargs())
 
         # 4. resume kv_cache
         if self.config.rollout.free_cache_engine:
