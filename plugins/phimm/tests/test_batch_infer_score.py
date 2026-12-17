@@ -768,3 +768,22 @@ def test_main_reference_only_never_calls_inference_and_checks_source(tmp_path, m
     dataset[0]["audio_path"] = "different.wav"
     with pytest.raises(ValueError, match="source data mismatch"):
         batch.main.__wrapped__(config)
+
+
+@pytest.mark.parametrize(
+    "header,issues",
+    [
+        (
+            "<src=English><tgt=English>\n<src=English><tgt=\n<VERBATIM>\n",
+            ["malformed_language_header", "nonstandard_verbatim_header"],
+        ),
+        ("<src=English><tgt=English>\n<VERBAT>>", ["nonstandard_verbatim_header"]),
+        ("<src=English><tgt=English>\n<VERBATIM>", ["nonstandard_verbatim_header"]),
+    ],
+)
+def test_reference_keeps_malformed_and_inline_headers(header, issues):
+    assert batch.reference_response(header + "old body", "original ref", "English") == (
+        header + "original ref",
+        header,
+        issues,
+    )

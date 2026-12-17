@@ -211,7 +211,9 @@ class ServerAdapter:
 def reference_response(raw, reference, language):
     """Keep the greedy response's original leading language and style lines."""
     line_pattern = re.compile(
-        r"[ \t]*(?:<src=[^>\r\n]+><tgt=[^>\r\n]+>|<(?:VERBATIM|LEXICAL|READABLE|TXT)>)[ \t]*\r?\n",
+        r"[ \t]*(?:<src=[^>\r\n]+><tgt=[^>\r\n]+>[ \t]*(?:\r?\n)?"
+        r"|<(?:src|tgt)=[^\r\n]*(?:\r?\n|$)"
+        r"|<(?:VERBAT[^>\r\n]*|LEXICAL|READABLE|TXT)>+[ \t]*(?:\r?\n)?)",
         re.IGNORECASE,
     )
     end = 0
@@ -226,6 +228,8 @@ def reference_response(raw, reference, language):
         issues.append("unexpected_language_header")
     if len(language_headers) > 1:
         issues.append("repeated_language_header")
+    if any(header.lower().count(f"<{tag}=") != len(language_headers) for tag in ("src", "tgt")):
+        issues.append("malformed_language_header")
     style = re.sub(r"[ \t]*<src=[^>\r\n]+><tgt=[^>\r\n]+>[ \t]*\r?\n", "", header, flags=re.IGNORECASE)
     if style != "<VERBATIM>\n":
         issues.append("nonstandard_verbatim_header")
