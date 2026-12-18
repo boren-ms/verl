@@ -24,48 +24,85 @@ def compose_recipe():
     return load
 
 
-def test_eurs_fast_recipe_is_an_opt_in_overlay(compose_recipe):
+P3A_ENV = ("VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES", "VERL_FUSE_OLD_LOG_PROB_REF", "ASR_PREPROCESS_CACHE")
+
+
+def assert_p3a_speed_defaults(config):
+    """The P3-A (v2deff_p3a_20261217) speed settings from opt_base."""
+    rollout = config.actor_rollout_ref.rollout
+    assert config.actor_rollout_ref.model.lora.merge is True
+    assert config.actor_rollout_ref.actor.fsdp_config.param_offload is False
+    assert config.actor_rollout_ref.actor.fsdp_config.optimizer_offload is False
+    assert config.actor_rollout_ref.ref.fsdp_config.param_offload is False
+    assert rollout.max_num_seqs == 128
+    assert rollout.max_num_batched_tokens == 32 * config.data.max_model_length
+    assert rollout.engine_kwargs.vllm.compilation_config.mode == 3
+    assert config.data.val_batch_size == 512
+    env = config.ray_kwargs.ray_init.runtime_env.env_vars
+    for key in P3A_ENV:
+        assert env[key] == "1" and isinstance(env[key], str)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "remax_2611s3a_org_sc23_v2d_eurs",
+        "remax_2611s3a_org_sc23_v2d_eurs_segcf",
+        "remax_2611s3a_eur_changed_euros",
+        "remax_2611s3a_org_sc23_v4",
+    ],
+)
+def test_gspo_base_recipes_default_to_p3a_speedups(compose_recipe, name):
+    config = compose_recipe(kind="earnings/prompt_ctx", name=name)
+    assert_p3a_speed_defaults(config)
+    assert config.actor_rollout_ref.model.lora_rank == 320
+
+
+def test_opt_base_adds_only_p3a_speed_settings(compose_recipe):
+    base = compose_recipe(kind=".", name="base")
+    optimized = compose_recipe(kind=".", name="opt_base")
+    assert_p3a_speed_defaults(optimized)
+    for config in (base, optimized):
+        rollout = config.actor_rollout_ref
+        rollout.model.lora.merge = None
+        rollout.actor.fsdp_config.param_offload = rollout.actor.fsdp_config.optimizer_offload = None
+        rollout.ref.fsdp_config.param_offload = None
+        rollout.rollout.max_num_seqs = rollout.rollout.max_num_batched_tokens = None
+        rollout.rollout.engine_kwargs.vllm.compilation_config.mode = None
+        config.data.val_batch_size = None
+        with open_dict(config):
+            for key in P3A_ENV:
+                config.ray_kwargs.ray_init.runtime_env.env_vars.pop(key, None)
+    assert OmegaConf.to_container(optimized) == OmegaConf.to_container(base)
+
+
+def test_eurs_recipe_matches_p3a_settings(compose_recipe):
     name = "remax_2611s3a_org_sc23_v2d_eurs"
     baseline = compose_recipe(kind="earnings/prompt_ctx", name=name)
+    assert baseline.actor_rollout_ref.rollout.max_num_batched_tokens == 155648
+    assert "concurrent_greedy_baseline" not in baseline.asr
+    # P3-A validated every 400 steps; the source recipe keeps its own cadence.
+    assert baseline.trainer.test_freq == 200
     fast = compose_recipe(kind="earnings/prompt_ctx", name=name + "_fast")
     expected = OmegaConf.merge(
         OmegaConf.create(OmegaConf.to_container(baseline)),
-        {
-            "actor_rollout_ref": {
-                "model": {"lora": {"merge": True}},
-                "actor": {"fsdp_config": {"param_offload": False, "optimizer_offload": False}},
-                "ref": {"fsdp_config": {"param_offload": False}},
-                "rollout": {
-                    "max_num_seqs": 128,
-                    "max_num_batched_tokens": 155648,
-                    "engine_kwargs": {"vllm": {"compilation_config": {"mode": 3}}},
-                },
-            },
-            "data": {"val_batch_size": 512},
-            "trainer": {"experiment_name": name + "_fast", "test_freq": 400},
-            "ray_kwargs": {
-                "ray_init": {
-                    "runtime_env": {
-                        "env_vars": {
-                            "VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES": "1",
-                            "VERL_FUSE_OLD_LOG_PROB_REF": "1",
-                            "ASR_PREPROCESS_CACHE": "1",
-                        }
-                    }
-                }
-            },
-        },
+        {"trainer": {"experiment_name": name + "_fast", "test_freq": 400}},
     )
     assert OmegaConf.to_container(fast) == OmegaConf.to_container(expected)
-    assert "concurrent_greedy_baseline" not in baseline.asr
-    assert "concurrent_greedy_baseline" not in fast.asr
-    assert baseline.actor_rollout_ref.rollout.engine_kwargs.vllm.compilation_config.mode == 0
-    assert baseline.data.val_batch_size == 256
-    assert baseline.trainer.test_freq == 200
-    env = fast.ray_kwargs.ray_init.runtime_env.env_vars
-    for key in ("VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES", "VERL_FUSE_OLD_LOG_PROB_REF", "ASR_PREPROCESS_CACHE"):
-        assert env[key] == "1" and isinstance(env[key], str)
-        assert key not in baseline.ray_kwargs.ray_init.runtime_env.env_vars
+
+
+def test_shared_base_keeps_original_speed_settings(compose_recipe):
+    """Only opt_base descendants change; v2611_dev/base users keep the prior values."""
+    config = compose_recipe()
+    rollout = config.actor_rollout_ref.rollout
+    assert config.actor_rollout_ref.actor.fsdp_config.param_offload is True
+    assert config.actor_rollout_ref.actor.fsdp_config.optimizer_offload is True
+    assert config.actor_rollout_ref.ref.fsdp_config.param_offload is True
+    assert rollout.max_num_seqs == 32
+    assert rollout.engine_kwargs.vllm.compilation_config.mode == 0
+    assert config.data.val_batch_size == 256
+    env = config.ray_kwargs.ray_init.runtime_env.env_vars
+    assert not any(key in env for key in P3A_ENV)
 
 
 @pytest.mark.parametrize("no_context", [False, True])

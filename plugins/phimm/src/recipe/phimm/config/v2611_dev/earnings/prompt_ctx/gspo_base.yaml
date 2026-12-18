@@ -1,8 +1,9 @@
 # @package _global_
 # Shared GSPO/ReMax training settings. Recipes supply data, reward routing,
 # experiment identity, and training-row/step budgets.
+# Speed settings come from opt_base (P3-A); do not repeat them here.
 defaults:
-  - /v2611_dev/base@_global_
+  - /v2611_dev/opt_base@_global_
   - _self_
 
 actor_rollout_ref:

@@ -1,40 +1,10 @@
 # @package _global_
-# P3-A v2deff_p3a_20261217: deterministic speedups, without profiling or async rollout.
+# P3-A v2deff_p3a_20261217 alias. The speed settings now come from opt_base; this
+# recipe only keeps P3-A's validation cadence and its own experiment name.
 defaults:
   - remax_2611s3a_org_sc23_v2d_eurs@_global_
   - _self_
 
-actor_rollout_ref:
-  model:
-    lora:
-      merge: true
-  actor:
-    fsdp_config:
-      param_offload: false
-      optimizer_offload: false
-  ref:
-    fsdp_config:
-      param_offload: false
-  rollout:
-    max_num_seqs: 128
-    # Keep the P3-A cap fixed when increasing max_num_seqs (compile warmup otherwise OOMs).
-    max_num_batched_tokens: 155648
-    engine_kwargs:
-      vllm:
-        compilation_config:
-          mode: 3
-
-data:
-  val_batch_size: 512
-
 trainer:
   experiment_name: remax_2611s3a_org_sc23_v2d_eurs_fast
   test_freq: 400
-
-ray_kwargs:
-  ray_init:
-    runtime_env:
-      env_vars:
-        VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES: '1'
-        VERL_FUSE_OLD_LOG_PROB_REF: '1'
-        ASR_PREPROCESS_CACHE: '1'
