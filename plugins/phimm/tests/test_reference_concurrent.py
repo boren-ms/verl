@@ -125,3 +125,21 @@ def test_reference_slot_fails_with_its_greedy_baseline(multi_turn_loop, monkeypa
         asyncio.run(type(worker)._run_prompt(worker, prompt, {"logprobs": True}, {"validate": False}))
     assert queue.async_kv_put.await_args.kwargs["tag"] == {"status": "failure"}
     assert not any(int(kwargs.get("luffy_reference", torch.tensor(0))) for _, kwargs in records)
+
+
+def test_non_asr_agent_is_rejected_before_any_task_and_settles_the_prompt(multi_turn_loop, monkeypatch):
+    loop, rows, _ = multi_turn_loop
+    worker, records, queue, prompt = setup(loop, rows, monkeypatch, inject=True)
+
+    async def run():
+        with pytest.raises(ValueError, match="asr agent loop"):
+            await type(worker)._run_prompt(
+                worker, {**prompt, "agent_name": "other"}, {"logprobs": True}, {"validate": False}
+            )
+        # Nothing was started, so nothing can still be running or write after the failure status.
+        return [task for task in asyncio.all_tasks() if task is not asyncio.current_task()]
+
+    assert asyncio.run(run()) == []
+    assert [call.kwargs["tag"] for call in queue.async_kv_put.await_args_list] == [{"status": "failure"}]
+    assert not getattr(worker, "_greedy_tasks", {}) and not records
+    assert loop.server_manager.generate.await_count == 0

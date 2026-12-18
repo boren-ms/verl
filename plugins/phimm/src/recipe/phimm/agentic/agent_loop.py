@@ -501,9 +501,15 @@ class ASRWorker(AgentLoopWorkerTQBase):
     async def _run_prompt(self, prompt, sampling_params, trajectory, trace=False):
         if trajectory["validate"] or self.config.algorithm.adv_estimator != "remax":
             return await super()._run_prompt(prompt, sampling_params, trajectory, trace)
+        uid = prompt["uid"]
+        if reference_options(self.config) and prompt["agent_name"] != "asr":
+            # Reject before any task starts, and still settle the prompt so the trainer does not wait on it.
+            import transfer_queue as tq
+
+            await tq.async_kv_put(key=uid, partition_id="train", tag={"status": "failure"})
+            raise ValueError("Reference trajectories require the asr agent loop")
         if not hasattr(self, "_greedy_tasks"):
             self._greedy_tasks = {}
-        uid = prompt["uid"]
         task = asyncio.create_task(self._greedy_fields(prompt))
         self._greedy_tasks[uid] = task
 
@@ -514,8 +520,6 @@ class ASRWorker(AgentLoopWorkerTQBase):
         if prompt["agent_name"] == "asr":
             prompt = {**prompt, "asr_resolve_greedy": resolve_greedy}
         if reference_options(self.config):
-            if prompt["agent_name"] != "asr":
-                raise ValueError("Reference trajectories require the asr agent loop")
             # n - 1 on-policy samples decode alongside the greedy baseline; the last session is the
             # reference slot, which writes a row only when the plan injects the reference.
             prompt = {**prompt, "__rollout_n__": self.config.actor_rollout_ref.rollout.n}
