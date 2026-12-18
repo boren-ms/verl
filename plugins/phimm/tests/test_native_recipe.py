@@ -52,9 +52,9 @@ def assert_p3a_speed_defaults(config):
         "remax_2611s3a_org_sc23_v4",
     ],
 )
-def test_gspo_base_recipes_default_to_p3a_speedups(compose_recipe, name):
+def test_gspo_base_recipes_keep_original_speed_settings(compose_recipe, name):
     config = compose_recipe(kind="earnings/prompt_ctx", name=name)
-    assert_p3a_speed_defaults(config)
+    assert_original_speed_defaults(config)
     assert config.actor_rollout_ref.model.lora_rank == 320
 
 
@@ -76,25 +76,40 @@ def test_opt_base_adds_only_p3a_speed_settings(compose_recipe):
     assert OmegaConf.to_container(optimized) == OmegaConf.to_container(base)
 
 
-def test_eurs_recipe_matches_p3a_settings(compose_recipe):
+def test_eurs_fast_recipe_preserves_p3a_settings(compose_recipe):
     name = "remax_2611s3a_org_sc23_v2d_eurs"
     baseline = compose_recipe(kind="earnings/prompt_ctx", name=name)
     assert baseline.actor_rollout_ref.rollout.max_num_batched_tokens == 155648
     assert "concurrent_greedy_baseline" not in baseline.asr
-    # P3-A validated every 400 steps; the source recipe keeps its own cadence.
     assert baseline.trainer.test_freq == 200
     fast = compose_recipe(kind="earnings/prompt_ctx", name=name + "_fast")
-    expected = OmegaConf.merge(
-        OmegaConf.create(OmegaConf.to_container(baseline)),
-        {"trainer": {"experiment_name": name + "_fast", "test_freq": 400}},
-    )
-    assert OmegaConf.to_container(fast) == OmegaConf.to_container(expected)
+    assert_p3a_speed_defaults(fast)
+    assert fast.trainer.experiment_name == name + "_fast"
+    assert fast.trainer.test_freq == 400
+    normalized = OmegaConf.create(OmegaConf.to_container(fast))
+    expected = OmegaConf.create(OmegaConf.to_container(baseline))
+    for key in (
+        "actor_rollout_ref.model.lora.merge",
+        "actor_rollout_ref.actor.fsdp_config.param_offload",
+        "actor_rollout_ref.actor.fsdp_config.optimizer_offload",
+        "actor_rollout_ref.ref.fsdp_config.param_offload",
+        "actor_rollout_ref.rollout.max_num_seqs",
+        "actor_rollout_ref.rollout.max_num_batched_tokens",
+        "actor_rollout_ref.rollout.engine_kwargs.vllm.compilation_config.mode",
+        "data.val_batch_size",
+        "trainer.experiment_name",
+        "trainer.test_freq",
+    ):
+        OmegaConf.update(normalized, key, OmegaConf.select(expected, key))
+    with open_dict(normalized):
+        for key in P3A_ENV:
+            normalized.ray_kwargs.ray_init.runtime_env.env_vars.pop(key)
+    assert OmegaConf.to_container(normalized, resolve=True) == OmegaConf.to_container(expected, resolve=True)
 
 
-def test_shared_base_keeps_original_speed_settings(compose_recipe):
-    """Only opt_base descendants change; v2611_dev/base users keep the prior values."""
-    config = compose_recipe()
+def assert_original_speed_defaults(config):
     rollout = config.actor_rollout_ref.rollout
+    assert config.actor_rollout_ref.model.lora.merge is False
     assert config.actor_rollout_ref.actor.fsdp_config.param_offload is True
     assert config.actor_rollout_ref.actor.fsdp_config.optimizer_offload is True
     assert config.actor_rollout_ref.ref.fsdp_config.param_offload is True
@@ -103,6 +118,10 @@ def test_shared_base_keeps_original_speed_settings(compose_recipe):
     assert config.data.val_batch_size == 256
     env = config.ray_kwargs.ray_init.runtime_env.env_vars
     assert not any(key in env for key in P3A_ENV)
+
+
+def test_shared_base_keeps_original_speed_settings(compose_recipe):
+    assert_original_speed_defaults(compose_recipe())
 
 
 @pytest.mark.parametrize("no_context", [False, True])

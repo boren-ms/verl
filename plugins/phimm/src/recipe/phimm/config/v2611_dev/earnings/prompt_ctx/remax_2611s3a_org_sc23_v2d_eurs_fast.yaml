@@ -1,10 +1,39 @@
 # @package _global_
-# P3-A v2deff_p3a_20261217 alias. The speed settings now come from opt_base; this
-# recipe only keeps P3-A's validation cadence and its own experiment name.
+# P3-A v2deff_p3a_20261217: explicit opt_base speed settings, without changing gspo_base.
 defaults:
   - remax_2611s3a_org_sc23_v2d_eurs@_global_
   - _self_
 
+actor_rollout_ref:
+  model:
+    lora:
+      merge: true
+  actor:
+    fsdp_config:
+      param_offload: false
+      optimizer_offload: false
+  ref:
+    fsdp_config:
+      param_offload: false
+  rollout:
+    max_num_seqs: 128
+    max_num_batched_tokens: ${eval:32*${data.max_model_length}}
+    engine_kwargs:
+      vllm:
+        compilation_config:
+          mode: 3
+
+data:
+  val_batch_size: 512
+
 trainer:
   experiment_name: remax_2611s3a_org_sc23_v2d_eurs_fast
   test_freq: 400
+
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES: '1'
+        VERL_FUSE_OLD_LOG_PROB_REF: '1'
+        ASR_PREPROCESS_CACHE: '1'

@@ -4,11 +4,13 @@ Last updated: 12/18/2026
 
 归属：研究线 `v2d-eurs-efficiency`。本文时间均为西雅图时间（PST），收益口径为 `1 − B/A`。
 
-## 默认配置（2026-12-18 起）
+## 当前默认配置（2026-12-18 回退）
 
-P3-A 终评 OpenLong 8.550 → 8.601（收益 −0.61%，在 −1.1% 非劣门槛内），主人决定以后实验都用这套配置。P3-A 的全部提速 key 写在新 base `plugins/phimm/src/recipe/phimm/config/v2611_dev/opt_base.yaml`（继承 `v2611_dev/base.yaml`，每个 key 注明对应哪项优化）。`earnings/prompt_ctx/gspo_base.yaml` 的父配置由 `base` 改为 `opt_base`，原 `remax_2611s3a_org_sc23_v2d_eurs.yaml` 不加覆盖即得到 P3-A 设置：
+12-18 主人决定先撤销 PR #36 对共用父配置的提速默认值：换 seed 复跑第 1200 步 OpenLong 8.586% → 9.314%（收益 −8.48%），尚不能区分 seed 波动与提速配置影响。`earnings/prompt_ctx/gspo_base.yaml` 改回继承 `base`，`remax_2611s3a_org_sc23_v2d_eurs.yaml` 及其他普通后代恢复原提速相关设置。`opt_base.yaml` 保留；`remax_2611s3a_org_sc23_v2d_eurs_fast.yaml` 显式保留全部 P3-A 提速 key，不再依赖共用父配置间接提供。
 
-| key | 原值 | 新默认 |
+以下表格记录显式选择 `opt_base` 或 `v2d_eurs_fast` 的设置，不是共用默认值：
+
+| key | 共用默认值 | 显式提速值 |
 |---|---|---|
 | `actor_rollout_ref.rollout.engine_kwargs.vllm.compilation_config.mode` | 0 | 3 |
 | `actor_rollout_ref.rollout.max_num_seqs` | 32 | 128 |
@@ -19,7 +21,9 @@ P3-A 终评 OpenLong 8.550 → 8.601（收益 −0.61%，在 −1.1% 非劣门�
 | `data.val_batch_size` | 256 | 512 |
 | `ray_kwargs.ray_init.runtime_env.env_vars.VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES` / `VERL_FUSE_OLD_LOG_PROB_REF` / `ASR_PREPROCESS_CACHE` | 未设置 | `'1'` |
 
-影响范围是 `gspo_base.yaml` 及其 54 个可解析后代（全部为 Qwen3.5-9B LoRA r320、`max_model_length=4864`、sync；2×8 共 45 个，4×8 共 6 个，1×8 共 4 个），不加回退覆盖。`v2611_dev/base.yaml` 未改，其余继承 `base.yaml` 的配置（包括全参数、val_only、async）解析结果与改前完全相同。以后新实验要用优化设置，就继承 `/v2611_dev/opt_base@_global_`。`trainer.test_freq` 仍由各配方决定：v2d_eurs 解析后与 P3-A 只差 `test_freq` 200 vs 400（以及 run 名、路径和启动时覆盖）。`remax_2611s3a_org_sc23_v2d_eurs_fast.yaml` 改为别名，只保留 P3-A 的 `test_freq=400` 和自己的 experiment name。
+PR #36 曾影响 `gspo_base.yaml` 的 54 个可解析训练后代（全部为 Qwen3.5-9B LoRA r320、`max_model_length=4864`、sync；含父配置计 2×8 共 45 个，4×8 共 6 个，1×8 共 4 个）。此次除显式提速的 `v2d_eurs_fast` 外撤销这部分影响；不改变 `base.yaml`、`opt_base.yaml`，也不改变任何在跑 job 或 pool。直接继承 `opt_base` 的其他研究线仍保留提速设置，是否回退由主人决定。
+
+完整逐 key 核对和只读实验清单见 [12-18 回退审计](v2d-eurs-opt-base-rollback-20261218.md)。注意 PR #33 在主线新增了 actor/critic 的 `model.freeze_modules=null`，因此当前完整配置与 PR #36 之前仍有两条独立于本次回退的 schema 差异，不能声称全配置逐 key 完全相同。
 
 单独关闭某项时在命令行覆盖，例如 `actor_rollout_ref.actor.fsdp_config.param_offload=true` 或 `"ray_kwargs.ray_init.runtime_env.env_vars.ASR_PREPROCESS_CACHE='0'"`。
 
