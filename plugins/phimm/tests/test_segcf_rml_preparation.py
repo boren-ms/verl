@@ -53,6 +53,16 @@ def test_fl_shortfall_preserves_all_distinct_originals_without_padding():
         PREPARE.choose_parent(rows, np.random.default_rng(42))
 
 
+@pytest.mark.parametrize("allow_short", [False, True])
+def test_parent_selection_retries_a_greedy_dead_end_before_allowing_shortfall(allow_short):
+    rows = originals(count=3)
+    for row, seconds in zip(rows, [59, 32, 32], strict=True):
+        row["audio_length"] = seconds
+    for seed in range(10):
+        selected = PREPARE.choose_parent(rows, np.random.default_rng(seed), allow_short=allow_short)
+        assert 60 <= sum(rows[index]["audio_length"] for index in selected) <= 90
+
+
 def test_merge_has_ordered_full_reference_and_no_silence_or_truncation():
     rows = originals()
     row = PREPARE.merge_parent(rows, [3, 1, 4, 2], "earnings", 0, 42)

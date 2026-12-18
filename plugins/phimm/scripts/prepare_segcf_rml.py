@@ -87,6 +87,28 @@ def choose_parent(originals, generator, allow_short=False):
                 seconds += row["audio_length"]
                 if seconds >= 60:
                     break
+    if seconds < 60:
+        unique = {row["audio_path"]: index for index, row in enumerate(originals)}
+        indices = sorted(unique.values(), key=lambda index: originals[index]["audio_length"])
+        direct = [index for index in indices if 60 <= originals[index]["audio_length"] <= 90]
+        small = [index for index in indices if originals[index]["audio_length"] <= 30]
+        large = [index for index in indices if 30 < originals[index]["audio_length"] < 60]
+        if direct:
+            return [direct[0]]
+        small_seconds = sum(originals[index]["audio_length"] for index in small)
+        starts = [[]] if small_seconds >= 60 else [[index] for index in large]
+        for start in starts:
+            fallback = list(start)
+            total = sum(originals[index]["audio_length"] for index in fallback)
+            if total + small_seconds < 60:
+                continue
+            for index in small:
+                fallback.append(index)
+                total += originals[index]["audio_length"]
+                if total >= 60:
+                    return fallback
+        if len(large) >= 2 and sum(originals[index]["audio_length"] for index in large[:2]) <= 90:
+            return large[:2]
     if not selected or (seconds < 60 and not allow_short):
         raise ValueError("无法在不重复、不截断的条件下拼到60–90秒")
     return selected
@@ -284,7 +306,7 @@ def main():
     parser.add_argument("--base", required=True)
     parser.add_argument("--seed", type=int, default=20261218)
     parser.add_argument(
-        "--destination", default="az://orngwus2cresco/data/boren/data/Training/random_rml_60_90s_segcf_org_20261218_v1/"
+        "--destination", default="az://orngwus2cresco/data/boren/data/Training/random_merge_long_segcf_20261218_v1/"
     )
     parser.add_argument("--publish", action="store_true")
     args = parser.parse_args()
