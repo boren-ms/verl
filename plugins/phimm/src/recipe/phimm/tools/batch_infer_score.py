@@ -199,12 +199,17 @@ def code_revision():
 class ServerAdapter:
     def __init__(self, replica):
         self.replica, self.seconds = replica, 0.0
+        self.finish_reasons = []
+        self.output_token_counts = []
 
     async def generate(self, request_id, prompt_ids, sampling_params, audio_data):
         self.seconds += sum(len(waveform) / rate for waveform, rate in audio_data)
-        return await self.replica.server_handle.generate.remote(
+        output = await self.replica.server_handle.generate.remote(
             request_id=request_id, prompt_ids=prompt_ids, sampling_params=sampling_params, audio_data=audio_data
         )
+        self.finish_reasons.append((getattr(output, "extra_fields", None) or {}).get("finish_reason"))
+        self.output_token_counts.append(len(output.token_ids))
+        return output
 
 
 async def generate_sample(config, row, replica, model, index):
@@ -253,6 +258,8 @@ async def generate_sample(config, row, replica, model, index):
             raw=texts if len(texts) > 1 or isinstance(row["audio_path"], list) else texts[0],
             cleaned=get_hyp_text(texts, version=config.data.version),
             scores=scores,
+            finish_reasons=adapter.finish_reasons,
+            output_token_counts=adapter.output_token_counts,
         )
     except Exception as error:
         raise RuntimeError(f"Sample {index} audio_path={paths!r}: {error}") from error

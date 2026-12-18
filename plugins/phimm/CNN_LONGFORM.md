@@ -29,6 +29,8 @@
 
 根目录：`az://orngwus2cresco/data/boren/data/diarization/cnn_speakerid/longform_v1/`。
 
+当前发布标记为 **临时版（v1-provisional），不用于训练**。源转写与音频对齐仍需 seed 分层识别核查；正式过滤阈值须经主人确认后重新生成，不能把 loader 验证通过当作声学质量验收。
+
 | 集合 | manifest | 数据 YAML | eval preset |
 | --- | --- | --- | --- |
 | session | `session/en.jsonl` | `config/data/val_data/openasr/cnn_session_reference_context.yaml` | `eval_cnn_session_reference_context` |

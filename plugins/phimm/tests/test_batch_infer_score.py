@@ -502,7 +502,7 @@ def test_revision_uses_script_repository_and_rejects_dirty(monkeypatch, dirty):
 
 def test_generation_reuses_agent_raw_segments_scoring_and_adapter(monkeypatch):
     texts = ["English TXT first", "English TXT second"]
-    remote = AsyncMock(return_value=SimpleNamespace(token_ids=[1]))
+    remote = AsyncMock(return_value=SimpleNamespace(token_ids=[1], extra_fields={"finish_reason": "length"}))
     replica = SimpleNamespace(server_handle=SimpleNamespace(generate=SimpleNamespace(remote=remote)))
 
     class Agent:
@@ -544,6 +544,8 @@ def test_generation_reuses_agent_raw_segments_scoring_and_adapter(monkeypatch):
     assert result["raw"] is texts
     assert result["cleaned"] == "cleaned first second"
     assert result["audio_duration"] == 4
+    assert result["finish_reasons"] == ["length", "length"]
+    assert result["output_token_counts"] == [1, 1]
     assert result["audio_path"] == ["a", "b"]
     assert scorer.call_args.args[2] is texts
     assert scorer.call_args.kwargs["extra_info"]["n_segments"] == 2
