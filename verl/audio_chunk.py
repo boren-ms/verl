@@ -114,7 +114,9 @@ def read_chunk_wav_frames(layout: ChunkWavLayout, start_frame: int, stop_frame: 
     if len(data) != nbytes:
         raise EOFError(f"Truncated WAV range in {layout.path!r}: expected {nbytes} bytes, got {len(data)}")
     pad = b"\0" if nbytes & 1 else b""
-    riff_len = 4 + len(layout.fmt_chunk) + 8 + nbytes + len(pad)
-    wav = b"RIFF" + riff_len.to_bytes(4, "little") + b"WAVE" + layout.fmt_chunk
+    # RIFF aligns every chunk, including odd-length WAVEFORMATEX extensions.
+    fmt_chunk = layout.fmt_chunk + (b"\0" if len(layout.fmt_chunk) & 1 else b"")
+    riff_len = 4 + len(fmt_chunk) + 8 + nbytes + len(pad)
+    wav = b"RIFF" + riff_len.to_bytes(4, "little") + b"WAVE" + fmt_chunk
     wav += b"data" + nbytes.to_bytes(4, "little") + data + pad
     return sf.read(io.BytesIO(wav))

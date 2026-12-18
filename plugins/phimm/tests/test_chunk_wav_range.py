@@ -1,6 +1,7 @@
 """Time-ranged chunk WAV payloads are range-read and match decoding the whole payload."""
 
 import io
+import struct
 
 import numpy as np
 import pytest
@@ -85,3 +86,24 @@ def test_layout_rejects_non_wav_and_truncated_headers():
     assert parse_chunk_wav_layout(wav[:30], "p", 0, len(wav)) is None
     layout = parse_chunk_wav_layout(wav, "p", 5, len(wav))
     assert layout.frames == 100 and layout.data_offset == 5 + wav.index(b"data") + 8
+
+
+@pytest.mark.parametrize("subtype", ["PCM_16", "ULAW"])
+def test_odd_length_fmt_chunk_preserves_riff_padding(tmp_path, monkeypatch, subtype):
+    chunk_wav_layout.cache_clear()
+    wav = _payload(16000, 16000, subtype)
+    fmt_start = wav.index(b"fmt ")
+    old_fmt_size = int.from_bytes(wav[fmt_start + 4 : fmt_start + 8], "little")
+    # WAVEFORMATEX: 16 base bytes, cbSize=1, and one byte of extension data.
+    fmt = wav[fmt_start + 8 : fmt_start + 24] + struct.pack("<H", 1) + b"\0"
+    following = fmt_start + 8 + old_fmt_size + (old_fmt_size & 1)
+    body = wav[8:fmt_start] + b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"\0" + wav[following:]
+    payload = b"RIFF" + struct.pack("<I", len(body)) + body
+    source = f"{_chunk(tmp_path, payload)}#0.1:0.2000625"
+    with monkeypatch.context() as context:
+        context.setattr(audio_mod, "read_chunk_audio", lambda _: pytest.fail("whole payload read"))
+        got, rate = load_raw_audio({"audio_path": source})
+    want, want_rate = _whole_payload_load(monkeypatch, source)
+    assert rate == want_rate == 16000
+    assert len(got) == 1601
+    np.testing.assert_array_equal(got, want)
