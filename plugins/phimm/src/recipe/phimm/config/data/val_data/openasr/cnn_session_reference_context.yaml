@@ -1,0 +1,37 @@
+# @package data.val_data
+# 研究线：每个 episode 一行，每句一个未修改的 chunk spec；按顺序逐句解码。
+- dataset_name: jsonl
+  jsonl_block_size: 67108864
+  val_batch_size: -1
+  jsonl_paths: az://orngwus2cresco/data/boren/data/diarization/cnn_speakerid/longform_v1/session/en.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: cnn_session
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+        - id
+        - language
+        - audio_path
+        - parent_audio_path
+        - episode_id
+        - n_segments
+        - seg_start
+        - seg_end
+        - reference_scope
+        - segment_reference_texts
+        - speaker
+        - speaker_names
+        - audio_length
+        - total_audio_length
+        - speaker_switches
+        - cue_indices
+        - cue_breakpoints_json
+        - source_utt_ids
+        - source_start_ms
+        - source_end_ms
