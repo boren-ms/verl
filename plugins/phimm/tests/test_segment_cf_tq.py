@@ -171,9 +171,10 @@ def test_mixed_k_batch_through_production_remax_dispatch(request, tq_runtime, ad
 @pytest.mark.parametrize("alpha", [0.0, 0.5, 1.0, 2.0])
 @pytest.mark.parametrize("count", [1, 2])
 @pytest.mark.parametrize("enabled", [False, True])
-def test_weighted_rewards_baselines_and_remax_advantages_through_tq(cf_loop, tq_runtime, alpha, count, enabled):  # noqa: F811
+@pytest.mark.parametrize("beta", [0.5, 1.0])
+def test_weighted_rewards_baselines_and_remax_advantages_through_tq(cf_loop, tq_runtime, alpha, count, enabled, beta):  # noqa: F811
     loop, rows = cf_loop
-    asr = {"segment_cf": {"enable": enabled, "alpha": alpha, "beta": 0.5}}
+    asr = {"segment_cf": {"enable": enabled, "alpha": alpha, "beta": beta}}
     forwarded, results = run_worker_training(loop, rows[:count], asr)
     baseline = 0.375
     weight = alpha if enabled and count > 1 else 1.0
@@ -186,20 +187,20 @@ def test_weighted_rewards_baselines_and_remax_advantages_through_tq(cf_loop, tq_
         extra = fields["extra_fields"][index]["reward_extra_info"]
         global_reward = extra["score"]
         delta = extra.get("segcf_d", 0.0)
-        expected = weight * (global_reward - baseline) + 0.5 * delta
+        expected = weight * (global_reward - baseline) + beta * delta
         mask = fields["response_mask"][index].unsqueeze(0)
         advantages, _ = compute_remax_outcome_advantage(
             fields["rm_scores"][index].unsqueeze(0), fields["reward_baselines"][index].unsqueeze(0), mask
         )
         assert torch.allclose(advantages, expected * mask, atol=1e-7, rtol=1e-6)
-        assert output.reward_score == weight * global_reward + 0.5 * delta
+        assert output.reward_score == weight * global_reward + beta * delta
         if enabled and count > 1:
             assert extra["segcf_alpha"] == alpha
             assert extra["segcf_adv_global"] == weight * (global_reward - baseline)
-            assert extra["segcf_adv_segment"] == 0.5 * delta
+            assert extra["segcf_adv_segment"] == beta * delta
             assert extra["segcf_adv_global"] + extra["segcf_adv_segment"] == expected
             if alpha == 0:
-                assert torch.allclose(advantages, 0.5 * delta * mask, atol=1e-7, rtol=1e-6)
+                assert torch.allclose(advantages, beta * delta * mask, atol=1e-7, rtol=1e-6)
         else:
             assert "segcf_alpha" not in extra
 

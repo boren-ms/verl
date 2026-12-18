@@ -321,7 +321,8 @@ def test_metrics_record_population_variance_and_step_cost():
 
 @pytest.mark.parametrize("count", [1, 2, 6, 10, 20])
 @pytest.mark.parametrize("enabled", [False, True])
-def test_port_matches_frozen_sc4_rewards_and_diagnostics(agent_loop, historical_scores, count, enabled):  # noqa: F811
+@pytest.mark.parametrize("revision", ["c0718b9d1", "152a26f3c"])
+def test_port_matches_frozen_sc4_rewards_and_diagnostics(agent_loop, historical_scores, count, enabled, revision):  # noqa: F811
     """Compare real scorer/rewards and baseline integration to the frozen sc4 methods."""
     import ast
     import copy
@@ -329,9 +330,13 @@ def test_port_matches_frozen_sc4_rewards_and_diagnostics(agent_loop, historical_
     from pathlib import Path
     from types import MethodType, SimpleNamespace
 
-    frozen = Path(__file__).with_name("fixtures") / "segcf_c0718b9d1_agent_loop.txt"
+    frozen = Path(__file__).with_name("fixtures") / f"segcf_{revision}_agent_loop.txt"
     raw = frozen.read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == "133a237907a97c22af67cdf4fc76dbfeaf8935a8dd1f9bacfb17bb28c5c8326c"
+    expected_hash = {
+        "c0718b9d1": "133a237907a97c22af67cdf4fc76dbfeaf8935a8dd1f9bacfb17bb28c5c8326c",
+        "152a26f3c": "95a59b522f3b88081e417a8c65e26e0290f82a3f5bfea5ce6fc0566c7e74ddd8",
+    }
+    assert hashlib.sha256(raw).hexdigest() == expected_hash[revision]
     cls = next(node for node in ast.parse(raw).body if isinstance(node, ast.ClassDef) and node.name == "ASRAgentLoop")
     methods = [
         node
