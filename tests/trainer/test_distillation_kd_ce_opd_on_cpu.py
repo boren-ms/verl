@@ -406,3 +406,18 @@ def test_loss_range_metrics_aggregate_across_ranks_with_empty_micro_batches():
     lo = Metric.aggregate_dp([rank0["distillation/loss_min"], rank1["distillation/loss_min"]])
     hi = Metric.aggregate_dp([rank0["distillation/loss_max"], rank1["distillation/loss_max"]])
     assert float(lo) == 1.5 and float(hi) == 7.0
+
+
+def test_opd_ignores_trainer_advantages_from_task_rewards():
+    """The trainer still writes data["advantages"] (e.g. GRPO group-normalized task rewards);
+    with policy_loss_from_actor the actor uses only A_t = -clamp(log p_s - log p_t)."""
+    data, output, values, student, teacher = _opd_actor_inputs()
+    loss_clean, _ = distillation_ppo_loss(_gspo_actor_config(), _opd_actor_config(), output, data)
+    grad_clean = torch.autograd.grad(loss_clean, values)[0]
+
+    data2, output2, values2, _, _ = _opd_actor_inputs()
+    data2["advantages"] = _nested([torch.full((r,), 123.0) for r in RESPONSE_LENS])  # e.g. GRPO-normalized
+    loss_noisy, _ = distillation_ppo_loss(_gspo_actor_config(), _opd_actor_config(), output2, data2)
+    grad_noisy = torch.autograd.grad(loss_noisy, values2)[0]
+    torch.testing.assert_close(loss_noisy, loss_clean)
+    torch.testing.assert_close(grad_noisy, grad_clean)
