@@ -75,9 +75,10 @@ def reference_row_metrics(
     the two ``pg_loss`` parts add up to ``actor/pg_loss``. ``abs_adv_mass`` aggregates |A| with the
     same global-batch weights: with sequence ratio 1 each row's gradient is A_i times its length-
     normalized log-likelihood gradient, so the two masses compare the parts' gradient coefficients.
-    ``ref_clipfrac`` uses ``actor/pg_clipfrac``'s definition (per micro-batch token mean, mean over
-    micro-batches) on reference tokens; a micro-batch without reference rows reports 0, so
-    ``ref_clipped_tokens / ref_tokens`` gives the exact token-weighted fraction.
+    ``ref_clipfrac`` (logged as ``actor/ref_clipfrac``) uses ``actor/pg_clipfrac``'s definition
+    (per micro-batch token mean, mean over micro-batches) on reference tokens; a micro-batch
+    without reference rows reports 0, so ``luffy/ref_clipped_tokens / luffy/ref_tokens`` gives
+    the exact token-weighted fraction.
     """
     reference = reference_rows.bool().reshape(-1, 1)
     metrics = {}
@@ -98,7 +99,9 @@ def reference_row_metrics(
         tokens = float(mask.sum())
         metrics[f"luffy/{name}_pg_loss"] = Metric(value=part_loss, aggregation=aggregation)
         metrics[f"luffy/{name}_abs_adv_mass"] = Metric(value=mass, aggregation=aggregation)
-        metrics[f"luffy/{name}_clipfrac"] = Metric(value=clipfrac, aggregation=AggregationType.MEAN)
+        # Logged as actor/ref_clipfrac (reference rows) and actor/luffy/onpolicy_clipfrac.
+        clipfrac_key = "ref_clipfrac" if name == "ref" else f"luffy/{name}_clipfrac"
+        metrics[clipfrac_key] = Metric(value=clipfrac, aggregation=AggregationType.MEAN)
         metrics[f"luffy/{name}_clipped_tokens"] = Metric(
             value=round(clipfrac * tokens), aggregation=AggregationType.SUM
         )

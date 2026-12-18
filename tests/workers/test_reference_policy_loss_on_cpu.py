@@ -87,7 +87,9 @@ def test_reference_field_changes_neither_loss_nor_gradient_bitwise():
     marked_loss, marked_grad, marked_metrics = _loss(_config(), marked, marked_log_prob)
     assert torch.equal(loss, marked_loss) and torch.equal(grad, marked_grad)
     assert not any(key.startswith("luffy/") for key in metrics)
-    assert {key for key in marked_metrics if not key.startswith("luffy/")} == set(metrics)
+    # The field adds only monitoring keys: luffy/* and ref_clipfrac (logged as actor/ref_clipfrac).
+    assert {key for key in marked_metrics if not key.startswith("luffy/") and key != "ref_clipfrac"} == set(metrics)
+    assert "ref_clipfrac" not in metrics
 
     # The unchanged path is exactly GSPO over all rows plus the KL term.
     config = _config()
@@ -133,5 +135,6 @@ def test_reference_metrics_split_the_policy_loss():
         float(advantages[~reference_rows].sum()) / GLOBAL_BATCH
     )
     assert metrics["luffy/ref_tokens"].aggregate() == float(mask[reference_rows].sum())
-    assert 0.0 <= metrics["luffy/ref_clipfrac"].aggregate() <= 1.0
+    assert 0.0 <= metrics["ref_clipfrac"].aggregate() <= 1.0
+    assert "luffy/ref_clipfrac" not in metrics and "luffy/onpolicy_clipfrac" in metrics
     assert metrics["luffy/ref_clipped_tokens"].aggregate() <= metrics["luffy/ref_tokens"].aggregate()
