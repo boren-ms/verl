@@ -37,6 +37,10 @@ distillation_loss:
   # Requires use_task_rewards=false and use_policy_gradient=false. 0 disables it.
   ce_loss_coef: 0.0
 
+  # Softmax temperature of the top-k forward KL (forward_kl_topk only); the KL is scaled by T^2.
+  # The teacher top-k log-probs are divided by T and renormalized over the top-k. 1 = unscaled.
+  kd_temperature: 1.0
+
   # Optional max clamp value for distillation loss. If null, no clamping is applied.
   loss_max_clamp: null
 

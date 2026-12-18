@@ -47,6 +47,12 @@ class DistillationLossConfig(BaseConfig):
         (teacher-forced) knowledge distillation, e.g.
         ``distillation_loss_coef * forward_kl_topk + ce_loss_coef * CE``. Only valid with
         ``use_policy_gradient=False`` and ``use_task_rewards=False``. Default 0 disables it.
+    kd_temperature (float):
+        Softmax temperature T of the top-k forward KL (``forward_kl_topk`` only). The student
+        uses log_softmax(logits / T); the teacher's top-k log-probs (computed at T=1) are divided
+        by T and renormalized over the top-k; the KL is scaled by T**2 so gradient magnitudes
+        stay comparable (as in Distil-Whisper). The CE term is unaffected. Default 1 is the
+        unscaled loss.
     loss_max_clamp (float, optional):
         Maximum value to clamp distillation loss. If None, no clamping is applied.
     log_prob_min_clamp (float, optional):
@@ -74,6 +80,7 @@ class DistillationLossConfig(BaseConfig):
     use_task_rewards: bool = True
     distillation_loss_coef: float = 1.0
     ce_loss_coef: float = 0.0
+    kd_temperature: float = 1.0
     loss_max_clamp: Optional[float] = 10.0
     log_prob_min_clamp: Optional[float] = -10.0
 
@@ -146,6 +153,11 @@ class DistillationLossConfig(BaseConfig):
                 "ce_loss_coef > 0 adds a supervised cross-entropy term and requires "
                 "use_policy_gradient=False and use_task_rewards=False."
             )
+
+        if self.kd_temperature <= 0:
+            raise ValueError(f"kd_temperature must be positive, but got {self.kd_temperature}.")
+        if self.kd_temperature != 1.0 and self.loss_mode != "forward_kl_topk":
+            raise ValueError("kd_temperature only applies to loss_mode=forward_kl_topk.")
 
         if not self.use_policy_gradient and self.loss_mode == "k1":
             raise ValueError(
