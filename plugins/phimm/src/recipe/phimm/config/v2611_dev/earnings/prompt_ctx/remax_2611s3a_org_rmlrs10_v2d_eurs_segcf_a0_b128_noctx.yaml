@@ -1,0 +1,14 @@
+# @package _global_
+defaults:
+- remax_2611s3a_org_rmlrs10_v2d_eurs_noctx@_global_
+- _self_
+trainer:
+  experiment_name: remax_2611s3a_org_rmlrs10_v2d_eurs_segcf_a0_b128_noctx
+asr:
+  segment_cf:
+    enable: true
+    alpha: 0.0
+    beta: 1.0
+    single_segment: false
+data:
+  train_batch_size: 128

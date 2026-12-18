@@ -319,7 +319,7 @@ def test_metrics_record_population_variance_and_step_cost():
     assert "reward-aux/old_seconds/sum" not in metrics
 
 
-@pytest.mark.parametrize("count", [1, 2, 6, 10])
+@pytest.mark.parametrize("count", [1, 2, 6, 10, 20])
 @pytest.mark.parametrize("enabled", [False, True])
 def test_port_matches_frozen_sc4_rewards_and_diagnostics(agent_loop, historical_scores, count, enabled):  # noqa: F811
     """Compare real scorer/rewards and baseline integration to the frozen sc4 methods."""
