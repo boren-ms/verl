@@ -61,6 +61,9 @@ F2_LR_RATIO = 2.0
 # is fixed before training from a coef-0 calibration run (F1_CALIB_STEPS steps logging both losses):
 # coef = mean CE / mean feature loss, so both terms start at the same magnitude.
 F1_CALIB_STEPS = 3
+# Calibration run remax_2611s3a_lsopd_f1calib_20261218 (commit bf65fc3c3, 12-18 06:02 PST), steps 1-3:
+# CE 0.4049 / 0.4478 / 0.3566, feature loss 0.01190 / 0.01273 / 0.01368 -> 0.4031 / 0.01277 = 31.56.
+F1_COEF = 31.6
 FEATURE_CONSISTENCY = {
     "module": "embed_tokens_extend.encoder",
     "builder": "hf_qwen35_audio.frozen_encoder:frozen_audio_encoder",
