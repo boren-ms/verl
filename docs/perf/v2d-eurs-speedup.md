@@ -1,8 +1,29 @@
 # v2d_eurs 无损提速
 
-Last updated: 12/17/2026
+Last updated: 12/18/2026
 
 归属：研究线 `v2d-eurs-efficiency`。本文时间均为西雅图时间（PST），收益口径为 `1 − B/A`。
+
+## 默认配置（2026-12-18 起）
+
+P3-A 终评 OpenLong 8.550 → 8.601（收益 −0.61%，在 −1.1% 非劣门槛内），主人决定以后实验都用这套配置。P3-A 的全部提速 key 写在新 base `plugins/phimm/src/recipe/phimm/config/v2611_dev/opt_base.yaml`（继承 `v2611_dev/base.yaml`，每个 key 注明对应哪项优化）。`earnings/prompt_ctx/gspo_base.yaml` 的父配置由 `base` 改为 `opt_base`，原 `remax_2611s3a_org_sc23_v2d_eurs.yaml` 不加覆盖即得到 P3-A 设置：
+
+| key | 原值 | 新默认 |
+|---|---|---|
+| `actor_rollout_ref.rollout.engine_kwargs.vllm.compilation_config.mode` | 0 | 3 |
+| `actor_rollout_ref.rollout.max_num_seqs` | 32 | 128 |
+| `actor_rollout_ref.rollout.max_num_batched_tokens` | `max_num_seqs × max_model_length` | `32 × max_model_length`（4864 时为 155648，数值不变） |
+| `actor_rollout_ref.model.lora.merge` | false | true |
+| `actor_rollout_ref.actor.fsdp_config.param_offload` / `optimizer_offload` | true / true | false / false |
+| `actor_rollout_ref.ref.fsdp_config.param_offload` | true | false |
+| `data.val_batch_size` | 256 | 512 |
+| `ray_kwargs.ray_init.runtime_env.env_vars.VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES` / `VERL_FUSE_OLD_LOG_PROB_REF` / `ASR_PREPROCESS_CACHE` | 未设置 | `'1'` |
+
+影响范围是 `gspo_base.yaml` 及其 54 个可解析后代（全部为 Qwen3.5-9B LoRA r320、`max_model_length=4864`、sync；2×8 共 44 个，4×8 共 7 个，1×8 共 4 个），不加回退覆盖。`v2611_dev/base.yaml` 未改，其余继承 `base.yaml` 的配置（包括全参数、val_only、async）解析结果与改前完全相同。以后新实验要用优化设置，就继承 `/v2611_dev/opt_base@_global_`。`trainer.test_freq` 仍由各配方决定：v2d_eurs 解析后与 P3-A 只差 `test_freq` 200 vs 400（以及 run 名、路径和启动时覆盖）。`remax_2611s3a_org_sc23_v2d_eurs_fast.yaml` 改为别名，只保留 P3-A 的 `test_freq=400` 和自己的 experiment name。
+
+单独关闭某项时在命令行覆盖，例如 `actor_rollout_ref.actor.fsdp_config.param_offload=true` 或 `"ray_kwargs.ray_init.runtime_env.env_vars.ASR_PREPROCESS_CACHE='0'"`。
+
+下文为 PR #23 合入时的记录。
 
 ## 来源与边界
 

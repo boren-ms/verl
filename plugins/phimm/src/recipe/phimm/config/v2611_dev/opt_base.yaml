@@ -1,0 +1,39 @@
+# @package _global_
+# base.yaml plus the P3-A speed settings (run v2deff_p3a_20261217: 49.22 s -> 24.73 s per
+# step, OpenLong within the non-inferiority margin; docs/perf/v2d-eurs-speedup.md).
+# Inherit this file for new experiments that should use the optimized defaults.
+defaults:
+  - /v2611_dev/base@_global_
+  - _self_
+
+actor_rollout_ref:
+  model:
+    lora:
+      merge: true  # C: merge LoRA into the base weights before syncing them to vLLM
+  actor:
+    fsdp_config:
+      param_offload: false  # E: keep actor parameters on GPU
+      optimizer_offload: false  # E: keep actor optimizer state on GPU
+  ref:
+    fsdp_config:
+      param_offload: false  # E: keep reference parameters on GPU
+  rollout:
+    max_num_seqs: 128  # B2: more concurrent vLLM sequences
+    # B2: keep the batched-token budget at the former 32-sequence size (155648 at 4864);
+    # scaling it with max_num_seqs makes the compile warmup OOM.
+    max_num_batched_tokens: ${eval:32*${data.max_model_length}}
+    engine_kwargs:
+      vllm:
+        compilation_config:
+          mode: 3  # B1: vLLM torch.compile + CUDA graph
+
+data:
+  val_batch_size: 512  # Validation: all 440 OpenLong recordings in one wave
+
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES: '1'  # 2b cleanup: one empty_cache round around weight sync
+        VERL_FUSE_OLD_LOG_PROB_REF: '1'  # 2b fuse: old_log_prob and ref in one worker call
+        ASR_PREPROCESS_CACHE: '1'  # 2b cache: share audio loading/features across a prompt's requests
