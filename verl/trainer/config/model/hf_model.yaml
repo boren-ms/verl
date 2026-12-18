@@ -51,6 +51,10 @@ target_modules: all-linear
 # Exclude modules from LoRA adaptation
 exclude_modules: null
 
+# Full-parameter training only: freeze parameters whose names match any of these regexes
+# (re.match), e.g. a frozen audio encoder. null keeps every parameter trainable.
+freeze_modules: null
+
 # Path to pre-trained LoRA adapter to load for continued training
 lora_adapter_path: null
 
