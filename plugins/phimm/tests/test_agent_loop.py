@@ -1438,3 +1438,66 @@ def test_teacher_scores_inference_prompt_with_audio_and_realigns(agent_loop, val
     for j in range(len(response)):
         assert ids[expanded_len - 1 + j].tolist() == teacher_rows[len(inference_ids) - 1 + j]
     assert output.extra_fields["teacher_logprobs"].dtype == torch.float32
+
+
+@pytest.mark.parametrize("validate", [False, True])
+@pytest.mark.parametrize("mask", [False, True])
+def test_opd_masks_student_format_header(agent_loop, mask, validate):
+    loop, row, _, _ = _distill_loop(agent_loop, teacher_forced=False)
+    loop.config.opd = {"teacher_prefix": "student", "mask_format_tokens": mask}
+    pieces = {20: "<VERBATIM>", 21: "hi"}
+    loop.tokenizer.decode.side_effect = lambda ids, **kwargs: "".join(pieces[i] for i in ids)
+    output = asyncio.run(loop.generate_row(row, {}, validate=validate))
+    assert output.response_ids == [20, 21]
+    if mask and not validate:
+        assert output.extra_fields["asr_format_len"] == 1
+        assert output.response_mask == [0, 1]
+    else:
+        # Validation (and the ReMax greedy baseline) never masks.
+        assert output.response_mask == [1, 1] and "asr_format_len" not in output.extra_fields
+
+
+def test_without_opd_config_response_mask_is_unchanged(agent_loop):
+    loop, row, _, _ = _distill_loop(agent_loop, teacher_forced=False)
+    loop.tokenizer.decode.side_effect = lambda ids, **kwargs: "<VERBATIM>"
+    output = asyncio.run(loop.generate_row(row, {}, validate=False))
+    assert output.response_mask == [1, 1] and "asr_format_len" not in output.extra_fields
+
+
+@pytest.mark.parametrize("format_len", [0, 2])
+def test_native_teacher_prefix_replaces_student_header(agent_loop, format_len):
+    worker = agent_loop["ASRWorker"]()
+    worker.distillation_enabled = True
+    worker.config = OmegaConf.create({"opd": {"teacher_prefix": "native", "mask_format_tokens": True}})
+    native = [7, 8, 9]
+    worker.tokenizer = SimpleNamespace(encode=Mock(return_value=native))
+    k = 1
+    inference_ids, expanded_len, response = [10, 99, 11], 5, [60, 61, 40, 41, 101]
+    body = response[format_len:]
+    teacher_len = len(inference_ids) + len(native) + len(body)
+    teacher_rows = [[100 + r] for r in range(teacher_len)]
+    client = SimpleNamespace(
+        generate=AsyncMock(
+            return_value=SimpleNamespace(
+                extra_fields={"prompt_ids": teacher_rows, "prompt_logprobs": [[-0.5] for _ in teacher_rows]}
+            )
+        )
+    )
+    worker.teacher_server_manager = SimpleNamespace(
+        _resolve_teacher_key=lambda key: "default",
+        teacher_client={"default": client},
+        teacher_model_configs={"default": SimpleNamespace(inference=SimpleNamespace(temperature=1.0))},
+        distillation_loss_config=SimpleNamespace(topk=k, loss_settings=SimpleNamespace(use_topk=False)),
+    )
+    output = SimpleNamespace(
+        multi_modal_data={"audios": [(object(), 16000)]},
+        extra_fields={"asr_inference_prompt_ids": inference_ids, "asr_format_len": format_len},
+    )
+    asyncio.run(worker._compute_teacher_logprobs(output, list(range(expanded_len)), response, validate=False))
+    assert client.generate.call_args.kwargs["prompt_ids"] == inference_ids + native + body
+    ids = output.extra_fields["teacher_ids"]
+    assert ids.shape == (expanded_len + len(response), k)
+    teacher_prompt_len = len(inference_ids) + len(native)
+    for j in range(len(body)):
+        assert ids[expanded_len + format_len - 1 + j].tolist() == teacher_rows[teacher_prompt_len - 1 + j]
+    assert not ids[: expanded_len + format_len - 1].any()
