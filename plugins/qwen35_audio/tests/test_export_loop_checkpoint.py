@@ -71,3 +71,14 @@ def test_init_must_hold_the_same_weights_and_layout(tmp_path):
     _write_init(tmp_path, _state(), loop_config={**LOOP, "depth_map": [0, 1]})
     with pytest.raises(ValueError, match="loop_config"):
         export.cast_full(trained, torch.bfloat16, tmp_path, LOOP)
+
+
+def test_init_mtp_tensors_are_skipped_but_nothing_else(tmp_path):
+    # A builder-made compact init keeps the teacher's mtp.*; the HF training model has none.
+    trained = {k: v.to(torch.bfloat16).float() for k, v in _state().items()}
+    _write_init(tmp_path, {**_state(), "mtp.enorm.weight": torch.ones(2)})
+    _, report = export.cast_full(trained, torch.bfloat16, tmp_path, LOOP)
+    assert report["init_skipped_mtp_tensors"] == 1 and report["init_unchanged_tensors"] == 3
+    _write_init(tmp_path, {**_state(), "model.extra.weight": torch.ones(2)})
+    with pytest.raises(ValueError, match="keys differ"):
+        export.cast_full(trained, torch.bfloat16, tmp_path, LOOP)

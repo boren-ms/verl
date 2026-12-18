@@ -117,9 +117,15 @@ def cast_full(
             with safe_open(path, framework="pt", device="cpu") as reader:
                 for key in reader.keys():
                     init_shapes[key] = tuple(reader.get_slice(key).get_shape())
+        # The HF class does not build mtp.* (and ignores it on load), so a compact init built from
+        # a teacher with MTP has those keys while the trained checkpoint does not: skip only them.
+        skipped = sorted(key for key in set(init_shapes) - set(full) if key.startswith("mtp."))
+        for key in skipped:
+            del init_shapes[key]
         if set(init_shapes) != set(full):
             missing, extra = sorted(set(full) - set(init_shapes)), sorted(set(init_shapes) - set(full))
             raise ValueError(f"--init keys differ from the checkpoint: missing {missing[:5]} extra {extra[:5]}")
+        report["init_skipped_mtp_tensors"] = len(skipped)
         for key, shape in init_shapes.items():
             if tuple(full[key].shape) != shape:
                 raise ValueError(f"{key}: checkpoint shape {tuple(full[key].shape)} vs --init {shape}")
@@ -127,6 +133,8 @@ def cast_full(
         for path in files:
             with safe_open(path, framework="pt", device="cpu") as reader:
                 for key in reader.keys():
+                    if key not in init_shapes:
+                        continue  # mtp.*, skipped above
                     before = reader.get_tensor(key).double()
                     change = float((full[key].double() - before).norm() / before.norm().clamp_min(1e-30))
                     if change == 0.0:
