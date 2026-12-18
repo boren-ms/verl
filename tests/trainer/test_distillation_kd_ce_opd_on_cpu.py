@@ -269,3 +269,118 @@ def test_kd_temperature_validation():
         DistillationLossConfig(loss_mode="forward_kl_topk", topk=4, kd_temperature=0.0)
     with pytest.raises(ValueError, match="forward_kl_topk"):
         DistillationLossConfig(loss_mode="k1", use_policy_gradient=True, kd_temperature=2.0)
+
+
+def _gspo_actor_config(kl_coef=0.001):
+    from verl.workers.config import FSDPActorConfig
+
+    return FSDPActorConfig(
+        strategy="fsdp2",
+        ppo_mini_batch_size=4,
+        ppo_micro_batch_size_per_gpu=1,
+        rollout_n=1,
+        use_kl_loss=kl_coef > 0,
+        kl_loss_coef=kl_coef,
+        kl_loss_type="low_var_kl",
+        clip_ratio_low=0.0003,
+        clip_ratio_high=0.0004,
+        loss_agg_mode="seq-mean-token-mean",
+        policy_loss={"loss_mode": "gspo"},
+        entropy_coeff=0.0,
+    )
+
+
+def _opd_actor_inputs(mask_rows=None, seed=3):
+    gen = torch.Generator().manual_seed(seed)
+    full_lens = [p + r for p, r in zip(PROMPT_LENS, RESPONSE_LENS, strict=True)]
+    student = [-torch.rand(n, generator=gen) * 2 for n in full_lens]
+    teacher = [-torch.rand(n, generator=gen) * 2 for n in full_lens]
+    old = [s - 0.02 for s in _response_rows(student)]
+    ref = [s - 0.3 for s in _response_rows(student)]
+    data = _data(
+        teacher_logprobs=_full_seq([t.unsqueeze(-1) for t in teacher]),
+        old_log_probs=_nested(old),
+        ref_log_prob=_nested(ref),
+    )
+    if mask_rows is not None:
+        data["response_mask"] = _nested([torch.as_tensor(m, dtype=torch.int64) for m in mask_rows])
+        # Training always passes the global batch size/token count; this micro-batch is fully masked,
+        # the rest of the global batch is not.
+        tu.assign_non_tensor(data, dp_size=1, batch_num_tokens=8, global_batch_size=4)
+    packed = _full_seq(student)
+    values = packed.values().clone().requires_grad_(True)
+    output = {"log_probs": torch.nested.nested_tensor_from_jagged(values, offsets=packed.offsets())}
+    return data, output, values, student, teacher
+
+
+def _opd_actor_config(**kwargs):
+    return DistillationConfig(
+        enabled=False,
+        distillation_loss=DistillationLossConfig(
+            loss_mode="k1",
+            use_task_rewards=False,
+            use_policy_gradient=True,
+            policy_loss_from_actor=True,
+            loss_max_clamp=10.0,
+            **kwargs,
+        ),
+    )
+
+
+def test_opd_policy_loss_from_actor_matches_task_reward_loss_with_k1_advantage():
+    """With policy_loss_from_actor, OPD == the actor's own ppo_loss (GSPO, clip, KL) with A = -k1."""
+    from verl.workers.utils.losses import ppo_loss
+
+    data, output, _, student, teacher = _opd_actor_inputs()
+    actor = _gspo_actor_config()
+    loss, metrics = distillation_ppo_loss(actor, _opd_actor_config(), output, data)
+
+    advantages = [-(s - t) for s, t in zip(_response_rows(student), _response_rows(teacher), strict=True)]
+    ref_data, ref_output, _, _, _ = _opd_actor_inputs()
+    ref_data["advantages"] = _nested(advantages)
+    expected, expected_metrics = ppo_loss(_gspo_actor_config(), ref_output, ref_data)
+    torch.testing.assert_close(loss, expected)
+    assert "kl_loss" in metrics and "distillation/loss" in metrics
+
+
+def test_opd_policy_loss_from_actor_keeps_reference_kl():
+    losses = []
+    for coef in (0.0, 0.001, 1.0):
+        data, output, _, _, _ = _opd_actor_inputs()
+        loss, _ = distillation_ppo_loss(_gspo_actor_config(kl_coef=coef), _opd_actor_config(), output, data)
+        losses.append(loss.item())
+    assert losses[0] != losses[1] != losses[2]
+
+
+def test_opd_fully_masked_micro_batch_is_finite():
+    data, output, values, _, _ = _opd_actor_inputs(mask_rows=[[0, 0, 0], [0, 0]])
+    loss, metrics = distillation_ppo_loss(_gspo_actor_config(), _opd_actor_config(), output, data)
+    assert torch.isfinite(loss)
+    loss.backward()
+    assert torch.isfinite(values.grad).all() and not values.grad.any()
+    assert "distillation/loss_min" not in metrics
+
+
+def test_opd_legacy_path_fully_masked_micro_batch_does_not_crash():
+    data, output, _, _, _ = _opd_actor_inputs(mask_rows=[[0, 0, 0], [0, 0]])
+    config = DistillationConfig(
+        enabled=False,
+        distillation_loss=DistillationLossConfig(
+            loss_mode="k1", use_task_rewards=False, use_policy_gradient=True, loss_max_clamp=10.0
+        ),
+    )
+    loss, _ = distillation_loss(_actor_config("seq-mean-token-mean"), config, output, data)
+    assert torch.isfinite(loss)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"use_policy_gradient": False, "loss_mode": "k3"},
+        {"use_task_rewards": True},
+    ],
+)
+def test_policy_loss_from_actor_validation(kwargs):
+    base = {"loss_mode": "k1", "use_task_rewards": False, "use_policy_gradient": True, "policy_loss_from_actor": True}
+    with pytest.raises(ValueError, match="policy_loss_from_actor"):
+        DistillationLossConfig(**{**base, **kwargs})
