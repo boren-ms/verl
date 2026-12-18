@@ -65,3 +65,37 @@ def test_freeze_patterns_must_match():
         freeze_parameters(_AudioLM(), [r"model\.vision_tower\."])
     with pytest.raises(ValueError, match="every parameter"):
         freeze_parameters(_AudioLM(), [r".*"])
+
+
+def _tiny_model_dir(tmp_path):
+    from transformers import LlamaConfig
+
+    LlamaConfig(
+        vocab_size=32,
+        hidden_size=8,
+        intermediate_size=16,
+        num_hidden_layers=1,
+        num_attention_heads=2,
+        architectures=["LlamaForCausalLM"],
+    ).save_pretrained(tmp_path)
+    return str(tmp_path)
+
+
+def test_model_config_accepts_freeze_modules_from_hydra(tmp_path):
+    # Hydra instantiates the frozen dataclass; __post_init__ must not reassign the field.
+    from omegaconf import OmegaConf
+
+    from verl.utils.config import omega_conf_to_dataclass
+
+    conf = OmegaConf.create(
+        {
+            "_target_": "verl.workers.config.model.HFModelConfig",
+            "path": _tiny_model_dir(tmp_path),
+            "load_tokenizer": False,
+            "freeze_modules": [r"model\.embed_tokens_extend\."],
+        }
+    )
+    config = omega_conf_to_dataclass(conf)
+    assert list(config.freeze_modules) == [r"model\.embed_tokens_extend\."]
+    with pytest.raises(Exception, match="LoRA already freezes"):
+        omega_conf_to_dataclass(OmegaConf.merge(conf, {"lora_rank": 8}))

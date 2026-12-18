@@ -152,10 +152,8 @@ class HFModelConfig(BaseConfig):
     mtp: MtpConfig = field(default_factory=MtpConfig)
 
     def __post_init__(self):
-        if self.freeze_modules is not None:
-            if self.lora_rank > 0:
-                raise ValueError("freeze_modules is for full-parameter training; LoRA already freezes the base model")
-            self.freeze_modules = [str(pattern) for pattern in self.freeze_modules]
+        if self.freeze_modules and self.lora_rank > 0:
+            raise ValueError("freeze_modules is for full-parameter training; LoRA already freezes the base model")
         import_external_libs(self.external_lib)
 
         if self.hf_config_path is None:
