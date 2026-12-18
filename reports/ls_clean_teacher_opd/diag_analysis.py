@@ -77,7 +77,7 @@ def category(plan):
     rir = plan["rir_uid"] != "none"
     labels = []
     if kind == "none" and not rir:
-        labels.append("none（无RIR无失真）")
+        labels.append("仅加噪（无RIR、无失真）")
     if rir:
         labels.append("有RIR")
     if kind == "clipping":
@@ -85,6 +85,12 @@ def category(plan):
     if kind == "bandwidth_limitation":
         labels.append(f"带宽限制（low_fs={plan['augmentation'].get('low_fs')}）")
         labels.append("带宽限制（全部）")
+    snr = plan.get("snr_dB")
+    if snr is not None:
+        edges = [(None, 5), (5, 10), (10, 15), (15, None)]
+        for low, high in edges:
+            if (low is None or snr >= low) and (high is None or snr < high):
+                labels.append(f"SNR [{low if low is not None else '-inf'}, {high if high is not None else 'inf'}) dB")
     return labels
 
 
