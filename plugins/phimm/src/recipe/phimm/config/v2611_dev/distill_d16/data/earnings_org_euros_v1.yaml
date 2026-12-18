@@ -1,0 +1,17 @@
+# Entry 0 of eur_full/train_org_euros_v1.yaml (earnings_org only, no Fisher), as
+# selected by the loop-transformer earnings baseline (${_eur_full_org_train.0}).
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/2611v2s3a_eur_full_verb_v1/earnings_org.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_org
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count

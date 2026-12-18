@@ -445,6 +445,7 @@ actor_rollout_ref:
     exclude_modules: null
     freeze_modules: null
     lora_adapter_path: null
+    trainable_params: null
     use_liger: false
     use_fused_kernels: false
     fused_kernel_options:
@@ -685,6 +686,7 @@ critic:
     exclude_modules: null
     freeze_modules: null
     lora_adapter_path: null
+    trainable_params: null
     use_liger: false
     use_fused_kernels: false
     fused_kernel_options:
@@ -882,6 +884,7 @@ distillation:
     topk: 32
     use_task_rewards: true
     distillation_loss_coef: 1.0
+    ce_loss_coef: 0.0
     loss_max_clamp: null
     log_prob_min_clamp: null
     use_policy_gradient: false
@@ -963,6 +966,8 @@ trainer:
   val_before_train: true
   val_only: false
   test_freq: -1
+  val_light_sources: null
+  val_full_steps: null
   critic_warmup: 0
   default_hdfs_dir: null
   del_local_ckpt_after_load: false

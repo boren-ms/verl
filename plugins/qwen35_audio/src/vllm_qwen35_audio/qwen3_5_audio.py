@@ -622,6 +622,15 @@ class Qwen3_5AudioForCausalLM(nn.Module, SupportsLoRA, HasInnerState, IsHybrid, 
         return self.language_model.compute_logits(hidden_states)
 
     def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]) -> set[str]:
+        loop_config = getattr(self.config, "loop_config", None)
+        if loop_config:
+            # Loop checkpoints store shared physical layers (+ per-depth deltas); vLLM
+            # runs the plain per-depth model. Weights synced from the trainer already
+            # use per-depth names and pass through unchanged.
+            from hf_qwen35_audio.loop import materialize_loop_state
+
+            delta_device = "cuda" if torch.cuda.is_available() else None
+            weights = materialize_loop_state(weights, loop_config, delta_device=delta_device)
         loader = AutoWeightsLoader(
             self,
             skip_prefixes=["mtp.", "lora_A.", "lora_B."],

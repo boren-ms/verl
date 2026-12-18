@@ -1,0 +1,27 @@
+# @package _global_
+# Distill D16: teacher mixed@1200 served by vLLM on its own 1-GPU pool; the student
+# trains and rolls out on the remaining 7 GPUs of the 1x8 node.
+distillation:
+  enabled: true
+  n_gpus_per_node: 1
+  nnodes: 1
+  teacher_key: data_source
+  teacher_models:
+    teacher_model:
+      model_path: az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur_fisher_mixed/global_step_1200/qwen_hf/
+      inference:
+        tensor_model_parallel_size: 1
+        gpu_memory_utilization: 0.8
+        load_format: safetensors
+        max_num_seqs: 64
+        engine_kwargs:
+          vllm:
+            compilation_config:
+              mode: 0
+            gdn_prefill_backend: triton
+            mm_processor_cache_gb: 0
+            seed: 0
+
+trainer:
+  nnodes: 1
+  n_gpus_per_node: 7

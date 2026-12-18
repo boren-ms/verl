@@ -1,0 +1,97 @@
+# @package _global_
+# Loop transformer (research line) P1b: R1 with the 16 shared physical decoder layers
+# trained in full (no LoRA). Everything else is R1 (p1_r1_kd): R1-first init, the same
+# pseudo-labels, loss (0.8 * top-k forward KL + 1.0 * CE), batch 63 / DP=7, 978 steps,
+# lr 1e-5. The audio encoder, projection, embeddings and lm_head stay frozen, as in R1
+# (there they were frozen because only LoRA trained).
+#
+# In-training validation: earnings21_u2 every test_freq steps as in R1, plus the P0
+# fixed OpenLong subset (earnings21 / earnings22 / coraal, entries copied verbatim from
+# eval/eval_loop_p0.yaml) at step 500 only: u2 (2 parent recordings) badly understated
+# R1's full-set degradation.
+defaults:
+  - p1_r1_kd@_global_
+  - _self_
+
+actor_rollout_ref:
+  model:
+    lora_rank: 0
+    trainable_params:
+      - model.loop_layers.
+
+trainer:
+  experiment_name: loop_r1_full_p1b_kd
+  val_light_sources:
+    - earnings21_u2
+  val_full_steps:
+    - 500
+
+data:
+  val_data:
+  - ${_baseline_u2_val.0}
+  - dataset_name: jsonl
+    val_batch_size: -1
+    jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d16/p0_subset_20261217/earnings21.jsonl
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: earnings21
+      verl_format:
+        prompt_key: prompt
+        extra_keys:
+        - id
+        - language
+        - audio_path
+        - parent_audio_path
+        - seg_index
+        - n_segments
+        - seg_start
+        - seg_end
+  - dataset_name: jsonl
+    val_batch_size: -1
+    jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d16/p0_subset_20261217/earnings22.jsonl
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: earnings22
+      verl_format:
+        prompt_key: prompt
+        extra_keys:
+        - id
+        - language
+        - audio_path
+        - parent_audio_path
+        - seg_index
+        - n_segments
+        - seg_start
+        - seg_end
+  - dataset_name: jsonl
+    val_batch_size: -1
+    jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d16/p0_subset_20261217/coraal.jsonl
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: coraal
+      verl_format:
+        prompt_key: prompt
+        extra_keys:
+        - id
+        - language
+        - audio_path
+        - parent_audio_path
+        - seg_index
+        - n_segments
+        - seg_start
+        - seg_end

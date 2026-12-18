@@ -1,0 +1,75 @@
+# @package _global_
+# Distill D16 P1 (offline KD): teacher-forced training on mixed@1200 greedy
+# pseudo-labels (WER < 10%) of the loop-transformer earnings baseline audio.
+# Student: D16 (adjacent group pairs merged), LoRA on decoder layers only, so the
+# audio encoder, embeddings and lm_head are frozen. The teacher scores the same
+# tokens online (top-k log-probs); nothing is written to disk.
+defaults:
+  - /v2611_dev/earnings/prompt_ctx/remax_2611s3a_org_sc23_v2d_eurs_earnings_baseline@_global_
+  - /data/train_data/offline_audio/distill_d16/pl_earnings_org_wer10@_pl_earnings_org_train
+  - /data/train_data/offline_audio/distill_d16/pl_quartr_b2_1st74_org_wer10@_pl_quartr_org_train
+  - teacher_base@_global_
+  - _self_
+
+data:
+  # 7 student GPUs (1 GPU is the teacher): the batch must divide by DP=7, so 63
+  # instead of the baseline's 64.
+  train_batch_size: 63
+  train_data:
+    - ${_pl_earnings_org_train.0}
+    - ${_pl_quartr_org_train.0}
+  mix:
+    - shuffle: true
+      datasource:
+        # Kept pseudo-label rows (distill_pseudo_label summaries, 12-17 PST):
+        # earnings_org 22,100 / 24,868; quartr_b2_1st74_org 8,715 / 9,435.
+        - {name: earnings_org, sample: 22100, shuffle: true}
+        - {name: quartr_b2_1st74_org, sample: 8715, shuffle: true}
+
+asr:
+  teacher_forced: true
+  expected_training_rows: 30815
+  # floor(30,815 / 63) = 489 batches per epoch; two epochs.
+  expected_training_steps: 978
+
+actor_rollout_ref:
+  model:
+    # D16 initialization selected by P0.
+    path: ???
+  actor:
+    ppo_mini_batch_size: ${data.train_batch_size}
+    use_kl_loss: false
+    loss_agg_mode: token-mean
+    optim:
+      lr: 1.0e-05
+      lr_warmup_steps: 20
+      lr_scheduler_type: constant
+  rollout:
+    # Teacher-forced: one response (the pseudo-label) per row, no sampling and
+    # therefore no rollout log-probs.
+    n: 1
+    calculate_log_probs: false
+
+algorithm:
+  # No sampled response: no ReMax greedy baseline and no rollout IS correction.
+  adv_estimator: grpo
+  rollout_correction:
+    rollout_is: null
+
+distillation:
+  distillation_loss:
+    loss_mode: forward_kl_topk
+    topk: 32
+    use_task_rewards: false
+    use_policy_gradient: false
+    distillation_loss_coef: 0.8
+    ce_loss_coef: 1.0
+    loss_max_clamp: null
+
+trainer:
+  total_epochs: 2
+  total_training_steps: 978
+  test_freq: 100
+  save_freq: 100
+  val_before_train: true
+  resume_mode: auto
