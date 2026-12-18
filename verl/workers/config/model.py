@@ -129,8 +129,8 @@ class HFModelConfig(BaseConfig):
     exclude_modules: Optional[str] = None
 
     # Full-parameter fine-tuning: freeze parameters whose names match any of these regexes
-    # (re.match against named_parameters()), e.g. a frozen audio/vision encoder. Applied before
-    # FSDP wrapping; frozen parameters get no gradients and so are never updated.
+    # (re.match against named_parameters()), e.g. a frozen audio/vision encoder. Applied after
+    # QAT and before FSDP wrapping; FSDP1 keeps original parameters for mixed requires_grad.
     # Not used with LoRA, where the base model is already frozen.
     freeze_modules: Optional[list[str]] = None
 

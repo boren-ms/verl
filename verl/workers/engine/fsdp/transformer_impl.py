@@ -455,7 +455,9 @@ class FSDPEngine(BaseEngine):
                 sync_module_states=True,
                 device_mesh=self.device_mesh,
                 forward_prefetch=self.engine_config.forward_prefetch,
-                use_orig_params=self.engine_config.use_orig_params,
+                # Partial freezing can mix requires_grad within a wrapped unit.
+                # FSDP1 supports those units only when original parameters are kept.
+                use_orig_params=self.engine_config.use_orig_params or bool(self.model_config.freeze_modules),
                 cpu_offload=cpu_offload,
             )
         elif self.engine_config.strategy == "fsdp2":
@@ -608,12 +610,14 @@ class FSDPEngine(BaseEngine):
         # Apply LoRA adapters if low-rank adaptation is enabled
         if self._is_lora:
             module = self._build_lora_module(module)
-        elif self.model_config.freeze_modules:
-            freeze_parameters(module, self.model_config.freeze_modules)
 
         # Apply QAT before FSDP wrapping (training only)
         if self._qat_enabled and not self.engine_config.forward_only:
             module = self._apply_qat(module)
+
+        # QAT replaces Linear parameters, so freeze the final parameters it creates.
+        if not self._is_lora and self.model_config.freeze_modules:
+            freeze_parameters(module, self.model_config.freeze_modules)
 
         # Synchronize all distributed processes before proceeding
         torch.distributed.barrier()
