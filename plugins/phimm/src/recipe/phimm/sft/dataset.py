@@ -42,7 +42,26 @@ class ASRSFTDataset(Dataset):
         return len(self.ds)
 
     def __getitem__(self, index):
-        row = dict(self.ds[index])
+        return self._encode(index, *self._load(index, dict(self.ds[index])))
+
+    def __getitems__(self, indices):
+        """Load a batch's audio concurrently (blob reads dominate), then encode in order.
+
+        data.fetch_threads > 1 overlaps the per-sample range reads inside one DataLoader worker;
+        tokenization and feature extraction stay sequential. Results match __getitem__.
+        """
+        threads = int(self.config.get("fetch_threads") or 0)
+        rows = [dict(self.ds[index]) for index in indices]
+        if threads <= 1 or len(indices) <= 1:
+            loaded = [self._load(index, row) for index, row in zip(indices, rows, strict=True)]
+        else:
+            from concurrent.futures import ThreadPoolExecutor
+
+            with ThreadPoolExecutor(min(threads, len(indices))) as pool:
+                loaded = list(pool.map(self._load, indices, rows))
+        return [self._encode(index, *item) for index, item in zip(indices, loaded, strict=True)]
+
+    def _load(self, index, row):
         target = row["reward_model"].get("gt_output")
         if not isinstance(target, str) or not target:
             raise ValueError(f"ASR SFT row {index} requires a nonempty reward_model.gt_output")
@@ -53,7 +72,9 @@ class ASRSFTDataset(Dataset):
             row["audio_path"] = ";".join(paths)
             row.pop("audio", None)
         max_dur = self.config.max_audio_dur if self.is_train else self.config.val_max_audio_dur
-        audio = load_audio(row, max_dur=max_dur)
+        return row, target, load_audio(row, max_dur=max_dur)
+
+    def _encode(self, index, row, target, audio):
         chat = self.processor if getattr(self.processor, "chat_template", None) else self.tokenizer
         kwargs = dict(self.config.get("apply_chat_template_kwargs", {}))
         prompt = row[self.config.prompt_key]

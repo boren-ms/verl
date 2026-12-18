@@ -96,6 +96,9 @@ data:
   train_batch_size: 256
   # The driver loads whole global batches; 4 workers left the GPUs idle (each worker builds 256 rows).
   num_workers: 32
+  # Smoke 12-17: workers stalled on serial blob reads (~9 s/step, GPU step ~1 s); 16 threads per
+  # worker overlap the per-sample range reads (ASRSFTDataset.__getitems__).
+  fetch_threads: 16
 
 model:
   # Smoke 12-17: without recomputation a 4-row micro batch of long clips (VoxPopuli up to ~35 s)
