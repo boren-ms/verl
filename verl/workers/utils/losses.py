@@ -54,6 +54,61 @@ def sft_loss(config: ActorConfig, model_output, data: TensorDict, dp_group=None)
     return loss, {}
 
 
+@torch.no_grad()
+def reference_row_metrics(
+    policy_loss_fn,
+    old_log_prob,
+    log_prob,
+    advantages,
+    response_mask,
+    reference_rows,
+    loss_agg_mode,
+    config,
+    rollout_is_weights,
+    aggregation,
+):
+    """Split the policy loss into reference-row and on-policy parts for monitoring only.
+
+    Rows marked by ``luffy_reference`` (teacher-forced reference trajectories) train with the same
+    ``policy_loss_fn`` and full mask as sampled rows; nothing here enters the loss. Each part re-runs
+    ``policy_loss_fn`` on its own rows, so with row-separable aggregation (e.g. seq-mean-token-mean)
+    the two ``pg_loss`` parts add up to ``actor/pg_loss``. ``abs_adv_mass`` aggregates |A| with the
+    same global-batch weights: with sequence ratio 1 each row's gradient is A_i times its length-
+    normalized log-likelihood gradient, so the two masses compare the parts' gradient coefficients.
+    ``ref_clipfrac`` (logged as ``actor/ref_clipfrac``) uses ``actor/pg_clipfrac``'s definition
+    (per micro-batch token mean, mean over micro-batches) on reference tokens; a micro-batch
+    without reference rows reports 0, so ``luffy/ref_clipped_tokens / luffy/ref_tokens`` gives
+    the exact token-weighted fraction.
+    """
+    reference = reference_rows.bool().reshape(-1, 1)
+    metrics = {}
+    for name, mask in (("ref", response_mask & reference), ("onpolicy", response_mask & ~reference)):
+        part_loss, part_metrics = policy_loss_fn(
+            old_log_prob=old_log_prob,
+            log_prob=log_prob.detach(),
+            advantages=advantages,
+            response_mask=mask,
+            loss_agg_mode=loss_agg_mode,
+            config=config,
+            rollout_is_weights=rollout_is_weights,
+        )
+        mass = agg_loss(
+            loss_mat=advantages.abs(), loss_mask=mask, loss_agg_mode=loss_agg_mode, **config.global_batch_info
+        )
+        clipfrac = float(part_metrics.get("actor/pg_clipfrac", 0.0))
+        tokens = float(mask.sum())
+        metrics[f"luffy/{name}_pg_loss"] = Metric(value=part_loss, aggregation=aggregation)
+        metrics[f"luffy/{name}_abs_adv_mass"] = Metric(value=mass, aggregation=aggregation)
+        # Logged as actor/ref_clipfrac (reference rows) and actor/luffy/onpolicy_clipfrac.
+        clipfrac_key = "ref_clipfrac" if name == "ref" else f"luffy/{name}_clipfrac"
+        metrics[clipfrac_key] = Metric(value=clipfrac, aggregation=AggregationType.MEAN)
+        metrics[f"luffy/{name}_clipped_tokens"] = Metric(
+            value=round(clipfrac * tokens), aggregation=AggregationType.SUM
+        )
+        metrics[f"luffy/{name}_tokens"] = Metric(value=tokens, aggregation=AggregationType.SUM)
+    return metrics
+
+
 def ppo_loss(config: ActorConfig, model_output, data: TensorDict, dp_group=None):
     """Computes ppo loss from model output (log_prob, entropy, values, etc. ) and old_log_probs from data."""
     log_prob = no_padding_2_padding(model_output["log_probs"], data)
@@ -88,6 +143,8 @@ def ppo_loss(config: ActorConfig, model_output, data: TensorDict, dp_group=None)
         fields.append("rollout_is_weights")
     if "ref_log_prob" in data:
         fields.append("ref_log_prob")
+    if "luffy_reference" in data:
+        fields.append("luffy_reference")
     data = data.select(*fields).to_padded_tensor()
 
     response_mask = data["response_mask"].to(bool)
@@ -110,6 +167,23 @@ def ppo_loss(config: ActorConfig, model_output, data: TensorDict, dp_group=None)
         config=config,
         rollout_is_weights=rollout_is_weights,
     )
+
+    if "luffy_reference" in data:
+        # Reference rows already trained above with the same loss and full mask; monitoring only.
+        metrics.update(
+            reference_row_metrics(
+                policy_loss_fn,
+                old_log_prob=old_log_prob,
+                log_prob=log_prob,
+                advantages=advantages,
+                response_mask=response_mask,
+                reference_rows=data["luffy_reference"],
+                loss_agg_mode=loss_agg_mode,
+                config=config,
+                rollout_is_weights=rollout_is_weights,
+                aggregation=metric_aggregation,
+            )
+        )
 
     # AggregationType.MEAN for pg metrics: assumes policy_loss_fn normalizes by local_bsz/local_tokens
     # Ex: in compute_policy_loss_vanilla, pg_metrics are pg_clipfrac, ppo_kl, pg_clipfrac_lower
