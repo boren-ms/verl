@@ -1,0 +1,73 @@
+# @package _global_
+# D8 SFT (owner decision 12-17 PST): teacher-forced CE on real references, no distillation.
+# Student D8 = mixed@1200 teacher layers 0-3 and 28-31 (distill_build_student). Full-parameter
+# training of the decoder (8 layers, final norm, token embeddings, lm_head); the audio encoder
+# and its projector (model.embed_tokens_extend.*) are frozen. Other hyperparameters follow the
+# planned P1: lr 1e-5 constant with 20 warmup steps, token-mean CE (verl sft_loss averages over
+# all response tokens of the global batch), global batch 64 rows on one 8-GPU node.
+# The training data is chosen by the owner: set data.train_data / data.mix in the run config.
+defaults:
+  - /sft_trainer_engine
+  - _self_
+
+model:
+  path: az://orngwus2cresco/data/boren/outputs/distill_d16/D8/qwen_hf/
+  external_lib: hf_qwen35_audio
+  # D8 has 8 decoder layers; activations are small enough to skip recomputation (step 3 measures it).
+  enable_gradient_checkpointing: false
+  # Keep separate sequence masks through the audio wrapper's forward call (as the Base3a SFT).
+  use_remove_padding: false
+  lora_rank: 0
+  freeze_modules:
+    - model\.embed_tokens_extend\.
+
+engine:
+  strategy: fsdp2
+  param_offload: false
+  optimizer_offload: false
+  use_orig_params: true
+  use_torch_compile: false
+
+optim:
+  lr: 1.0e-05
+  lr_warmup_steps: 20
+  lr_scheduler_type: constant
+
+checkpoint:
+  # Full-parameter weights are exported as HF directly (the LoRA exporter does not apply).
+  save_contents: [model, optimizer, extra, hf_model]
+
+data:
+  train_files: __asr_train__
+  val_files: null
+  custom_cls:
+    path: pkg://recipe.phimm.sft.dataset
+    name: ASRSFTDataset
+  version: 2609
+  prompt_key: prompt
+  train_batch_size: 64
+  micro_batch_size_per_gpu: 4
+  max_token_len_per_gpu: 8192
+  max_length: 8192
+  pad_mode: no_padding
+  truncation: error
+  max_audio_dur: null
+  val_max_audio_dur: null
+  chunk_load_mode: indexed
+  num_workers: 4
+  shuffle: false
+  train_data: ???
+  mix: ???
+
+trainer:
+  project_name: v2611
+  experiment_name: ???
+  logger: [console, wandb]
+  total_epochs: 1
+  nnodes: 1
+  n_gpus_per_node: 8
+  save_freq: 100
+  test_freq: -1
+  max_ckpt_to_keep: null
+  resume_mode: auto
+  default_hdfs_dir: az://orngwus2cresco/data/boren/outputs/${trainer.project_name}/${trainer.experiment_name}
