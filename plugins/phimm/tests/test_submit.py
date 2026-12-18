@@ -129,3 +129,27 @@ def test_native_sft_evaluation_cannot_select_another_job_mode(submitter, flag):
         module.main(["--submission-id", "test", "--sft-evaluate", flag])
     ray.init.assert_not_called()
     client.submit_job.assert_not_called()
+
+
+def test_extra_env_reaches_the_job_runtime_env(submitter):
+    module, _, client = submitter
+    module.main(
+        [
+            "--submission-id",
+            "test-job",
+            "--sft",
+            "--env",
+            "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
+            "trainer.total_training_steps=1",
+        ]
+    )
+    kwargs = client.submit_job.call_args.kwargs
+    assert kwargs["runtime_env"]["env_vars"]["PYTORCH_CUDA_ALLOC_CONF"] == "expandable_segments:True"
+    assert "trainer.total_training_steps=1" in shlex.split(kwargs["entrypoint"])
+
+
+@pytest.mark.parametrize("item", ["NOVALUE", "=x", "PYTHONPATH=/x"])
+def test_extra_env_rejects_malformed_or_reserved(submitter, item):
+    module, _, _ = submitter
+    with pytest.raises(SystemExit):
+        module.main(["--submission-id", "test-job", "--env", item])

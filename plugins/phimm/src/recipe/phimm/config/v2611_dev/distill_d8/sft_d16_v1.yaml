@@ -13,3 +13,13 @@ model:
 
 trainer:
   experiment_name: distill_d16_sft_v1
+
+data:
+  # Memory only (approved 12-18 PST after an OOM at ~step 378): the logits of a micro batch are a
+  # dense fp32 [tokens, 248k] tensor (use_remove_padding=false), copied once more by the temperature
+  # division; at 8,192 tokens that is ~16 GiB and D16's extra layers leave no headroom. With
+  # use_dynamic_bsz=true the micro batches are cut by tokens and the loss is a token mean over the
+  # whole global batch, so the global batch (256 rows), data order, lr and per-step gradients are
+  # unchanged; only gradient accumulation is finer. Launched with
+  # PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True (submit.py --env). D8 keeps 8,192.
+  max_token_len_per_gpu: 4096

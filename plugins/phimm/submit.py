@@ -16,6 +16,13 @@ def main(argv=None):
     mode.add_argument("--sft-evaluate", action="store_true", help="Decode native SFT checkpoints without training")
     parser.add_argument("--config-name")
     parser.add_argument("--config-path")
+    parser.add_argument(
+        "--env",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="Extra environment variable for the job and its Ray workers (repeatable)",
+    )
     parser.add_argument("overrides", nargs="*")
     args = parser.parse_intermixed_args(argv)
     import ray
@@ -48,6 +55,11 @@ def main(argv=None):
             "HYDRA_FULL_ERROR": "1",
         }
     }
+    for item in args.env:
+        key, sep, value = item.partition("=")
+        if not sep or not key or key in runtime_env["env_vars"]:
+            raise SystemExit(f"--env expects KEY=VALUE for a new variable, got {item!r}")
+        runtime_env["env_vars"][key] = value
     ray.init(address="auto", log_to_driver=False)
     try:
         address = ray._private.worker.global_worker.node.address_info["webui_url"]
