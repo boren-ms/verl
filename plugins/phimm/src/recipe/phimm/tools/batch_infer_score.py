@@ -204,11 +204,14 @@ class ServerAdapter:
 
     async def generate(self, request_id, prompt_ids, sampling_params, audio_data):
         self.seconds += sum(len(waveform) / rate for waveform, rate in audio_data)
+        index = len(self.finish_reasons)
+        self.finish_reasons.append(None)
+        self.output_token_counts.append(None)
         output = await self.replica.server_handle.generate.remote(
             request_id=request_id, prompt_ids=prompt_ids, sampling_params=sampling_params, audio_data=audio_data
         )
-        self.finish_reasons.append((getattr(output, "extra_fields", None) or {}).get("finish_reason"))
-        self.output_token_counts.append(len(output.token_ids))
+        self.finish_reasons[index] = (getattr(output, "extra_fields", None) or {}).get("finish_reason")
+        self.output_token_counts[index] = len(output.token_ids)
         return output
 
 

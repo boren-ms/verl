@@ -500,6 +500,29 @@ def test_revision_uses_script_repository_and_rejects_dirty(monkeypatch, dirty):
     assert command.call_args_list[0].args[0][:3] == ["git", "-C", str(SOURCE.resolve().parent)]
 
 
+def test_adapter_diagnostics_preserve_submission_order():
+    async def exercise():
+        second_finished = asyncio.Event()
+
+        async def generate(**kwargs):
+            if kwargs["request_id"] == "first":
+                await second_finished.wait()
+                return SimpleNamespace(token_ids=[1], extra_fields={"finish_reason": "length"})
+            second_finished.set()
+            return SimpleNamespace(token_ids=[2, 3], extra_fields={"finish_reason": "stop"})
+
+        replica = SimpleNamespace(server_handle=SimpleNamespace(generate=SimpleNamespace(remote=generate)))
+        adapter = batch.ServerAdapter(replica)
+        await asyncio.gather(
+            adapter.generate("first", [], {}, []),
+            adapter.generate("second", [], {}, []),
+        )
+        assert adapter.finish_reasons == ["length", "stop"]
+        assert adapter.output_token_counts == [1, 2]
+
+    asyncio.run(exercise())
+
+
 def test_generation_reuses_agent_raw_segments_scoring_and_adapter(monkeypatch):
     texts = ["English TXT first", "English TXT second"]
     remote = AsyncMock(return_value=SimpleNamespace(token_ids=[1], extra_fields={"finish_reason": "length"}))
