@@ -359,18 +359,18 @@ class FSDPEngine(BaseEngine):
                 parameter.requires_grad_(True)
             logger.info(f"lora.extra_trainable: {len(selected)} tensors, {sum(p.numel() for p in selected)} params")
 
-            # FSDP requires all params in a flat group to share dtype: cast a
-            # fp32 adapter to the bf16 base dtype only when they actually differ.
-            base_dtype = next((p.dtype for p in module.parameters() if not p.requires_grad), None)
-            if base_dtype is not None:
-                mismatched = [p for p in module.parameters() if p.requires_grad and p.dtype != base_dtype]
-                if mismatched:
-                    logger.info(
-                        f"Casting {len(mismatched)} LoRA adapter params from "
-                        f"{mismatched[0].dtype} to {base_dtype} to match base."
-                    )
-                    for param in mismatched:
-                        param.data = param.data.to(base_dtype)
+        # FSDP requires all params in a flat group to share dtype: cast a new fp32
+        # adapter (and any extra trainable) to the bf16 base dtype only when they differ.
+        base_dtype = next((p.dtype for p in module.parameters() if not p.requires_grad), None)
+        if lora_adapter_path is None and base_dtype is not None:
+            mismatched = [p for p in module.parameters() if p.requires_grad and p.dtype != base_dtype]
+            if mismatched:
+                logger.info(
+                    f"Casting {len(mismatched)} LoRA adapter params from "
+                    f"{mismatched[0].dtype} to {base_dtype} to match base."
+                )
+                for param in mismatched:
+                    param.data = param.data.to(base_dtype)
 
         return module
 

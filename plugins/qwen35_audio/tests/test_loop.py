@@ -181,7 +181,36 @@ def test_cache_slots_are_per_depth():
     assert all(k is not None for k in keys) and all(s is not None for s in states)
     # Depth d and d + 4 run the same physical layer on different inputs.
     assert not torch.equal(keys[0], keys[1])
-    assert not torch.equal(states[0], states[3])
+    assert not torch.equal(_first_tensor(states[0]), _first_tensor(states[3]))
+
+
+def _first_tensor(state):
+    """A cache state's tensor (some Transformers versions keep recurrent states in a dict)."""
+    if isinstance(state, dict):
+        state = next(value for value in state.values() if isinstance(value, torch.Tensor))
+    return state
+
+
+def _delta_grads(checkpointing):
+    config = _loop_config(8)
+    full = _model(_config())
+    state = compact_loop_state(_randomize(full), config, init="avg")
+    torch.manual_seed(2)
+    # Nonzero deltas that differ per repeat, so a wrong repeat changes the gradients.
+    state = {key: torch.randn_like(value) * 0.05 if ".loop_delta." in key else value for key, value in state.items()}
+    loop = _model(_config(config), state)
+    if checkpointing:
+        loop.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    loop.train()
+    loop(PROMPT).logits.square().mean().backward()
+    return {name: parameter.grad.clone() for name, parameter in loop.named_parameters() if parameter.grad is not None}
+
+
+def test_gradient_checkpointing_recomputes_each_depth_with_its_own_repeat():
+    plain, checkpointed = _delta_grads(False), _delta_grads(True)
+    assert plain.keys() == checkpointed.keys() and any(".loop_delta." in name for name in plain)
+    for name, grad in plain.items():
+        torch.testing.assert_close(checkpointed[name], grad, rtol=1e-4, atol=1e-6, msg=name)
 
 
 def test_peft_lora_is_shared_and_depth_deltas_get_gradients():

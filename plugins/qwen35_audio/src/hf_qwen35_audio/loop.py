@@ -22,6 +22,7 @@ from __future__ import annotations
 import copy
 import math
 import re
+import types
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 
@@ -132,6 +133,31 @@ def attach_loop_deltas(layer: nn.Module, loop_config: dict) -> None:
     layer.loop_delta = deltas
 
 
+def _set_depth(layer: nn.Module, depth: int, repeat: int) -> None:
+    layer._loop_repeat = repeat
+    for name in ("linear_attn", "self_attn"):
+        attention = getattr(layer, name, None)
+        if attention is not None:
+            attention.layer_idx = depth
+
+
+def bind_depth_forward(layer: nn.Module) -> None:
+    """Let ``layer.forward`` take the effective depth as keyword arguments.
+
+    The depth (cache slot) and repeat (per-depth delta) must be set inside ``forward``, not
+    before the call: gradient checkpointing re-runs ``forward`` during backward with the same
+    arguments, after later depths have run the same physical layer.
+    """
+    # A bound method (not a closure) so that copy.deepcopy rebinds it to the copy.
+    layer.forward = types.MethodType(_depth_forward, layer)
+
+
+def _depth_forward(self, *args, loop_depth=None, loop_repeat=None, **kwargs):
+    if loop_depth is not None:
+        _set_depth(self, loop_depth, loop_repeat)
+    return type(self).forward(self, *args, **kwargs)
+
+
 class DepthLayer:
     """Effective-depth view of a physical decoder layer (not an ``nn.Module``)."""
 
@@ -141,13 +167,9 @@ class DepthLayer:
         self.repeat = repeat
 
     def __call__(self, *args, **kwargs):
-        layer = self.layer
-        layer._loop_repeat = self.repeat
-        for name in ("linear_attn", "self_attn"):
-            attention = getattr(layer, name, None)
-            if attention is not None:
-                attention.layer_idx = self.depth
-        return layer(*args, **kwargs)
+        # Also set here so hooks and code outside forward see this depth.
+        _set_depth(self.layer, self.depth, self.repeat)
+        return self.layer(*args, loop_depth=self.depth, loop_repeat=self.repeat, **kwargs)
 
     def __getattr__(self, name):
         return getattr(self.layer, name)
@@ -160,6 +182,7 @@ def install_loop(text_model: nn.Module, loop_config: dict) -> None:
         raise ValueError(f"built {len(physical)} physical layers, loop_config needs {num_physical_layers(loop_config)}")
     for layer in physical:
         attach_loop_deltas(layer, loop_config)
+        bind_depth_forward(layer)
     del text_model.layers
     text_model.loop_layers = physical
     # A plain list: the views own no parameters, so state_dict/FSDP only see loop_layers.

@@ -86,8 +86,14 @@ def merge_adapters(full: dict[str, torch.Tensor], scale: float, dtype: torch.dty
     return base, report
 
 
-def cast_full(full: dict[str, torch.Tensor], dtype: torch.dtype, init: Path | None) -> tuple[dict, dict]:
-    """Full-parameter checkpoint: plain HF names, fp32 master weights rounded once to ``dtype``."""
+def cast_full(
+    full: dict[str, torch.Tensor], dtype: torch.dtype, init: Path | None, loop_config: dict | None = None
+) -> tuple[dict, dict]:
+    """Full-parameter checkpoint: plain HF names, fp32 master weights rounded once to ``dtype``.
+
+    With ``init`` (the compact starting checkpoint: same ``loop_config``, key set and shapes),
+    report each loop weight's relative change and fail if anything outside loop_layers changed.
+    """
     base: dict[str, torch.Tensor] = {}
     for name, tensor in full.items():
         if name.startswith(_PEFT_PREFIX) or ".lora_" in name:
@@ -100,12 +106,27 @@ def cast_full(full: dict[str, torch.Tensor], dtype: torch.dtype, init: Path | No
             base[name] = tensor
     report = {"adapters": 0}
     if init is not None:
-        rel, unchanged = {}, 0
-        for path in sorted(init.glob("*.safetensors")):
+        files = sorted(init.glob("*.safetensors"))
+        if not files:
+            raise ValueError(f"--init {init} has no safetensors weights")
+        init_config = json.loads((init / "config.json").read_text()).get("loop_config")
+        if init_config != loop_config:
+            raise ValueError(f"--init loop_config {init_config} differs from the checkpoint's {loop_config}")
+        init_shapes = {}
+        for path in files:
             with safe_open(path, framework="pt", device="cpu") as reader:
                 for key in reader.keys():
-                    if key not in full:
-                        continue
+                    init_shapes[key] = tuple(reader.get_slice(key).get_shape())
+        if set(init_shapes) != set(full):
+            missing, extra = sorted(set(full) - set(init_shapes)), sorted(set(init_shapes) - set(full))
+            raise ValueError(f"--init keys differ from the checkpoint: missing {missing[:5]} extra {extra[:5]}")
+        for key, shape in init_shapes.items():
+            if tuple(full[key].shape) != shape:
+                raise ValueError(f"{key}: checkpoint shape {tuple(full[key].shape)} vs --init {shape}")
+        rel, unchanged = {}, 0
+        for path in files:
+            with safe_open(path, framework="pt", device="cpu") as reader:
+                for key in reader.keys():
                     before = reader.get_tensor(key).double()
                     change = float((full[key].double() - before).norm() / before.norm().clamp_min(1e-30))
                     if change == 0.0:
@@ -181,7 +202,7 @@ def main():
     if meta is not None:
         compact, report = merge_adapters(full, float(meta["lora_alpha"]) / float(meta["r"]), dtype)
     else:
-        compact, report = cast_full(full, dtype, args.init)
+        compact, report = cast_full(full, dtype, args.init, loop_config)
     del full
     report.update(world_size=fsdp["world_size"], lora=meta, loop_config=loop_config, tensors_compact=len(compact))
     report["compact_sha256"] = write_dir(
