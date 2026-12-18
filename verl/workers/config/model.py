@@ -128,6 +128,12 @@ class HFModelConfig(BaseConfig):
 
     exclude_modules: Optional[str] = None
 
+    # Full-parameter fine-tuning: freeze parameters whose names match any of these regexes
+    # (re.match against named_parameters()), e.g. a frozen audio/vision encoder. Applied before
+    # FSDP wrapping; frozen parameters get no gradients and so are never updated.
+    # Not used with LoRA, where the base model is already frozen.
+    freeze_modules: Optional[list[str]] = None
+
     # megatron lora config
     lora: dict[str, Any] = field(default_factory=dict)
 
@@ -146,6 +152,10 @@ class HFModelConfig(BaseConfig):
     mtp: MtpConfig = field(default_factory=MtpConfig)
 
     def __post_init__(self):
+        if self.freeze_modules is not None:
+            if self.lora_rank > 0:
+                raise ValueError("freeze_modules is for full-parameter training; LoRA already freezes the base model")
+            self.freeze_modules = [str(pattern) for pattern in self.freeze_modules]
         import_external_libs(self.external_lib)
 
         if self.hf_config_path is None:

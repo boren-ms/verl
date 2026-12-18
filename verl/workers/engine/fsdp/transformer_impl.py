@@ -81,6 +81,36 @@ from .utils import create_device_mesh, get_sharding_strategy, unfuse_moe_params
 logger = logging.getLogger(__file__)
 logger.setLevel(os.getenv("VERL_LOGGING_LEVEL", "WARN"))
 
+
+def freeze_parameters(module: torch.nn.Module, patterns: list[str]) -> dict[str, int]:
+    """Set ``requires_grad=False`` on parameters whose names match any regex (``re.match``).
+
+    Every pattern must match at least one parameter, so a typo cannot silently train a
+    module that was meant to be frozen. Returns parameter counts for logging.
+    """
+    import re
+
+    compiled = [re.compile(pattern) for pattern in patterns]
+    hits = dict.fromkeys(patterns, 0)
+    frozen = trainable = 0
+    for name, param in module.named_parameters():
+        matched = [pattern for pattern, regex in zip(patterns, compiled, strict=True) if regex.match(name)]
+        for pattern in matched:
+            hits[pattern] += 1
+        if matched:
+            param.requires_grad_(False)
+            frozen += param.numel()
+        elif param.requires_grad:
+            trainable += param.numel()
+    missing = [pattern for pattern, count in hits.items() if count == 0]
+    if missing:
+        raise ValueError(f"freeze_modules patterns matched no parameters: {missing}")
+    if trainable == 0:
+        raise ValueError("freeze_modules froze every parameter")
+    logger.info(f"freeze_modules: frozen {frozen:,} params, trainable {trainable:,} params")
+    return {"frozen": frozen, "trainable": trainable}
+
+
 device_name = get_device_name()
 
 
@@ -578,6 +608,8 @@ class FSDPEngine(BaseEngine):
         # Apply LoRA adapters if low-rank adaptation is enabled
         if self._is_lora:
             module = self._build_lora_module(module)
+        elif self.model_config.freeze_modules:
+            freeze_parameters(module, self.model_config.freeze_modules)
 
         # Apply QAT before FSDP wrapping (training only)
         if self._qat_enabled and not self.engine_config.forward_only:
