@@ -77,6 +77,7 @@ from verl.workers.utils.padding import build_attention_mask_from_nested
 
 from ..base import BaseEngine, BaseEngineCtx, EngineRegistry
 from ..utils import enable_full_determinism, pad_packed_inputs, postprocess_batch_func, prepare_micro_batches
+from .feature_consistency import FeatureConsistency
 from .utils import create_device_mesh, get_sharding_strategy, unfuse_moe_params
 
 logger = logging.getLogger(__file__)
@@ -117,6 +118,9 @@ class FSDPEngine(BaseEngine):
         self.mode = None
 
         self.rank = torch.distributed.get_rank()
+
+        feature_options = getattr(self.engine_config, "feature_consistency", None) or {}
+        self.feature_consistency = FeatureConsistency(feature_options) if feature_options else None
 
         # Apply NPU patches for FSDP backend
         from .utils import apply_npu_fsdp_patches
@@ -1552,11 +1556,38 @@ class FSDPEngineWithLMHead(FSDPEngine):
 
         return model_output
 
+    def _add_feature_consistency(self, loss, metrics, captured, paired, micro_batch: TensorDict):
+        feature = self.feature_consistency
+        frozen = feature.build_frozen(self.model_config.local_path, "cpu", torch.bfloat16)
+        # The frozen copy only occupies the GPU while it is used, like offloaded actor parameters.
+        frozen.to(get_device_id())
+        try:
+            feature_loss, feature_metrics = feature.loss(
+                captured,
+                paired,
+                num_sequences=micro_batch.batch_size[0],
+                dp_size=micro_batch["dp_size"],
+                global_batch_size=micro_batch["global_batch_size"],
+            )
+        finally:
+            # Native FSDP2 CPU offloading (offload_policy) clears _is_offload_param but does not cover
+            # this separate module, so it is released in both cases.
+            if self._is_offload_param or getattr(self, "_uses_fsdp2_cpu_offload_policy", False):
+                frozen.to("cpu")
+        metrics = {**metrics, **feature_metrics}
+        return loss + feature.coef * feature_loss, metrics
+
     def forward_step(self, micro_batch: TensorDict, loss_function, forward_only):
         device_name = get_device_name()
         # actually, we should avoid assigning like this...
         micro_batch = micro_batch.to(get_device_id())
         model_inputs, output_args = self.prepare_model_inputs(micro_batch=micro_batch)
+        # Paired inputs of the feature-consistency loss never reach the model; the loss is training-only.
+        # getattr fallback: subclasses such as VeOmniEngine bypass FSDPEngine.__init__.
+        feature = getattr(self, "feature_consistency", None)
+        paired = feature.pop_inputs(model_inputs) if feature is not None else None
+        train_feature = paired is not None and not forward_only and loss_function is not None
+        capture = feature.capture(self.module) if train_feature else nullcontext([])
 
         # Honor mixed_precision.param_dtype resolved during FSDP setup. When dtype is fp32,
         # autocast is a no-op at best and a footgun at worst, so skip it entirely.
@@ -1569,10 +1600,11 @@ class FSDPEngineWithLMHead(FSDPEngine):
             else torch.autocast(device_type=device_name, dtype=autocast_dtype)
         )
         with autocast_ctx:
-            raw_output = self.module(
-                **model_inputs,
-                use_cache=False,
-            )  # prevent model thinks we are generating
+            with capture as captured:
+                raw_output = self.module(
+                    **model_inputs,
+                    use_cache=False,
+                )  # prevent model thinks we are generating
 
             model_output = self.prepare_model_outputs(
                 output=raw_output, output_args=output_args, micro_batch=micro_batch, logits_processor_func=loss_function
@@ -1582,6 +1614,8 @@ class FSDPEngineWithLMHead(FSDPEngine):
                 loss, metrics = loss_function(
                     model_output=model_output, data=micro_batch, dp_group=self.get_data_parallel_group()
                 )
+                if train_feature:
+                    loss, metrics = self._add_feature_consistency(loss, metrics, captured, paired, micro_batch)
             else:
                 assert forward_only, "forward_only must be True when loss_function is None"
                 loss = torch.tensor(1.0, device=device_name)

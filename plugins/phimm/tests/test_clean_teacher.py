@@ -249,3 +249,27 @@ def test_distill_requires_unmerged_lora_adapter():
         teacher_options(config(320, True))
     with pytest.raises(ValueError, match="unmerged LoRA"):
         teacher_options(config(0, False))
+
+
+def test_paired_audio_keys_follow_the_engine_feature_consistency_inputs():
+    from recipe.phimm.agentic.clean_teacher import paired_audio_keys
+
+    def config(mode, inputs):
+        feature = {"coef": 1.0, "module": "embed_tokens_extend.encoder", "builder": "m:f", "inputs": inputs}
+        return OmegaConf.create(
+            {
+                "asr": {"clean_teacher": {"mode": mode}},
+                "actor_rollout_ref": {"actor": {"fsdp_config": {"feature_consistency": feature if inputs else {}}}},
+            }
+        )
+
+    assert paired_audio_keys(config("sft", None)) == []
+    assert paired_audio_keys(OmegaConf.create({"asr": {}})) == []
+    assert paired_audio_keys(config("sft", ["clean_input_audio_embeds", "clean_audio_attention_mask"])) == [
+        ("clean_input_audio_embeds", "input_audio_embeds"),
+        ("clean_audio_attention_mask", "audio_attention_mask"),
+    ]
+    with pytest.raises(ValueError, match="clean_"):
+        paired_audio_keys(config("sft", ["input_audio_embeds"]))
+    with pytest.raises(ValueError, match="mode=sft"):
+        paired_audio_keys(config("off", ["clean_input_audio_embeds"]))

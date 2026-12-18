@@ -12,6 +12,13 @@ Three training modes share the V1 ReMax trainer and its validation entry:
   (``-log_prob * advantage``) this is teacher-forced cross-entropy.
 * ``off``: unchanged ReMax.
 
+In ``sft`` mode the actor can also be pulled towards clean-audio features: when
+``actor.fsdp_config.feature_consistency`` is set, every training sample carries
+the paired clean recording's audio features under ``clean_*`` keys
+(``paired_audio_keys``) and the engine adds ``coef * (1 - cos)`` between the
+trained encoder's noisy-audio output and the frozen seed encoder's clean-audio
+output (``verl.workers.engine.fsdp.feature_consistency``).
+
 The functions below are pure so that pairing and reward arithmetic can be unit
 tested without GPUs.
 """
@@ -72,6 +79,31 @@ def teacher_options(config) -> dict:
     if mode == "distill":
         check_frozen_teacher(config)
     return options
+
+
+PAIRED_PREFIX = "clean_"
+
+
+def paired_audio_keys(config) -> list[tuple[str, str]]:
+    """``(multi_modal_inputs key, processor key)`` pairs to fill from the clean recording.
+
+    Empty unless the actor's ``fsdp_config.feature_consistency`` is set; then each
+    of its ``inputs`` must be a processor output key with the ``clean_`` prefix,
+    and the clean teacher must be in ``sft`` mode (the only mode that trains on
+    the reference of the noisy utterance).
+    """
+    fsdp = _get(_get(_get(config, "actor_rollout_ref"), "actor"), "fsdp_config")
+    options = _get(fsdp, "feature_consistency") or {}
+    if not options:
+        return []
+    keys = list(_get(options, "inputs") or [])
+    if not keys or any(not isinstance(key, str) or not key.startswith(PAIRED_PREFIX) for key in keys):
+        raise ValueError(f"feature_consistency.inputs must be {PAIRED_PREFIX}* processor keys, got {keys!r}")
+    if teacher_options(config)["mode"] != "sft":
+        raise ValueError(
+            "feature_consistency needs asr.clean_teacher.mode=sft (clean features of the trained utterance)"
+        )
+    return [(key, key[len(PAIRED_PREFIX) :]) for key in keys]
 
 
 def clean_audio_row(row: Mapping, key: str = "original_audio_path") -> dict:
