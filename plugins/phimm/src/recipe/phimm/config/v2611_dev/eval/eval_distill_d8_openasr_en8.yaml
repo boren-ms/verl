@@ -1,0 +1,25 @@
+# @package _global_
+# D8 SFT evaluation on the OpenASR English 8 (teacher, D8 start, SFT checkpoints). Supply
+# actor_rollout_ref.model.path (an HF export) and trainer.experiment_name.
+defaults:
+  - eval_base
+  - /data/val_data/openasr/openasr_en8_distill_d8@_en8
+  - _self_
+
+actor_rollout_ref:
+  model:
+    path: ???
+    lora_rank: 0
+
+data:
+  dataloader_num_workers: 0
+  max_audio_dur: null
+  val_data: ${_en8}
+
+trainer:
+  experiment_name: ???
+  nnodes: 1
+  n_gpus_per_node: 8
+  resume_mode: disable
+  logger:
+    - console
