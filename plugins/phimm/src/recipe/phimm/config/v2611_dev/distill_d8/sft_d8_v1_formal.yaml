@@ -1,0 +1,15 @@
+# @package _global_
+# Formal D8 SFT on data v1 (owner decision 12-17 PST): one epoch (~4,913 steps at 256 rows),
+# warmup 50 steps then cosine decay from 4e-5 to 4e-6 (10% of peak). Checkpoints every 1,000
+# steps (plus the final step) feed the intermediate P0-subset evaluations.
+defaults:
+  - sft_d8_v1
+  - _self_
+
+optim:
+  lr_scheduler_type: cosine
+  min_lr_ratio: 0.1
+
+trainer:
+  experiment_name: distill_d8_sft_v1
+  save_freq: 1000
