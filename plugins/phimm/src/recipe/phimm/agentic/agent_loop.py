@@ -90,6 +90,10 @@ def _copy_features(inputs):
 
 @register("asr")
 class ASRAgentLoop(AgentLoopBase):
+    def transcript_text(self, texts):
+        """Validation display text; model plugins with other output formats override this."""
+        return get_hyp_text(texts, version=self.config.data.version)
+
     async def generate_row(self, row, sampling_params, *, validate, previous_context=""):
         """Preserve the source recipe's chat template and audio processor."""
         cache_enabled = os.environ.get("ASR_PREPROCESS_CACHE", "0") == "1"
@@ -302,7 +306,7 @@ class ASRAgentLoop(AgentLoopBase):
         }
         if validate:
             # Aggregate text is only for validation display, after raw scoring.
-            response = get_hyp_text(texts, version=self.config.data.version)
+            response = self.transcript_text(texts)
             output.response_ids = self.tokenizer.encode(response, add_special_tokens=False)
             if not output.response_ids:
                 # TransferQueue attaches the precomputed reward to the last token.
@@ -370,11 +374,25 @@ class ASRAgentLoop(AgentLoopBase):
 
 @ray.remote
 class ASRWorker(AgentLoopWorkerTQBase):
+    def _agent_loop_class(self):
+        from hydra.utils import get_class
+
+        return get_class(
+            self.config.get("asr", {}).get("agent_loop_class", "recipe.phimm.agentic.agent_loop.ASRAgentLoop")
+        )
+
+    async def _run_agent_loop(self, *args, **kwargs):
+        # Ray can deserialize this worker without running the module's
+        # decorator. Main dispatches sampled/validation calls through its local
+        # registry, separately from our greedy-baseline make_agent path.
+        register("asr")(self._agent_loop_class())
+        return await super()._run_agent_loop(*args, **kwargs)
+
     def _compute_multi_modal_inputs(self, output, input_ids):
         return (output.multi_modal_data or {}).get("multi_modal_inputs")
 
     def make_agent(self):
-        return ASRAgentLoop(
+        return self._agent_loop_class()(
             trainer_config=DictConfigWrap(self.config),
             server_manager=self.llm_client,
             tokenizer=self.tokenizer,

@@ -30,6 +30,9 @@ def agent_loop(monkeypatch):
         async def _run_prompt(self, prompt, sampling_params, trajectory, trace=False):
             return prompt
 
+        async def _run_agent_loop(self, *args, **kwargs):
+            return args, kwargs
+
     @contextmanager
     def timer(name, metrics):
         yield
@@ -56,6 +59,67 @@ def agent_loop(monkeypatch):
             module.__dict__.update(attributes)
             context.setitem(sys.modules, name, module)
         return runpy.run_path(str(Path(recipe.phimm.__file__).parent / "agentic/agent_loop.py"))
+
+
+def _selected_loop_worker(agent_loop, monkeypatch, configured):
+    import hydra.utils
+
+    class Selected:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+        async def greedy_baseline(self, row):
+            return "greedy text", {"score": 0.25}
+
+    lookup = Mock(return_value=Selected)
+    monkeypatch.setattr(hydra.utils, "get_class", lookup)
+    worker = agent_loop["ASRWorker"]()
+    config = {"data": {}, "algorithm": {"adv_estimator": "remax"}}
+    if configured:
+        config["asr"] = {"agent_loop_class": configured}
+    worker.config = OmegaConf.create(config)
+    for name in ("llm_client", "tokenizer", "processor", "dataset_cls", "hf_model_type"):
+        setattr(worker, name, name)
+    return worker, Selected, lookup
+
+
+@pytest.mark.parametrize(
+    ("configured", "expected"),
+    [
+        (None, "recipe.phimm.agentic.agent_loop.ASRAgentLoop"),
+        ("vibevoice_asr.moss.rl_agent.MossTrajectoryAgentLoop", "vibevoice_asr.moss.rl_agent.MossTrajectoryAgentLoop"),
+    ],
+)
+def test_worker_dispatches_greedy_and_sampled_calls_to_the_configured_loop(
+    agent_loop, monkeypatch, configured, expected
+):
+    worker, selected, lookup = _selected_loop_worker(agent_loop, monkeypatch, configured)
+
+    # Greedy ReMax baseline path: make_agent builds the configured class.
+    agent = worker.make_agent()
+    assert isinstance(agent, selected)
+    assert agent.kwargs["server_manager"] == "llm_client" and agent.kwargs["tokenizer"] == "tokenizer"
+    lookup.assert_called_with(expected)
+
+    # Sampled/validation path: main dispatches through the "asr" registry, re-registered per call.
+    decorator = Mock(side_effect=lambda cls: cls)
+    registration = Mock(return_value=decorator)
+    worker._run_agent_loop.__globals__["register"] = registration
+    result = asyncio.run(worker._run_agent_loop({"temperature": 1.0}, {}, agent_name="asr"))
+    registration.assert_called_once_with("asr")
+    decorator.assert_called_once_with(selected)
+    assert result == (({"temperature": 1.0}, {}), {"agent_name": "asr"})
+
+
+def test_remax_greedy_baseline_comes_from_the_configured_loop(agent_loop, monkeypatch):
+    worker, _, _ = _selected_loop_worker(agent_loop, monkeypatch, "vibevoice_asr.moss.rl_agent.MossTrajectoryAgentLoop")
+    prompt = {"uid": "u0", "extra_info": {"keep": 1}}
+
+    result = asyncio.run(worker._run_prompt(prompt, {}, {"validate": False}))
+
+    assert result["extra_info"] == {"keep": 1, "greedy_hyp": "greedy text", "greedy_reward": {"score": 0.25}}
+    assert float(result["reward_baselines"]) == 0.25
+    assert prompt["extra_info"] == {"keep": 1}
 
 
 @pytest.mark.parametrize("validate", [False, True])

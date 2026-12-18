@@ -67,6 +67,47 @@ def openasr_canonical_basic_eval(solution_str: str | list[str], ground_truth, **
     }
 
 
+def _measure_hf_english_wer(hyp_text, ground_truth):
+    """Pre-upstream English WER (HF normalizer, compound-aware), kept for comparison with older runs."""
+    from kaldialign import batch_error_rate
+
+    from recipe.phimm.utils.open_asr_normalizer.hf_english_normalizer import _HFEnglishTextNormalizer
+
+    normalize = _HFEnglishTextNormalizer()
+    ref_words = tuple(normalize(ground_truth.strip()).split())
+    hyp_words = tuple(normalize(hyp_text.strip()).split())
+    result = batch_error_rate([ref_words], [hyp_words], merge_compounds=True)
+    n_ref = max(result["ref_len"], 1)
+    return {"wer": result["total"] / n_ref, "n_err": result["total"], "n_ref": n_ref}
+
+
+def dai_en_eval(solution_str: str | list[str], ground_truth, **kwargs):
+    """Score separate English channels with the official DAI toolkit.
+
+    Install the pinned benchmark toolkit and its English dependencies on every
+    evaluator. Counts retain the true denominator, including empty references.
+    HF compound-aware counts are supplementary for comparison with older runs.
+    """
+    from dai_asr_i18n.scoring import score_pair
+
+    hypothesis = get_hyp_text(solution_str, version=kwargs.get("version"))
+    result = score_pair(ground_truth, hypothesis, language="en", metric="wer")
+    previous = _measure_hf_english_wer(hypothesis, ground_truth)
+    counts = result.counts
+    return {
+        "score": 1.0 - result.value,
+        "wer": result.value,
+        "n_err": counts.numerator,
+        "n_ref": counts.denominator,
+        "n_sub": counts.substitutions,
+        "n_del": counts.deletions,
+        "n_ins": counts.insertions,
+        "hf_wer": previous["wer"],
+        "hf_n_err": previous["n_err"],
+        "hf_n_ref": previous["n_ref"],
+    }
+
+
 def measure_openasr_en_wer(hyp_text, ground_truth):
     """Measure short- and long-form English WER with the pinned upstream scorer."""
     from kaldialign import edit_distance
