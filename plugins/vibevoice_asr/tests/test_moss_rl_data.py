@@ -1,8 +1,12 @@
 """CPU coverage of v2 data export and configurable R-win scoring."""
 
+import ast
 import copy
 import json
+import logging
 from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -83,6 +87,25 @@ def test_merge_gap_source_override():
     assert reference_items(segments, source="alimeeting_train", config=override)[0] == merged
 
 
+@pytest.mark.parametrize("second_start", [1.0, 0.8])
+def test_v2_zero_gap_merges_touching_and_overlapping_turns(second_start):
+    segments = [
+        {"start": 0.0, "end": 1.0, "speaker": "S01", "text": "one"},
+        {"start": second_start, "end": 2.0, "speaker": "S01", "text": "two"},
+    ]
+    config = RewardConfig(w_der=1.0, w_cpwer=0.0)
+    turns, words = reference_items(segments, source="alimeeting_train", config=config)
+    assert turns == [(0.0, 2.0, "S01")]
+    hypothesis = [Segment(0.0, 0.75, "A", "one"), Segment(1.25, 2.0, "A", "two")]
+    result = score_span(turns, words, hypothesis, 0.0, 2.0, config=config, language="English")
+    assert result["der"] == pytest.approx(1 / 3)
+    assert result["score"] == pytest.approx(2 / 3)
+    compatible, _ = reference_items(
+        segments, source="alimeeting_train", config=RewardConfig(protocol="legacy"), audio_length=2.0
+    )
+    assert len(compatible) == 2
+
+
 def test_configurable_overlap_collar_and_weights():
     reference = [(0.0, 10.0, "A"), (5.0, 10.0, "B")]
     words = [(0.0, 10.0, "A", "hello")]
@@ -120,6 +143,64 @@ def test_context_merge_chain_and_limit(legacy, session):
     assert turns[0][1] == pytest.approx(182.02)
     with pytest.raises(ValueError, match="context limit"):
         RewardConfig(ref_merge_gap_s=2.01)
+
+
+@pytest.mark.parametrize("kwargs", [{"der_collar": 2.01}, {"ref_merge_gap_s_by_source": {"ami_train": 2.01}}])
+def test_reward_config_rejects_context_overflow(kwargs):
+    with pytest.raises(ValueError, match="context limit"):
+        RewardConfig(**kwargs)
+    assert RewardConfig(der_collar=2.0, ref_merge_gap_s=2.0).der_collar == 2.0
+
+
+@pytest.mark.parametrize("at_start", [True, False])
+def test_export_preserves_two_second_collar_context(legacy, session, at_start):
+    legacy["windows"] = [[10.0, 10.0]]
+    context_start, context_end = (8.0, 8.5) if at_start else (21.5, 22.0)
+    session["words"] = [[0.0, 30.0, "A", "hello"], [context_start, context_end, "B", "outside"]]
+    row = convert_row(legacy, session)
+    assert len(row["segments"]) == 2 and "outside" not in row["text"]
+    hypothesis = [Segment(0.5 if at_start else 0.0, 10.0 if at_start else 9.5, "A", "hello")]
+    config = RewardConfig(der_collar=2.0)
+    production = score_trajectory(row, [WindowOutput(0, 0.0, 10.0, hypothesis)], config=config)
+    full_turns = [(start - 10.0, end - 10.0, speaker) for start, end, speaker, _ in session["words"]]
+    full_words = [(start - 10.0, end - 10.0, speaker, text) for start, end, speaker, text in session["words"]]
+    complete = score_span(full_turns, full_words, hypothesis, 0.0, 10.0, config=config, language="English")
+    assert production["win_der"] == complete["der"] == 0.0
+
+
+def test_reward_config_logged_at_default_warning_level(caplog, legacy, session, monkeypatch):
+    module_name = "vibevoice_asr.moss.rl_agent"
+    source = Path(__file__).parents[1] / "src/vibevoice_asr/moss/rl_agent.py"
+    tree = ast.parse(source.read_text())
+    agent_class = next(
+        node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "MossTrajectoryAgentLoop"
+    )
+    score_method = next(node for node in agent_class.body if isinstance(node, ast.FunctionDef) and node.name == "score")
+    namespace = {
+        "__name__": module_name,
+        "json": json,
+        "logging": logging,
+        "RewardConfig": RewardConfig,
+        "score_trajectory": score_trajectory,
+    }
+    exec(compile(ast.Module(body=[score_method], type_ignores=[]), str(source), "exec"), namespace)
+    from omegaconf import OmegaConf
+
+    config = OmegaConf.create({"reward_mode": "win", "reward": {}})
+    agent = SimpleNamespace(_moss=lambda: config)
+    row = convert_row(legacy, session)
+    windows = [WindowOutput(0, 0.0, 90.0, [])]
+    caplog.set_level(logging.WARNING)
+    monkeypatch.setattr(logging.getLogger(module_name), "level", logging.NOTSET)
+    assert logging.getLogger(module_name).getEffectiveLevel() == logging.WARNING
+    namespace["score"](agent, row, windows, None)
+    namespace["score"](agent, row, windows, None)
+    records = [record for record in caplog.records if record.name == module_name]
+    assert len(records) == 1 and records[0].levelno == logging.WARNING
+    payload = json.loads(records[0].getMessage().split(": ", 1)[1])
+    assert payload["source"] == "ami_train" and payload["language"] == "English"
+    assert payload["ref_merge_gap_s"] == 1.0 and payload["protocol"] == "v2"
+    assert payload["r_linked"] == "unavailable"
 
 
 def test_legacy_reconstructs_absolute_quantization_and_strict_gap():

@@ -34,7 +34,7 @@ from dataclasses import asdict, dataclass, field, replace
 import numpy as np
 
 from .format import Segment
-from .rl_data import MAX_REF_MERGE_GAP_S
+from .rl_data import MAX_REF_CONTEXT_S
 
 FRAME_S = 0.01
 COLLAR_S = 0.25
@@ -68,8 +68,8 @@ class RewardConfig:
             raise ValueError("Reward parameters must be finite and nonnegative")
         if self.protocol not in ("v2", "legacy"):
             raise ValueError("protocol must be v2 or legacy")
-        if max([self.ref_merge_gap_s, *self.ref_merge_gap_s_by_source.values()]) > MAX_REF_MERGE_GAP_S:
-            raise ValueError(f"Reference merge gap exceeds exported context limit {MAX_REF_MERGE_GAP_S} s")
+        if max([self.der_collar, self.ref_merge_gap_s, *self.ref_merge_gap_s_by_source.values()]) > MAX_REF_CONTEXT_S:
+            raise ValueError(f"Reference merge gap or DER collar exceeds exported context limit {MAX_REF_CONTEXT_S} s")
 
     def effective(self, source: str) -> dict:
         result = asdict(self)
@@ -91,7 +91,7 @@ def reference_items(segments, *, source: str, config: RewardConfig, offset=0.0, 
         for start, end, _, _ in sorted((item for item in words if item[2] == speaker), key=lambda item: item[:2]):
             distance = start - current[1] if current is not None else math.inf
             merge = distance < gap if config.protocol == "legacy" else distance <= gap
-            if gap > 0 and current is not None and merge:
+            if current is not None and merge and (config.protocol != "legacy" or gap > 0):
                 current[1] = max(current[1], end)
             else:
                 if current is not None:

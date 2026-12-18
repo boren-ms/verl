@@ -37,7 +37,7 @@ def full_turns(words, gap, inclusive):
         for start, end, _, _ in sorted((item for item in words if item[2] == speaker), key=lambda item: item[:2]):
             distance = start - current[1] if current else None
             merge = current is not None and (distance <= gap if inclusive else distance < gap)
-            if gap > 0 and merge:
+            if merge and (inclusive or gap > 0):
                 current[1] = max(current[1], end)
             else:
                 if current is not None:

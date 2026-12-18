@@ -174,7 +174,7 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
         serialized = json.dumps(effective, sort_keys=True)
         logged = getattr(self, "_logged_reward_configs", set())
         if serialized not in logged:
-            logging.getLogger(__name__).info("MOSS effective reward config: %s", serialized)
+            logging.getLogger(__name__).warning("MOSS effective reward config: %s", serialized)
             self._logged_reward_configs = logged | {serialized}
         return score_trajectory(traj, windows, config=config)
 

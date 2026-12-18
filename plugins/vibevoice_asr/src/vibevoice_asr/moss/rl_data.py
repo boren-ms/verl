@@ -9,7 +9,7 @@ import math
 from collections import Counter
 from pathlib import Path
 
-MAX_REF_MERGE_GAP_S = 2.0
+MAX_REF_CONTEXT_S = 2.0
 
 FIELDS = {
     "id",
@@ -76,14 +76,14 @@ def convert_row(row, session):
         chain = []
         chain_end = -math.inf
         for item in sorted((item for item in raw_words if item[2] == speaker), key=lambda item: item[:2]):
-            if chain and item[0] - chain_end > MAX_REF_MERGE_GAP_S:
-                if chain_end > offset - 1.0 and chain[0][0] < stop + 1.0:
+            if chain and item[0] - chain_end > MAX_REF_CONTEXT_S:
+                if chain_end > offset - MAX_REF_CONTEXT_S and chain[0][0] < stop + MAX_REF_CONTEXT_S:
                     words.extend(chain)
                 chain = []
                 chain_end = -math.inf
             chain.append(item)
             chain_end = max(chain_end, item[1])
-        if chain and chain_end > offset - 1.0 and chain[0][0] < stop + 1.0:
+        if chain and chain_end > offset - MAX_REF_CONTEXT_S and chain[0][0] < stop + MAX_REF_CONTEXT_S:
             words.extend(chain)
     words.sort(key=lambda item: item[:2])
     speakers = {}
