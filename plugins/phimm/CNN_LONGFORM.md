@@ -95,4 +95,6 @@ nice -n 19 python -m recipe.phimm.tools.verify_cnn_longform \
   --directory /tmp/cnn-v1a-preview --version v1a --count 20
 ```
 
+正式 v1a 必须显式传 `--min-aligned-split-wpm 20 --release-status v1a`；最低阈值默认保留 `None`，用于复现历史未过滤预览，不能把省略阈值的运行当成最终规则。发布回执记录实际生成命令和阈值，audit 的最低切片过滤与旧最高词速过滤分别标记，并区分过滤前切片统计与最终合并段统计。
+
 对齐进程必须使用隔离环境和任务保留 GPU，不能修改共享训练环境；八个 rank 各占一张已授权 GPU。全量准备使用默认 `--sample-limit -1`，不可把 preview 当全量发布；下载模型和所有 Azure I/O 均放远程节点。当前文档仅描述实现与验收要求，实际完成状态以回执为准。

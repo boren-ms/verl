@@ -17,6 +17,7 @@ from recipe.phimm.tools.prepare_cnn_longform_v1a import (
     source_digest,
     source_utterances,
     validation_source,
+    word_rate_summary,
 )
 
 
@@ -160,6 +161,14 @@ def test_aligned_split_word_rate_audit_does_not_filter_low_word_rates(tmp_path):
         assert not summary["aligned_split_word_rate_audit"]["filtering_enabled"]
         assert not summary["aligned_split_word_rate_audit"]["minimum_aligned_split_filtering_enabled"]
         assert not summary["aligned_split_word_rate_audit"]["maximum_alignment_segment_filtering_enabled"]
+
+
+@pytest.mark.parametrize("maximum,minimum", [(None, None), (300, None), (None, 20), (300, 20)])
+def test_word_rate_audit_filter_flags_cover_independent_thresholds(maximum, minimum):
+    summary = word_rate_summary([10, 100, 400], maximum, minimum)
+    assert summary["filtering_enabled"] == (maximum is not None or minimum is not None)
+    assert summary["maximum_alignment_segment_filtering_enabled"] == (maximum is not None)
+    assert summary["minimum_aligned_split_filtering_enabled"] == (minimum is not None)
 
 
 def test_alignment_identity_does_not_depend_on_parent_local_speaker_label():
