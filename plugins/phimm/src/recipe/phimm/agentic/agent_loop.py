@@ -279,6 +279,14 @@ class ASRAgentLoop(AgentLoopBase):
             rows, sampling_params, validate=validate, global_steps=kwargs.get("global_steps")
         )
         output = outputs[0]
+        if not validate and teacher_options(self.config)["mode"] == "sft":
+            # No vLLM request was made; record the weights version like LLMServerClient does.
+            for item in outputs:
+                item.extra_fields.update(
+                    global_steps=kwargs["global_steps"],
+                    min_global_steps=kwargs["global_steps"],
+                    max_global_steps=kwargs["global_steps"],
+                )
         if validate:
             info = copy.deepcopy(rows[0].get("extra_info") or {})
             info["n_segments"] = len(rows)

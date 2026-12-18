@@ -1373,3 +1373,34 @@ def test_clean_teacher_scores_sampled_response_on_paired_clean_audio(agent_loop)
     messages = processor.apply_chat_template.call_args.args[0]
     assert messages == [{"role": "user", "content": "<audio>task\nprevious words"}]
     assert row["prompt"] == [{"role": "user", "content": "<audio>task"}]
+
+
+def test_sft_mode_trains_on_formatted_reference_without_sampling(agent_loop):
+    from omegaconf import OmegaConf
+
+    processor = Mock(return_value={"input_ids": torch.tensor([[10, 248076, 11]]), "input_audio_embeds": torch.ones(1)})
+    processor.chat_template = "template"
+    processor.apply_chat_template.side_effect = lambda messages, add_generation_prompt, tokenize, **kw: (
+        "".join(f"<{m['role']}>{m['content']}</>" for m in messages) + ("<assistant>" if add_generation_prompt else "")
+    )
+    tokenizer = Mock()
+    tokenizer.encode.side_effect = lambda text, add_special_tokens=False: [ord(c) for c in text]
+    server = SimpleNamespace(generate=AsyncMock())
+    loop = agent_loop["ASRAgentLoop"]()
+    loop.config = OmegaConf.create(
+        {"data": {"max_audio_dur": None, "prompt_key": "prompt"}, "asr": {"clean_teacher": {"mode": "sft"}}}
+    )
+    loop.rollout_config = SimpleNamespace(prompt_length=1024, response_length=768)
+    loop.processor, loop.tokenizer, loop.server_manager = processor, tokenizer, server
+    loop.generate_row.__globals__["load_audio"] = Mock(return_value=(object(), 16000))
+    messages = [{"role": "user", "content": "<audio>task"}]
+    row = {"prompt": messages, "reward_model": {"gt_output": "<src=English>\nhello"}, "extra_info": {}}
+    prompt_text = processor.apply_chat_template(messages, True, False)
+    full = processor.apply_chat_template(
+        [*messages, {"role": "assistant", "content": "<src=English>\nhello"}], False, False
+    )
+    assert full.startswith(prompt_text)
+    output = asyncio.run(loop.generate_row(row, {}, validate=False))
+    server.generate.assert_not_called()
+    assert output.response_ids == [ord(c) for c in full[len(prompt_text) :]]
+    assert output.response_logprobs is None and output.response_mask == [1] * len(output.response_ids)
