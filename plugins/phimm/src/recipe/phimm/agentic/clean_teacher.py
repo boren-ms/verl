@@ -70,6 +70,30 @@ def clean_audio_row(row: Mapping, key: str = "original_audio_path") -> dict:
     return {"audio_path": path}
 
 
+AUDIO_MARKER = "<audio>"
+
+
+def teacher_prompt_ids(
+    tokenizer, prompt_text: str, response_ids: Sequence[int], marker: str = AUDIO_MARKER
+) -> list[int]:
+    """Token IDs for scoring ``response_ids`` after ``prompt_text``.
+
+    vLLM locates the audio placeholder by searching for ``encode(marker)`` in the
+    prompt tokens. When the full prompt is encoded at once, the marker can merge
+    with neighbouring text and the search fails; vLLM then decodes the whole
+    prompt, substitutes in text and re-encodes it, which also re-tokenizes the
+    appended response (sampled responses are not always canonically tokenized).
+    Encoding the marker on its own keeps the token search exact so the response
+    IDs reach the model unchanged. The text around the marker is encoded
+    separately, matching how the placeholder (a special token) splits it.
+    """
+    if prompt_text.count(marker) != 1:
+        raise ValueError(f"Teacher prompt must contain exactly one {marker!r}")
+    before, after = prompt_text.split(marker)
+    encode = lambda text: list(tokenizer.encode(text, add_special_tokens=False)) if text else []  # noqa: E731
+    return encode(before) + encode(marker) + encode(after) + [int(token) for token in response_ids]
+
+
 def response_prompt_logprobs(
     prompt_ids: Sequence[Sequence[int]],
     prompt_logprobs: Sequence[Sequence[float]],

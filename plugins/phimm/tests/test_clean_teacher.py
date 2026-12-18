@@ -15,6 +15,7 @@ from recipe.phimm.agentic.clean_teacher import (
     reference_response_ids,
     response_prompt_logprobs,
     teacher_options,
+    teacher_prompt_ids,
 )
 from recipe.phimm.agentic.clean_teacher_trainer import distill_rows
 
@@ -204,3 +205,27 @@ def test_oracle_summary_best_of_k():
     assert summary == {"oracle_best_err": 1.0, "oracle_mean_err": 2.0, "oracle_ref": 20.0, "oracle_k": 3.0}
     with pytest.raises(ValueError, match="different references"):
         oracle_summary([(1, 20), (1, 21)])
+
+
+class MergingTokenizer:
+    """Greedy longest-match tokenizer whose vocabulary merges text across the audio marker."""
+
+    vocab = {"a<": 1, "a": 2, "<audio>": 3, ">b": 4, "b": 5, "<": 6, ">": 7, "audio": 8}
+
+    def encode(self, text, add_special_tokens=False):
+        ids, position = [], 0
+        while position < len(text):
+            piece = max((p for p in self.vocab if text.startswith(p, position)), key=len)
+            ids.append(self.vocab[piece])
+            position += len(piece)
+        return ids
+
+
+def test_teacher_prompt_keeps_marker_tokens_and_response_ids():
+    tokenizer = MergingTokenizer()
+    # Encoding the whole prompt merges the marker with its neighbours (no [3] in the IDs).
+    assert 3 not in tokenizer.encode("a<audio>b")
+    ids = teacher_prompt_ids(tokenizer, "a<audio>b", [42, 43])
+    assert ids == [2, 3, 5, 42, 43]
+    with pytest.raises(ValueError, match="exactly one"):
+        teacher_prompt_ids(tokenizer, "a<audio><audio>", [42])

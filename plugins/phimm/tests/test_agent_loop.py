@@ -1334,16 +1334,16 @@ def test_clean_teacher_scores_sampled_response_on_paired_clean_audio(agent_loop)
     processor.chat_template = "template"
     processor.apply_chat_template.return_value = "task<audio>"
     tokenizer = Mock()
-    tokenizer.encode.return_value = [10, 99, 11]
+    tokenizer.encode.side_effect = lambda text, add_special_tokens=False: {"task": [10], "<audio>": [99]}[text]
     response = [20, 21]
-    # extract_prompt_logprobs(num_prompt_logprobs=0) layout for prompt [10, <audio x3>, 11] + response.
-    scored = [10, 7, 7, 7, 11, *response]
+    # extract_prompt_logprobs(num_prompt_logprobs=0) layout for prompt [10, <audio x3>] + response.
+    scored = [10, 7, 7, 7, *response]
     teacher_output = SimpleNamespace(
         token_ids=[0],
         log_probs=None,
         extra_fields={
             "prompt_ids": [[token] for token in scored[1:]] + [[0]],
-            "prompt_logprobs": [[-0.01]] * 4 + [[-0.3], [-0.7]] + [[0.0]],
+            "prompt_logprobs": [[-0.01]] * 3 + [[-0.3], [-0.7]] + [[0.0]],
         },
     )
     server = SimpleNamespace(generate=AsyncMock(return_value=teacher_output))
@@ -1366,7 +1366,8 @@ def test_clean_teacher_scores_sampled_response_on_paired_clean_audio(agent_loop)
     request = server.generate.call_args.kwargs
     assert request["audio_data"][0] is clean_audio
     assert request["disable_lora"] is True
-    assert request["prompt_ids"] == [10, 99, 11, *response]
+    # The marker is encoded on its own so vLLM's token-level placeholder search succeeds.
+    assert request["prompt_ids"] == [10, 99, *response]
     assert request["sampling_params"]["prompt_logprobs"] == 0 and request["sampling_params"]["max_tokens"] == 1
     namespace["load_audio"].assert_called_once_with({"audio_path": "az://x/LibriSpeech/6019-3185-0069.flac"}, 40)
     # The student's generated text context is reused unchanged; only the audio differs.

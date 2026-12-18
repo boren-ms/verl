@@ -15,6 +15,7 @@ from recipe.phimm.agentic.clean_teacher import (
     reference_response_ids,
     response_prompt_logprobs,
     teacher_options,
+    teacher_prompt_ids,
 )
 from recipe.phimm.agentic.context_prompt import (
     DEFAULT_CONTEXT_MODE,
@@ -218,7 +219,7 @@ class ASRAgentLoop(AgentLoopBase):
         clean = clean_audio_row(row, options["clean_audio_key"])
         audio = await asyncio.to_thread(load_audio, clean, self.config.data.max_audio_dur)
         _, _, text = self._prompt_text(row, previous_context)
-        prompt_ids = self.tokenizer.encode(text, add_special_tokens=False) + list(response_ids)
+        prompt_ids = teacher_prompt_ids(self.tokenizer, text, response_ids)
         output = await self.server_manager.generate(
             request_id=uuid4().hex,
             prompt_ids=prompt_ids,

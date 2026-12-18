@@ -32,6 +32,23 @@ RUNS = {
     "d1": "remax_2611s3a_lsopd_d1_20261217",
     "d2": "remax_2611s3a_lsopd_d2_20261217",
     "s": "remax_2611s3a_lsopd_s_20261217",
+    "c": "remax_2611s3a_lsopd_c_20261217",
+    "smoke": "remax_2611s3a_lsopd_smoke3_20261217",
+}
+# C (cheat): RL on the simulated LS test seed0 noise realisation itself, 200 steps (~4.6 passes).
+C_MANIFEST = "az://orngwus2cresco/data/boren/data/verl/ls_urgent_sim/c_cheat_test_seed0_v1/data.jsonl"
+C_MANIFEST_SHA256 = "9dc332c97257ed0f96646d183b79cc04187f6bde229f7570d9de8103e035f80d"
+C_ROWS = 5559
+C_STEPS = 200
+SEED1 = {
+    "ls_test_clean_seed0": (
+        "ls_test_clean_seed1",
+        "az://orngwus2cresco/data/boren/data/verl/ls_urgent_sim/step1/renders/test-clean_seed1/data_zip.jsonl",
+    ),
+    "ls_test_other_seed0": (
+        "ls_test_other_seed1",
+        "az://orngwus2cresco/data/boren/data/verl/ls_urgent_sim/step1/renders/test-other_seed1/data_zip.jsonl",
+    ),
 }
 # Run plumbing shared by every training group (start from the seed, stop at A's last full validation).
 COMMON = {
@@ -57,6 +74,18 @@ GROUP_KEYS = {
         "actor_rollout_ref.actor.use_kl_loss",
         "actor_rollout_ref.rollout.n",
         "actor_rollout_ref.rollout.calculate_log_probs",
+    },
+    # Data only: manifest, its mix/size bookkeeping, epochs to reach 200 steps, and the extra
+    # seed1 validation sets (+ their scorer mapping) requested for C. test_freq is in COMMON.
+    "c": {
+        "data.train_data",
+        "data.mix",
+        "trainer.total_epochs",
+        "asr.expected_training_rows",
+        "asr.training_manifest_sha256",
+        "data.val_data",
+        "reward_map.ls_test_clean_seed1",
+        "reward_map.ls_test_other_seed1",
     },
 }
 LS_NOISY = ("ls_test_clean_seed0", "ls_test_other_seed0")
@@ -92,6 +121,25 @@ def set_run(config, run):
     config.actor_rollout_ref.rollout.trace.experiment_name = run
 
 
+def add_seed1_validation(config):
+    """Insert the seed1 noise realisation of each LS noisy test set right after its seed0 entry."""
+    groups = []
+    for group in OmegaConf.to_container(config.data.val_data):
+        entries = []
+        for entry in group:
+            entries.append(entry)
+            source = entry["post_process"]["add_field"]["fields"]["data_source"]
+            if source in SEED1:
+                name, path = SEED1[source]
+                twin = copy.deepcopy(entry)
+                twin["jsonl_paths"] = path
+                twin["post_process"]["add_field"]["fields"]["data_source"] = name
+                entries.append(twin)
+                config.reward_map[name] = config.reward_map[source]
+        groups.append(entries)
+    config.data.val_data = groups
+
+
 def training_config(group, d2_coef=None):
     config = load_a()
     set_run(config, RUNS[group])
@@ -102,6 +150,23 @@ def training_config(group, d2_coef=None):
     # A validated at @200 and @400; the new groups only need the aligned @400 point.
     config.trainer.test_freq = STEPS
     config.trainer.v1.trainer_class = TRAINER
+    if group == "c":
+        config.trainer.total_training_steps = C_STEPS
+        config.asr.expected_training_steps = C_STEPS
+        config.trainer.test_freq = 100
+        config.data.train_data[0].jsonl_paths = C_MANIFEST
+        config.data.mix = [
+            {
+                "shuffle": True,
+                "datasource": [{"name": "ls_urgent_train", "sample": C_ROWS, "shuffle": True, "shuffle_seed": 42}],
+            }
+        ]
+        # 43 full batches per pass; 200 steps need 5 passes (the loader order repeats each pass).
+        config.trainer.total_epochs = 5
+        config.asr.expected_training_rows = C_ROWS
+        config.asr.training_manifest_sha256 = C_MANIFEST_SHA256
+        add_seed1_validation(config)
+        return config
     if group in ("d1", "d2"):
         if group == "d2" and (d2_coef is None or not d2_coef > 0):
             raise ValueError("D2 needs the pre-registered positive distillation coefficient")
@@ -144,6 +209,26 @@ def diagnostic_config(oracle_samples=16):
     return config
 
 
+def smoke_config():
+    """1 D1 step for the tokenization fix, preceded by seed@0 greedy decoding of LS noisy seed0+seed1."""
+    config = training_config("d1")
+    set_run(config, RUNS["smoke"])
+    config.trainer.total_training_steps = 1
+    config.asr.expected_training_steps = 1
+    config.trainer.save_freq = -1
+    config.trainer.test_freq = -1
+    config.trainer.val_before_train = True
+    add_seed1_validation(config)
+    keep = set(LS_NOISY) | {name for name, _ in SEED1.values()}
+    groups = []
+    for group in config.data.val_data:
+        kept = [entry for entry in group if entry.post_process.add_field.fields.data_source in keep]
+        if kept:
+            groups.append(kept)
+    config.data.val_data = groups
+    return config
+
+
 def diff(before, after):
     old = flatten(OmegaConf.to_container(before, resolve=True))
     new = flatten(OmegaConf.to_container(after, resolve=True))
@@ -169,7 +254,7 @@ def build(output, d2_coef=None):
     output.mkdir(parents=True, exist_ok=True)
     a = load_a()
     receipts = {}
-    groups = ["d1", "s"] + (["d2"] if d2_coef is not None else [])
+    groups = ["d1", "s", "c"] + (["d2"] if d2_coef is not None else [])
     for group in groups:
         config = training_config(group, d2_coef)
         changes = diff(a, config)
@@ -182,6 +267,7 @@ def build(output, d2_coef=None):
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
             "changed_keys": sorted(changes),
         }
+    OmegaConf.save(smoke_config(), output / "smoke3.yaml", resolve=True)
     config = diagnostic_config()
     path = output / "diag.yaml"
     OmegaConf.save(config, path, resolve=True)
