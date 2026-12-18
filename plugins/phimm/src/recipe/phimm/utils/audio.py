@@ -11,7 +11,7 @@ from cachetools import FIFOCache, cached
 from recipe.phimm.data.chunk import load_chunk_example, load_chunk_sample
 from recipe.phimm.utils.audio_ffmpeg import postprocess_audio
 from verl.audio_cache import localize_audio_source, split_audio_sources
-from verl.audio_chunk import read_chunk_audio, split_chunk_audio_source
+from verl.audio_chunk import chunk_wav_layout, read_chunk_audio, read_chunk_wav_frames, split_chunk_audio_source
 from verl.audio_source import AUDIO_AUGMENT_FIELDS, audio_spec_source, parse_audio_spec
 from verl.audio_zip import read_zip_audio, split_zip_audio_source
 
@@ -227,6 +227,9 @@ def get_audio_duration(source):
             raise ValueError(f"Chunk index out of range: {source}")
         source = references[int(index)]
     if split_chunk_audio_source(source) is not None:
+        wav_layout = chunk_wav_layout(source)
+        if wav_layout is not None:
+            return wav_layout.frames / wav_layout.sample_rate
         return sf.info(io.BytesIO(read_chunk_audio(source))).duration
     if split_zip_audio_source(source) is not None:
         return sf.info(io.BytesIO(read_zip_audio(source))).duration
@@ -246,7 +249,14 @@ def _load_time_chunk(spec):
         raise ValueError(f"Range endpoints must use the same unit: {tail!r}")
 
     chunk_audio = None
-    if not _is_time_chunk_spec(file_path) and (
+    wav_layout = None
+    if not _is_time_chunk_spec(file_path) and split_chunk_audio_source(file_path) is not None:
+        # Range-read uncompressed WAV payloads instead of decoding whole long recordings.
+        wav_layout = chunk_wav_layout(file_path)
+    if wav_layout is not None:
+        sr = wav_layout.sample_rate
+        frames = wav_layout.frames
+    elif not _is_time_chunk_spec(file_path) and (
         split_chunk_audio_source(file_path) is not None or split_zip_audio_source(file_path) is not None
     ):
         chunk_audio, sr = sf_read(file_path)
@@ -314,6 +324,8 @@ def _load_time_chunk(spec):
         # an integer (for example 2058.816 * 16000 == 32941055.999999996).
         stop_frame = frames if end == duration else int(end * sr)
     stop_frame = max(start_frame + 1, min(stop_frame, frames))
+    if wav_layout is not None:
+        return read_chunk_wav_frames(wav_layout, start_frame, stop_frame)
     if chunk_audio is not None:
         return chunk_audio[start_frame:stop_frame], sr
     audio, sr = sf.read(readable_path, start=start_frame, stop=stop_frame)

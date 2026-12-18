@@ -50,6 +50,13 @@ honor the shared `data.shuffle=false`, avoiding an extra sampler shuffle.
 Matching these row and update budgets controls part of the comparison;
 ReMax generates multiple responses and performs different work per update.
 
+`+data.fetch_threads=16` optionally overlaps audio reads within each dataloader
+worker. The default (`0`, also `1`) keeps the original per-row load/encode
+order; larger values load a batch concurrently, then encode it in input order.
+Tokenization and feature extraction remain sequential. This option is useful
+when remote audio reads dominate loading time; random audio augmentation can
+depend on thread scheduling when concurrency is enabled.
+
 ## Launch
 
 For one node with eight GPUs, run from the repository root:
