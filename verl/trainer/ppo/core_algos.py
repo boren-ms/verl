@@ -1542,33 +1542,16 @@ def compute_policy_loss_dppo_kl(
     return pg_loss, pg_metrics
 
 
-@register_policy_loss("gspo")
-def compute_policy_loss_gspo(
+def _compute_gspo_loss(
     old_log_prob: torch.Tensor,
     log_prob: torch.Tensor,
     advantages: torch.Tensor,
     response_mask: torch.Tensor,
-    loss_agg_mode: str = "seq-mean-token-mean",
-    config: Optional[ActorConfig] = None,
-    rollout_is_weights: torch.Tensor | None = None,
+    pg_loss_agg_mode: str,
+    config: Optional[ActorConfig],
+    rollout_is_weights: torch.Tensor | None,
 ) -> tuple[torch.Tensor, dict[str, Any]]:
-    """
-    Compute the clipped policy objective and related metrics for GSPO.
-
-    See https://arxiv.org/pdf/2507.18071 for more details.
-
-    Args:
-        old_log_prob (torch.Tensor):
-            Log-probabilities of actions under the old policy, shape (batch_size, response_length).
-        log_prob (torch.Tensor):
-            Log-probabilities of actions under the current policy, shape (batch_size, response_length).
-        advantages (torch.Tensor):
-            Advantage estimates for each action, shape (batch_size, response_length).
-        response_mask (torch.Tensor):
-            Mask indicating which tokens to include in the loss, shape (batch_size, response_length).
-        loss_agg_mode (str, optional):
-            Aggregation mode for `agg_loss`. For GSPO, it is recommended to use "seq-mean-token-mean".
-    """
+    """Shared GSPO objective; ``pg_loss_agg_mode`` selects how per-token losses are aggregated."""
 
     assert config is not None
     assert isinstance(config, ActorConfig)
@@ -1600,9 +1583,8 @@ def compute_policy_loss_gspo(
     if rollout_is_weights is not None:
         pg_losses = pg_losses * rollout_is_weights
 
-    # for GSPO, we need to aggregate the loss at the sequence level (seq-mean-token-mean)
     pg_loss = agg_loss(
-        loss_mat=pg_losses, loss_mask=response_mask, loss_agg_mode="seq-mean-token-mean", **config.global_batch_info
+        loss_mat=pg_losses, loss_mask=response_mask, loss_agg_mode=pg_loss_agg_mode, **config.global_batch_info
     )
 
     # For compatibility, return zero for pg_clipfrac_lower (not used in standard GSPO)
@@ -1616,6 +1598,74 @@ def compute_policy_loss_gspo(
         "actor/pg_clipfrac_lower": pg_clipfrac_lower.detach().item(),
     }
     return pg_loss, pg_metrics
+
+
+@register_policy_loss("gspo")
+def compute_policy_loss_gspo(
+    old_log_prob: torch.Tensor,
+    log_prob: torch.Tensor,
+    advantages: torch.Tensor,
+    response_mask: torch.Tensor,
+    loss_agg_mode: str = "seq-mean-token-mean",
+    config: Optional[ActorConfig] = None,
+    rollout_is_weights: torch.Tensor | None = None,
+) -> tuple[torch.Tensor, dict[str, Any]]:
+    """
+    Compute the clipped policy objective and related metrics for GSPO.
+
+    See https://arxiv.org/pdf/2507.18071 for more details.
+
+    Args:
+        old_log_prob (torch.Tensor):
+            Log-probabilities of actions under the old policy, shape (batch_size, response_length).
+        log_prob (torch.Tensor):
+            Log-probabilities of actions under the current policy, shape (batch_size, response_length).
+        advantages (torch.Tensor):
+            Advantage estimates for each action, shape (batch_size, response_length).
+        response_mask (torch.Tensor):
+            Mask indicating which tokens to include in the loss, shape (batch_size, response_length).
+        loss_agg_mode (str, optional):
+            Ignored for the policy-gradient term, which is always aggregated with "seq-mean-token-mean".
+            Use ``loss_mode=gspo_tokmean`` for token-mean aggregation.
+    """
+    # for GSPO, we need to aggregate the loss at the sequence level (seq-mean-token-mean)
+    return _compute_gspo_loss(
+        old_log_prob,
+        log_prob,
+        advantages,
+        response_mask,
+        pg_loss_agg_mode="seq-mean-token-mean",
+        config=config,
+        rollout_is_weights=rollout_is_weights,
+    )
+
+
+@register_policy_loss("gspo_tokmean")
+def compute_policy_loss_gspo_tokmean(
+    old_log_prob: torch.Tensor,
+    log_prob: torch.Tensor,
+    advantages: torch.Tensor,
+    response_mask: torch.Tensor,
+    loss_agg_mode: str = "token-mean",
+    config: Optional[ActorConfig] = None,
+    rollout_is_weights: torch.Tensor | None = None,
+) -> tuple[torch.Tensor, dict[str, Any]]:
+    """GSPO with the policy-gradient term aggregated by "token-mean" over the global batch.
+
+    The sequence-level importance ratio and clipping are identical to ``gspo``; only the
+    aggregation differs, so every valid response token carries equal weight instead of every
+    sequence. ``loss_agg_mode`` is ignored for the policy-gradient term (it still applies to the
+    KL/entropy terms in the caller).
+    """
+    return _compute_gspo_loss(
+        old_log_prob,
+        log_prob,
+        advantages,
+        response_mask,
+        pg_loss_agg_mode="token-mean",
+        config=config,
+        rollout_is_weights=rollout_is_weights,
+    )
 
 
 @register_policy_loss("sapo")
