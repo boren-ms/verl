@@ -358,7 +358,7 @@ def test_opd_fully_masked_micro_batch_is_finite():
     assert torch.isfinite(loss)
     loss.backward()
     assert torch.isfinite(values.grad).all() and not values.grad.any()
-    assert "distillation/loss_min" not in metrics
+    assert metrics["distillation/loss_min"].values[0] == float("inf")
 
 
 def test_opd_legacy_path_fully_masked_micro_batch_does_not_crash():
@@ -384,3 +384,25 @@ def test_policy_loss_from_actor_validation(kwargs):
     base = {"loss_mode": "k1", "use_task_rewards": False, "use_policy_gradient": True, "policy_loss_from_actor": True}
     with pytest.raises(ValueError, match="policy_loss_from_actor"):
         DistillationLossConfig(**{**base, **kwargs})
+
+
+def test_loss_range_metrics_aggregate_across_ranks_with_empty_micro_batches():
+    """Ranks with different numbers of fully masked micro-batches still aggregate min/max."""
+    from verl.trainer.distillation.losses import compute_distillation_loss_range
+    from verl.utils.metric import Metric
+    from verl.utils.py_functional import append_to_dict
+
+    def rank_metrics(micro_batches):
+        metrics = {}
+        for losses, mask in micro_batches:
+            append_to_dict(
+                metrics,
+                compute_distillation_loss_range(torch.tensor([losses]), torch.tensor([mask], dtype=torch.bool)),
+            )
+        return metrics
+
+    rank0 = rank_metrics([([5.0, 9.0], [False, False]), ([2.0, 3.0], [True, True])])
+    rank1 = rank_metrics([([1.5, 4.0], [True, True]), ([0.5, 7.0], [False, True])])
+    lo = Metric.aggregate_dp([rank0["distillation/loss_min"], rank1["distillation/loss_min"]])
+    hi = Metric.aggregate_dp([rank0["distillation/loss_max"], rank1["distillation/loss_max"]])
+    assert float(lo) == 1.5 and float(hi) == 7.0

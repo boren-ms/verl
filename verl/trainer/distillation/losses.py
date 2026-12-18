@@ -115,8 +115,13 @@ def compute_distillation_loss_range(
     else:
         distillation_losses_response = distillation_losses[response_mask.bool()]
     if distillation_losses_response.numel() == 0:
-        # A micro-batch whose responses are fully masked (e.g. format-header-only responses).
-        return {}
+        # A fully masked micro-batch (e.g. format-header-only responses) still reports both keys,
+        # with the MIN/MAX identities, so every rank logs the same number of values for dp
+        # aggregation and the reduced min/max ignore this micro-batch.
+        return {
+            "distillation/loss_min": Metric(AggregationType.MIN, distillation_losses.new_tensor(float("inf"))),
+            "distillation/loss_max": Metric(AggregationType.MAX, distillation_losses.new_tensor(float("-inf"))),
+        }
     return {
         "distillation/loss_min": Metric(AggregationType.MIN, distillation_losses_response.min()),
         "distillation/loss_max": Metric(AggregationType.MAX, distillation_losses_response.max()),
