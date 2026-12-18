@@ -1,0 +1,27 @@
+# @package _global_
+# B arm of the gt-trajectory (LUFFY-style) study against the earnings-only small baseline.
+# Only change: each ReMax group keeps 7 on-policy samples and adds 1 reference trajectory
+# (greedy header + raw reference) with advantage min(R(ref) - R(greedy), 0.5), negatives set
+# to 0, trained with policy shaping f(p) = p / (p + 0.1). Data, seed, batch, lr, steps,
+# validation, reward, GSPO clip, rollout IS, KL and LoRA are inherited unchanged.
+defaults:
+  - remax_2611s3a_org_sc23_v2d_eurs_earnings_baseline@_global_
+  - _self_
+
+asr:
+  reference_trajectory:
+    enable: true
+    adv_cap: 0.5
+    clamp_negative: true
+    # Precheck (gt-traj-precheck-20261217, r5) do-not-inject list, pinned by file sha256 and row count.
+    exclude_list: az://orngwus2cresco/data/boren/outputs/gt-traj-luffy-b-20261217/luffy-exclude-339.json
+    exclude_list_sha256: 8f7d1a8e74a18399e6225c5a1850924839255bb78b0d63027b3505a99c9bb419
+    exclude_list_rows: 339
+
+actor_rollout_ref:
+  actor:
+    policy_loss:
+      off_policy_shaping_gamma: 0.1
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v2d_eurs_earnings_luffy_b_20261217

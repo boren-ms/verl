@@ -1618,6 +1618,53 @@ def compute_policy_loss_gspo(
     return pg_loss, pg_metrics
 
 
+def compute_policy_loss_with_reference_shaping(
+    policy_loss_fn,
+    old_log_prob: torch.Tensor,
+    log_prob: torch.Tensor,
+    advantages: torch.Tensor,
+    response_mask: torch.Tensor,
+    reference_rows: torch.Tensor,
+    gamma: float,
+    loss_agg_mode: str = "token-mean",
+    config: Optional[ActorConfig] = None,
+    rollout_is_weights: torch.Tensor | None = None,
+) -> tuple[torch.Tensor, dict[str, Any]]:
+    """Mix on-policy rows with off-policy reference rows (LUFFY, https://arxiv.org/abs/2504.14945).
+
+    On-policy rows use ``policy_loss_fn`` unchanged, with reference rows removed from its mask, so
+    their per-token losses, aggregation weights and gradients equal the unmixed loss. Reference rows
+    use the shaped objective ``-A * f(pi_theta)``, ``f(p) = p / (p + gamma)``: the off-policy ratio is
+    ``pi_theta / 1`` (no behaviour-policy term), with no clipping, no sequence-level ratio and no
+    rollout importance weights, as in LUFFY's ``off_policy_reshape="p_div_p_0.1"``. Both parts use
+    the same global-batch aggregation, so a reference row has the weight of one sequence.
+    """
+    assert config is not None
+    if gamma is None or gamma <= 0:
+        raise ValueError("policy_loss.off_policy_shaping_gamma must be positive when reference rows are present")
+    reference = reference_rows.bool().reshape(-1, 1)
+    on_policy_mask = response_mask.bool() & ~reference
+    reference_mask = response_mask.bool() & reference
+
+    pg_loss, pg_metrics = policy_loss_fn(
+        old_log_prob=old_log_prob,
+        log_prob=log_prob,
+        advantages=advantages,
+        response_mask=on_policy_mask,
+        loss_agg_mode=loss_agg_mode,
+        config=config,
+        rollout_is_weights=rollout_is_weights,
+    )
+
+    prob = torch.exp(log_prob)
+    shaped = prob / (prob + gamma)
+    reference_losses = -advantages * shaped
+    reference_loss = agg_loss(
+        loss_mat=reference_losses, loss_mask=reference_mask, loss_agg_mode=loss_agg_mode, **config.global_batch_info
+    )
+    return pg_loss + reference_loss, pg_metrics
+
+
 @register_policy_loss("sapo")
 def compute_policy_loss_sapo(
     old_log_prob: torch.Tensor,
