@@ -1,0 +1,101 @@
+# @package _global_
+# D8 SFT data v1 (owner decision 12-17 PST): English waveform human transcriptions, ~3.9k h,
+# deduplicated against every eval set in config/data/val_data plus openasr_jsonl (recording/meeting
+# IDs where available, else normalized 8-gram containment >= 0.5 or exact match of 4-7 word refs;
+# earnings recordings with >= 5% eval-hit rows dropped whole). Rows are cleaned (HTML entities,
+# detached clitics, tags) and all-lowercase unpunctuated rows are dropped. Built by
+# ~/tmp/distill_d8/dedup/build_subset.py (seed 20261217); per-source hours and removals:
+# az://orngwus2cresco/data/boren/outputs/distill_d8/sft_data/v1/build_report.json. Each source is used once (epoch: 1), shuffled together.
+defaults:
+  - sft_d8_base
+  - _self_
+
+data:
+  train_data:
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d8/sft_data/v1/train/moe_definedai.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: moe_definedai}}
+        verl_format: {prompt_key: prompt}
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d8/sft_data/v1/train/moe_apptek.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: moe_apptek}}
+        verl_format: {prompt_key: prompt}
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d8/sft_data/v1/train/moe_fisher.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: moe_fisher}}
+        verl_format: {prompt_key: prompt}
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d8/sft_data/v1/train/cv15_en.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: cv15_en}}
+        verl_format: {prompt_key: prompt}
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d8/sft_data/v1/train/voxpopuli_en.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: voxpopuli_en}}
+        verl_format: {prompt_key: prompt}
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d8/sft_data/v1/train/openasr_ami.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: openasr_ami}}
+        verl_format: {prompt_key: prompt}
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d8/sft_data/v1/train/moe_ami_train.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: moe_ami_train}}
+        verl_format: {prompt_key: prompt}
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d8/sft_data/v1/train/moe_icsi.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: moe_icsi}}
+        verl_format: {prompt_key: prompt}
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d8/sft_data/v1/train/earnings_org.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: earnings_org}}
+        verl_format: {prompt_key: prompt}
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d8/sft_data/v1/train/earnings_org_b2.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: earnings_org_b2}}
+        verl_format: {prompt_key: prompt}
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d8/sft_data/v1/train/quartr_b2_1st74.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: quartr_b2_1st74}}
+        verl_format: {prompt_key: prompt}
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: moe_definedai, epoch: 1}
+        - {name: moe_apptek, epoch: 1}
+        - {name: moe_fisher, epoch: 1}
+        - {name: cv15_en, epoch: 1}
+        - {name: voxpopuli_en, epoch: 1}
+        - {name: openasr_ami, epoch: 1}
+        - {name: moe_ami_train, epoch: 1}
+        - {name: moe_icsi, epoch: 1}
+        - {name: earnings_org, epoch: 1}
+        - {name: earnings_org_b2, epoch: 1}
+        - {name: quartr_b2_1st74, epoch: 1}
+  # 256 rows (~0.8 h audio) per step: 500 diagnostic steps cover ~12% of the data.
+  train_batch_size: 256
+
+optim:
+  # Linear scaling of the planned 1e-5 at 64 rows to 256 rows.
+  lr: 4.0e-05
+  lr_warmup_steps: 50

@@ -1,0 +1,11 @@
+# @package _global_
+# 500-step recovery diagnostic on sft_d8_v1 (<= 25 GPU h on one 8-GPU node). Recovery criterion
+# on the P0 subset with the frozen E7 scorer: 5-gram repetition < 5% and deletions not dominant.
+defaults:
+  - sft_d8_v1
+  - _self_
+
+trainer:
+  experiment_name: distill_d8_sft_v1_diag500
+  total_training_steps: 500
+  save_freq: 100
