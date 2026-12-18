@@ -1,7 +1,8 @@
 # @package _global_
 # diar-grpo P3 v3 (R-main): MOSS-Transcribe-Diarize 0.9B, K-window M3b-prefix trajectories,
 # reward = R_linked (CAM++-linked, trajectory span) + 0.5 * mean R_win; ReMax greedy baseline.
-# Inputs: MOSS_RL_MODEL (HF dir), MOSS_RL_DATA (trajectory jsonl), MOSS_RL_CAMPPLUS (CAM++ ckpt).
+# V2 input uses linked_rl_win; reward_mode=main is rejected without CAM++ linking.
+# Inputs: MOSS_RL_MODEL (HF dir), MOSS_RL_DATA (v2 trajectory jsonl).
 defaults:
 - ../base@_global_
 - _self_
@@ -111,11 +112,17 @@ asr:
   expected_training_steps: null
   validation_remote_dir: null
   moss:
-    campplus: ${oc.env:MOSS_RL_CAMPPLUS}
-    campplus_threads: 2
     reward_mode: main
-    win_weight: 0.5
-    link_threshold: 0.4
+    enable_prefix: true
+    reward:
+      protocol: v2
+      der_collar: 0.25
+      der_include_overlap: false
+      ref_merge_gap_s: 0.0
+      ref_merge_gap_s_by_source:
+        ami_train: 1.0
+      w_der: 0.5
+      w_cpwer: 0.5
     stop_token_ids:
     - 151645
 trainer:

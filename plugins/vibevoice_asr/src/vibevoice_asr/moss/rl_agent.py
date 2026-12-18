@@ -1,35 +1,34 @@
-"""P3 v3 RL on verl: MOSS 0.9B multi-window trajectories with the M3b prefix and linked rewards.
+"""MOSS multi-window R-win training with the shared long-audio ASR input path.
 
-One dataset row = one trajectory (K adjacent 90 s windows of one recording,
-``rl_traj``). Every rollout sample decodes the K windows in order on verl's
-vLLM rollout; each window input is the M3b exemplar prefix + the window, built
-with ``moss.memory`` exactly as in M3b decoding (the initial state comes from
-the frozen model's M3b decode before the trajectory start). Each window is one
-actor sample (its own prompt and audio features); all K windows share the
-trajectory reward (``rl_score.trajectory_reward``), computed in the agent-loop
-worker after the K windows, including the CAM++ linking. ReMax: the greedy
-trajectory of the same row is the baseline (``ASRWorker._run_prompt``).
+Each JSONL row contains adjacent audio slices and fine-grained references.
+The first window starts without exemplars; subsequent windows may use only
+this trajectory's earlier outputs. All windows share the configurable mean
+R-win reward, with a greedy trajectory as the ReMax baseline. No precomputed
+memory state or CAM++ embedding checkpoint is loaded.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
-import threading
+import logging
 import uuid
+from dataclasses import replace
 from functools import lru_cache
 
 import numpy as np
 import torch
-from torch.utils.data import Dataset
 
 from recipe.phimm.agentic.agent_loop import ASRAgentLoop
+from recipe.phimm.agentic.dataset import ASRDataset
 from recipe.phimm.agentic.trainer import ASRTrainerSync
+from recipe.phimm.utils.audio import load_audio, set_chunk_load_mode
 from verl.experimental.agent_loop.agent_loop import AgentLoopOutput
 from verl.utils.profiler import simple_timer
 
-from .rl_score import WindowOutput, trajectory_reward
-from .rl_traj import FileWav, local_window_segments, restore, window_validity
+from .memory import MemoryConfig, SessionMemory
+from .rl_score import RewardConfig, WindowOutput, score_trajectory
+from .rl_traj import local_window_segments, window_validity
 
 SR = 16000
 DEFAULT_PROMPT = (
@@ -37,7 +36,6 @@ DEFAULT_PROMPT = (
     "（[S01]、[S02]、[S03]…）开头，正文为对应的语音内容，"
     "并在段末标注结束时间戳，以清晰标明该段语音范围。"
 )
-_LOCK = threading.Lock()
 
 
 def transcription_messages():
@@ -65,30 +63,34 @@ def moss_processor(model_path: str):
     return processor, text, processor.tokenizer.encode(text, add_special_tokens=False)
 
 
-@lru_cache(maxsize=1)
-def campplus(ckpt: str, threads: int):
-    from .speaker_link import CamPP
-
-    torch.set_num_threads(threads)
-    return CamPP(ckpt, "cpu")
-
-
 class MossTrajectoryAgentLoop(ASRAgentLoop):
     def _moss(self):
         return self.config.asr.moss
 
-    def _embed(self):
+    async def rollout(self, traj: dict, sampling_params: dict, *, greedy: bool, segments):
         cfg = self._moss()
-        return campplus(cfg.campplus, int(cfg.get("campplus_threads", 2))).embed
-
-    async def rollout(self, traj: dict, sampling_params: dict, *, greedy: bool):
-        cfg = self._moss()
-        processor, _, vllm_prompt_ids = await asyncio.to_thread(moss_processor, self.config.actor_rollout_ref.model.path)
-        plan = [tuple(w) for w in traj["windows"]]
-        span = (plan[0][0], plan[-1][0] + plan[-1][1])
-        wav = await asyncio.to_thread(FileWav, traj["audio_path"], SR, span)
-        embed = self._embed()
-        mem = restore(traj["state"], wav, SR, plan, embed)
+        processor, _, vllm_prompt_ids = await asyncio.to_thread(
+            moss_processor, self.config.actor_rollout_ref.model.path
+        )
+        chunks, plan, offset = [], [], 0.0
+        for segment in segments:
+            audio, rate = await asyncio.to_thread(load_audio, segment)
+            if rate != SR:
+                raise ValueError(f"Shared ASR loader returned {rate} Hz, expected {SR}")
+            length = len(audio) / SR
+            plan.append((offset, length))
+            chunks.append(audio)
+            offset += length
+        wav = np.concatenate(chunks)
+        if abs(offset - float(traj["audio_length"])) > len(chunks) / SR + 1e-6:
+            raise ValueError("Loaded audio duration differs from audio_length")
+        mem = SessionMemory(
+            wav,
+            SR,
+            plan,
+            use_memory=bool(cfg.get("enable_prefix", True)),
+            config=replace(MemoryConfig.m3b(), campplus_fallback=False),
+        )
         params = dict(sampling_params)
         params["max_tokens"] = self.rollout_config.response_length
         params["stop_token_ids"] = list(cfg.get("stop_token_ids", [processor.tokenizer.eos_token_id]))
@@ -101,7 +103,9 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
             inputs = await asyncio.to_thread(processor, text=self._prompt_text(), audio=[audio], return_tensors="pt")
             prompt_ids = inputs["input_ids"][0].tolist()
             if len(prompt_ids) > self.rollout_config.prompt_length:
-                raise ValueError(f"MOSS window prompt has {len(prompt_ids)} tokens > {self.rollout_config.prompt_length}")
+                raise ValueError(
+                    f"MOSS window prompt has {len(prompt_ids)} tokens > {self.rollout_config.prompt_length}"
+                )
             mm = {
                 "input_features": inputs["input_features"].to(torch.bfloat16),
                 "audio_feature_lengths": inputs["audio_feature_lengths"],
@@ -158,20 +162,21 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
 
     def score(self, traj, windows, wav):
         cfg = self._moss()
-
-        def wav_slice(a, b):
-            return wav[int(round(a * SR)) : int(round(b * SR))]
-
-        return trajectory_reward(
-            windows,
-            traj["ref_segments"],
-            traj["ref_words"],
-            mode=cfg.reward_mode,
-            wav_slice=wav_slice,
-            embed=self._embed(),
-            linked_weight_win=float(cfg.get("win_weight", 0.5)),
-            threshold=float(cfg.get("link_threshold", 0.4)),
-        )
+        if cfg.reward_mode != "win":
+            raise ValueError("Data format v2 supports R-win only; R_linked is unavailable without CAM++")
+        config = RewardConfig(**dict(cfg.get("reward", {})))
+        effective = {
+            **config.effective(traj["source"]),
+            "source": traj["source"],
+            "language": traj["language"],
+            "r_linked": "unavailable",
+        }
+        serialized = json.dumps(effective, sort_keys=True)
+        logged = getattr(self, "_logged_reward_configs", set())
+        if serialized not in logged:
+            logging.getLogger(__name__).info("MOSS effective reward config: %s", serialized)
+            self._logged_reward_configs = logged | {serialized}
+        return score_trajectory(traj, windows, config=config)
 
     @staticmethod
     def _traj(row):
@@ -179,7 +184,9 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
 
     async def greedy_baseline(self, row):
         traj = self._traj(row)
-        _, windows, records, wav = await self.rollout(traj, {"temperature": 0.0}, greedy=True)
+        _, windows, records, wav = await self.rollout(
+            traj, {"temperature": 0.0}, greedy=True, segments=row["asr_segments"]
+        )
         result = await asyncio.to_thread(self.score, traj, windows, wav)
         return "\n".join(r["raw"] for r in records), result
 
@@ -187,14 +194,15 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
         if kwargs["asr_validate"]:
             raise NotImplementedError("P3v3 evaluates checkpoints offline with the PX pipeline (test_freq=-1)")
         traj = self._traj(kwargs)
-        outputs, windows, records, wav = await self.rollout(traj, sampling_params, greedy=False)
+        outputs, windows, records, wav = await self.rollout(
+            traj, sampling_params, greedy=False, segments=kwargs["asr_segments"]
+        )
         result = await asyncio.to_thread(self.score, traj, windows, wav)
         greedy = (kwargs.get("extra_info") or {}).get("greedy_reward") or {}
         info = {
-            **{k: v for k, v in result.items() if isinstance(v, (int, float))},
+            **{k: v for k, v in result.items() if isinstance(v, int | float)},
             "greedy_score": float(greedy.get("score", float("nan"))),
             "greedy_r_win": float(greedy.get("r_win", float("nan"))),
-            "greedy_r_linked": float(greedy.get("r_linked", float("nan"))),
             "adv_raw": float(result["score"]) - float(greedy.get("score", float("nan"))),
             "n_exemplars": float(np.mean([r["n_exemplars"] for r in records])),
             "prefix_s": float(np.mean([r["prefix_len"] for r in records])),
@@ -212,8 +220,8 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
         return outputs
 
 
-class MossTrajectoryDataset(Dataset):
-    """Trajectory rows (``rl_prep`` output, one JSON object per line) in the ASR agent's row contract."""
+class MossTrajectoryDataset(ASRDataset):
+    """V2 trajectory JSONL in the shared ASR dataset's audio-list contract."""
 
     def __init__(self, data_files, tokenizer, config, processor=None, max_samples=-1):
         files = [data_files] if isinstance(data_files, str) else list(data_files)
@@ -229,25 +237,36 @@ class MossTrajectoryDataset(Dataset):
         # (P3v3 sets val_files == train_files with test_freq=-1; validation is the offline PX pipeline.)
         train = config.get("train_files")
         self.validate = files != ([train] if isinstance(train, str) else list(train or []))
+        set_chunk_load_mode(config.get("chunk_load_mode") or "indexed")
+        self.prompt_key = "prompt"
+        self.groups = None
+        self.ds = [self._asr_row(index) for index in range(len(self.rows))]
 
     def __len__(self):
         return len(self.rows)
 
     def __getitem__(self, index):
+        return super().__getitem__(index) | {"asr_validate": self.validate}
+
+    def _asr_row(self, index):
         r = self.rows[index]
+        from .rl_data import validate_row
+
+        validate_row(r)
         prompt = [{"role": "user", "content": DEFAULT_PROMPT}]
-        return {
-            "data_source": r["data_source"],
+        row = {
+            "data_source": r["source"],
             "prompt": prompt,
             "raw_prompt": prompt,
             "reward_model": {"ground_truth": "", "style": "rule"},
-            "extra_info": {"traj_id": r["traj_id"], "index": index},
+            "extra_info": {"traj_id": r["id"], "index": index},
             "moss_traj_json": json.dumps(r, ensure_ascii=False),
+            "audio_path": r["audio_path"],
             "index": index,
-            "asr_segments": [{}],
             "asr_validate": self.validate,
             "agent_name": "asr",
         }
+        return row
 
 
 def group_metrics(records: list[tuple[str, str, float]]) -> dict:
