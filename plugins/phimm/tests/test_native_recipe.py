@@ -31,7 +31,6 @@ def test_eurs_fast_recipe_is_an_opt_in_overlay(compose_recipe):
     expected = OmegaConf.merge(
         OmegaConf.create(OmegaConf.to_container(baseline)),
         {
-            "asr": {"concurrent_greedy_baseline": True},
             "actor_rollout_ref": {
                 "model": {"lora": {"merge": True}},
                 "actor": {"fsdp_config": {"param_offload": False, "optimizer_offload": False}},
@@ -58,7 +57,8 @@ def test_eurs_fast_recipe_is_an_opt_in_overlay(compose_recipe):
         },
     )
     assert OmegaConf.to_container(fast) == OmegaConf.to_container(expected)
-    assert baseline.asr.concurrent_greedy_baseline is False
+    assert "concurrent_greedy_baseline" not in baseline.asr
+    assert "concurrent_greedy_baseline" not in fast.asr
     assert baseline.actor_rollout_ref.rollout.engine_kwargs.vllm.compilation_config.mode == 0
     assert baseline.data.val_batch_size == 256
     assert baseline.trainer.test_freq == 200

@@ -4,9 +4,6 @@ defaults:
   - remax_2611s3a_org_sc23_v2d_eurs@_global_
   - _self_
 
-asr:
-  concurrent_greedy_baseline: true
-
 actor_rollout_ref:
   model:
     lora:

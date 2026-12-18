@@ -12,7 +12,7 @@ Last updated: 12/17/2026
 
 | 项 | 来源 commit | P3-A 与 fast 配方的共同设置及代码路径 |
 |---|---|---|
-| G | `904ab64e6` | `asr.concurrent_greedy_baseline=true`；`ASRWorker._run_prompt` 并发发起 greedy/sample，各 sampled 在打分前等待同一 greedy 结果 |
+| G | `904ab64e6` | ReMax 训练默认并发，无开关；`ASRWorker._run_prompt` 同时发起 greedy/sample，各 sampled 在打分前等待同一 greedy 结果 |
 | B1 | base 已有 | `actor_rollout_ref.rollout.engine_kwargs.vllm.compilation_config.mode=3`，compile + CUDA graph |
 | B2 | base 已有 | `actor_rollout_ref.rollout.max_num_seqs=128`；`max_num_batched_tokens=155648` 固定，避免联动放大导致 compile warmup OOM |
 | C | base 已有 | `actor_rollout_ref.model.lora.merge=true`；沿用既有 merge/整模同步路径 |
@@ -22,9 +22,11 @@ Last updated: 12/17/2026
 | fuse | `91fbabc02` | `VERL_FUSE_OLD_LOG_PROB_REF='1'`；`PPOTrainer._compute_old_and_ref_log_prob` → `ActorRolloutRefWorker.compute_log_prob_and_ref`，同一批数据依次进行 actor 与关闭 LoRA 的 ref forward |
 | preprocess cache | `9ad7e1a8a` | `ASR_PREPROCESS_CACHE='1'`；`ASRAgentLoop.generate_row` → `_audio_source_key`/`_shared`/`_copy_features`，共享确定性音频和同 prompt 特征，每个请求复制自己的 tensor；增强和内联音频不共享 |
 
-逐函数 AST 对照确认 `_shared`、`_copy_features`、`ASRWorker._concurrent_greedy`、`_greedy_fields`、`_run_agent_loop`、worker `compute_log_prob_and_ref`、trainer `_fuse_old_log_prob_and_ref` 和 `_compute_old_and_ref_log_prob` 与 P3-A 相同。手动核对 `_run_prompt` 的差异只有删除 `gen_trace.PROMPT.set`；`generate_row` 除删除 trace 外，只增加缓存关闭时不构造 key、不复制 tensor 的保护，确定性源开启后的计算与 P3-A 相同。review 修复后的 `_audio_source_key` 是额外安全差异：沿 loader 的 `parse_audio_spec` / `audio_spec_source` 路径逐层检查，任意嵌套 JSON 源出现增强字段即不缓存，避免 P3-A 来源快照中只检查外层导致随机增强共享的问题。
+`_shared`、`_copy_features`、`_greedy_fields` 和 fuse worker/trainer 方法保留 P3-A 对应实现。greedy 调度按主人 2026-12-17 新要求与 P3-A 有明确差异：移除 `_concurrent_greedy` 开关 helper 和旧串行分支，不再覆盖 `_run_agent_loop`，sampled 统一使用框架原 registry/trace 路径；ASR 在内部评分前 resolve greedy，其他注册 agent 在 `_agent_loop_postprocess` 评分前取得 baseline。greedy 失败立即取消并收齐 sampled，再标记 TransferQueue failure 并抛错；单条 sample 取消不会取消其他 sample 共用的 greedy，整个 prompt 取消同样收齐子任务后标记 failure。
 
-针对 P3-A 的 `effective-config.yaml` 逐字段核对上述设置、三个字符串环境变量、三个 `*_max_token_len_per_gpu=4864` 与 `save_freq=100` 均一致。原 `remax_2611s3a_org_sc23_v2d_eurs.yaml` 与 base 字节一致。
+`generate_row` 保留缓存关闭时不构造 key、不复制 tensor 的保护。review 修复后的 `_audio_source_key` 是额外安全差异：沿 loader 的 `parse_audio_spec` / `audio_spec_source` 路径逐层检查，任意嵌套 JSON 源出现增强字段即不缓存，避免 P3-A 来源快照中只检查外层导致随机增强共享的问题。
+
+针对 P3-A 的 `effective-config.yaml`，其余性能设置、三个字符串环境变量、三个 `*_max_token_len_per_gpu=4864` 与 `save_freq=100` 一致；greedy 由显式开启改为全局默认并发。原 `remax_2611s3a_org_sc23_v2d_eurs.yaml` 文件与 base 字节一致，但其继承的 base 也已移除 greedy 开关，因此新开的 ReMax run 同样默认并发。
 
 排除 fp8、MTP、`separate_async`、`colocate_async` 及 `NGramHistoryPerReqLogitsProcessor` 修复、`gc.freeze`、所有新增 trace/phase timing/checkpoint timing。`VERL_WEIGHT_SYNC_EMPTY_CACHE_GC` 也不引入，始终保留 GC，与 P3-A 未设置该变量时相同；删除 profiling 曾额外插入的同步计时边界。原有 async 路径和 ngram processor 沿用 base。
 
@@ -43,7 +45,11 @@ python plugins/phimm/submit.py \
 
 如需与 P3-A 保持相同 1367 步截断，在命令末尾添加 `trainer.total_training_steps=1367 asr.expected_training_steps=1367`。提交脚本把配方交给 `recipe.phimm.main_asr_remax`，`prepare_ray_env`/`run_ppo` 将配方的 `ray_kwargs.ray_init.runtime_env.env_vars` 送到 TaskRunner 和 Ray worker；三个开关已经是字符串 `'1'`，无需额外 shell export，避免 Hydra 将 `1` 解析为 int 后被 Ray 拒绝。
 
-新代码默认关闭：未设置环境变量时 cleanup 保持三轮、old/ref 分开调用、音频各请求独立处理；并发 greedy 默认 `false`。fuse 还要求 reference 是关闭 LoRA 的 actor，且不使用 rollout-correction bypass，否则回退原路径。回退整个提速组合时选择原配方；仅关闭某项环境变量时使用 `ray_kwargs.ray_init.runtime_env.env_vars.ASR_PREPROCESS_CACHE='0'` 等覆盖（shell 命令中应保护引号，例如 `"ray_kwargs.ray_init.runtime_env.env_vars.ASR_PREPROCESS_CACHE='0'"`）。
+cleanup、fuse、preprocess cache 三项仍为默认关闭：未设置环境变量时 cleanup 保持三轮、old/ref 分开调用、音频各请求独立处理。ReMax greedy 则对所有配方默认并发，没有开关、串行分支或 trace 例外。fuse 还要求 reference 是关闭 LoRA 的 actor，且不使用 rollout-correction bypass，否则回退原路径。使用原配方可不启用其余提速组合，但仍默认并发 greedy；仅关闭某项环境变量时使用 `ray_kwargs.ray_init.runtime_env.env_vars.ASR_PREPROCESS_CACHE='0'` 等覆盖（shell 命令中应保护引号，例如 `"ray_kwargs.ray_init.runtime_env.env_vars.ASR_PREPROCESS_CACHE='0'"`）。
+
+## 默认 ReMax 并发的影响范围
+
+只影响更新代码后新启动的 ReMax 训练 run，在跑的训练不变；验证与非 ReMax estimator 保持原路径。仓库逐一 Hydra compose 的 265 个 ReMax 配置中，224 个默认为训练/复用 base，41 个默认为 val_only；完整逐文件清单见 [ReMax 配方影响清单](v2d-eurs-remax-recipes.md)。生产串行路径已删除，测试保留串行参照并对多段 prompt_ctx、segcf alpha/beta 非默认值的输出、greedy 字段、reward_baselines、segcf_d 及全部诊断逐字段比较；只将 segcf 观测计时冻结以比较确定性数值。
 
 ## 速度与训练数值
 
@@ -75,15 +81,16 @@ Phase 2b 三项为一起测量，不把联合收益冒充各项独立归因。Ph
 
 ## 回归与 CI
 
-新增 CI `.github/workflows/asr_speedup_cpu.yml` 在目标 `boren/main_2611_dev` PR 上运行既有 agent-loop、native recipe、submit、context 和 engine-worker 测试，以及并发 greedy、缓存、fuse、cleanup 回归。fuse 测试使用 fake actor 比较输入相关的 policy/ref log-softmax 与分开调用，严格 `rtol=0, atol=0`，仅验证 CPU 控制流和数据拼接，未覆盖真实 LoRA/TransferQueue/FSDP 集成；缓存测试覆盖九请求合并、失败重试、输出 tensor 隔离、关闭时不共享及 snr/reverb/采样范围独立处理。新增回归保留真实 `load_audio` 的递归路径，仅替换文件读取和增强 draw，覆盖开关两侧、dict/JSON 字符串外壳、一层/三层嵌套的 snr/reverb/atempo，验证九请求各有独立 draw；另覆盖确定性嵌套源仍可缓存及非法内层源禁缓存。
+新增 CI `.github/workflows/asr_speedup_cpu.yml` 在目标 `boren/main_2611_dev` PR 上运行既有 agent-loop、native recipe、submit、context 和 engine-worker 测试，以及并发 greedy、segcf、缓存、fuse、cleanup 回归。fuse 测试使用 fake actor 比较输入相关的 policy/ref log-softmax 与分开调用，严格 `rtol=0, atol=0`，仅验证 CPU 控制流和数据拼接，未覆盖真实 LoRA/TransferQueue/FSDP 集成；缓存测试覆盖九请求合并、失败重试、输出 tensor 隔离、关闭时不共享及 snr/reverb/采样范围独立处理。新增回归保留真实 `load_audio` 的递归路径，仅替换文件读取和增强 draw，覆盖开关两侧、dict/JSON 字符串外壳、一层/三层嵌套的 snr/reverb/atempo，验证九请求各有独立 draw；另覆盖确定性嵌套源仍可缓存及非法内层源禁缓存。
 
-本地同一测试集结果：416 passed，0 skipped，耗时 64.57 s，CPU torch 2.11.0 / tensordict 0.10.0 / transformers 5.3.0。未启动 GPU 训练，也未操作任何 pool 或 job。
+本地同一测试集结果：485 passed，0 skipped，耗时 64.01 s，CPU torch 2.11.0 / tensordict 0.10.0 / transformers 5.3.0。未启动 GPU 训练，也未操作任何 pool 或 job。
 
 ```bash
 PYTHONPATH=plugins/phimm/src:plugins/qwen35_audio/src:. .venv/bin/python -m pytest -q \
   plugins/phimm/tests/test_agent_loop.py plugins/phimm/tests/test_concurrent_greedy.py \
   plugins/phimm/tests/test_preprocess_cache.py plugins/phimm/tests/test_native_recipe.py \
   plugins/phimm/tests/test_submit.py plugins/phimm/tests/test_context_prompt.py \
+  plugins/phimm/tests/test_segment_cf.py \
   tests/workers/test_fused_log_prob_ref_on_cpu.py tests/workers/test_weight_sync_cleanup_on_cpu.py \
   tests/workers/test_engine_workers_mini_batch_trace_on_cpu.py
 ```

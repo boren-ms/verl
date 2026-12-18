@@ -275,7 +275,7 @@ class ASRAgentLoop(AgentLoopBase):
         if resolve_greedy is not None:
             # Concurrent ReMax: the greedy baseline decoded alongside these samples;
             # wait for it only now, before scoring reads its extra_info.
-            kwargs = await resolve_greedy()
+            kwargs.update(await resolve_greedy())
         output = outputs[0]
         if validate:
             info = copy.deepcopy(rows[0].get("extra_info") or {})
@@ -394,55 +394,54 @@ class ASRWorker(AgentLoopWorkerTQBase):
             baseline *= cf_alpha(self.config)
         return {"extra_info": extra_info, "reward_baselines": torch.tensor(baseline, dtype=torch.float32)}
 
-    def _concurrent_greedy(self):
-        return bool((getattr(self.config, "asr", None) or {}).get("concurrent_greedy_baseline", False))
-
     async def _run_prompt(self, prompt, sampling_params, trajectory, trace=False):
         if trajectory["validate"] or self.config.algorithm.adv_estimator != "remax":
             return await super()._run_prompt(prompt, sampling_params, trajectory, trace)
-        if self._concurrent_greedy() and not trace:
-            # Same weights, same inputs: start the greedy chain together with the
-            # n sampled chains instead of before them; samples await it before scoring.
-            if not hasattr(self, "_greedy_tasks"):
-                self._greedy_tasks = {}
-            uid = prompt["uid"]
-            task = asyncio.create_task(self._greedy_fields(prompt))
-            self._greedy_tasks[uid] = task
-            try:
-                return await super()._run_prompt(prompt, sampling_params, trajectory, trace)
-            finally:
-                self._greedy_tasks.pop(uid, None)
-                if not task.done():
-                    task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
-        try:
-            prompt = {**prompt, **(await self._greedy_fields(prompt))}
-        except Exception:
-            # Settle the prompt even if baseline generation fails before sampled tasks start.
-            import transfer_queue as tq
-
-            await tq.async_kv_put(key=prompt["uid"], partition_id="train", tag={"status": "failure"})
-            raise
-        return await super()._run_prompt(prompt, sampling_params, trajectory, trace)
-
-    async def _run_agent_loop(self, sampling_params, trajectory, *, agent_name, trace=True, **kwargs):
-        task = None
-        if not trajectory["validate"] and not trace and agent_name == "asr":
-            task = getattr(self, "_greedy_tasks", {}).get(kwargs.get("uid"))
-        if task is None:
-            return await super()._run_agent_loop(
-                sampling_params, trajectory, agent_name=agent_name, trace=trace, **kwargs
-            )
+        if not hasattr(self, "_greedy_tasks"):
+            self._greedy_tasks = {}
+        uid = prompt["uid"]
+        task = asyncio.create_task(self._greedy_fields(prompt))
+        self._greedy_tasks[uid] = task
 
         async def resolve_greedy():
-            # Shield: a cancelled sample must not cancel the baseline its siblings share.
-            kwargs.update(await asyncio.shield(task))
-            return kwargs
+            # A cancelled sample must not cancel the baseline its siblings share.
+            return await asyncio.shield(task)
 
-        output = await self.make_agent().run(sampling_params, asr_resolve_greedy=resolve_greedy, **kwargs)
-        if "reward_baselines" not in kwargs:
-            raise RuntimeError("ASR sample finished without resolving its greedy baseline")
-        return await self._agent_loop_postprocess(output, trajectory["validate"], **kwargs)
+        if prompt["agent_name"] == "asr":
+            prompt = {**prompt, "asr_resolve_greedy": resolve_greedy}
+        # Preserve the registry and trace context in the framework agent loop.
+        samples = asyncio.create_task(super()._run_prompt(prompt, sampling_params, trajectory, trace))
+        failed = False
+        try:
+            done, _ = await asyncio.wait((task, samples), return_when=asyncio.FIRST_COMPLETED)
+            if task in done:
+                task.result()  # A failed baseline must not leave decoders running indefinitely.
+            result = await samples
+            if task.done():
+                task.result()  # Propagate baseline errors even if the base worker settled its samples.
+            return result
+        except BaseException:
+            failed = True
+            raise
+        finally:
+            for pending in (samples, task):
+                if not pending.done():
+                    pending.cancel()
+            # No sample may publish after the terminal failure clears its prompt group.
+            await asyncio.gather(samples, task, return_exceptions=True)
+            self._greedy_tasks.pop(uid, None)
+            if failed:
+                import transfer_queue as tq
+
+                await tq.async_kv_put(key=uid, partition_id="train", tag={"status": "failure"})
+
+    async def _agent_loop_postprocess(self, output, validate, **kwargs):
+        kwargs.pop("asr_resolve_greedy", None)
+        task = None if validate else getattr(self, "_greedy_tasks", {}).get(kwargs.get("uid"))
+        if task is not None:
+            # Generic registered agents score here; ASR also resolves before its internal scoring.
+            kwargs.update(await asyncio.shield(task))
+        return await super()._agent_loop_postprocess(output, validate, **kwargs)
 
 
 class ASRManager(AgentLoopManagerTQ):

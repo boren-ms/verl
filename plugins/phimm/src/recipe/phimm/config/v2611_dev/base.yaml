@@ -252,8 +252,6 @@ reward_map:
   hiin_dictation_dtest_l_d_fy23q2_hi_in_dtest: val_inhouse_all
 
 asr:
-  # ReMax: decode the greedy baseline concurrently with the n samples (same weights and inputs).
-  concurrent_greedy_baseline: false
   segment_cf:
     enable: false
     alpha: 1.0
