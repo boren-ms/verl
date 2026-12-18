@@ -8,6 +8,7 @@ optionally floored at zero. The actor trains that row with policy shaping
 (see ``verl.trainer.ppo.core_algos.compute_policy_loss_with_reference_shaping``).
 """
 
+import hashlib
 import json
 import re
 
@@ -91,16 +92,24 @@ def clip_advantage(raw, cap, clamp_negative):
     return float(advantage), capped, zeroed
 
 
-def load_exclusion_list(path):
-    """Load ``{(data_source, id)}`` from the precheck's offline do-not-inject list."""
+def load_exclusion_list(path, sha256=None, expected_rows=None):
+    """Load ``{(data_source, id)}`` from the precheck's offline do-not-inject list.
+
+    ``sha256`` (of the file bytes) and ``expected_rows`` pin the exact list an experiment used.
+    """
     if not path:
         return frozenset()
-    with bf.BlobFile(str(path), "r") as stream:
-        payload = json.load(stream)
+    with bf.BlobFile(str(path), "rb") as stream:
+        data = stream.read()
+    if sha256 is not None and hashlib.sha256(data).hexdigest() != sha256:
+        raise ValueError(f"Reference exclusion list {path} does not match sha256 {sha256}")
+    payload = json.loads(data)
     rows = payload["rows"]
     keys = frozenset((row["data_source"], str(row["id"])) for row in rows)
     if len(keys) != len(rows) or ("n" in payload and payload["n"] != len(rows)):
         raise ValueError(f"Reference exclusion list {path} has duplicate or missing rows")
+    if expected_rows is not None and len(rows) != expected_rows:
+        raise ValueError(f"Reference exclusion list {path} has {len(rows)} rows, expected {expected_rows}")
     return keys
 
 
@@ -200,6 +209,25 @@ def validate_reference_config(config):
         raise ValueError("Reference trajectories need recomputed old log-probs (rollout_correction.bypass_mode=false)")
     if correction.get("rollout_rs"):
         raise ValueError("Reference trajectories do not support rollout rejection sampling")
+    # The batch mean would include reference rows and rescale on-policy importance weights.
+    if correction.get("rollout_is") and correction.get("rollout_is_batch_normalize", False):
+        raise ValueError("Reference trajectories do not support rollout_correction.rollout_is_batch_normalize=true")
+    # Reward KL is folded into token rewards before ReMax, so the reference advantage would no longer be
+    # the capped, non-negative value. The actor KL loss (use_kl_loss) is unaffected and stays allowed.
+    if config.algorithm.get("use_kl_in_reward", False):
+        raise ValueError("Reference trajectories do not support algorithm.use_kl_in_reward=true")
+    # Reference rows overwrite rollout_log_probs with recomputed old log-probs, so sampled rows must have them.
+    if not config.actor_rollout_ref.rollout.get("calculate_log_probs", False):
+        raise ValueError("Reference trajectories require actor_rollout_ref.rollout.calculate_log_probs=true")
     cap = options.get("adv_cap")
     if cap is not None and cap < 0:
         raise ValueError("asr.reference_trajectory.adv_cap must be non-negative")
+    if options.get("exclude_list") and (
+        options.get("exclude_list_sha256") is None or options.get("exclude_list_rows") is None
+    ):
+        raise ValueError(
+            "asr.reference_trajectory.exclude_list requires exclude_list_sha256 and exclude_list_rows to pin the list"
+        )
+    stop_ids = list(config.actor_rollout_ref.rollout.get("custom", {}).get("stop_token_ids", []) or [])
+    if not stop_ids:
+        raise ValueError("Reference trajectories require actor_rollout_ref.rollout.custom.stop_token_ids")

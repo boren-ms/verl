@@ -18,6 +18,7 @@ from recipe.phimm.agentic.reference_traj import (
     reference_row_mask,
     reference_token_metrics,
     split_reward_infos,
+    validate_reference_config,
 )
 
 STANDARD = "<src=English><tgt=English>\n<VERBATIM>\n"
@@ -80,6 +81,20 @@ def test_exclusion_list_keys_and_duplicates(tmp_path):
     path.write_text(json.dumps({"n": 3, "rows": rows + rows[:1]}))
     with pytest.raises(ValueError, match="duplicate"):
         load_exclusion_list(str(path))
+
+
+def test_exclusion_list_is_pinned_by_sha256_and_row_count(tmp_path):
+    import hashlib
+
+    rows = [{"data_source": "earnings_org", "id": "a"}, {"data_source": "quartr", "id": 7}]
+    path = tmp_path / "list.json"
+    path.write_text(json.dumps({"n": 2, "rows": rows}))
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    assert len(load_exclusion_list(str(path), digest, 2)) == 2
+    with pytest.raises(ValueError, match="sha256"):
+        load_exclusion_list(str(path), "0" * 64, 2)
+    with pytest.raises(ValueError, match="expected 3"):
+        load_exclusion_list(str(path), digest, 3)
 
 
 @pytest.fixture
@@ -239,3 +254,113 @@ def test_metric_helpers_separate_reference_rows():
     assert metrics["luffy/ref_token_prob_mean"] == pytest.approx(0.5)
     assert metrics["luffy/ref_entropy"] == 2.0 and metrics["luffy/onpolicy_entropy"] == 2.0
     assert metrics["luffy/ref_shaping_weight_mean"] == pytest.approx((0.5 + 0.9 / 1.0 + 0.5 / 0.6) / 3)
+
+
+def test_truncated_greedy_still_gives_a_reference_that_ends_with_a_stop_token(worker):
+    worker, _ = worker
+
+    class Truncated:
+        async def greedy_baseline(self, row):
+            # No stop token: the greedy response ran out of length.
+            self.greedy_texts = [STANDARD + "hi hi hi"]
+            self.greedy_outputs = [SimpleNamespace(response_ids=[1, 2, 3], extra_fields={})]
+            return self.greedy_texts[0], {"score": 0.0, "word": 0.5}
+
+    worker.make_agent = Truncated
+    result = run_prompt(worker, prompt())
+    plan = json.loads(result["asr_reference_traj"])
+    assert plan["session_id"] == 7
+    # The first configured stop token is appended, and the appended token counts toward the length limit.
+    assert plan["response_ids"] == [ord(c) for c in STANDARD + "Hi."] + [101]
+    info = plan["prompt_info"]
+    assert info["luffy_greedy_truncated"] == 1.0 and info["luffy_ref_stop_appended"] == 1.0
+
+
+def test_stopped_greedy_counts_as_not_truncated(worker):
+    worker, _ = worker
+    info = json.loads(run_prompt(worker, prompt())["asr_reference_traj"])["prompt_info"]
+    assert info["luffy_greedy_truncated"] == 0.0 and info["luffy_ref_stop_appended"] == 0.0
+
+
+def test_reference_length_limit_includes_the_stop_token(worker):
+    worker, _ = worker
+    worker.config.actor_rollout_ref.rollout.response_length = len(STANDARD + "Hi.")
+    plan = json.loads(run_prompt(worker, prompt())["asr_reference_traj"])
+    assert plan["session_id"] == -1 and plan["prompt_info"]["luffy_too_long"] == 1.0
+    worker.config.actor_rollout_ref.rollout.response_length = len(STANDARD + "Hi.") + 1
+    plan = json.loads(run_prompt(worker, prompt())["asr_reference_traj"])
+    assert plan["session_id"] == 7 and len(plan["response_ids"]) == len(STANDARD + "Hi.") + 1
+
+
+def reference_config(**overrides):
+    config = {
+        "algorithm": {
+            "adv_estimator": "remax",
+            "use_kl_in_reward": False,
+            "rollout_correction": {
+                "rollout_is": "token",
+                "rollout_is_batch_normalize": False,
+                "rollout_rs": None,
+                "bypass_mode": False,
+            },
+        },
+        "actor_rollout_ref": {
+            "actor": {"policy_loss": {"off_policy_shaping_gamma": 0.1}, "use_kl_loss": True},
+            "rollout": {"n": 8, "calculate_log_probs": True, "custom": {"stop_token_ids": [101]}},
+        },
+        "asr": {
+            "reference_trajectory": {
+                "enable": True,
+                "adv_cap": 0.5,
+                "exclude_list": "az://x/list.json",
+                "exclude_list_sha256": "0" * 64,
+                "exclude_list_rows": 339,
+            }
+        },
+    }
+    config = OmegaConf.create(config)
+    for key, value in overrides.items():
+        OmegaConf.update(config, key, value, force_add=True)
+    return config
+
+
+def test_validate_accepts_the_b_configuration():
+    validate_reference_config(reference_config())
+    # Disabled reference mode never rejects anything.
+    validate_reference_config(
+        reference_config(**{"asr.reference_trajectory.enable": False, "algorithm.use_kl_in_reward": True})
+    )
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "match"),
+    [
+        ("algorithm.rollout_correction.rollout_is_batch_normalize", True, "rollout_is_batch_normalize"),
+        ("algorithm.use_kl_in_reward", True, "use_kl_in_reward"),
+        ("actor_rollout_ref.rollout.calculate_log_probs", False, "calculate_log_probs"),
+        ("algorithm.rollout_correction.bypass_mode", True, "bypass_mode"),
+        ("algorithm.rollout_correction.rollout_rs", "token", "rejection sampling"),
+        ("algorithm.adv_estimator", "grpo", "remax"),
+        ("actor_rollout_ref.rollout.n", 1, "n >= 2"),
+        ("actor_rollout_ref.actor.policy_loss.off_policy_shaping_gamma", None, "gamma"),
+        ("asr.reference_trajectory.adv_cap", -0.1, "adv_cap"),
+        ("asr.reference_trajectory.exclude_list_sha256", None, "exclude_list_sha256"),
+        ("asr.reference_trajectory.exclude_list_rows", None, "exclude_list_rows"),
+        ("actor_rollout_ref.rollout.custom.stop_token_ids", [], "stop_token_ids"),
+    ],
+)
+def test_validate_rejects_unsupported_combinations(key, value, match):
+    with pytest.raises(ValueError, match=match):
+        validate_reference_config(reference_config(**{key: value}))
+
+
+def test_batch_normalize_is_allowed_without_rollout_is():
+    # Without IS weights there is nothing to normalize, so the flag is inert.
+    validate_reference_config(
+        reference_config(
+            **{
+                "algorithm.rollout_correction.rollout_is": None,
+                "algorithm.rollout_correction.rollout_is_batch_normalize": True,
+            }
+        )
+    )

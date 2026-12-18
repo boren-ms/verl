@@ -411,7 +411,9 @@ class ASRWorker(AgentLoopWorkerTQBase):
         if cf_beta(self.config) is not None:
             raise ValueError("Reference trajectories do not support segment counterfactual credit")
         if getattr(self, "reference_exclusions", None) is None:
-            self.reference_exclusions = load_exclusion_list(options.get("exclude_list"))
+            self.reference_exclusions = load_exclusion_list(
+                options.get("exclude_list"), options.get("exclude_list_sha256"), options.get("exclude_list_rows")
+            )
         rows = expand_segments(prompt)
         if len(rows) != 1 or len(agent.greedy_texts) != 1:
             raise ValueError("Reference trajectories require single-segment rows")
@@ -429,10 +431,13 @@ class ASRWorker(AgentLoopWorkerTQBase):
         offline = (rows[0]["data_source"], row_id) in self.reference_exclusions
         response_ids = self.tokenizer.encode(response, add_special_tokens=False)
         greedy_output = agent.greedy_outputs[0]
-        # End the reference the same way the greedy response ended (stop token included or not).
-        stop_ids = set(rollout.custom.get("stop_token_ids", []))
-        if greedy_output.response_ids and greedy_output.response_ids[-1] in stop_ids:
-            response_ids.append(greedy_output.response_ids[-1])
+        # Always end the reference with a stop token: the one the greedy response stopped on, or the first
+        # configured stop token when the greedy response ran out of length (it then has no stop token).
+        stop_ids = list(rollout.custom.get("stop_token_ids", []) or [])
+        if not stop_ids:
+            raise ValueError("Reference trajectories require actor_rollout_ref.rollout.custom.stop_token_ids")
+        greedy_stopped = bool(greedy_output.response_ids) and greedy_output.response_ids[-1] in stop_ids
+        response_ids.append(greedy_output.response_ids[-1] if greedy_stopped else stop_ids[0])
         too_long = len(response_ids) > rollout.response_length
         inject = not reasons and not offline and not too_long
 
@@ -448,6 +453,9 @@ class ASRWorker(AgentLoopWorkerTQBase):
             "luffy_excluded_online": float(online),
             "luffy_excluded_both": float(offline and online),
             "luffy_too_long": float(too_long),
+            # Greedy response hit the length limit without a stop token; the reference gets stop_ids[0].
+            "luffy_greedy_truncated": float(not greedy_stopped),
+            "luffy_ref_stop_appended": float(inject and not greedy_stopped),
             **{f"luffy_excl_{reason}": float(reason in reasons) for reason in EXCLUSION_REASONS},
         }
         reference_info = {
