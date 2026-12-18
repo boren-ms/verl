@@ -199,8 +199,9 @@ def offload_fsdp2_model_to_cpu(model, empty_cache: bool = True):
     # size (uneven sharding, e.g. dim 4096 over 7 ranks) it pads the new CPU tensor with
     # a host-side copy_. A non_blocking=True copy has not landed yet at that point, so
     # the host copy reads stale pinned memory and the shard is silently corrupted (the
-    # fp32 master weights included). A blocking copy returns pageable memory, so the
-    # later CPU-to-GPU reload is synchronous as well.
+    # fp32 master weights included). Without a pinning CPUOffloadPolicy the blocking copy
+    # leaves pageable memory, so the later reload's non_blocking H2D copy is effectively
+    # synchronous too.
     model.to("cpu", non_blocking=False)
     if empty_cache:
         get_torch_device().empty_cache()
