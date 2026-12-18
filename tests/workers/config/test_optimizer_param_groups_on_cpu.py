@@ -119,3 +119,96 @@ def test_unfreeze_param_groups_keeps_encoder_frozen_when_only_projector_trains()
     )
     FSDPEngine._unfreeze_param_groups(engine, model)
     assert model.embed_tokens_extend.freeze_audio_processor is True
+
+
+def test_lora_base_state_matches_base_sync_naming():
+    from peft import LoraConfig, get_peft_model
+
+    from verl.utils.fsdp_utils import lora_base_state, replace_lora_wrapper
+
+    class Block(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.q_proj = nn.Linear(4, 4)
+            self.embed_tokens_extend = nn.Linear(4, 4)
+
+    base = Block()
+    expected_values = {k: v.clone() for k, v in base.state_dict().items()}
+    model = get_peft_model(base, LoraConfig(r=2, target_modules=["q_proj"], exclude_modules=["embed_tokens_extend"]))
+    peft_config = model.peft_config["default"]
+    params = lora_base_state(model, peft_config)
+    assert not any("lora_" in name for name in params)
+    assert set(params) == {
+        "q_proj.base_layer.weight",
+        "q_proj.base_layer.bias",
+        "embed_tokens_extend.weight",
+        "embed_tokens_extend.bias",
+    }
+    # Same names as the FSDP1 path (strip base_layer, then replace_lora_wrapper).
+    legacy = {
+        replace_lora_wrapper(k.replace(".base_layer", ""), peft_config)
+        for k in model.base_model.model.state_dict()
+        if "lora_" not in k
+    }
+    assert set(params) == legacy
+    assert torch.equal(params["embed_tokens_extend.weight"], expected_values["embed_tokens_extend.weight"])
+    assert torch.equal(params["q_proj.base_layer.weight"], expected_values["q_proj.weight"])
+
+
+def test_update_weights_resyncs_base_before_adapter_on_due_steps():
+    """Real ActorRolloutRefWorker.update_weights with layered_summon on (as in control A's config)."""
+    import asyncio
+    import inspect
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, patch
+
+    from omegaconf import OmegaConf
+
+    from verl.workers.engine_workers import ActorRolloutRefWorker
+
+    calls = []
+
+    def get_per_tensor_param(*, layered_summon, base_sync_done):
+        calls.append(("collect", layered_summon, base_sync_done))
+        if not base_sync_done and layered_summon:
+            raise ValueError("layered_summon cannot collect base weights")
+        return [("base" if not base_sync_done else "adapter", torch.ones(1))], {"r": 4}
+
+    async def update_weights(params, *, peft_config, base_sync_done, global_steps):
+        calls.append(("send", [name for name, _ in params], base_sync_done, global_steps))
+
+    worker = SimpleNamespace(
+        config=OmegaConf.create(
+            {
+                "rollout": {
+                    "checkpoint_engine": {"backend": "naive"},
+                    "name": "vllm",
+                    "free_cache_engine": False,
+                    "custom": {"lora_base_resync_freq": 400},
+                }
+            }
+        ),
+        actor=SimpleNamespace(
+            engine=SimpleNamespace(get_per_tensor_param=get_per_tensor_param, is_param_offload_enabled=False)
+        ),
+        rollout=SimpleNamespace(update_weights=update_weights, resume=AsyncMock()),
+        layered_summon=True,
+        peft_merge=False,
+        base_sync_done=True,
+    )
+    method = inspect.unwrap(ActorRolloutRefWorker.update_weights)
+    with patch.multiple(
+        "verl.workers.engine_workers",
+        set_expandable_segments=lambda *a, **k: None,
+        aggressive_empty_cache=lambda *a, **k: None,
+        log_gpu_memory_usage=lambda *a, **k: None,
+    ):
+        asyncio.run(method(worker, global_steps=399))
+        assert [c for c in calls if c[0] == "send"] == [("send", ["adapter"], True, 399)]
+        calls.clear()
+        asyncio.run(method(worker, global_steps=400))
+    assert ("collect", False, False) in calls
+    assert [c for c in calls if c[0] == "send"] == [
+        ("send", ["base"], False, 400),
+        ("send", ["adapter"], True, 400),
+    ]

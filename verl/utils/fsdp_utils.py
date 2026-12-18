@@ -789,6 +789,20 @@ def collect_lora_params(module: FSDP, layered_summon: bool, base_sync_done: bool
     return lora_params
 
 
+def lora_base_state(peft_model, peft_config) -> OrderedDict:
+    """Base-model tensors of a PEFT model, named the way the rollout engine expects for a LoRA base sync.
+
+    Tensors are returned as-is (FSDP2 DTensor shards stay sharded); callers gather them lazily. LoRA tensors
+    are skipped and wrapped layers keep the ``.base_layer`` suffix that ``replace_lora_wrapper`` produces.
+    """
+    params = OrderedDict()
+    for name, param in peft_model.base_model.model.state_dict().items():
+        if "lora_" in name:
+            continue
+        params[replace_lora_wrapper(name.replace(".base_layer", ""), peft_config)] = param
+    return params
+
+
 def replace_lora_wrapper(k, peft_config):
     """Replace LoRA parameter keys with base layer equivalents.
 

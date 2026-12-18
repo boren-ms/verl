@@ -54,6 +54,7 @@ from verl.utils.fsdp_utils import (
     init_fn,
     load_fsdp_model_to_gpu,
     load_fsdp_optimizer,
+    lora_base_state,
     merged_lora_context,
     normalize_peft_param_name,
     offload_fsdp_model_to_cpu,
@@ -1014,13 +1015,17 @@ class FSDPEngine(BaseEngine):
         if hasattr(peft_model, "peft_config"):  # LoRA
             if not merge_lora:
                 peft_config = peft_model.peft_config.get("default", None)
-                params = collect_lora_params(
-                    module=self.module,
-                    layered_summon=layered_summon,
-                    base_sync_done=base_sync_done,
-                )
-                if not base_sync_done:
-                    params = {replace_lora_wrapper(k, peft_config): v for k, v in params.items()}
+                if not base_sync_done and fsdp_version(self.module) == 2:
+                    # FSDP2: keep DTensor shards; they are gathered one tensor at a time below.
+                    params = lora_base_state(peft_model, peft_config)
+                else:
+                    params = collect_lora_params(
+                        module=self.module,
+                        layered_summon=layered_summon,
+                        base_sync_done=base_sync_done,
+                    )
+                    if not base_sync_done:
+                        params = {replace_lora_wrapper(k, peft_config): v for k, v in params.items()}
             else:  # merge lora
                 # state_dict() aliases the live parameter storage and merged_lora_context
                 # restores the un-merged base weights on exit, so tensors must be

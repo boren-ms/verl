@@ -229,3 +229,23 @@ def test_teacher_prompt_keeps_marker_tokens_and_response_ids():
     assert ids == [2, 3, 5, 42, 43]
     with pytest.raises(ValueError, match="exactly one"):
         teacher_prompt_ids(tokenizer, "a<audio><audio>", [42])
+
+
+def test_distill_requires_unmerged_lora_adapter():
+    from omegaconf import OmegaConf
+
+    from recipe.phimm.agentic.clean_teacher import teacher_options
+
+    def config(lora_rank, merge):
+        return OmegaConf.create(
+            {
+                "asr": {"clean_teacher": {"mode": "distill"}},
+                "actor_rollout_ref": {"model": {"lora_rank": lora_rank, "lora": {"rank": 0, "merge": merge}}},
+            }
+        )
+
+    assert teacher_options(config(320, False))["mode"] == "distill"
+    with pytest.raises(ValueError, match="unmerged LoRA"):
+        teacher_options(config(320, True))
+    with pytest.raises(ValueError, match="unmerged LoRA"):
+        teacher_options(config(0, False))

@@ -27,6 +27,28 @@ MODES = ("off", "distill", "sft")
 TEACHER_FIELD = "asr_teacher_clean_logprobs"
 
 
+def _get(node, key, default=None):
+    if node is None:
+        return default
+    if hasattr(node, "get"):
+        return node.get(key, default)
+    return getattr(node, key, default)
+
+
+def check_frozen_teacher(config) -> None:
+    """Distillation scores with the vLLM base weights (LoRA disabled), so the LoRA must stay an unmerged adapter."""
+    model = _get(_get(config, "actor_rollout_ref"), "model")
+    if model is None:
+        return
+    lora = _get(model, "lora")
+    rank = max(int(_get(model, "lora_rank", 0) or 0), int(_get(lora, "rank", 0) or 0))
+    if rank <= 0 or _get(lora, "merge", False):
+        raise ValueError(
+            "asr.clean_teacher.mode=distill needs an unmerged LoRA adapter (lora_rank > 0, lora.merge=false): "
+            "the frozen seed teacher is the vLLM base with the adapter disabled"
+        )
+
+
 def teacher_options(config) -> dict:
     """Validated ``asr.clean_teacher`` options."""
     asr = (config.get("asr") if hasattr(config, "get") else getattr(config, "asr", None)) or {}
@@ -47,6 +69,8 @@ def teacher_options(config) -> dict:
         raise ValueError("asr.clean_teacher.student_logprob must be 'rollout' or 'old'")
     if mode == "distill" and options["distill_coef"] == 0:
         raise ValueError("distill mode requires a positive distill_coef")
+    if mode == "distill":
+        check_frozen_teacher(config)
     return options
 
 

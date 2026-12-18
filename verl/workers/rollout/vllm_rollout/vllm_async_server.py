@@ -552,6 +552,9 @@ class vLLMHttpServer:
             disable_lora: Score or generate with the frozen base weights even when a
                 LoRA adapter is loaded (e.g. a frozen-reference teacher pass).
         """
+        if disable_lora and self.model_config.lora.get("merge", False):
+            # A merged LoRA lives in the base weights, so there is no frozen base to fall back to.
+            raise ValueError("disable_lora needs an unmerged LoRA adapter (actor_rollout_ref.model.lora.merge=false)")
         if self._disaggregation_role == "prefill" and self._pd_decode_peers and kv_transfer_params is None:
             if disable_lora:
                 raise NotImplementedError("disable_lora is not supported for prefill/decode disaggregation")
