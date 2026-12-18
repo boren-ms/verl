@@ -42,6 +42,12 @@ def encoded(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
 
 
+def source_digest(utterance):
+    return hashlib.sha256(
+        encoded({key: value for key, value in utterance.items() if key != "speaker"}).encode()
+    ).hexdigest()
+
+
 def read_rows(path):
     with Path(path).open() as stream:
         for line in stream:
@@ -153,7 +159,7 @@ def parts(utterance, alignment, max_segment_wpm=None):
             raise ValueError("alignment_missing")
         if alignment.get("error"):
             raise ValueError(alignment["error"])
-        if alignment.get("source_sha256") != hashlib.sha256(encoded(utterance).encode()).hexdigest():
+        if alignment.get("source_sha256") != source_digest(utterance):
             raise ValueError("alignment_source_mismatch")
         boundaries = split_frames(duration)
         texts = assign_words(

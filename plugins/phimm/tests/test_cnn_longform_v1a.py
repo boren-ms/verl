@@ -1,6 +1,5 @@
 """CNN regrouping preserves original words, boundaries and exact audio frames."""
 
-import hashlib
 import json
 from pathlib import Path
 
@@ -15,6 +14,7 @@ from recipe.phimm.tools.prepare_cnn_longform_v1a import (
     prepare,
     regroup,
     selector,
+    source_digest,
     source_utterances,
     validation_source,
 )
@@ -45,7 +45,7 @@ def alignment(utterance):
     step = utterance["audio_length"] / len(words)
     return dict(
         utt_id=utterance["utt_id"],
-        source_sha256=hashlib.sha256(encoded(utterance).encode()).hexdigest(),
+        source_sha256=source_digest(utterance),
         unit_counts=[1] * len(words),
         words=[dict(start=index * step, end=(index + 1) * step) for index in range(len(words))],
     )
@@ -139,6 +139,13 @@ def test_prepare_duration_conservation_and_window_reduction(tmp_path):
         assert summary["excluded_alignment_audio_seconds"] == 60
         assert summary["audio_seconds"] == 10
         assert summary["samples_below60"] == 1
+
+
+def test_alignment_identity_does_not_depend_on_parent_local_speaker_label():
+    original = next(source_utterances(parent([61])))
+    source_alignment = alignment(original)
+    original["speaker"] = "27"
+    assert len(parts(original, source_alignment)) == 2
 
 
 @pytest.mark.parametrize("kind", ["session", "chunk60_90"])

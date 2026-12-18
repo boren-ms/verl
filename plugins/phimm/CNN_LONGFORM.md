@@ -17,7 +17,7 @@
 
 通用名规则基于全部输入姓名的频次/时长统计制定，完整名单写入 `audit.json`，全部姓名写入 `speaker_names.csv`。包含 `ANNOUNCER`、`UNIDENTIFIED` 等泛称；精确正则也写入 audit，便于复核。
 
-按 2026-12-18 Researcher 暂定口径，两套均跳过单句超过 90 s 的具名语音。清单完整写入 `_excluded/utterances.jsonl`，保留 `utt_id`、`episode_id`、`audio_length`、`speaker_name`、转写与原始 chunk spec；这不是静默丢弃。`--max-utterance-seconds 0` 可恢复 session 的原口径，方便主人更改决定后重跑；窗口仍必须满足 60–90 s，不能容纳单句超过 90 s 的记录。
+主人于 2026-12-18 最终确定，两套及 v1a 均跳过单句超过 90 s 的具名语音（6,606 句）。清单完整写入 `_excluded/utterances.jsonl`，保留 `utt_id`、`episode_id`、`audio_length`、`speaker_name`、转写与原始 chunk spec；这不是静默丢弃。代码保留可重现旧研究口径的参数，但当前发布不使用恢复超长句的选项。
 
 窗口按 episode 内 cue 排序，累加至至少 60 s 且不超过 90 s 便收段；不跨 episode，不重复使用任何句子。当前连续 run 的尾巴不足 60 s 时，只能在不超过 90 s 的前提下并入同一 run 的上一窗口，否则丢弃。若当前不足 60 s 的前缀加下一句会超过 90 s，采用相同的并入/丢弃规则，并单独审计 `overflow_prefix`。断点后不会并回断点前的窗口。
 
@@ -63,3 +63,34 @@ nice -n 19 python3 -m recipe.phimm.tools.verify_cnn_longform \
 dry-run 加载真实 YAML，沿现有 `ASRDataset -> expand_segments -> load_raw_audio -> load_audio` 读取所有句子，核对顺序、句数、逐句精确帧数和 parent 总时长，再把 oracle references 送入现有整 sample scorer 验证零 WER。此检查**不运行模型推理**，oracle 零 WER 不是模型质量指标，也不能证明原始转写声学上正确。
 
 单测：`PYTHONPATH=plugins/phimm/src python -m pytest -q plugins/phimm/tests/test_cnn_longform.py`。
+
+## v1a：约 30 s 重分段（研究线）
+
+v1a 使用独立根 `az://orngwus2cresco/data/boren/data/diarization/cnn_speakerid/longform_v1a/`，不改动临时版 v1。源自 v1 的全部 1,901 条 `40<d≤90 s` 具名句需要对齐，合计 116,803.131 s；其中 344 条处在 `40<d<45 s` 的边界区间。发布前必须完成远程对齐、两套各 20 个 sample 的真实 loader 验证及发布回执核验。
+
+- 短句按顺序贪心紧拼，加入下一句超过 40 s 时收段；可跨说话人，不能跨通用名或被剔除句。仅缺失 cue 的位置仍紧拼。
+- 长句音频按 `n=max(2,round(d/30))` 整数帧等分，`#start:end` 单位为秒，切点不找静音、不移动。`40<d<45 s` 强制切两段，保证各段约 20–22.5 s。段内再用 `;` 拼接，不新增音频包或静音。
+- Qwen3-ForcedAligner-0.6B 对原长句完整音频与完整参考对齐；按原始空白词所对应时间跨度的中点分配文本，保留原词序和标点。纯标点词附相邻词。零时长词保留并记录，不单凭零时长删词；对齐不能证明参考文本声学上正确。
+- 对齐失败、时间戳非法、词映射不一致或某个等分段无词时，整句剔除并硬断，写入 `excluded_alignment.jsonl`。词速质量阈值通过显式 `--max-segment-wpm` 参数控制；未经确认不得增加过滤阈值。
+- run 结尾不足 20 s 的尾段仅在并入上一段后不超过 45 s 时合并，否则保留并审计。60–90 s 集保留 v1 的窗口身份和原边界；对齐剔除后不足 60 s 的窗口不跨窗补音，单独统计。
+- `segment_reference_texts` 与 `audio_path` 等长且非空，parent `text` 等于各段文本顺序空格拼接；评分依然只用拼接 hypothesis 对 parent text。数据亦可用于 reference-context，但当前 eval preset 不启用 context。
+- `speaker`、`cue_indices`、`source_utt_ids`、`source_start_ms/end_ms` 变为每段嵌套 list；`segment_provenance_json` 每段保存各子句的 speaker、相对段的 start/end/audio_length、原始源句时间、相对原 chunk 的 source_offset_start/end 和 split_origin。源句时间与 chunk 内部切片偏移分开保存，不混淆节目时间与紧拼时间。
+- `segments_from_merge` 和 `segments_from_split` 可以重叠：一个切片与短句合并的段同时属于两类。audit 保证源输入帧数等于保留帧数加剔除帧数。
+
+v1a 的 `eval_cnn_{session,chunk60_90}_v1a` 直接继承 `v2611_dev/opt_base.yaml`，不再继承原 eval/reference-context preset。实际 `asr.context_aware.enable=false`、`validation_source=null`、`max_history=1` 均来自 base 的继承值，不添加局部覆盖；保留 opt_base 的 `val_batch_size=512`、`max_num_seqs=128`、`max_num_batched_tokens=32*data.max_model_length`、compilation mode 3 和关闭 CPU offload。
+
+```bash
+python -m recipe.phimm.tools.prepare_cnn_longform_v1a \
+  --input-dir /path/to/verified-v1 --candidates /tmp/cnn-candidates.jsonl
+python -m recipe.phimm.tools.align_cnn_longform \
+  --candidates /tmp/cnn-candidates.jsonl --output-dir /tmp/cnn-alignments \
+  --model /path/to/revision-pinned-qwen-snapshot --rank 0 --world-size 8
+nice -n 19 python -m recipe.phimm.tools.prepare_cnn_longform_v1a \
+  --input-dir /path/to/verified-v1 --alignments /tmp/cnn-alignments \
+  --output-dir /tmp/cnn-v1a-preview --sample-limit 20 \
+  --base-commit 26252aec4051257eaee24879485d1e9c591e4f78
+nice -n 19 python -m recipe.phimm.tools.verify_cnn_longform \
+  --directory /tmp/cnn-v1a-preview --version v1a --count 20
+```
+
+对齐进程必须使用隔离环境和任务保留 GPU，不能修改共享训练环境；八个 rank 各占一张已授权 GPU。全量准备使用默认 `--sample-limit -1`，不可把 preview 当全量发布；下载模型和所有 Azure I/O 均放远程节点。当前文档仅描述实现与验收要求，实际完成状态以回执为准。

@@ -9,7 +9,14 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from recipe.phimm.tools.prepare_cnn_longform_v1a import RATE, assign_words, encoded, read_rows, split_frames
+from recipe.phimm.tools.prepare_cnn_longform_v1a import (
+    RATE,
+    assign_words,
+    encoded,
+    read_rows,
+    source_digest,
+    split_frames,
+)
 
 
 def alignment_units(processor, text):
@@ -59,7 +66,7 @@ def align(args):
             if index % args.world_size != args.rank:
                 continue
             count += 1
-            digest = hashlib.sha256(encoded(utterance).encode()).hexdigest()
+            digest = source_digest(utterance)
             if utterance["utt_id"] in previous:
                 if previous[utterance["utt_id"]]["source_sha256"] != digest:
                     raise ValueError("Alignment resume source differs")
