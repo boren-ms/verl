@@ -60,6 +60,12 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--model", default=MODEL)
     parser.add_argument("--limit", type=int, default=0, help="debug: stop after this many utterances")
+    parser.add_argument(
+        "--embedding-state",
+        type=Path,
+        default=None,
+        help="trained encoder/projector weights from encoder_delta.py (HF names); default: the seed's",
+    )
     arguments = parser.parse_args()
 
     import hf_qwen35_audio  # noqa: F401  registers the model classes
@@ -74,8 +80,17 @@ def main():
     processor = AutoProcessor.from_pretrained(local)
     extractor = processor.audio_feature_extractor
     model = AutoModelForCausalLM.from_pretrained(local, dtype=torch.bfloat16)
-    embedding = model.model.embed_tokens_extend.to(device).eval()
+    embedding = model.model.embed_tokens_extend
     del model
+    if arguments.embedding_state is not None:
+        prefix = "model.embed_tokens_extend."
+        state = torch.load(arguments.embedding_state, map_location="cpu")
+        assert all(name.startswith(prefix) for name in state), "expected HF names under model.embed_tokens_extend."
+        result = embedding.load_state_dict({name[len(prefix) :]: value for name, value in state.items()}, strict=False)
+        assert not result.unexpected_keys, result.unexpected_keys
+        loaded = len(state)
+        print(json.dumps({"embedding_state": str(arguments.embedding_state), "loaded": loaded}))
+    embedding = embedding.to(device).eval()
 
     rows = []
     for source, manifest in SETS.items():
