@@ -139,6 +139,25 @@ def test_prepare_duration_conservation_and_window_reduction(tmp_path):
         assert summary["excluded_alignment_audio_seconds"] == 60
         assert summary["audio_seconds"] == 10
         assert summary["samples_below60"] == 1
+        assert summary["segment_word_rate_audit"]["below60_segments"] == 1
+        assert summary["segment_word_rate_audit"]["words_per_minute"]["p50"] == 36
+        assert summary["aligned_split_word_rate_audit"]["words_per_minute"]["count"] == 0
+
+
+def test_aligned_split_word_rate_audit_does_not_filter_low_word_rates(tmp_path):
+    original = parent([61])
+    source = tmp_path / "input"
+    for kind in ("session", "chunk60_90"):
+        (source / kind).mkdir(parents=True)
+        (source / kind / "en.jsonl").write_text(encoded(original) + "\n")
+    alignments = tmp_path / "alignments.jsonl"
+    alignments.write_text(encoded(alignment(next(source_utterances(original)))) + "\n")
+    audit = prepare(source, alignments, tmp_path / "output", "base")
+    for summary in audit["datasets"].values():
+        assert summary["audio_seconds"] == 61
+        assert summary["excluded_alignment_audio_seconds"] == 0
+        assert summary["aligned_split_word_rate_audit"]["below60_segments"] == 2
+        assert not summary["aligned_split_word_rate_audit"]["filtering_enabled"]
 
 
 def test_alignment_identity_does_not_depend_on_parent_local_speaker_label():

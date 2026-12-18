@@ -71,7 +71,7 @@ v1a 使用独立根 `az://orngwus2cresco/data/boren/data/diarization/cnn_speaker
 - 短句按顺序贪心紧拼，加入下一句超过 40 s 时收段；可跨说话人，不能跨通用名或被剔除句。仅缺失 cue 的位置仍紧拼。
 - 长句音频按 `n=max(2,round(d/30))` 整数帧等分，`#start:end` 单位为秒，切点不找静音、不移动。`40<d<45 s` 强制切两段，保证各段约 20–22.5 s。段内再用 `;` 拼接，不新增音频包或静音。
 - Qwen3-ForcedAligner-0.6B 对原长句完整音频与完整参考对齐；按原始空白词所对应时间跨度的中点分配文本，保留原词序和标点。纯标点词附相邻词。零时长词保留并记录，不单凭零时长删词；对齐不能证明参考文本声学上正确。
-- 对齐失败、时间戳非法、词映射不一致或某个等分段无词时，整句剔除并硬断，写入 `excluded_alignment.jsonl`。词速质量阈值通过显式 `--max-segment-wpm` 参数控制；未经确认不得增加过滤阈值。
+- 对齐失败、时间戳非法、词映射不一致或某个等分段无词时，整句剔除并硬断，写入 `excluded_alignment.jsonl`。按 Researcher 确认口径，不另加词速质量阈值；`--max-segment-wpm` 保持未设置。audit 分别报告最终解码段及合并前的对齐切分段词速分布，并计数 `<60` 和 `>300` 词/分钟异常段；异常仅用于事后检查，不自动剔除。
 - run 结尾不足 20 s 的尾段仅在并入上一段后不超过 45 s 时合并，否则保留并审计。60–90 s 集保留 v1 的窗口身份和原边界；对齐剔除后不足 60 s 的窗口不跨窗补音，单独统计。
 - `segment_reference_texts` 与 `audio_path` 等长且非空，parent `text` 等于各段文本顺序空格拼接；评分依然只用拼接 hypothesis 对 parent text。数据亦可用于 reference-context，但当前 eval preset 不启用 context。
 - `speaker`、`cue_indices`、`source_utt_ids`、`source_start_ms/end_ms` 变为每段嵌套 list；`segment_provenance_json` 每段保存各子句的 speaker、相对段的 start/end/audio_length、原始源句时间、相对原 chunk 的 source_offset_start/end 和 split_origin。源句时间与 chunk 内部切片偏移分开保存，不混淆节目时间与紧拼时间。

@@ -288,6 +288,16 @@ def distribution(values):
     )
 
 
+def word_rate_summary(values, max_segment_wpm=None):
+    return dict(
+        words_per_minute=distribution(values),
+        below60_segments=sum(value < 60 for value in values),
+        above300_segments=sum(value > 300 for value in values),
+        filtering_enabled=max_segment_wpm is not None,
+        definition="len(original_reference.split())*60/audio_length；默认仅审计，过滤状态单独记录",
+    )
+
+
 def validation_source(kind, uri):
     return [
         {
@@ -338,6 +348,7 @@ def prepare(input_dir, alignment_file, output_dir, base_commit, sample_limit=-1,
         counters, speaker_histogram, reasons, durations = Counter(), Counter(), Counter(), []
         excluded_frames = input_frames = 0
         parent_durations = []
+        word_rates, aligned_split_word_rates = [], []
         digest = hashlib.sha256()
         with (
             (directory / "en.jsonl").open("w") as manifest,
@@ -355,6 +366,11 @@ def prepare(input_dir, alignment_file, output_dir, base_commit, sample_limit=-1,
                     counters["excluded_alignment_utterances"] += 1
                     reasons[utterance["reason"]] += 1
                     excluded_frames += round(utterance["audio_length"] * RATE)
+                excluded_ids = {utterance["utt_id"] for utterance in excluded}
+                for utterance in source_utterances(parent):
+                    if utterance["audio_length"] > 40 and utterance["utt_id"] not in excluded_ids:
+                        for unit in parts(utterance, alignments.get(utterance["utt_id"]), max_segment_wpm):
+                            aligned_split_word_rates.append(len(unit["text"].split()) * 60 * RATE / unit["frames"])
                 if row is None:
                     counters["empty_samples"] += 1
                     continue
@@ -369,6 +385,10 @@ def prepare(input_dir, alignment_file, output_dir, base_commit, sample_limit=-1,
                 counters["speaker_switches"] += row["speaker_switches"]
                 speaker_histogram[len(row["speaker_names"])] += 1
                 durations.extend(row["audio_length"])
+                word_rates.extend(
+                    len(text.split()) * 60 / duration
+                    for text, duration in zip(row["segment_reference_texts"], row["audio_length"], strict=True)
+                )
                 for duration, metadata in zip(row["audio_length"], row["segment_provenance_json"], strict=True):
                     entries = json.loads(metadata)
                     counters["segments_from_merge"] += len(entries) > 1
@@ -388,6 +408,8 @@ def prepare(input_dir, alignment_file, output_dir, base_commit, sample_limit=-1,
             excluded_alignment_audio_seconds=excluded_frames / RATE,
             excluded_alignment_reasons=dict(reasons),
             segment_duration_seconds=distribution(durations),
+            segment_word_rate_audit=word_rate_summary(word_rates, max_segment_wpm),
+            aligned_split_word_rate_audit=word_rate_summary(aligned_split_word_rates, max_segment_wpm),
             speakers_per_sample=dict(speaker_histogram),
             cross_speaker_segment_fraction=counters["segments_cross_speaker"] / len(durations) if durations else 0,
             sha256=digest.hexdigest(),
