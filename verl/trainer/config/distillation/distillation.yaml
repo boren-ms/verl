@@ -62,6 +62,11 @@ distillation_loss:
   # Upper bound for PPO clipping ratio.
   clip_ratio_high: 0.2
 
+  # With use_policy_gradient=true and use_task_rewards=false: use the negative distillation loss as the
+  # advantage of the actor's own policy loss (actor.policy_loss, actor clip ratios, rollout correction,
+  # entropy and KL-to-reference) instead of policy_loss_mode/clip_ratio above.
+  policy_loss_from_actor: false
+
 
 # Number of GPUs per node in the distillation teacher resource pool
 n_gpus_per_node: 8

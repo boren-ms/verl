@@ -71,6 +71,12 @@ class DistillationLossConfig(BaseConfig):
         Lower bound for PPO clipping ratio.
     clip_ratio_high (float):
         Upper bound for PPO clipping ratio.
+    policy_loss_from_actor (bool):
+        With use_policy_gradient=True and use_task_rewards=False, use the negative per-token
+        distillation loss as the advantage of the actor's own policy loss (``actor.policy_loss``,
+        actor clip ratios, rollout correction, entropy and KL-to-reference terms) instead of the
+        separate policy_loss_mode/clip_ratio above. The distillation run then differs from a
+        task-reward run with the same actor config only in its advantage.
     loss_settings (DistillationLossSettings, optional):
         Runtime-populated settings based on loss_mode. Not set by user.
     """
@@ -101,6 +107,7 @@ class DistillationLossConfig(BaseConfig):
     clip_ratio: float = 0.2
     clip_ratio_low: float = 0.2
     clip_ratio_high: float = 0.2
+    policy_loss_from_actor: bool = False
 
     # Store global batch info for loss aggregation:
     # dp_size: data parallel size
@@ -136,6 +143,13 @@ class DistillationLossConfig(BaseConfig):
             raise NotImplementedError(
                 f"Only vanilla policy loss is currently supported when use_policy_gradient is True, "
                 f"but got {self.policy_loss_mode}."
+            )
+
+        if self.policy_loss_from_actor and (
+            not self.use_policy_gradient or self.use_task_rewards or self.ce_loss_coef > 0
+        ):
+            raise ValueError(
+                "policy_loss_from_actor requires use_policy_gradient=True, use_task_rewards=False and ce_loss_coef=0."
             )
 
         if self.use_policy_gradient and self.loss_mode == "forward_kl_topk":
