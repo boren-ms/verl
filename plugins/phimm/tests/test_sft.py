@@ -8,7 +8,8 @@ import pytest
 import soundfile as sf
 import torch
 from hydra import compose, initialize_config_dir
-from omegaconf import OmegaConf
+from omegaconf import OmegaConf, open_dict
+
 from recipe.phimm.sft.dataset import ASRSFTDataset
 
 
@@ -218,3 +219,43 @@ def test_supervised_loss_only_differentiates_assistant_predictions():
     loss.backward()
     assert loss.item() == pytest.approx((2 + 3 + 5 + 6) / 4)
     torch.testing.assert_close(values.grad, torch.tensor([0, -0.25, -0.25, 0, -0.25, -0.25, 0]))
+
+
+@pytest.mark.parametrize("threads", [0, 4])
+def test_sft_batch_fetch_matches_per_item(local_config, threads):
+    cfg = local_config
+    with open_dict(cfg):
+        cfg.data.fetch_threads = threads
+    ds = ASRSFTDataset(cfg.data.train_files, Tokenizer(), cfg.data, AudioProcessor())
+    indices = [3, 0, 7, 5, 3]
+    batch = ds.__getitems__(indices)
+    single = [ds[index] for index in indices]
+    assert len(batch) == len(indices)
+    for got, want in zip(batch, single, strict=True):
+        assert set(got) == set(want)
+        for key in ("input_ids", "position_ids", "loss_mask"):
+            assert torch.equal(got[key], want[key])
+        for key, value in want["multi_modal_inputs"].items():
+            assert torch.equal(got["multi_modal_inputs"][key], value)
+
+
+@pytest.mark.parametrize("config", [{}, {"fetch_threads": 0}, {"fetch_threads": 1}])
+def test_sft_default_batch_preserves_load_encode_order(config, monkeypatch):
+    # Processors can consume random state too: the default path must finish each row first.
+    dataset = ASRSFTDataset.__new__(ASRSFTDataset)
+    dataset.config = config
+    dataset.ds = [{"index": 0}, {"index": 1}]
+    events = []
+
+    def load(index, row):
+        events.append(("load", index))
+        return row, "target", None
+
+    def encode(index, row, target, audio):
+        events.append(("encode", index))
+        return row["index"]
+
+    monkeypatch.setattr(dataset, "_load", load)
+    monkeypatch.setattr(dataset, "_encode", encode)
+    assert dataset.__getitems__([1, 0, 1]) == [1, 0, 1]
+    assert events == [(kind, index) for index in (1, 0, 1) for kind in ("load", "encode")]
