@@ -12,6 +12,7 @@ from recipe.phimm.agentic.clean_teacher import (
     TEACHER_FIELD,
     clean_audio_row,
     oracle_summary,
+    paired_audio_keys,
     reference_response_ids,
     response_prompt_logprobs,
     teacher_options,
@@ -66,6 +67,16 @@ class ASRAgentLoop(AgentLoopBase):
                 raise ValueError(
                     f"Reference has {len(response_ids)} tokens; limit={self.rollout_config.response_length}"
                 )
+            paired = paired_audio_keys(self.config)
+            if paired:
+                # Feature-consistency target: the same processor on the paired clean recording.
+                clean = clean_audio_row(row, teacher_options(self.config)["clean_audio_key"])
+                clean_audio = await asyncio.to_thread(load_audio, clean, self.config.data.max_audio_dur)
+                clean_inputs = await asyncio.to_thread(
+                    self.processor, text=[text], audios=[clean_audio], return_tensors="pt"
+                )
+                for key, source in paired:
+                    inputs[key] = clean_inputs[source]
             return AgentLoopOutput(
                 prompt_ids=prompt_ids,
                 response_ids=response_ids,
