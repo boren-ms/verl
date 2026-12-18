@@ -27,8 +27,9 @@ def _chunked_topk_log_probs(
     logits: torch.Tensor,
     topk_ids: torch.Tensor,
     chunk_size: int = 4096,
+    temperature: float = 1.0,
 ) -> torch.Tensor:
-    """Compute log_softmax(logits).gather(topk_ids) without materializing [B, T, V].
+    """Compute log_softmax(logits / temperature).gather(topk_ids) without materializing [B, T, V].
 
     Uses the identity:
         log_softmax(x).gather(idx) == x.gather(idx) - logsumexp(x, keepdim=True)
@@ -57,6 +58,8 @@ def _chunked_topk_log_probs(
     for s in range(0, N, chunk_size):
         e = min(s + chunk_size, N)
         chunk_logits_fp32 = flat_logits[s:e].float()
+        if temperature != 1.0:
+            chunk_logits_fp32 = chunk_logits_fp32 / temperature
         log_z = torch.logsumexp(chunk_logits_fp32, dim=-1, keepdim=True)  # [c, 1]
         chunk_topk_logits = torch.gather(chunk_logits_fp32, dim=-1, index=flat_topk[s:e])
         out[s:e] = (chunk_topk_logits - log_z).to(logits.dtype)
@@ -124,10 +127,28 @@ def compute_forward_kl_topk(
         student_topk_log_probs = torch.gather(student_log_probs, dim=-1, index=teacher_topk_ids)
     student_mass = student_topk_log_probs.exp().sum(dim=-1)
     teacher_mass = teacher_topk_log_probs.exp().sum(dim=-1)
+    kd_temperature = getattr(loss_config, "kd_temperature", 1.0)
+    if kd_temperature != 1.0:
+        # KD at temperature T (Distil-Whisper): the student over the full vocabulary, the
+        # teacher's top-k renormalized at T (its full-vocabulary normalizer is unknown), and
+        # the KL scaled by T^2. Mass and overlap diagnostics stay at T=1.
+        student_kd_log_probs = _chunked_topk_log_probs(
+            student_logits,
+            teacher_topk_ids,
+            chunk_size=getattr(loss_config, "chunked_topk_chunk_size", 4096),
+            temperature=kd_temperature,
+        )
+        teacher_kd_log_probs = torch.log_softmax(teacher_topk_log_probs.float() / kd_temperature, dim=-1)
     if loss_config.log_prob_min_clamp is not None:
         student_topk_log_probs = student_topk_log_probs.clamp_min(loss_config.log_prob_min_clamp)
         teacher_topk_log_probs = teacher_topk_log_probs.clamp_min(loss_config.log_prob_min_clamp)
-    distillation_losses = kl_divergence(log_q=student_topk_log_probs, log_p=teacher_topk_log_probs)
+    if kd_temperature != 1.0:
+        if loss_config.log_prob_min_clamp is not None:
+            student_kd_log_probs = student_kd_log_probs.clamp_min(loss_config.log_prob_min_clamp)
+            teacher_kd_log_probs = teacher_kd_log_probs.clamp_min(loss_config.log_prob_min_clamp)
+        distillation_losses = kd_temperature**2 * kl_divergence(log_q=student_kd_log_probs, log_p=teacher_kd_log_probs)
+    else:
+        distillation_losses = kl_divergence(log_q=student_topk_log_probs, log_p=teacher_topk_log_probs)
 
     # Diagnostics for tracking teacher/student top-k overlap in OPD, following
     # "Rethinking On-Policy Distillation of Large Language Models" (arXiv:2604.13016).

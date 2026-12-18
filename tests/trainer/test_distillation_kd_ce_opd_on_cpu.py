@@ -201,3 +201,71 @@ def test_topk_logits_processor_supports_fsdp2(strategy):
     for key in expected:
         torch.testing.assert_close(actual[key], expected[key])
     assert expected["distillation_losses"].shape == (1, sum(lens))
+
+
+def _topk_inputs(seed=0, vocab=11, topk=4, lens=(3, 5)):
+    gen = torch.Generator().manual_seed(seed)
+    student_logits = torch.randn(1, sum(lens), vocab, generator=gen) * 3
+    teacher_full = torch.log_softmax(torch.randn(sum(lens), vocab, generator=gen) * 3, dim=-1)
+    top = torch.topk(teacher_full, k=topk, dim=-1)
+    split = lambda x: _nested(list(torch.split(x, list(lens))))  # noqa: E731
+    data = TensorDict({"teacher_ids": split(top.indices), "teacher_logprobs": split(top.values)}, batch_size=[2])
+    return student_logits, top.indices, top.values, data
+
+
+def _topk_config(temperature, clamp=None):
+    return DistillationConfig(
+        enabled=False,
+        distillation_loss=DistillationLossConfig(
+            loss_mode="forward_kl_topk",
+            topk=4,
+            use_task_rewards=False,
+            use_policy_gradient=False,
+            distillation_loss_coef=0.8,
+            ce_loss_coef=1.0,
+            loss_max_clamp=None,
+            log_prob_min_clamp=clamp,
+            kd_temperature=temperature,
+        ),
+    )
+
+
+@pytest.mark.parametrize("temperature", [1.0, 2.0])
+def test_topk_kd_temperature_matches_reference(temperature):
+    """T^2 * KL(renormalized teacher top-k at T || student at T), student over the full vocabulary."""
+    from verl.trainer.distillation.losses import compute_topk_loss
+
+    student_logits, ids, teacher_lp, data = _topk_inputs()
+    student_logits.requires_grad_(True)
+    out = compute_topk_loss(SimpleNamespace(strategy="fsdp2"), _topk_config(temperature), data, student_logits, "thd")
+
+    logits = student_logits.detach().clone().requires_grad_(True)
+    student_t = torch.log_softmax(logits[0] / temperature, dim=-1).gather(-1, ids)
+    teacher_t = torch.log_softmax(teacher_lp / temperature, dim=-1) if temperature != 1.0 else teacher_lp
+    expected = temperature**2 * (teacher_t.exp() * (teacher_t - student_t)).sum(-1)
+    torch.testing.assert_close(out["distillation_losses"][0], expected)
+
+    out["distillation_losses"].sum().backward()
+    expected.sum().backward()
+    torch.testing.assert_close(student_logits.grad, logits.grad)
+    # Diagnostics stay at T=1.
+    torch.testing.assert_close(
+        out["student_mass"][0], torch.log_softmax(logits[0].detach(), -1).gather(-1, ids).exp().sum(-1)
+    )
+
+
+def test_topk_kd_temperature_one_is_unchanged_with_clamp():
+    from verl.trainer.distillation.losses import compute_topk_loss
+
+    student_logits, ids, teacher_lp, data = _topk_inputs(seed=3)
+    out = compute_topk_loss(SimpleNamespace(strategy="fsdp"), _topk_config(1.0, -2.0), data, student_logits, "thd")
+    student = torch.log_softmax(student_logits[0], -1).gather(-1, ids).clamp_min(-2.0)
+    teacher = teacher_lp.clamp_min(-2.0)
+    torch.testing.assert_close(out["distillation_losses"][0], (teacher.exp() * (teacher - student)).sum(-1))
+
+
+def test_kd_temperature_validation():
+    with pytest.raises(ValueError, match="positive"):
+        DistillationLossConfig(loss_mode="forward_kl_topk", topk=4, kd_temperature=0.0)
+    with pytest.raises(ValueError, match="forward_kl_topk"):
+        DistillationLossConfig(loss_mode="k1", use_policy_gradient=True, kd_temperature=2.0)
