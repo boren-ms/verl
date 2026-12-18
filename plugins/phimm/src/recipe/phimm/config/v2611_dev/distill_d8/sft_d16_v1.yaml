@@ -1,0 +1,15 @@
+# @package _global_
+# Formal D16 SFT (owner decision 12-18 PST): identical to the formal D8 SFT (sft_d8_v1_formal:
+# data v1, batch 256, warmup 50 then cosine 4e-5 -> 4e-6, one epoch of ~4,913 steps, the same
+# frozen audio encoder/projector and the same data order); only the student depth differs.
+# Initialization: the D16 student M-first (adjacent teacher-layer pairs merged by taking the first
+# layer of each pair), chosen by the fixed-code 200-step recovery diagnostic (distill_d16/diag_kd).
+defaults:
+  - sft_d8_v1_formal
+  - _self_
+
+model:
+  path: az://orngwus2cresco/data/boren/outputs/distill_d16/M-first/qwen_hf/
+
+trainer:
+  experiment_name: distill_d16_sft_v1
