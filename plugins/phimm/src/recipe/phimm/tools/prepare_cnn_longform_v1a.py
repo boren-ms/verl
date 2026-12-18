@@ -200,7 +200,9 @@ def regroup_run(units):
     return segments
 
 
-def regroup(parent, alignments, max_segment_wpm=None):
+def regroup(parent, alignments, max_segment_wpm=None, min_aligned_split_wpm=None, excluded_slices=None):
+    if excluded_slices is None:
+        excluded_slices = []
     exclusion_breaks = {
         point["before_cue"]
         for value in parent["cue_breakpoints_json"]
@@ -212,7 +214,7 @@ def regroup(parent, alignments, max_segment_wpm=None):
             segments.extend(regroup_run(pending))
             pending = []
         try:
-            pending.extend(parts(utterance, alignments.get(utterance["utt_id"]), max_segment_wpm))
+            units = parts(utterance, alignments.get(utterance["utt_id"]), max_segment_wpm)
         except ValueError as error:
             segments.extend(regroup_run(pending))
             pending = []
@@ -220,6 +222,27 @@ def regroup(parent, alignments, max_segment_wpm=None):
             breaks.append(
                 encoded(dict(excluded_utt_id=utterance["utt_id"], excluded_cue=utterance["cue"], reason=str(error)))
             )
+            continue
+        for unit in units:
+            word_rate = len(unit["text"].split()) * 60 * RATE / unit["frames"]
+            if unit["split_origin"] and min_aligned_split_wpm is not None and word_rate < min_aligned_split_wpm:
+                excluded_slices.append(
+                    dict(
+                        utt_id=unit["utt_id"],
+                        episode_id=unit["episode_id"],
+                        parent_id=parent["id"],
+                        audio_path=unit["audio_path"],
+                        source_offset_start=unit["source_offset_start"],
+                        source_offset_end=unit["source_offset_end"],
+                        audio_length=unit["frames"] / RATE,
+                        text=unit["text"],
+                        words_per_minute=word_rate,
+                        reason="aligned_split_below_min_wpm",
+                        minimum_words_per_minute=min_aligned_split_wpm,
+                    )
+                )
+            else:
+                pending.append(unit)
     segments.extend(regroup_run(pending))
     if not segments:
         return None, excluded
@@ -314,7 +337,16 @@ def validation_source(kind, uri):
     ]
 
 
-def prepare(input_dir, alignment_file, output_dir, base_commit, sample_limit=-1, max_segment_wpm=None):
+def prepare(
+    input_dir,
+    alignment_file,
+    output_dir,
+    base_commit,
+    sample_limit=-1,
+    max_segment_wpm=None,
+    min_aligned_split_wpm=None,
+    release_status="v1a-provisional",
+):
     import yaml
 
     root = Path(output_dir)
@@ -329,8 +361,8 @@ def prepare(input_dir, alignment_file, output_dir, base_commit, sample_limit=-1,
             alignments[row["utt_id"]] = row
     audit = dict(
         line="研究线",
-        release_status="v1a-provisional",
-        usage="临时版，不用于训练",
+        release_status=release_status,
+        usage="研究线；正式版 v1a" if release_status == "v1a" else "临时版，不用于训练",
         base_commit=base_commit,
         updated_pst=datetime.now(ZoneInfo("America/Los_Angeles")).isoformat(),
         input_dir=str(input_dir),
@@ -339,6 +371,8 @@ def prepare(input_dir, alignment_file, output_dir, base_commit, sample_limit=-1,
         reference_scope="parent",
         context_aware_enable=False,
         alignment_max_segment_wpm=max_segment_wpm,
+        minimum_aligned_split_wpm=min_aligned_split_wpm,
+        low_wpm_slice_policy="仅删不合格对齐切片，保留其余切片；删片缺口不硬断，非切分句不筛词速",
         audio_storage="原chunk spec与#start:end、;组合，不物化音频",
         datasets={},
     )
@@ -346,7 +380,7 @@ def prepare(input_dir, alignment_file, output_dir, base_commit, sample_limit=-1,
         directory = root / kind
         directory.mkdir()
         counters, speaker_histogram, reasons, durations = Counter(), Counter(), Counter(), []
-        excluded_frames = input_frames = 0
+        excluded_frames = excluded_slice_frames = input_frames = 0
         parent_durations = []
         word_rates, aligned_split_word_rates = [], []
         digest = hashlib.sha256()
@@ -354,12 +388,18 @@ def prepare(input_dir, alignment_file, output_dir, base_commit, sample_limit=-1,
             (directory / "en.jsonl").open("w") as manifest,
             (directory / "examples.jsonl").open("w") as examples,
             (directory / "excluded_alignment.jsonl").open("w") as excluded_stream,
+            (directory / "excluded_low_wpm_slices.jsonl").open("w") as excluded_slice_stream,
         ):
             for index, parent in enumerate(read_rows(Path(input_dir) / kind / "en.jsonl")):
                 if 0 <= sample_limit <= index:
                     break
                 input_frames += sum(round(duration * RATE) for duration in parent["audio_length"])
-                row, excluded = regroup(parent, alignments, max_segment_wpm)
+                excluded_slices = []
+                row, excluded = regroup(parent, alignments, max_segment_wpm, min_aligned_split_wpm, excluded_slices)
+                for unit in excluded_slices:
+                    excluded_slice_stream.write(encoded(unit) + "\n")
+                    counters["excluded_low_wpm_slices"] += 1
+                    excluded_slice_frames += round(unit["audio_length"] * RATE)
                 counters["input_samples"] += 1
                 for utterance in excluded:
                     excluded_stream.write(encoded(utterance) + "\n")
@@ -382,6 +422,7 @@ def prepare(input_dir, alignment_file, output_dir, base_commit, sample_limit=-1,
                 counters["samples"] += 1
                 parent_durations.append(row["total_audio_length"])
                 counters["samples_below60"] += row["total_audio_length"] < 60
+                counters["samples_below20"] += row["total_audio_length"] < 20
                 counters["speaker_switches"] += row["speaker_switches"]
                 speaker_histogram[len(row["speaker_names"])] += 1
                 durations.extend(row["audio_length"])
@@ -398,7 +439,7 @@ def prepare(input_dir, alignment_file, output_dir, base_commit, sample_limit=-1,
                     counters["segments_above40_tail_merge"] += duration > 40
                     counters["audio_frames"] += round(duration * RATE)
             assert counters["samples"] + counters["empty_samples"] == counters["input_samples"]
-            assert counters["audio_frames"] + excluded_frames == input_frames
+            assert counters["audio_frames"] + excluded_frames + excluded_slice_frames == input_frames
         summary = dict(
             counters,
             audio_seconds=counters["audio_frames"] / RATE,
@@ -406,6 +447,7 @@ def prepare(input_dir, alignment_file, output_dir, base_commit, sample_limit=-1,
             duration_conservation_passed=True,
             sample_duration_seconds=distribution(parent_durations),
             excluded_alignment_audio_seconds=excluded_frames / RATE,
+            excluded_low_wpm_slice_audio_seconds=excluded_slice_frames / RATE,
             excluded_alignment_reasons=dict(reasons),
             segment_duration_seconds=distribution(durations),
             segment_word_rate_audit=word_rate_summary(word_rates, max_segment_wpm),
@@ -439,6 +481,8 @@ def main():
     parser.add_argument("--candidates")
     parser.add_argument("--sample-limit", type=int, default=-1)
     parser.add_argument("--max-segment-wpm", type=float)
+    parser.add_argument("--min-aligned-split-wpm", type=float)
+    parser.add_argument("--release-status", choices=("v1a-provisional", "v1a"), default="v1a-provisional")
     args = parser.parse_args()
     if args.candidates:
         print(encoded(candidates(args.input_dir, args.candidates)))
@@ -454,6 +498,8 @@ def main():
                     args.base_commit,
                     args.sample_limit,
                     args.max_segment_wpm,
+                    args.min_aligned_split_wpm,
+                    args.release_status,
                 )
             )
         )

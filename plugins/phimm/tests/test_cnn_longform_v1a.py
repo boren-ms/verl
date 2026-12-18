@@ -167,6 +167,76 @@ def test_alignment_identity_does_not_depend_on_parent_local_speaker_label():
     assert len(parts(original, source_alignment)) == 2
 
 
+def test_low_wpm_slice_removal_keeps_other_slice_and_joins_across_gap():
+    original = parent([5, 61, 4])
+    original["segment_reference_texts"][1] = " ".join(f"Word{index}," for index in range(12))
+    utterance = list(source_utterances(original))[1]
+    aligned = dict(
+        utt_id=utterance["utt_id"],
+        source_sha256=source_digest(utterance),
+        words=[dict(start=1, end=2)] + [dict(start=31 + index * 2, end=32 + index * 2) for index in range(11)],
+        unit_counts=[1] * 12,
+    )
+    removed = []
+    result, rejected = regroup(
+        original, {utterance["utt_id"]: aligned}, min_aligned_split_wpm=20, excluded_slices=removed
+    )
+    assert not rejected
+    assert result["audio_length"] == [39.5]
+    assert len(removed) == 1
+    assert removed[0]["source_offset_start"] == 0
+    assert removed[0]["source_offset_end"] == 30.5
+    assert removed[0]["text"] == "Word0,"
+    assert "Word0," not in result["text"]
+    assert result["text"] == " ".join(result["segment_reference_texts"])
+    assert result["cue_breakpoints_json"] == original["cue_breakpoints_json"]
+    assert result["total_audio_length"] + removed[0]["audio_length"] == original["total_audio_length"]
+    assert "#30.5:61.0;" in result["audio_path"][0]
+
+
+def test_all_low_wpm_slices_removed_without_breaking_short_neighbors(tmp_path):
+    original = parent([5, 61, 4])
+    utterance = list(source_utterances(original))[1]
+    aligned = alignment(utterance)
+    removed = []
+    result, rejected = regroup(
+        original, {utterance["utt_id"]: aligned}, min_aligned_split_wpm=20, excluded_slices=removed
+    )
+    assert not rejected
+    assert len(removed) == 2
+    assert result["audio_length"] == [9]
+    source = tmp_path / "input"
+    for kind in ("session", "chunk60_90"):
+        (source / kind).mkdir(parents=True)
+        (source / kind / "en.jsonl").write_text(encoded(original) + "\n")
+    alignments = tmp_path / "alignments.jsonl"
+    alignments.write_text(encoded(aligned) + "\n")
+    audit = prepare(source, alignments, tmp_path / "output", "base", min_aligned_split_wpm=20, release_status="v1a")
+    assert audit["release_status"] == "v1a"
+    for kind, summary in audit["datasets"].items():
+        assert summary["duration_conservation_passed"]
+        assert summary["audio_seconds"] == 9
+        assert summary["excluded_alignment_audio_seconds"] == 0
+        assert summary["excluded_low_wpm_slices"] == 2
+        assert summary["excluded_low_wpm_slice_audio_seconds"] == 61
+        assert summary["samples_below20"] == 1
+        assert len((tmp_path / "output" / kind / "excluded_low_wpm_slices.jsonl").read_text().splitlines()) == 2
+
+
+def test_low_wpm_slice_threshold_is_strict_and_does_not_filter_short_sentences():
+    original = parent([60, 10])
+    original["segment_reference_texts"] = [" ".join(f"Word{index}" for index in range(20)), "Short"]
+    utterance = next(source_utterances(original))
+    aligned = alignment(utterance)
+    removed = []
+    result, rejected = regroup(
+        original, {utterance["utt_id"]: aligned}, min_aligned_split_wpm=20, excluded_slices=removed
+    )
+    assert not rejected and not removed
+    assert result["total_audio_length"] == 70
+    assert result["segment_reference_texts"][-1].endswith("Short")
+
+
 @pytest.mark.parametrize("kind", ["session", "chunk60_90"])
 def test_v1a_config_inherits_opt_base_without_context_override(kind):
     from hydra import compose, initialize_config_dir
