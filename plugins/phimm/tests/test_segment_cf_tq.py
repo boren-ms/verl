@@ -92,17 +92,28 @@ def run_worker_training(loop, rows, asr, baseline_score=0.375):
     worker = loop.run.__globals__["ASRWorker"]()
     worker.config = loop.config
     worker.make_agent = lambda: loop
+    base_worker = type(worker).__mro__[1]
+    original_dispatch = base_worker._run_prompt
+
+    async def dispatch(self, prompt, sampling_params, trajectory, trace=False):
+        fields = await prompt["asr_resolve_greedy"]()
+        forwarded = {**prompt, **fields}
+        result = await loop.run({"logprobs": True}, asr_validate=False, **forwarded)
+        return forwarded, result
+
     parent = {
         **rows[0],
         "asr_segments": rows,
         "reward_model": {"ground_truth": "the cat sat on the mat"},
         "uid": "parent",
+        "agent_name": "asr",
     }
     try:
-        forwarded = asyncio.run(worker._run_prompt(parent, {}, {"validate": False}))
+        base_worker._run_prompt = dispatch
+        forwarded, result = asyncio.run(worker._run_prompt(parent, {}, {"validate": False}))
     finally:
+        base_worker._run_prompt = original_dispatch
         loop.greedy_baseline = original
-    result = asyncio.run(loop.run({"logprobs": True}, asr_validate=False, **forwarded))
     return forwarded, result if isinstance(result, list) else [result]
 
 
