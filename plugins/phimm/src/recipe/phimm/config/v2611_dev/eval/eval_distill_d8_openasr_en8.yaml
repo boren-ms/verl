@@ -11,6 +11,10 @@ actor_rollout_ref:
     path: ???
     lora_rank: 0
 
+# TED-LIUM is not in the shared reward map; score it like the other OpenASR English sets.
+reward_map:
+  tedlium: val_openasr_en
+
 data:
   dataloader_num_workers: 0
   max_audio_dur: null
