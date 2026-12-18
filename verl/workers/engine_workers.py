@@ -73,6 +73,17 @@ def _with_routing_replay_flag(enabled: bool):
     return decorator
 
 
+def lora_base_resync_due(custom, global_steps) -> bool:
+    """Whether to resend the base weights next to the LoRA adapter at this step.
+
+    With a LoRA adapter only the adapter normally reaches the rollout engine. When other base parameters
+    train too (e.g. the audio encoder), ``rollout.custom.lora_base_resync_freq = N`` resends the base at
+    every step divisible by N so validation at those steps sees them.
+    """
+    freq = int((custom or {}).get("lora_base_resync_freq", 0) or 0)
+    return freq > 0 and global_steps is not None and global_steps > 0 and global_steps % freq == 0
+
+
 class TrainingWorker(Worker, DistProfilerExtension):
     """
     TrainingWorker provides a Tinker-like API (https://thinkingmachines.ai/tinker/) as a RayWorkerGroup
@@ -789,12 +800,15 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
         do_lora_base_sync = False
         if not self.peft_merge and peft_config is not None:
             self.rollout.sleep_level = 1
-            do_lora_base_sync = not self.base_sync_done
+            do_lora_base_sync = not self.base_sync_done or lora_base_resync_due(
+                self.config.rollout.get("custom"), global_steps
+            )
 
         # 3. sync weights: For SGLang, we need base first (when needed), then adapter/merged
         if do_lora_base_sync:
+            # layered_summon only collects adapters; a base sync always needs the full weights.
             per_tensor_param_base, _base_peft_config = self.actor.engine.get_per_tensor_param(
-                layered_summon=self.layered_summon, base_sync_done=False
+                layered_summon=False, base_sync_done=False
             )
             await self.rollout.update_weights(
                 per_tensor_param_base, peft_config=_base_peft_config, base_sync_done=False, global_steps=global_steps

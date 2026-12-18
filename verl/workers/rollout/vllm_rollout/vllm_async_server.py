@@ -543,13 +543,21 @@ class vLLMHttpServer:
         mm_processor_kwargs: Optional[dict[str, Any]] = None,
         priority: int = 0,
         kv_transfer_params: Optional[dict] = None,
+        disable_lora: bool = False,
     ) -> TokenOutput:
         """Generate sequence with token-in-token-out.
 
         Args:
             kv_transfer_params: vLLM KV-transfer payload for PD requests.
+            disable_lora: Score or generate with the frozen base weights even when a
+                LoRA adapter is loaded (e.g. a frozen-reference teacher pass).
         """
+        if disable_lora and self.model_config.lora.get("merge", False):
+            # A merged LoRA lives in the base weights, so there is no frozen base to fall back to.
+            raise ValueError("disable_lora needs an unmerged LoRA adapter (actor_rollout_ref.model.lora.merge=false)")
         if self._disaggregation_role == "prefill" and self._pd_decode_peers and kv_transfer_params is None:
+            if disable_lora:
+                raise NotImplementedError("disable_lora is not supported for prefill/decode disaggregation")
             return await self._pd_dispatch(
                 prompt_ids,
                 sampling_params,
@@ -628,7 +636,7 @@ class vLLMHttpServer:
 
         # Add lora request
         lora_request = None
-        if self.lora_as_adapter:
+        if self.lora_as_adapter and not disable_lora:
             # Make sure we also check that the lora is already loaded in the engine
             lora_loaded = VLLM_LORA_INT_ID in await self.engine.list_loras()
             if lora_loaded:
@@ -1069,17 +1077,15 @@ class vLLMHttpServer:
                 raise ValueError(f"Currently only support {_SUPPORTED_QUANTIZATION} quantization, got: {quantization}")
 
             if quantization == "fp8":
-                # Ignore MoE router layers for FP8 quantization
-                all_mlp_gate_layers = []
-                for layer in range(self.model_config.hf_config.num_hidden_layers):
-                    all_mlp_gate_layers.append(f"model.layers.{layer}.mlp.gate")
+                from verl.utils.vllm.vllm_quant_utils import fp8_block_ignored_layers
 
                 FP8_BLOCK_QUANT_KWARGS = {
                     "activation_scheme": "dynamic",
                     "fmt": "e4m3",
                     "quant_method": "fp8",
                     "weight_block_size": [128, 128],
-                    "ignored_layers": all_mlp_gate_layers,
+                    # MoE routers and small fused shards (e.g. GDN in_proj_ba) stay bf16.
+                    "ignored_layers": fp8_block_ignored_layers(self.model_config.hf_config),
                 }
                 hf_overrides["quantization_config"] = dict(FP8_BLOCK_QUANT_KWARGS)
                 # Will remove the patch after vllm support on-the-fly quant for rollout natively.

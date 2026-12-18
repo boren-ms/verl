@@ -1319,3 +1319,89 @@ def test_random_merge_audio_list_enters_context_decode_in_order(multi_turn_loop,
     assert sample["reward_model"]["ground_truth"] == " ".join(
         "reference a" if path == "a.wav" else "reference b" for path in sample["audio_path"]
     )
+
+
+def test_clean_teacher_scores_sampled_response_on_paired_clean_audio(agent_loop):
+    from omegaconf import OmegaConf
+
+    noisy_audio, clean_audio = (object(), 16000), (object(), 16000)
+    row = {
+        "prompt": [{"role": "user", "content": "<audio>task"}],
+        "audio_path": "az://x/train_1367step/shards/000/audio.zip!64:508044",
+        "extra_info": {"id": "6019-3185-0069", "original_audio_path": "az://x/LibriSpeech/6019-3185-0069.flac"},
+    }
+    processor = Mock()
+    processor.chat_template = "template"
+    processor.apply_chat_template.return_value = "task<audio>"
+    tokenizer = Mock()
+    tokenizer.encode.side_effect = lambda text, add_special_tokens=False: {"task": [10], "<audio>": [99]}[text]
+    response = [20, 21]
+    # extract_prompt_logprobs(num_prompt_logprobs=0) layout for prompt [10, <audio x3>] + response.
+    scored = [10, 7, 7, 7, *response]
+    teacher_output = SimpleNamespace(
+        token_ids=[0],
+        log_probs=None,
+        extra_fields={
+            "prompt_ids": [[token] for token in scored[1:]] + [[0]],
+            "prompt_logprobs": [[-0.01]] * 3 + [[-0.3], [-0.7]] + [[0.0]],
+        },
+    )
+    server = SimpleNamespace(generate=AsyncMock(return_value=teacher_output))
+    loop = agent_loop["ASRAgentLoop"]()
+    loop.config = OmegaConf.create(
+        {"data": {"max_audio_dur": 40, "prompt_key": "prompt"}, "asr": {"clean_teacher": {"mode": "distill"}}}
+    )
+    loop.processor, loop.tokenizer, loop.server_manager = processor, tokenizer, server
+    namespace = loop.clean_teacher_logprobs.__globals__
+
+    def load(source, max_dur):
+        assert max_dur == 40
+        return {row["audio_path"]: noisy_audio, row["extra_info"]["original_audio_path"]: clean_audio}[
+            source["audio_path"]
+        ]
+
+    namespace["load_audio"] = Mock(side_effect=load)
+    values = asyncio.run(loop.clean_teacher_logprobs(row, response, "previous words"))
+    assert values == [-0.3, -0.7]
+    request = server.generate.call_args.kwargs
+    assert request["audio_data"][0] is clean_audio
+    assert request["disable_lora"] is True
+    # The marker is encoded on its own so vLLM's token-level placeholder search succeeds.
+    assert request["prompt_ids"] == [10, 99, *response]
+    assert request["sampling_params"]["prompt_logprobs"] == 0 and request["sampling_params"]["max_tokens"] == 1
+    namespace["load_audio"].assert_called_once_with({"audio_path": "az://x/LibriSpeech/6019-3185-0069.flac"}, 40)
+    # The student's generated text context is reused unchanged; only the audio differs.
+    messages = processor.apply_chat_template.call_args.args[0]
+    assert messages == [{"role": "user", "content": "<audio>task\nprevious words"}]
+    assert row["prompt"] == [{"role": "user", "content": "<audio>task"}]
+
+
+def test_sft_mode_trains_on_formatted_reference_without_sampling(agent_loop):
+    from omegaconf import OmegaConf
+
+    processor = Mock(return_value={"input_ids": torch.tensor([[10, 248076, 11]]), "input_audio_embeds": torch.ones(1)})
+    processor.chat_template = "template"
+    processor.apply_chat_template.side_effect = lambda messages, add_generation_prompt, tokenize, **kw: (
+        "".join(f"<{m['role']}>{m['content']}</>" for m in messages) + ("<assistant>" if add_generation_prompt else "")
+    )
+    tokenizer = Mock()
+    tokenizer.encode.side_effect = lambda text, add_special_tokens=False: [ord(c) for c in text]
+    server = SimpleNamespace(generate=AsyncMock())
+    loop = agent_loop["ASRAgentLoop"]()
+    loop.config = OmegaConf.create(
+        {"data": {"max_audio_dur": None, "prompt_key": "prompt"}, "asr": {"clean_teacher": {"mode": "sft"}}}
+    )
+    loop.rollout_config = SimpleNamespace(prompt_length=1024, response_length=768)
+    loop.processor, loop.tokenizer, loop.server_manager = processor, tokenizer, server
+    loop.generate_row.__globals__["load_audio"] = Mock(return_value=(object(), 16000))
+    messages = [{"role": "user", "content": "<audio>task"}]
+    row = {"prompt": messages, "reward_model": {"gt_output": "<src=English>\nhello"}, "extra_info": {}}
+    prompt_text = processor.apply_chat_template(messages, True, False)
+    full = processor.apply_chat_template(
+        [*messages, {"role": "assistant", "content": "<src=English>\nhello"}], False, False
+    )
+    assert full.startswith(prompt_text)
+    output = asyncio.run(loop.generate_row(row, {}, validate=False))
+    server.generate.assert_not_called()
+    assert output.response_ids == [ord(c) for c in full[len(prompt_text) :]]
+    assert output.response_logprobs is None and output.response_mask == [1] * len(output.response_ids)

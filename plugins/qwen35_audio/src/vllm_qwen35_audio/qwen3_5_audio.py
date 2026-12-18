@@ -15,12 +15,11 @@ import numpy as np
 import scipy.signal
 import torch
 import torch.nn as nn
-from transformers import BatchFeature
-
 from hf_qwen35_audio.audio_embedding import (
     build_audio_post_encoder,
     build_flash_audio_encoder,
 )
+from transformers import BatchFeature
 from vllm.config import VllmConfig
 from vllm.config.multimodal import BaseDummyOptions
 from vllm.distributed import get_pp_group
@@ -58,8 +57,8 @@ from vllm.multimodal.parse import (
     MultiModalDataItems,
     MultiModalDataParser,
 )
-from vllm.multimodal.processing import BaseDummyInputsBuilder
 from vllm.multimodal.processing import (
+    BaseDummyInputsBuilder,
     BaseMultiModalProcessor,
     BaseProcessingInfo,
     PromptReplacement,
@@ -68,6 +67,8 @@ from vllm.multimodal.processing import (
 )
 from vllm.sequence import IntermediateTensors
 from vllm.utils.tensor_schema import TensorSchema, TensorShape
+
+from .quant import language_model_ignored_layers
 
 
 class AudioEmbedding(_AudioEmbeddingBase):
@@ -81,10 +82,7 @@ class AudioEmbedding(_AudioEmbeddingBase):
     """
 
     def __init__(self, config, **kwargs):
-        if (
-            isinstance(config.audio_processor, Mapping)
-            and config.audio_processor.get("name") == "flash"
-        ):
+        if isinstance(config.audio_processor, Mapping) and config.audio_processor.get("name") == "flash":
             nn.Module.__init__(self)
             self.config = config
             hidden_size = getattr(config, "n_embd", config.hidden_size)
@@ -492,6 +490,15 @@ class Qwen3_5AudioForCausalLM(nn.Module, SupportsLoRA, HasInnerState, IsHybrid, 
         self.multimodal_config = multimodal_config
         self.quant_config = quant_config
         self.vllm_config = vllm_config
+        # The language model below is built with an empty prefix; make the
+        # (HF->vLLM mapped) fp8 ignored layers match those prefixes too.
+        # Other quantizers (e.g. online INT8 MoE) retain their own ignore semantics.
+        if (
+            quant_config is not None
+            and quant_config.get_name() == "fp8"
+            and getattr(quant_config, "ignored_layers", None)
+        ):
+            quant_config.ignored_layers = language_model_ignored_layers(quant_config.ignored_layers)
 
         assert get_pp_group().world_size == 1, "pipeline parallel is not supported"
 
@@ -640,4 +647,3 @@ class Qwen3_5AudioForCausalLM(nn.Module, SupportsLoRA, HasInnerState, IsHybrid, 
     @classmethod
     def get_mamba_state_copy_func(cls):
         return Qwen3_5ForConditionalGeneration.get_mamba_state_copy_func()
-from collections.abc import Mapping

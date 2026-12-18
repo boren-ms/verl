@@ -13,27 +13,50 @@ chosen reference and model order. Explicitly override the workbook builder's
 default baseline when the requested reference is another experiment. Record
 checkpoint steps, code/scoring identities and coverage in the evidence.
 
-Keep the canonical dataset order and OpenEN, OpenML, OpenLong, OpenExt and
-OpenML-LB sections in the source workbook, including language means and group means.
+Keep the canonical workbook sheets: `headline`, the three main tables `EN-LB7`,
+`ML-LB` and `LF` (every dataset, language/group means and averages), and the
+legacy `appendix` with the OpenEN, OpenML, OpenLong (pooled CORAAL), OpenExt and
+OpenML-LB sections.
 
 ## OpenASR headline metrics
 
-Headline numbers use the leaderboard metric: **EN-LB7 avg** and **ML-LB avg**
-(the `headline` sheet of the openasr-report workbook). Always show the legacy
-summaries beside them: the EN 9-set average including LibriSpeech, LibriSpeech
-clean/other and the legacy OpenML average. Never drop them, and never relabel
-a legacy number as a headline.
+By default an OpenASR report shows three main tables in open_asr_leaderboard
+terms, and its headline numbers are their averages: **EN-LB7 avg**, **ML-LB avg**
+and **LF avg** (the `headline` sheet of the openasr-report workbook). Show each
+main table in full (every dataset and average; ML-LB grouped by language with
+language means; LF with the eight CORAAL subsets and the CORAAL macro). Put the
+legacy summaries in an appendix table: the legacy OpenML and OpenExt averages,
+the former 8-language ML-LB and the OpenLong mean with pooled CORAAL. Never drop
+them, and never relabel a legacy number as a headline. The default HTML table is
+`openasr-report/scripts/render_openasr_html.py` (English table content).
 
 - **EN headline**: EN-LB7, the simple mean of the seven open_asr_leaderboard
   public sets (`ami_clean`, `earnings22-cleaned-aa-chunked`, `gigaspeech_clean`,
   `spgispeech_clean`, `urgent2024`, `monsoon_en_in`, `voxpopuli-cleaned-aa`).
-  LibriSpeech clean/other are shown as their own rows and are not averaged.
+  LibriSpeech clean/other and the legacy EN 9-set average are no longer
+  reported (removed 2026-12-17).
 - **ML**: show the legacy metric (`p_err`, scorer `val_openasr_ml`) and the
   leaderboard metric (`lb_p_err`, scorer `val_openasr_ml_lb`) side by side.
-  The LB headline `avg (LB)` first averages each language's datasets, then
-  averages the language means over de/es/fr/hy/it/nl/pt/vi. zh (CER), hi
-  (Monsoon) and ur are listed separately and never enter that average. hy and
-  ur exist only under the LB metric.
+  The LB headline `avg (LB)` follows the open_asr_leaderboard multilingual
+  Average ER: it first averages each language's datasets, then averages the
+  language means over all 11 leaderboard languages
+  de/es/fr/hi/hy/it/nl/pt/ur/vi/zh. zh is CER; hi is `monsoon_hi_in` only (the
+  leaderboard's hi has one more dataset we do not evaluate; note this in the
+  report); ur is `ur_fleurs`. Languages without data are skipped and the
+  coverage (`languages (LB)`, for example `10/11`) is stated beside the number.
+  Per-dataset and per-language rows are still listed. hy and ur exist only under
+  the LB metric. Show the former 8-language ML-LB (de/es/fr/hy/it/nl/pt/vi) only
+  as a labeled reference (`ML-LB avg (old, 8 langs)`) when comparing with older
+  reports.
+- **LF (long-form)**: Earnings21, Earnings22 and CORAAL as in the
+  open_asr_leaderboard long-form table. CORAAL is the macro WER (mean of the
+  eight subset WERs ATL/DCA/DCB/DTA/LES/PRV/ROC/VLD); `avg (LF)` is the mean of
+  the three. A missing subset leaves CORAAL blank (coverage 2/3 is stated); the
+  pooled CORAAL WER is never substituted and appears only in the appendix.
+  State the segmentation difference: our LF uses Smart VAD segments of at most
+  30 s joined in order and scored against the full reference, while the
+  leaderboard's audio LLMs use fixed 30 s chunks; data, references, normalizer,
+  scoring and averaging are the same.
 - **Version labels**: state the data/metric version beside every headline
   table: VoxPopuli full 628 rows vs the old presegmented 631 segments, and the
   ML scorer (legacy vs LB @7696cace21). Do not compare runs across VoxPopuli
@@ -51,15 +74,16 @@ it from a baseline or infer completion from an existing workbook cell.
 For OpenASR Long / OpenLong comparisons, use this presentation in Chat, the
 PDF evaluation section, Markdown and note/homepage table embeds:
 
-| Experiment / checkpoint | Earnings21 WER | Earnings22 WER | CORAAL WER | Average WER | WERR vs Baseline |
+| Experiment / checkpoint | Earnings21 WER | Earnings22 WER | CORAAL macro WER | Average WER | WERR vs Baseline |
 | --- | ---: | ---: | ---: | ---: | ---: |
 
 - Each experiment/checkpoint is one row; each dataset is one column. Preserve
   experiment order, LR/PPO identity, checkpoint step and the selected baseline.
   Show only these three OpenLong datasets and the two summary columns; omit
   OpenEN, OpenML, OpenExt and auxiliary datasets from this view.
-- Average WER is the equal arithmetic mean of the three unrounded full-dataset
-  WERs. WERR is `1 - experiment_average_WER / baseline_average_WER`, formatted
+- CORAAL is the macro WER (eight-subset mean), as in the LF table; the pooled
+  CORAAL WER is not used. Average WER is the equal arithmetic mean of the three
+  unrounded WERs (the LF average). WERR is `1 - experiment_average_WER / baseline_average_WER`, formatted
   as a percentage: positive means improvement, negative means regression.
   This is the ratio of averages, not the average of dataset-level WERRs.
 - Require matching three-dataset coverage for the summary comparison. Leave

@@ -1,0 +1,46 @@
+name: fp8_refit_cpu_tests
+
+on:
+  pull_request:
+    branches:
+      - main
+      - v0.*
+      - boren/main_2611_dev
+    paths:
+      - verl/utils/vllm/**
+      - verl/workers/rollout/vllm_rollout/vllm_async_server.py
+      - tests/utils/test_vllm_quant_utils_moe_on_cpu.py
+      - plugins/qwen35_audio/**
+      - .github/workflows/fp8_refit_cpu_tests.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fp8-refit-cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: plugins/qwen35_audio/src
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Install CPU test dependencies
+        run: |
+          uv venv --python 3.12
+          uv pip install --python .venv/bin/python torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          uv pip install --python .venv/bin/python pytest numpy packaging ruff==0.12.2
+      - name: Check formatting and lint for the refit fixes
+        run: |
+          .venv/bin/ruff check verl/utils/vllm/vllm_quant_utils.py verl/workers/rollout/vllm_rollout/vllm_async_server.py tests/utils/test_vllm_quant_utils_moe_on_cpu.py plugins/qwen35_audio/src/vllm_qwen35_audio/quant.py plugins/qwen35_audio/src/vllm_qwen35_audio/qwen3_5_audio.py plugins/qwen35_audio/tests/test_quant_ignored_layers.py
+          .venv/bin/ruff format --check verl/utils/vllm/vllm_quant_utils.py verl/workers/rollout/vllm_rollout/vllm_async_server.py tests/utils/test_vllm_quant_utils_moe_on_cpu.py plugins/qwen35_audio/src/vllm_qwen35_audio/quant.py plugins/qwen35_audio/src/vllm_qwen35_audio/qwen3_5_audio.py plugins/qwen35_audio/tests/test_quant_ignored_layers.py
+      - name: Test FP8 module lookup and ignored layers without vLLM or GPUs
+        run: |
+          .venv/bin/python -m pytest -v tests/utils/test_vllm_quant_utils_moe_on_cpu.py plugins/qwen35_audio/tests/test_quant_ignored_layers.py

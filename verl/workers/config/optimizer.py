@@ -295,6 +295,42 @@ class AutomodelOptimizerConfig(OptimizerConfig):
         return super().__post_init__()
 
 
+def optimizer_param_group_specs(config) -> list[dict]:
+    """Extra trainable parameter groups requested via ``override_optimizer_config.param_groups``.
+
+    Each entry is ``{"pattern": <regex searched in the parameter name>, "lr": <float>}``. Parameters that
+    match a pattern are made trainable (even when LoRA froze them) and optimized with that group's lr;
+    everything else keeps ``config.lr``. Used to train the audio encoder/projector next to a LoRA decoder.
+    """
+    overrides = getattr(config, "override_optimizer_config", None) or {}
+    specs = overrides.get("param_groups") or []
+    out = []
+    for spec in specs:
+        assert set(spec) == {"pattern", "lr"}, f"param_groups entries need exactly pattern and lr, got {spec}"
+        out.append({"pattern": str(spec["pattern"]), "lr": float(spec["lr"])})
+    return out
+
+
+def split_param_groups(named_parameters, specs: list[dict], default_lr: float) -> list[dict]:
+    """Split trainable parameters into optimizer groups by the first matching pattern (default group last)."""
+    import re
+
+    groups = [{"params": [], "lr": spec["lr"], "pattern": spec["pattern"]} for spec in specs]
+    default = {"params": [], "lr": default_lr, "pattern": None}
+    for name, param in named_parameters:
+        if not param.requires_grad:
+            continue
+        for spec, group in zip(specs, groups, strict=True):
+            if re.search(spec["pattern"], name):
+                group["params"].append(param)
+                break
+        else:
+            default["params"].append(param)
+    for group in groups:
+        assert group["params"], f"param_groups pattern {group['pattern']!r} matched no trainable parameter"
+    return [group for group in [default, *groups] if group["params"]]
+
+
 def build_optimizer(parameters, config: FSDPOptimizerConfig):
     """Build an optimizer based on the configuration.
 
@@ -333,7 +369,7 @@ def build_optimizer(parameters, config: FSDPOptimizerConfig):
         optimizer_args["betas"] = config.betas
 
     if config.override_optimizer_config is not None:
-        optimizer_args.update(config.override_optimizer_config)
+        optimizer_args.update({k: v for k, v in config.override_optimizer_config.items() if k != "param_groups"})
 
     try:
         module = importlib.import_module(config.optimizer_impl)
