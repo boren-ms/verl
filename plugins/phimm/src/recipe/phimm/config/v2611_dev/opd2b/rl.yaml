@@ -1,0 +1,9 @@
+# @package _global_
+# RL control: the mixed recipe's ReMax WER/vote reward, loss on body tokens only
+# (opd.mask_format_tokens in common.yaml). All 8 GPUs train and roll out the student.
+defaults:
+  - common@_global_
+  - _self_
+
+trainer:
+  experiment_name: opd2b_rl_v1
