@@ -500,32 +500,17 @@ def test_revision_uses_script_repository_and_rejects_dirty(monkeypatch, dirty):
     assert command.call_args_list[0].args[0][:3] == ["git", "-C", str(SOURCE.resolve().parent)]
 
 
-def test_adapter_diagnostics_preserve_submission_order():
-    async def exercise():
-        second_finished = asyncio.Event()
-
-        async def generate(**kwargs):
-            if kwargs["request_id"] == "first":
-                await second_finished.wait()
-                return SimpleNamespace(token_ids=[1], extra_fields={"finish_reason": "length"})
-            second_finished.set()
-            return SimpleNamespace(token_ids=[2, 3], extra_fields={"finish_reason": "stop"})
-
-        replica = SimpleNamespace(server_handle=SimpleNamespace(generate=SimpleNamespace(remote=generate)))
-        adapter = batch.ServerAdapter(replica)
-        await asyncio.gather(
-            adapter.generate("first", [], {}, []),
-            adapter.generate("second", [], {}, []),
-        )
-        assert adapter.finish_reasons == ["length", "stop"]
-        assert adapter.output_token_counts == [1, 2]
-
-    asyncio.run(exercise())
-
-
-def test_generation_reuses_agent_raw_segments_scoring_and_adapter(monkeypatch):
+@pytest.mark.parametrize("reverse_preprocessing", [False, True])
+def test_generation_reuses_agent_raw_segments_scoring_and_adapter(monkeypatch, reverse_preprocessing):
     texts = ["English TXT first", "English TXT second"]
-    remote = AsyncMock(return_value=SimpleNamespace(token_ids=[1], extra_fields={"finish_reason": "length"}))
+
+    async def generate(**kwargs):
+        first = kwargs["request_id"] == "a"
+        return SimpleNamespace(
+            token_ids=[1] if first else [2, 3], extra_fields={"finish_reason": "length" if first else "stop"}
+        )
+
+    remote = AsyncMock(side_effect=generate)
     replica = SimpleNamespace(server_handle=SimpleNamespace(generate=SimpleNamespace(remote=remote)))
 
     class Agent:
@@ -535,9 +520,16 @@ def test_generation_reuses_agent_raw_segments_scoring_and_adapter(monkeypatch):
         async def generate_segments(self, segments, params, *, validate):
             assert validate and params["temperature"] == 0
             assert "seed" not in params
-            for segment in segments:
-                await self.adapter.generate(segment["audio_path"], [1], params, [([0] * 16, 8)])
-            return [], texts
+            second_preprocessed = asyncio.Event()
+
+            async def generate_row(segment):
+                if reverse_preprocessing and segment["audio_path"] == "a":
+                    await second_preprocessed.wait()
+                output = await self.adapter.generate(segment["audio_path"], [1], params, [([0] * 16, 8)])
+                second_preprocessed.set()
+                return SimpleNamespace(response_ids=output.token_ids, extra_fields=output.extra_fields)
+
+            return await asyncio.gather(*(generate_row(segment) for segment in segments)), texts
 
     spec = importlib.util.spec_from_file_location("batch_details", SOURCE.parent.parent / "agentic/details.py")
     details = importlib.util.module_from_spec(spec)
@@ -567,8 +559,11 @@ def test_generation_reuses_agent_raw_segments_scoring_and_adapter(monkeypatch):
     assert result["raw"] is texts
     assert result["cleaned"] == "cleaned first second"
     assert result["audio_duration"] == 4
-    assert result["finish_reasons"] == ["length", "length"]
-    assert result["output_token_counts"] == [1, 1]
+    assert result["finish_reasons"] == ["length", "stop"]
+    assert result["output_token_counts"] == [1, 2]
+    assert [call.kwargs["request_id"] for call in remote.await_args_list] == (
+        ["b", "a"] if reverse_preprocessing else ["a", "b"]
+    )
     assert result["audio_path"] == ["a", "b"]
     assert scorer.call_args.args[2] is texts
     assert scorer.call_args.kwargs["extra_info"]["n_segments"] == 2
