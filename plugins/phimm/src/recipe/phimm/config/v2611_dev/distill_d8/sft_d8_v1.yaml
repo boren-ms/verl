@@ -97,6 +97,11 @@ data:
   # The driver loads whole global batches; 4 workers left the GPUs idle (each worker builds 256 rows).
   num_workers: 32
 
+model:
+  # Smoke 12-17: without recomputation a 4-row micro batch of long clips (VoxPopuli up to ~35 s)
+  # ran out of memory at step 9; the step is data-bound, so recomputation costs little.
+  enable_gradient_checkpointing: true
+
 optim:
   # Linear scaling of the planned 1e-5 at 64 rows to 256 rows.
   lr: 4.0e-05
