@@ -1,0 +1,169 @@
+"""CNN regrouping preserves original words, boundaries and exact audio frames."""
+
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from recipe.phimm.tools.prepare_cnn_longform import sample
+from recipe.phimm.tools.prepare_cnn_longform_v1a import (
+    RATE,
+    assign_words,
+    encoded,
+    parts,
+    prepare,
+    regroup,
+    selector,
+    source_utterances,
+    validation_source,
+)
+
+
+def parent(durations, cues=None, gaps=()):
+    rows = []
+    for index, duration in enumerate(durations):
+        cue = cues[index] if cues else index + 1
+        rows.append(
+            dict(
+                utt_id=f"episode:{cue}",
+                episode_id="ENGLISH/show",
+                cue=cue,
+                start_ms=cue * 100000,
+                end_ms=cue * 100000 + round(duration * 1000),
+                audio_length=duration,
+                speaker_name="Alice" if index % 2 == 0 else "Bob",
+                text=f"Original{cue}, one two three four five!",
+                audio_path=f"pack.audio:100:{cue}",
+            )
+        )
+    return sample(rows, "session", 0, gaps)
+
+
+def alignment(utterance):
+    words = utterance["text"].split()
+    step = utterance["audio_length"] / len(words)
+    return dict(
+        utt_id=utterance["utt_id"],
+        source_sha256=hashlib.sha256(encoded(utterance).encode()).hexdigest(),
+        unit_counts=[1] * len(words),
+        words=[dict(start=index * step, end=(index + 1) * step) for index in range(len(words))],
+    )
+
+
+@pytest.mark.parametrize("duration,count", [(40.001, 2), (44.999, 2), (45, 2), (61, 2), (75, 2), (90, 3)])
+def test_equal_split_boundaries_and_original_words(duration, count):
+    utterance = next(source_utterances(parent([duration])))
+    units = parts(utterance, alignment(utterance))
+    assert len(units) == count
+    assert sum(unit["frames"] for unit in units) == round(duration * RATE)
+    assert all(20 * RATE <= unit["frames"] <= 40 * RATE for unit in units)
+    assert " ".join(unit["text"] for unit in units) == utterance["text"]
+    assert all("#" in unit["audio_path"] for unit in units)
+
+
+@pytest.mark.parametrize("frame", [1, 320001, 373334, 600001, 1439999])
+def test_selector_reproduces_exact_frame_index(frame):
+    assert int(float(selector(frame)) * RATE) == frame
+
+
+def test_midpoint_assignment_keeps_punctuation_and_zero_duration_units():
+    spans = [dict(start=0, end=0), dict(start=10, end=30), dict(start=30, end=50)]
+    result = assign_words("Hello, -- across world!", spans, [1, 0, 1, 1], [0, 20 * RATE, 60 * RATE])
+    assert result == ["Hello, --", "across world!"]
+
+
+def test_empty_segment_and_optional_quality_policy():
+    with pytest.raises(ValueError, match="alignment_empty_segment"):
+        assign_words("only", [dict(start=0, end=1)], [1], [0, 20 * RATE, 60 * RATE])
+    with pytest.raises(ValueError, match="alignment_segment_above_max_wpm"):
+        assign_words(
+            "one two",
+            [dict(start=0, end=1), dict(start=30, end=31)],
+            [1, 1],
+            [0, 20 * RATE, 60 * RATE],
+            max_segment_wpm=1,
+        )
+
+
+@pytest.mark.parametrize("gaps,expected", [([], 2), ([(2, 2)], 1)])
+def test_exclusion_break_is_hard_but_missing_cue_is_not(gaps, expected):
+    result, rejected = regroup(parent([15, 15], cues=[1, 3], gaps=gaps), {})
+    assert not rejected
+    assert result["n_segments"] == expected
+
+
+def test_tail_merge_and_cross_speaker_provenance():
+    result, rejected = regroup(parent([20, 20, 5]), {})
+    assert not rejected
+    assert result["audio_length"] == [45]
+    assert len(json.loads(result["segment_provenance_json"][0])) == 3
+    assert result["speaker"] == [["1", "2", "1"]]
+    assert result["speaker_switches"] == 2
+    assert result["text"] == " ".join(result["segment_reference_texts"])
+
+
+def test_alignment_failure_splits_runs_and_preserves_survivor_speaker_mapping():
+    original = parent([15, 60, 15])
+    result, rejected = regroup(original, {})
+    assert result["audio_length"] == [15, 15]
+    assert result["speaker_names"] == ["Alice"]
+    assert rejected[0]["reason"] == "alignment_missing"
+    assert result["total_audio_length"] + rejected[0]["audio_length"] == original["total_audio_length"]
+
+
+def test_mixed_slice_and_sentence_join_keeps_offsets():
+    original = parent([61, 5])
+    long = next(source_utterances(original))
+    result, rejected = regroup(original, {long["utt_id"]: alignment(long)})
+    assert not rejected
+    assert result["audio_length"] == [30.5, 35.5]
+    assert "#" in result["audio_path"][1] and ";" in result["audio_path"][1]
+    metadata = json.loads(result["segment_provenance_json"][1])
+    assert metadata[0]["source_offset_start"] == 30.5
+    assert metadata[1]["start"] == 30.5
+    assert metadata[1]["end"] == 35.5
+
+
+def test_prepare_duration_conservation_and_window_reduction(tmp_path):
+    original = parent([60, 10])
+    source = tmp_path / "input"
+    for kind in ("session", "chunk60_90"):
+        (source / kind).mkdir(parents=True)
+        (source / kind / "en.jsonl").write_text(encoded(original) + "\n")
+    alignments = tmp_path / "alignments.jsonl"
+    alignments.write_text("")
+    audit = prepare(source, alignments, tmp_path / "output", "base")
+    for summary in audit["datasets"].values():
+        assert summary["duration_conservation_passed"]
+        assert summary["excluded_alignment_audio_seconds"] == 60
+        assert summary["audio_seconds"] == 10
+        assert summary["samples_below60"] == 1
+
+
+@pytest.mark.parametrize("kind", ["session", "chunk60_90"])
+def test_v1a_config_inherits_opt_base_without_context_override(kind):
+    from hydra import compose, initialize_config_dir
+    from omegaconf import OmegaConf
+
+    repository = Path(__file__).resolve().parents[3]
+    directory = repository / "plugins/phimm/src/recipe/phimm/config/v2611_dev/eval"
+    OmegaConf.register_new_resolver("eval", lambda text: eval(text, {"__builtins__": {}}, {}), replace=True)
+    with initialize_config_dir(config_dir=str(directory), version_base=None):
+        config = compose(
+            config_name=f"eval_cnn_{kind}_v1a",
+            overrides=[f"hydra.searchpath=[file://{repository}/verl/trainer/config]"],
+        )
+        baseline = compose(
+            config_name="../opt_base", overrides=[f"hydra.searchpath=[file://{repository}/verl/trainer/config]"]
+        )
+    assert config.asr.context_aware == baseline.asr.context_aware
+    assert config.asr.context_aware.enable is False
+    assert config.asr.context_aware.validation_source is None
+    assert config.data.val_batch_size == 512
+    assert config.actor_rollout_ref.rollout.max_num_seqs == 128
+    assert config.actor_rollout_ref.rollout.max_num_batched_tokens == 32 * config.data.max_model_length
+    assert config.actor_rollout_ref.rollout.engine_kwargs.vllm.compilation_config.mode == 3
+    assert config.actor_rollout_ref.actor.fsdp_config.param_offload is False
+    source = OmegaConf.to_container(config.data.val_data[0], resolve=True)
+    assert source == validation_source(kind, source[0]["jsonl_paths"])

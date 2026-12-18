@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from recipe.phimm.tools.prepare_cnn_longform import RATE, encoded, validation_source
 
 
-def dry_run(directory, count=20):
+def dry_run(directory, count=20, version="v1"):
     import torch
     from hydra import compose, initialize_config_dir
     from omegaconf import OmegaConf
@@ -30,21 +30,33 @@ def dry_run(directory, count=20):
         "started_pst": datetime.now(ZoneInfo("America/Los_Angeles")).isoformat(),
         "model_inference": False,
         "loader": "ASRDataset -> expand_segments -> load_raw_audio -> load_audio",
-        "context": "OpenLong reference context, preceding-reference max_history=1",
+        "context": "opt_base, context disabled"
+        if version == "v1a"
+        else "OpenLong reference context, preceding-reference max_history=1",
         "concurrency": 1,
         "datasets": {},
     }
     for kind in ("session", "chunk60_90"):
         with initialize_config_dir(config_dir=str(config_directory), version_base=None):
-            config = compose(config_name=f"eval_cnn_{kind}_reference_context")
-        if not config.asr.context_aware.enable or config.asr.context_aware.validation_source != "reference":
+            config = compose(config_name=f"eval_cnn_{kind}_{'v1a' if version == 'v1a' else 'reference_context'}")
+        if version == "v1a":
+            from recipe.phimm.tools.prepare_cnn_longform_v1a import validation_source as v1a_source
+
+            if config.asr.context_aware.enable or config.asr.context_aware.validation_source is not None:
+                raise ValueError("CNN v1a must inherit disabled context from opt_base")
+        elif not config.asr.context_aware.enable or config.asr.context_aware.validation_source != "reference":
             raise ValueError("CNN eval must retain the existing OpenLong reference-context settings")
         source = OmegaConf.to_container(config.data.val_data[0][0], resolve=True)
-        expected_source = validation_source(kind, source["jsonl_paths"])
+        expected_source = (
+            v1a_source(kind, source["jsonl_paths"])[0]
+            if version == "v1a"
+            else validation_source(kind, source["jsonl_paths"])
+        )
         if source != expected_source:
             raise ValueError("Committed validation YAML disagrees with the manifest schema")
         source["jsonl_paths"] = str(root / kind / "en.jsonl")
-        data_config = OmegaConf.create({"version": 2609, "val_files": "val", "val_data": [[source]]})
+        data_config = OmegaConf.create(OmegaConf.to_container(config.data, resolve=True))
+        data_config.val_data = [[source]]
         dataset = ASRDataset("val", None, data_config)
         if len(dataset) != count:
             raise ValueError(f"Expected exactly {count} independent {kind} samples, got {len(dataset)}")
@@ -96,6 +108,12 @@ def dry_run(directory, count=20):
             )
             print(encoded({"kind": kind, "sample_complete": index + 1, **results[-1]}), flush=True)
         report["datasets"][kind] = {
+            "effective_context_aware": OmegaConf.to_container(config.asr.context_aware, resolve=True),
+            "effective_opt": {
+                "val_batch_size": config.data.val_batch_size,
+                "max_num_seqs": config.actor_rollout_ref.rollout.max_num_seqs,
+                "max_num_batched_tokens": config.actor_rollout_ref.rollout.max_num_batched_tokens,
+            },
             "samples": len(results),
             "manifest_sha256": hashlib.sha256((root / kind / "en.jsonl").read_bytes()).hexdigest(),
             "segments": sum(row["n_segments"] for row in results),
@@ -115,8 +133,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", required=True)
     parser.add_argument("--count", type=int, default=20)
+    parser.add_argument("--version", choices=("v1", "v1a"), default="v1")
     args = parser.parse_args()
-    dry_run(args.directory, args.count)
+    dry_run(args.directory, args.count, args.version)
 
 
 if __name__ == "__main__":
