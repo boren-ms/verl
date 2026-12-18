@@ -158,6 +158,8 @@ def test_aligned_split_word_rate_audit_does_not_filter_low_word_rates(tmp_path):
         assert summary["excluded_alignment_audio_seconds"] == 0
         assert summary["aligned_split_word_rate_audit"]["below60_segments"] == 2
         assert not summary["aligned_split_word_rate_audit"]["filtering_enabled"]
+        assert not summary["aligned_split_word_rate_audit"]["minimum_aligned_split_filtering_enabled"]
+        assert not summary["aligned_split_word_rate_audit"]["maximum_alignment_segment_filtering_enabled"]
 
 
 def test_alignment_identity_does_not_depend_on_parent_local_speaker_label():
@@ -219,6 +221,12 @@ def test_all_low_wpm_slices_removed_without_breaking_short_neighbors(tmp_path):
         assert summary["excluded_alignment_audio_seconds"] == 0
         assert summary["excluded_low_wpm_slices"] == 2
         assert summary["excluded_low_wpm_slice_audio_seconds"] == 61
+        for key in ("segment_word_rate_audit", "aligned_split_word_rate_audit"):
+            assert summary[key]["filtering_enabled"]
+            assert summary[key]["minimum_aligned_split_filtering_enabled"]
+            assert not summary[key]["maximum_alignment_segment_filtering_enabled"]
+        assert summary["segment_word_rate_audit"]["statistics_stage"] == "final_regrouped_segments"
+        assert summary["aligned_split_word_rate_audit"]["statistics_stage"] == "before_minimum_aligned_split_filter"
         assert summary["samples_below20"] == 1
         assert len((tmp_path / "output" / kind / "excluded_low_wpm_slices.jsonl").read_text().splitlines()) == 2
 

@@ -311,12 +311,17 @@ def distribution(values):
     )
 
 
-def word_rate_summary(values, max_segment_wpm=None):
+def word_rate_summary(
+    values, max_segment_wpm=None, min_aligned_split_wpm=None, statistics_stage="final_regrouped_segments"
+):
     return dict(
         words_per_minute=distribution(values),
         below60_segments=sum(value < 60 for value in values),
         above300_segments=sum(value > 300 for value in values),
-        filtering_enabled=max_segment_wpm is not None,
+        filtering_enabled=max_segment_wpm is not None or min_aligned_split_wpm is not None,
+        minimum_aligned_split_filtering_enabled=min_aligned_split_wpm is not None,
+        maximum_alignment_segment_filtering_enabled=max_segment_wpm is not None,
+        statistics_stage=statistics_stage,
         definition="len(original_reference.split())*60/audio_length；默认仅审计，过滤状态单独记录",
     )
 
@@ -450,8 +455,10 @@ def prepare(
             excluded_low_wpm_slice_audio_seconds=excluded_slice_frames / RATE,
             excluded_alignment_reasons=dict(reasons),
             segment_duration_seconds=distribution(durations),
-            segment_word_rate_audit=word_rate_summary(word_rates, max_segment_wpm),
-            aligned_split_word_rate_audit=word_rate_summary(aligned_split_word_rates, max_segment_wpm),
+            segment_word_rate_audit=word_rate_summary(word_rates, max_segment_wpm, min_aligned_split_wpm),
+            aligned_split_word_rate_audit=word_rate_summary(
+                aligned_split_word_rates, max_segment_wpm, min_aligned_split_wpm, "before_minimum_aligned_split_filter"
+            ),
             speakers_per_sample=dict(speaker_histogram),
             cross_speaker_segment_fraction=counters["segments_cross_speaker"] / len(durations) if durations else 0,
             sha256=digest.hexdigest(),
