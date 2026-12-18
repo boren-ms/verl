@@ -2,10 +2,11 @@
 
 Both use ``score = 1 - 0.5*min(cpWER, 1) - 0.5*min(DER, 1)``.
 
-* DER: 10 ms frames, collar 0.25 s around every reference segment boundary and
-  reference-overlap regions excluded (the md-eval ``-c 0.25`` / ``nooverlap``
-  protocol of ``_protocol``), optimal one-to-one speaker mapping (Hungarian on
-  scored overlap time). ``tests/test_moss_rl_score.py`` checks it against
+* DER: 10 ms frames, collar 0.25 s around every reference segment boundary.
+  R-win mode includes reference overlap; R-main mode and R_linked monitoring
+  retain the md-eval ``-c 0.25`` / ``nooverlap`` protocol of ``_protocol``.
+  Optimal one-to-one speaker mapping (Hungarian over the full span).
+  ``tests/test_moss_rl.py`` checks the legacy protocol against
   MeetEval md-eval when MeetEval is installed.
 * cpWER: per-speaker token streams (time order), optimal one-to-one assignment
   of reference to hypothesis speakers on Levenshtein distance; unmatched
@@ -188,9 +189,11 @@ def _empty_ref_rate(hyp_amount: float) -> float:
     return 0.0 if hyp_amount <= 0 else 1.0
 
 
-def score_span(ref_segments, ref_words, hyp: list[Segment], lo: float, hi: float) -> dict:
+def score_span(
+    ref_segments, ref_words, hyp: list[Segment], lo: float, hi: float, *, skip_overlap: bool = True
+) -> dict:
     """Score ``hyp`` (any labels) against the reference inside ``[lo, hi)``."""
-    d = der_counts(ref_segments, [(s.start, s.end, s.speaker) for s in hyp], lo, hi)
+    d = der_counts(ref_segments, [(s.start, s.end, s.speaker) for s in hyp], lo, hi, skip_overlap=skip_overlap)
     hyp_items = [(s.start, s.end, s.speaker, s.text) for s in hyp]
     w = cpwer_counts(streams(ref_words, by_midpoint_in=(lo, hi)), streams(hyp_items, by_midpoint_in=(lo, hi)))
     der = d["der"] if d["der"] is not None else _empty_ref_rate(d["fa"])
@@ -264,7 +267,10 @@ def trajectory_reward(
     if mode not in ("main", "win"):
         raise ValueError(f"unknown reward mode {mode!r}")
     out = {"n_windows": len(windows), "invalid": int(not all(w.valid for w in windows))}
-    wins = [score_span(ref_segments, ref_words, w.segments, w.lo, w.hi) for w in windows]
+    wins = [
+        score_span(ref_segments, ref_words, window.segments, window.lo, window.hi, skip_overlap=mode != "win")
+        for window in windows
+    ]
     out["r_win"] = float(np.mean([s["score"] for s in wins]))
     for key in ("der", "cpwer", "spk_err"):
         out[f"win_{key}"] = float(np.mean([s[key] for s in wins]))
