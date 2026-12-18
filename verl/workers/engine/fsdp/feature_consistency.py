@@ -26,6 +26,8 @@ initial weights even when training resumes from a later step. Frames are
 aligned from the start; a frame counts only where both outputs are valid. The
 per-utterance frame mean is aggregated like ``seq-mean-token-mean`` over the
 global mini-batch, so ``coef`` is directly comparable with a token-mean CE.
+Sequences without the submodule's input (e.g. text-only rows that pad the batch)
+contribute zero, as they do to the CE.
 """
 
 from __future__ import annotations
@@ -154,10 +156,14 @@ class FeatureConsistency:
         trained, trained_valid = _split(captured[0])
         if not trained.requires_grad:
             raise RuntimeError(f"feature_consistency: {self.module_name!r} output has no gradient (frozen module?)")
-        if trained.shape[0] != num_sequences:
+        # Rows are the sequences that carry audio: padding rows added to balance the batch have empty
+        # multi_modal_inputs, so neither the trained submodule nor the paired input sees them. They add
+        # nothing to the sum, while the global denominator stays the CE's.
+        paired_rows = paired[0].shape[0]
+        if trained.shape[0] != paired_rows or paired_rows > num_sequences:
             raise ValueError(
-                f"feature_consistency: {trained.shape[0]} feature rows for {num_sequences} sequences "
-                "(expected one paired input per sequence)"
+                f"feature_consistency: {trained.shape[0]} feature rows, {paired_rows} paired rows, "
+                f"{num_sequences} sequences (expected one paired input per sequence with audio)"
             )
         dtype = next(self.frozen.parameters()).dtype
         args = [
