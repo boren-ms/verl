@@ -1,6 +1,10 @@
 """Byte references to encoded audio payloads inside audio/audios chunks."""
 
+import functools
+import io
 import re
+import struct
+from dataclasses import dataclass
 
 _REFERENCE = re.compile(r"(.+\.audios?)!(\d+):([1-9]\d*)", re.IGNORECASE)
 
@@ -32,3 +36,85 @@ def read_chunk_audio(source: str) -> bytes:
     if len(data) != size:
         raise EOFError(f"Truncated chunk payload {source!r}: expected {size} bytes, got {len(data)}")
     return data
+
+
+_WAV_HEADER_PROBE_BYTES = 4096
+# Sample-wise WAV encodings (PCM, IEEE float, A-law, mu-law): any frame range decodes on its own.
+_RANGE_READABLE_WAV_FORMATS = (1, 3, 6, 7)
+
+
+@dataclass(frozen=True)
+class ChunkWavLayout:
+    """Where the sample data of an uncompressed WAV payload sits inside a chunk file."""
+
+    path: str
+    data_offset: int
+    frames: int
+    sample_rate: int
+    block_align: int
+    fmt_chunk: bytes
+
+
+def parse_chunk_wav_layout(head: bytes, path: str, offset: int, size: int) -> ChunkWavLayout | None:
+    """Parse the leading bytes of a payload; None unless it is a range-readable WAV."""
+    if len(head) < 12 or head[:4] != b"RIFF" or head[8:12] != b"WAVE":
+        return None
+    fmt_chunk = None
+    pos = 12
+    while pos + 8 <= len(head):
+        chunk_id = head[pos : pos + 4]
+        chunk_len = int.from_bytes(head[pos + 4 : pos + 8], "little")
+        if chunk_id == b"fmt ":
+            if chunk_len < 16 or pos + 8 + chunk_len > len(head):
+                return None
+            fmt_chunk = head[pos : pos + 8 + chunk_len]
+        elif chunk_id == b"data":
+            if fmt_chunk is None:
+                return None
+            fmt_tag, _, sample_rate, _, block_align, _ = struct.unpack("<HHIIHH", fmt_chunk[8:24])
+            if fmt_tag not in _RANGE_READABLE_WAV_FORMATS or block_align <= 0 or sample_rate <= 0:
+                return None
+            # Streaming writers may leave the data length unset; the payload size bounds it.
+            data_len = min(chunk_len, size - (pos + 8))
+            return ChunkWavLayout(path, offset + pos + 8, data_len // block_align, sample_rate, block_align, fmt_chunk)
+        pos += 8 + chunk_len + (chunk_len & 1)
+    return None
+
+
+@functools.lru_cache(maxsize=65536)
+def chunk_wav_layout(source: str) -> ChunkWavLayout | None:
+    """Read only the header of a chunk WAV payload, so segments of long recordings can be range-read."""
+    import blobfile as bf
+
+    from verl.audio_cache import resolve_audio_source
+
+    reference = split_chunk_audio_source(source)
+    if reference is None:
+        return None
+    path, offset, size = reference
+    path = resolve_audio_source(path)
+    probe = min(size, _WAV_HEADER_PROBE_BYTES)
+    with bf.BlobFile(path, "rb", streaming=True, buffer_size=probe) as stream:
+        stream.seek(offset)
+        head = stream.read(probe)
+    return parse_chunk_wav_layout(head, path, offset, size)
+
+
+def read_chunk_wav_frames(layout: ChunkWavLayout, start_frame: int, stop_frame: int):
+    """Decode frames [start_frame, stop_frame) with one bounded range read; returns (audio, sample_rate)."""
+    import blobfile as bf
+    import soundfile as sf
+
+    if not 0 <= start_frame < stop_frame <= layout.frames:
+        raise ValueError(f"Invalid frame range [{start_frame}, {stop_frame}) for {layout.frames} frames")
+    nbytes = (stop_frame - start_frame) * layout.block_align
+    with bf.BlobFile(layout.path, "rb", streaming=True, buffer_size=min(nbytes, 8 * 1024 * 1024)) as stream:
+        stream.seek(layout.data_offset + start_frame * layout.block_align)
+        data = stream.read(nbytes)
+    if len(data) != nbytes:
+        raise EOFError(f"Truncated WAV range in {layout.path!r}: expected {nbytes} bytes, got {len(data)}")
+    pad = b"\0" if nbytes & 1 else b""
+    riff_len = 4 + len(layout.fmt_chunk) + 8 + nbytes + len(pad)
+    wav = b"RIFF" + riff_len.to_bytes(4, "little") + b"WAVE" + layout.fmt_chunk
+    wav += b"data" + nbytes.to_bytes(4, "little") + data + pad
+    return sf.read(io.BytesIO(wav))
