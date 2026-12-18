@@ -12,7 +12,6 @@
       prompt_key: prompt
       extra_keys:
       - audio_length
-      - random_segment_count
   pre_process:
     random_split:
       count:
@@ -36,7 +35,6 @@
       prompt_key: prompt
       extra_keys:
       - audio_length
-      - random_segment_count
   pre_process:
     random_split:
       count:
