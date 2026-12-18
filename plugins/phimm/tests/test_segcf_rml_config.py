@@ -46,6 +46,7 @@ def test_rml_data_splits_share_whole_parent_manifests(count):
     parents = []
     for path in directory.glob("*.yaml"):
         for dataset in yaml.safe_load(path.read_text()):
+            assert "random_segment_count" not in dataset["post_process"]["verl_format"]["extra_keys"]
             if "_rml_org.jsonl.gz" not in dataset["jsonl_paths"]:
                 assert dataset["post_process"]["add_field"]["fields"]["data_source"] == "fl_org"
                 continue
