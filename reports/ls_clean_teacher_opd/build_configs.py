@@ -36,12 +36,17 @@ RUNS = {
     "smoke": "remax_2611s3a_lsopd_smoke3_20261217",
     "se": "remax_2611s3a_lsopd_se_20261217",
     "se_smoke": "remax_2611s3a_lsopd_se_smoke_20261217",
+    "se2": "remax_2611s3a_lsopd_se2_20261217",
 }
 # S-E: S plus a trainable audio encoder + projector. The seed's SFT stage froze the encoder
 # (config.json embd_layer.freeze_audio_processor = true), so there is no seed encoder lr to reuse;
 # the task's fallback is 0.1x the LoRA lr. Validation sees the encoder via a base-weight resync.
 SE_PATTERN = r"embed_tokens_extend\.(encoder|audio_projection)\."
 SE_LR_RATIO = 0.1
+# S-E2 (Researcher, 12-17): same as S-E but encoder/projector at the LoRA lr; validated at @200 too
+# (stop-loss check), so test_freq and the base resync move to 200.
+SE2_LR_RATIO = 1.0
+SE2_TEST_FREQ = 200
 # C (cheat): RL on the simulated LS test seed0 noise realisation itself, 200 steps (~4.6 passes).
 C_MANIFEST = "az://orngwus2cresco/data/boren/data/verl/ls_urgent_sim/c_cheat_test_seed0_v1/data.jsonl"
 C_MANIFEST_SHA256 = "9dc332c97257ed0f96646d183b79cc04187f6bde229f7570d9de8103e035f80d"
@@ -89,6 +94,16 @@ GROUP_KEYS = {
         "actor_rollout_ref.rollout.n",
         "actor_rollout_ref.rollout.calculate_log_probs",
         # null in A, so the flattened diff shows the null key removed and the nested key added.
+        "actor_rollout_ref.actor.optim.override_optimizer_config",
+        "actor_rollout_ref.actor.optim.override_optimizer_config.param_groups",
+        "actor_rollout_ref.rollout.custom.lora_base_resync_freq",
+    },
+    "se2": {
+        "asr.clean_teacher",
+        "actor_rollout_ref.actor.policy_loss.loss_mode",
+        "actor_rollout_ref.actor.use_kl_loss",
+        "actor_rollout_ref.rollout.n",
+        "actor_rollout_ref.rollout.calculate_log_probs",
         "actor_rollout_ref.actor.optim.override_optimizer_config",
         "actor_rollout_ref.actor.optim.override_optimizer_config.param_groups",
         "actor_rollout_ref.rollout.custom.lora_base_resync_freq",
@@ -197,15 +212,17 @@ def training_config(group, d2_coef=None):
         }
         extra = list(config.data.train_data[0].post_process.verl_format.extra_keys)
         config.data.train_data[0].post_process.verl_format.extra_keys = [*extra, "original_audio_path"]
-    elif group in ("s", "se"):
+    elif group in ("s", "se", "se2"):
         config.asr.clean_teacher = {"mode": "sft"}
         config.actor_rollout_ref.actor.policy_loss.loss_mode = "gpg"
         config.actor_rollout_ref.actor.use_kl_loss = False
         config.actor_rollout_ref.rollout.n = 1
         config.actor_rollout_ref.rollout.calculate_log_probs = False
-        if group == "se":
+        if group in ("se", "se2"):
             assert config.actor_rollout_ref.actor.optim.override_optimizer_config is None
-            lr = config.actor_rollout_ref.actor.optim.lr * SE_LR_RATIO
+            if group == "se2":
+                config.trainer.test_freq = SE2_TEST_FREQ
+            lr = config.actor_rollout_ref.actor.optim.lr * (SE_LR_RATIO if group == "se" else SE2_LR_RATIO)
             config.actor_rollout_ref.actor.optim.override_optimizer_config = {
                 "param_groups": [{"pattern": SE_PATTERN, "lr": lr}]
             }
@@ -298,7 +315,7 @@ def build(output, d2_coef=None):
     output.mkdir(parents=True, exist_ok=True)
     a = load_a()
     receipts = {}
-    groups = ["d1", "s", "c", "se"] + (["d2"] if d2_coef is not None else [])
+    groups = ["d1", "s", "c", "se", "se2"] + (["d2"] if d2_coef is not None else [])
     for group in groups:
         config = training_config(group, d2_coef)
         changes = diff(a, config)
