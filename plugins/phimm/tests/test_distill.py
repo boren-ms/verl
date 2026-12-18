@@ -3,7 +3,15 @@
 import pytest
 import torch
 
-from recipe.phimm.agentic.distill import align_teacher_rows, teacher_forced_response_ids
+from recipe.phimm.agentic.distill import (
+    DEFAULT_FORMAT_HEADER_REGEX,
+    NATIVE_TEACHER_PREFIX,
+    align_native_teacher_rows,
+    align_teacher_rows,
+    format_header_len,
+    opd_options,
+    teacher_forced_response_ids,
+)
 
 
 def _rows(length, k, offset):
@@ -81,3 +89,86 @@ def test_teacher_forced_target_rejects_template_that_rewrites_prompt():
 
     with pytest.raises(ValueError, match="Chat template"):
         teacher_forced_response_ids(_Tokenizer(), Rewriting(), [{"role": "user", "content": "x"}], "y")
+
+
+class _CharTokenizer:
+    """One token per character; decoding joins them back."""
+
+    def encode(self, text, **kwargs):
+        return [ord(c) for c in text]
+
+    def decode(self, ids, **kwargs):
+        return "".join(chr(i) for i in ids)
+
+
+@pytest.mark.parametrize(
+    "text,header",
+    [
+        ("<VERBATIM>hello", "<VERBATIM>"),
+        ("<VERBATIM>\nhello", "<VERBATIM>\n"),
+        ("<src=English><tgt=English>\n<VERBATIM>\nhello", "<src=English><tgt=English>\n<VERBATIM>\n"),
+        ("hello <VERBATIM>", ""),
+        ("<VERBATIM", ""),
+        ("<VERBATIM>", "<VERBATIM>"),
+    ],
+)
+def test_format_header_len_counts_only_header_tokens(text, header):
+    tok = _CharTokenizer()
+    assert format_header_len(tok, tok.encode(text)) == len(header)
+
+
+def test_format_header_len_stops_at_token_mixing_header_and_body():
+    class Tok:
+        pieces = {1: "<VERBATIM", 2: ">he", 3: "llo"}
+
+        def decode(self, ids, **kwargs):
+            return "".join(self.pieces[i] for i in ids)
+
+    assert format_header_len(Tok(), [1, 2, 3]) == 0
+
+
+def test_opd_options_default_keeps_pre_opd_behavior():
+    assert opd_options(None) == {
+        "teacher_prefix": "student",
+        "mask_format_tokens": False,
+        "native_prefix": NATIVE_TEACHER_PREFIX,
+        "format_header_regex": DEFAULT_FORMAT_HEADER_REGEX,
+    }
+    assert opd_options({"opd": {"teacher_prefix": "native", "mask_format_tokens": True}})["teacher_prefix"] == "native"
+
+
+@pytest.mark.parametrize(
+    "opd,match",
+    [
+        ({"teacher_prefix": "other"}, "student' or 'native"),
+        ({"teacher_prefix": "native", "mask_format_tokens": False}, "mask_format_tokens=true"),
+        ({"teacher_prefix": "native", "mask_format_tokens": True, "native_prefix": ""}, "nonempty"),
+    ],
+)
+def test_opd_options_rejects_invalid(opd, match):
+    with pytest.raises(ValueError, match=match):
+        opd_options({"opd": opd})
+
+
+@pytest.mark.parametrize("format_len", [0, 1, 3])
+def test_native_rows_cover_only_body_positions(format_len):
+    student_prompt_len, response_len, native_len, k = 7, 6, 4, 2
+    body_len = response_len - format_len
+    teacher_prompt_len = 3 + native_len  # unexpanded prompt + native header
+    ids, logprobs = _rows(teacher_prompt_len + body_len, k, offset=1)
+    out_ids, out_lp = align_native_teacher_rows(
+        ids, logprobs, student_prompt_len=student_prompt_len, format_len=format_len, response_len=response_len
+    )
+    assert out_ids.shape == (student_prompt_len + response_len, k)
+    body_start = student_prompt_len + format_len
+    for j in range(body_len):
+        assert out_ids[body_start - 1 + j].tolist() == ids[teacher_prompt_len - 1 + j].tolist()
+        assert out_lp[body_start - 1 + j].tolist() == logprobs[teacher_prompt_len - 1 + j].tolist()
+    # Rows predicting prompt or header tokens stay zero.
+    assert not out_ids[: body_start - 1].any()
+
+
+def test_native_rows_for_header_only_response_are_zero():
+    ids, logprobs = _rows(8, 1, offset=1)
+    out_ids, out_lp = align_native_teacher_rows(ids, logprobs, student_prompt_len=5, format_len=3, response_len=3)
+    assert out_ids.shape == (8, 1) and not out_ids.any() and not out_lp.any()

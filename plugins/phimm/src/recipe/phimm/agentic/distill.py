@@ -18,7 +18,60 @@ sequence by response position rather than by absolute position.
 
 from __future__ import annotations
 
+import re
+
 import torch
+
+# Teacher-native format header of the 2609 ASR output (see recipe.phimm.data.prompts).
+NATIVE_TEACHER_PREFIX = "<src=English><tgt=English>\n<VERBATIM>\n"
+# A leading output header: optional language tags, then one style tag, then an optional newline.
+DEFAULT_FORMAT_HEADER_REGEX = r"(?:<src=[^>\n]+><tgt=[^>\n]+>[^\S\n]*\n)?<(?:VERBATIM|READABLE|LEXICAL)>\n?"
+_MAX_FORMAT_TOKENS = 64
+
+
+def opd_options(config) -> dict:
+    """Read the ``opd`` switches; absent keys keep the pre-OPD behavior.
+
+    ``teacher_prefix``: ``student`` scores the student's own response as is;
+    ``native`` replaces the student's format header with ``native_prefix`` before
+    teacher scoring. ``mask_format_tokens`` zeroes the header in ``response_mask``
+    so neither the OPD nor the RL loss trains on format tokens.
+    """
+    if config is None:
+        opd = None
+    else:
+        opd = config.get("opd", None) if hasattr(config, "get") else getattr(config, "opd", None)
+    opd = dict(opd or {})
+    options = {
+        "teacher_prefix": opd.get("teacher_prefix", "student"),
+        "mask_format_tokens": bool(opd.get("mask_format_tokens", False)),
+        "native_prefix": opd.get("native_prefix", NATIVE_TEACHER_PREFIX),
+        "format_header_regex": opd.get("format_header_regex", DEFAULT_FORMAT_HEADER_REGEX),
+    }
+    if options["teacher_prefix"] not in ("student", "native"):
+        raise ValueError(f"opd.teacher_prefix must be 'student' or 'native'; got {options['teacher_prefix']!r}")
+    if options["teacher_prefix"] == "native" and not options["native_prefix"]:
+        raise ValueError("opd.teacher_prefix=native requires a nonempty opd.native_prefix")
+    if options["teacher_prefix"] == "native" and not options["mask_format_tokens"]:
+        # The student's header tokens have no teacher row under a replaced prefix.
+        raise ValueError("opd.teacher_prefix=native requires opd.mask_format_tokens=true")
+    return options
+
+
+def format_header_len(tokenizer, response_ids, header_regex=DEFAULT_FORMAT_HEADER_REGEX) -> int:
+    """Number of leading response tokens that decode to exactly a format header.
+
+    Returns the longest token prefix (at most 64 tokens) whose decoded text fully
+    matches ``header_regex``; 0 when the response does not start with a header.
+    Body tokens are never counted, since a token that mixes header and body text
+    breaks the full match.
+    """
+    pattern = re.compile(header_regex)
+    best = 0
+    for k in range(1, min(len(response_ids), _MAX_FORMAT_TOKENS) + 1):
+        if pattern.fullmatch(tokenizer.decode(list(response_ids[:k]), skip_special_tokens=False)):
+            best = k
+    return best
 
 
 def teacher_forced_response_ids(tokenizer, chat, messages, target, chat_template_kwargs=None):
@@ -90,3 +143,30 @@ def align_teacher_rows(
     ids[-1] = 0
     logprobs[-1] = 0.0
     return ids, logprobs
+
+
+def align_native_teacher_rows(
+    teacher_ids: torch.Tensor,
+    teacher_logprobs: torch.Tensor,
+    student_prompt_len: int,
+    format_len: int,
+    response_len: int,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Align teacher rows scored on ``prompt + native_prefix + body`` to the student.
+
+    The student's response is ``header (format_len tokens) + body``; the teacher saw
+    the same body after its native header. Only body positions get teacher rows; the
+    header rows stay zero and are masked out by ``response_mask``.
+    """
+    body_len = response_len - format_len
+    if format_len < 0 or body_len < 0:
+        raise ValueError(f"Invalid lengths: {format_len=}, {response_len=}")
+    if body_len == 0:
+        total = student_prompt_len + response_len
+        return (
+            teacher_ids.new_zeros((total, teacher_ids.shape[1])),
+            teacher_logprobs.new_zeros((total, teacher_logprobs.shape[1])),
+        )
+    return align_teacher_rows(
+        teacher_ids, teacher_logprobs, student_prompt_len=student_prompt_len + format_len, response_len=body_len
+    )

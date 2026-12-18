@@ -18,7 +18,13 @@ from recipe.phimm.agentic.context_prompt import (
     context_source,
 )
 from recipe.phimm.agentic.details import expand_segments, validation_detail
-from recipe.phimm.agentic.distill import align_teacher_rows, teacher_forced_response_ids
+from recipe.phimm.agentic.distill import (
+    align_native_teacher_rows,
+    align_teacher_rows,
+    format_header_len,
+    opd_options,
+    teacher_forced_response_ids,
+)
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
 from recipe.phimm.agentic.segment_cf import cf_alpha, cf_beta, counterfactual_scores
@@ -186,10 +192,18 @@ class ASRAgentLoop(AgentLoopBase):
             output.log_probs is None or len(output.log_probs) != len(output.token_ids)
         ):
             raise ValueError("ASR generation must return one rollout logprob per sampled token")
+        response_mask = [1] * len(output.token_ids)
+        opd = opd_options(self.config)
+        if not validate and (opd["mask_format_tokens"] or opd["teacher_prefix"] == "native"):
+            # Train (OPD or RL) on body tokens only; the header is the student's own format.
+            format_len = format_header_len(self.tokenizer, output.token_ids, opd["format_header_regex"])
+            extra_fields["asr_format_len"] = format_len
+            if opd["mask_format_tokens"]:
+                response_mask[:format_len] = [0] * format_len
         return AgentLoopOutput(
             prompt_ids=prompt_ids,
             response_ids=output.token_ids,
-            response_mask=[1] * len(output.token_ids),
+            response_mask=response_mask,
             response_logprobs=output.log_probs,
             multi_modal_data=multi_modal_data,
             metrics=metrics,
@@ -350,6 +364,9 @@ class ASRAgentLoop(AgentLoopBase):
                 ensure_ascii=False,
             ),
         }
+        if not validate and "asr_format_len" in output.extra_fields:
+            # Logged per sample: 0 means the response started without a format header.
+            reward_info["asr_format_len"] = output.extra_fields["asr_format_len"]
         if validate:
             # Aggregate text is only for validation display, after raw scoring.
             response = get_hyp_text(texts, version=self.config.data.version)
@@ -442,20 +459,38 @@ class ASRWorker(AgentLoopWorkerTQBase):
             raise ValueError("ASR distillation requires the rollout waveform for the teacher")
         manager = self.teacher_server_manager
         teacher_key = manager._resolve_teacher_key(None)
+        opd = opd_options(getattr(self, "config", None))
+        native = opd["teacher_prefix"] == "native"
+        if native:
+            format_len = output.extra_fields.get("asr_format_len")
+            if format_len is None:
+                raise ValueError("opd.teacher_prefix=native requires the rollout's asr_format_len")
+            if not hasattr(self, "_native_prefix_ids"):
+                self._native_prefix_ids = self.tokenizer.encode(opd["native_prefix"], add_special_tokens=False)
+            # Option (d): the teacher sees its own header, then exactly the student's body tokens.
+            teacher_response = list(self._native_prefix_ids) + list(response_ids[format_len:])
+        else:
+            teacher_response = list(response_ids)
         teacher_output = await manager.teacher_client[teacher_key].generate(
             request_id=uuid4().hex,
-            prompt_ids=list(inference_prompt_ids) + list(response_ids),
+            prompt_ids=list(inference_prompt_ids) + teacher_response,
             sampling_params=_get_teacher_sampling_params(
                 manager.teacher_model_configs[teacher_key], manager.distillation_loss_config
             ),
             audio_data=audios,
         )
-        teacher_ids, teacher_logprobs = align_teacher_rows(
+        rows = (
             torch.tensor(teacher_output.extra_fields["prompt_ids"], dtype=torch.int32),
             torch.tensor(teacher_output.extra_fields["prompt_logprobs"], dtype=torch.float32),
-            student_prompt_len=len(prompt_ids),
-            response_len=len(response_ids),
         )
+        if native:
+            teacher_ids, teacher_logprobs = align_native_teacher_rows(
+                *rows, student_prompt_len=len(prompt_ids), format_len=format_len, response_len=len(response_ids)
+            )
+        else:
+            teacher_ids, teacher_logprobs = align_teacher_rows(
+                *rows, student_prompt_len=len(prompt_ids), response_len=len(response_ids)
+            )
         output.extra_fields["teacher_ids"] = teacher_ids
         output.extra_fields["teacher_logprobs"] = teacher_logprobs
 
