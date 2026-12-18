@@ -216,12 +216,7 @@ def main():
                 continue
             counts = utterance_counts(path)
             lines.append(f"配对 bootstrap（{name} 相对 {arguments.a_label}，句子级，2000 次）：")
-            for source in (
-                "ls_test_clean_seed0",
-                "ls_test_other_seed0",
-                "ls_test_clean_original",
-                "ls_test_other_original",
-            ):
+            for source in SOURCES[:8]:
                 if source in counts and source in a_counts:
                     point, low, high = paired_bootstrap(a_counts[source], counts[source])
                     lines.append(f"- {source}: {point:+.2%} [{low:+.2%}, {high:+.2%}]")
