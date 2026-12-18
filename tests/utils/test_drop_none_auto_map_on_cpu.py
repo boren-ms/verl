@@ -47,3 +47,20 @@ def test_drop_none_auto_map_without_auto_map_is_noop():
     config = _tiny_config()
     drop_none_auto_map(config)
     assert getattr(config, "auto_map", None) is None
+
+
+def test_hf_export_model_does_not_mutate_training_config(tmp_path):
+    from transformers import AutoModelForCausalLM
+
+    from verl.utils.checkpoint.fsdp_checkpoint_manager import build_hf_export_model
+
+    config = _tiny_config()
+    config.architectures = ["LlamaForCausalLM"]
+    before = config.to_dict()
+    for step in (1, 2):  # two checkpoints, as in training
+        model = build_hf_export_model(AutoModelForCausalLM, config)
+        assert model.config is not config
+        model.to_empty(device="cpu")
+        model.save_pretrained(tmp_path / f"step{step}")
+    assert config.to_dict() == before
+    assert not isinstance(getattr(config, "dtype", None), str)

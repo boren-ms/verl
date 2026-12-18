@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import copy
 import json
 import logging
 import os
@@ -39,6 +40,19 @@ from .checkpoint_manager import BaseCheckpointManager
 # Setup logging
 logger = logging.getLogger(__file__)
 logger.setLevel(os.getenv("VERL_LOGGING_LEVEL", "INFO"))
+
+
+def build_hf_export_model(auto_model_cls, model_config, trust_remote_code=False):
+    """Build an empty bf16 model for the HF export from a copy of the training model's config.
+
+    from_config shares the config object, and save_pretrained then sets config.dtype to a string
+    ("bfloat16"); on the next checkpoint, layers that pass config.dtype to torch.empty (fla's
+    FusedRMSNormGated in Qwen3.5 linear attention) fail.
+    """
+    with init_empty_weights():
+        return auto_model_cls.from_config(
+            copy.deepcopy(model_config), torch_dtype=torch.bfloat16, trust_remote_code=trust_remote_code
+        )
 
 
 def drop_none_auto_map(config) -> None:
@@ -454,10 +468,7 @@ class FSDPCheckpointManager(BaseCheckpointManager):
                 else:
                     raise NotImplementedError(f"Unknown architecture {model_config['architectures']}")
 
-                with init_empty_weights():
-                    save_model = auto_model_cls.from_config(
-                        model_config, torch_dtype=torch.bfloat16, trust_remote_code=self.trust_remote_code
-                    )
+                save_model = build_hf_export_model(auto_model_cls, model_config, self.trust_remote_code)
 
                 save_model.to_empty(device="cpu")
 
