@@ -10,6 +10,7 @@ import pytest
 from recipe.phimm.tools.prepare_cnn_longform import (
     GENERIC,
     RATE,
+    Audit,
     cut_windows,
     distribution,
     prepare,
@@ -17,6 +18,32 @@ from recipe.phimm.tools.prepare_cnn_longform import (
     validate,
     validation_source,
 )
+
+
+def test_word_rate_audit_buckets_and_strict_thresholds():
+    audit = Audit()
+    rows = [utterance(index, duration) for index, duration in enumerate((5, 10, 30, 60, 90), 1)]
+    for row, word_count in zip(rows, (4, 10, 150, 301, 1), strict=True):
+        row["text"] = " ".join(["word"] * word_count)
+    audit.add(sample(rows, "session", 0, []))
+    result = audit.summary(None)["word_rate_audit"]
+    assert {name: stats["count"] for name, stats in result["words_per_minute"].items()} == {
+        "all": 5,
+        "lt10s": 1,
+        "10to30s": 1,
+        "30to60s": 1,
+        "60to90s": 2,
+    }
+    assert result["outliers"]["below60"]["utterances"] == 2
+    assert result["outliers"]["below60"]["audio_seconds"] == 95
+    assert result["outliers"]["below60"]["utterance_fraction"] == 0.4
+    assert result["outliers"]["above300"]["utterances"] == 1
+    assert result["outliers"]["above300"]["audio_seconds"] == 60
+    assert result["words_per_minute"]["all"]["p1"] == pytest.approx(2 / 3)
+    assert result["words_per_minute"]["all"]["p95"] == 300
+    empty = Audit().summary(None)["word_rate_audit"]
+    assert empty["words_per_minute"]["all"]["p5"] is None
+    assert empty["outliers"]["above300"]["audio_duration_fraction"] == 0
 
 
 def utterance(cue, duration=20, speaker="ALICE", episode="ENGLISH/show"):

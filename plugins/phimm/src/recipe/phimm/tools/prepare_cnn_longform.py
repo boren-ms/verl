@@ -66,16 +66,14 @@ def frames(row):
 
 def distribution(values):
     ordered = sorted(values)
+    quantiles = (("p1", 0.01), ("p5", 0.05), ("p50", 0.5), ("p90", 0.9), ("p95", 0.95), ("p99", 0.99))
     if not ordered:
-        return {"count": 0, "min": None, "p50": None, "p90": None, "p99": None, "max": None}
+        return {"count": 0, "min": None, "max": None, **dict.fromkeys(name for name, _ in quantiles)}
     return {
         "count": len(ordered),
         "min": ordered[0],
         "max": ordered[-1],
-        **{
-            name: ordered[math.floor((len(ordered) - 1) * quantile)]
-            for name, quantile in (("p50", 0.5), ("p90", 0.9), ("p99", 0.99))
-        },
+        **{name: ordered[math.floor((len(ordered) - 1) * quantile)] for name, quantile in quantiles},
     }
 
 
@@ -261,6 +259,8 @@ class Audit:
         self.switches = []
         self.segments = []
         self.breakpoints = 0
+        self.word_rates = {name: [] for name in ("all", "lt10s", "10to30s", "30to60s", "60to90s")}
+        self.word_rate_outliers = {name: {"utterances": 0, "audio_frames": 0} for name in ("below60", "above300")}
 
     def add(self, row):
         self.duration_frames.append(round(row["total_audio_length"] * RATE))
@@ -269,6 +269,17 @@ class Audit:
         self.switches.append(row["speaker_switches"])
         self.segments.append(row["n_segments"])
         self.breakpoints += len(row["cue_breakpoints_json"])
+        for text, duration in zip(row["segment_reference_texts"], row["audio_length"], strict=True):
+            word_rate = len(text.split()) * 60 / duration
+            bucket = (
+                "lt10s" if duration < 10 else "10to30s" if duration < 30 else "30to60s" if duration < 60 else "60to90s"
+            )
+            self.word_rates["all"].append(word_rate)
+            self.word_rates[bucket].append(word_rate)
+            outlier = "below60" if word_rate < 60 else "above300" if word_rate > 300 else None
+            if outlier:
+                self.word_rate_outliers[outlier]["utterances"] += 1
+                self.word_rate_outliers[outlier]["audio_frames"] += round(duration * RATE)
 
     def summary(self, limit):
         return {
@@ -283,6 +294,27 @@ class Audit:
             "speaker_switches_per_sample": distribution(self.switches),
             "segments_per_sample": distribution(self.segments),
             "cue_breakpoints": self.breakpoints,
+            "word_rate_audit": {
+                "word_count_definition": "len(reference_text.split()); raw audio duration; no extra filtering",
+                "bucket_intervals_seconds": {
+                    "lt10s": "(0,10)",
+                    "10to30s": "[10,30)",
+                    "30to60s": "[30,60)",
+                    "60to90s": "[60,90]",
+                },
+                "words_per_minute": {name: distribution(values) for name, values in self.word_rates.items()},
+                "outliers": {
+                    name: {
+                        **values,
+                        "audio_seconds": values["audio_frames"] / RATE,
+                        "utterance_fraction": values["utterances"] / sum(self.segments) if self.segments else 0,
+                        "audio_duration_fraction": values["audio_frames"] / sum(self.duration_frames)
+                        if self.duration_frames
+                        else 0,
+                    }
+                    for name, values in self.word_rate_outliers.items()
+                },
+            },
             "decoder_max_audio_dur": limit,
             "samples_exceeding_limit_by_total_duration": 0
             if limit is None
