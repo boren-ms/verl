@@ -119,3 +119,7 @@ turbo_config:
       fsdp_implementation: native
       num_to_forward_prefetch: 1
       num_to_backward_prefetch: 1
+
+# Optional auxiliary loss aligning a submodule's output with a frozen copy's output on a paired input
+# (see FSDPEngineConfig.feature_consistency); empty disables it.
+feature_consistency: {}

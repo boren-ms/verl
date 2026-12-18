@@ -271,6 +271,16 @@ class FSDPEngineConfig(EngineConfig):
             within-budget micro-batch onto a single shape. Only read when ``pad_to_length=True``.
             default 1024
         qat (QATEngineConfig): QAT configuration, default disabled
+        feature_consistency (dict[str, Any]): Optional auxiliary loss that pulls a submodule's output on
+            the training input towards a frozen copy's output on a paired input (e.g. a speech encoder
+            on noisy audio vs. the frozen seed encoder on the clean recording). Empty (default) disables
+            it. Keys: ``coef`` (float >= 0; 0 computes and logs the loss without training on it),
+            ``module`` (dotted suffix naming the submodule, e.g. ``embed_tokens_extend.encoder``),
+            ``builder`` (import path ``pkg.mod:fn``; ``fn(local_model_path, device, dtype)`` returns
+            the frozen module, called like the hooked submodule), and ``inputs`` (the
+            ``multi_modal_inputs`` keys holding the paired input, in the order of the submodule's
+            positional arguments). The paired inputs are always removed from the model inputs and the
+            loss is only added in training. See ``verl.workers.engine.fsdp.feature_consistency``.
     """
 
     # ulysses_sequence_parallel_size is mutable for backward compatibility
@@ -295,6 +305,7 @@ class FSDPEngineConfig(EngineConfig):
     pad_to_length_bucket: int = 1024
     qat: QATEngineConfig = field(default_factory=QATEngineConfig)
     turbo_config: dict[str, Any] = field(default_factory=dict)
+    feature_consistency: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self):
         super().__post_init__()
