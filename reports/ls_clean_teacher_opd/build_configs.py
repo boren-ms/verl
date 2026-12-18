@@ -34,7 +34,14 @@ RUNS = {
     "s": "remax_2611s3a_lsopd_s_20261217",
     "c": "remax_2611s3a_lsopd_c_20261217",
     "smoke": "remax_2611s3a_lsopd_smoke3_20261217",
+    "se": "remax_2611s3a_lsopd_se_20261217",
+    "se_smoke": "remax_2611s3a_lsopd_se_smoke_20261217",
 }
+# S-E: S plus a trainable audio encoder + projector. The seed's SFT stage froze the encoder
+# (config.json embd_layer.freeze_audio_processor = true), so there is no seed encoder lr to reuse;
+# the task's fallback is 0.1x the LoRA lr. Validation sees the encoder via a base-weight resync.
+SE_PATTERN = r"embed_tokens_extend\.(encoder|audio_projection)\."
+SE_LR_RATIO = 0.1
 # C (cheat): RL on the simulated LS test seed0 noise realisation itself, 200 steps (~4.6 passes).
 C_MANIFEST = "az://orngwus2cresco/data/boren/data/verl/ls_urgent_sim/c_cheat_test_seed0_v1/data.jsonl"
 C_MANIFEST_SHA256 = "9dc332c97257ed0f96646d183b79cc04187f6bde229f7570d9de8103e035f80d"
@@ -74,6 +81,17 @@ GROUP_KEYS = {
         "actor_rollout_ref.actor.use_kl_loss",
         "actor_rollout_ref.rollout.n",
         "actor_rollout_ref.rollout.calculate_log_probs",
+    },
+    "se": {
+        "asr.clean_teacher",
+        "actor_rollout_ref.actor.policy_loss.loss_mode",
+        "actor_rollout_ref.actor.use_kl_loss",
+        "actor_rollout_ref.rollout.n",
+        "actor_rollout_ref.rollout.calculate_log_probs",
+        # null in A, so the flattened diff shows the null key removed and the nested key added.
+        "actor_rollout_ref.actor.optim.override_optimizer_config",
+        "actor_rollout_ref.actor.optim.override_optimizer_config.param_groups",
+        "actor_rollout_ref.rollout.custom.lora_base_resync_freq",
     },
     # Data only: manifest, its mix/size bookkeeping, epochs to reach 200 steps, and the extra
     # seed1 validation sets (+ their scorer mapping) requested for C. test_freq is in COMMON.
@@ -179,12 +197,19 @@ def training_config(group, d2_coef=None):
         }
         extra = list(config.data.train_data[0].post_process.verl_format.extra_keys)
         config.data.train_data[0].post_process.verl_format.extra_keys = [*extra, "original_audio_path"]
-    elif group == "s":
+    elif group in ("s", "se"):
         config.asr.clean_teacher = {"mode": "sft"}
         config.actor_rollout_ref.actor.policy_loss.loss_mode = "gpg"
         config.actor_rollout_ref.actor.use_kl_loss = False
         config.actor_rollout_ref.rollout.n = 1
         config.actor_rollout_ref.rollout.calculate_log_probs = False
+        if group == "se":
+            assert config.actor_rollout_ref.actor.optim.override_optimizer_config is None
+            lr = config.actor_rollout_ref.actor.optim.lr * SE_LR_RATIO
+            config.actor_rollout_ref.actor.optim.override_optimizer_config = {
+                "param_groups": [{"pattern": SE_PATTERN, "lr": lr}]
+            }
+            config.actor_rollout_ref.rollout.custom.lora_base_resync_freq = config.trainer.test_freq
     else:
         raise ValueError(group)
     return config
@@ -229,6 +254,25 @@ def smoke_config():
     return config
 
 
+def se_smoke_config():
+    """2 S-E steps validated after each step (base resync each step) on LS test-clean seed0 only."""
+    config = training_config("se")
+    set_run(config, RUNS["se_smoke"])
+    config.trainer.total_training_steps = 2
+    config.asr.expected_training_steps = 2
+    config.trainer.save_freq = -1
+    config.trainer.test_freq = 1
+    config.actor_rollout_ref.rollout.custom.lora_base_resync_freq = 1
+    config.trainer.val_before_train = True
+    groups = []
+    for group in config.data.val_data:
+        kept = [entry for entry in group if entry.post_process.add_field.fields.data_source == "ls_test_clean_seed0"]
+        if kept:
+            groups.append(kept)
+    config.data.val_data = groups
+    return config
+
+
 def diff(before, after):
     old = flatten(OmegaConf.to_container(before, resolve=True))
     new = flatten(OmegaConf.to_container(after, resolve=True))
@@ -254,7 +298,7 @@ def build(output, d2_coef=None):
     output.mkdir(parents=True, exist_ok=True)
     a = load_a()
     receipts = {}
-    groups = ["d1", "s", "c"] + (["d2"] if d2_coef is not None else [])
+    groups = ["d1", "s", "c", "se"] + (["d2"] if d2_coef is not None else [])
     for group in groups:
         config = training_config(group, d2_coef)
         changes = diff(a, config)
@@ -268,6 +312,7 @@ def build(output, d2_coef=None):
             "changed_keys": sorted(changes),
         }
     OmegaConf.save(smoke_config(), output / "smoke3.yaml", resolve=True)
+    OmegaConf.save(se_smoke_config(), output / "se_smoke.yaml", resolve=True)
     config = diagnostic_config()
     path = output / "diag.yaml"
     OmegaConf.save(config, path, resolve=True)

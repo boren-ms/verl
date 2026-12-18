@@ -361,7 +361,35 @@ class FSDPEngine(BaseEngine):
                     for param in mismatched:
                         param.data = param.data.to(base_dtype)
 
+        self._unfreeze_param_groups(module)
         return module
+
+    def _unfreeze_param_groups(self, module):
+        """Make parameters named by ``override_optimizer_config.param_groups`` trainable next to LoRA."""
+        import re
+
+        from verl.workers.config.optimizer import optimizer_param_group_specs
+
+        if self.engine_config.forward_only or self.optimizer_config is None:
+            return
+        specs = optimizer_param_group_specs(self.optimizer_config)
+        if not specs:
+            return
+        unfrozen = 0
+        for name, param in module.named_parameters():
+            if any(re.search(spec["pattern"], name) for spec in specs) and param.is_floating_point():
+                param.requires_grad_(True)
+                unfrozen += param.numel()
+        assert unfrozen > 0, f"param_groups {specs} matched no parameter"
+        # Audio embeddings run a frozen encoder under no_grad; a trainable encoder needs that switched off.
+        for submodule in module.modules():
+            encoder = getattr(submodule, "encoder", submodule)
+            if getattr(submodule, "freeze_audio_processor", False) and any(
+                p.requires_grad for p in encoder.parameters()
+            ):
+                submodule.freeze_audio_processor = False
+        if self.rank == 0:
+            print(f"unfroze {unfrozen} parameters for param_groups {specs}")
 
     def _build_fsdp_module(self, module):
         # TODO(ziheng): need to improve
@@ -475,9 +503,19 @@ class FSDPEngine(BaseEngine):
         return module
 
     def _build_optimizer(self, module):
-        from verl.workers.config.optimizer import build_optimizer
+        from verl.workers.config.optimizer import build_optimizer, optimizer_param_group_specs, split_param_groups
 
-        optimizer = build_optimizer(module.parameters(), self.optimizer_config)
+        specs = optimizer_param_group_specs(self.optimizer_config)
+        if specs:
+            groups = split_param_groups(module.named_parameters(), specs, self.optimizer_config.lr)
+            if self.rank == 0:
+                for group in groups:
+                    count = sum(p.numel() for p in group["params"])
+                    print(f"optimizer param group pattern={group['pattern']} lr={group['lr']} local_numel={count}")
+            parameters = [{"params": group["params"], "lr": group["lr"]} for group in groups]
+        else:
+            parameters = module.parameters()
+        optimizer = build_optimizer(parameters, self.optimizer_config)
 
         return optimizer
 
