@@ -58,20 +58,37 @@ def opd_options(config) -> dict:
     return options
 
 
-def format_header_len(tokenizer, response_ids, header_regex=DEFAULT_FORMAT_HEADER_REGEX) -> int:
-    """Number of leading response tokens that decode to exactly a format header.
+def format_header_split(tokenizer, response_ids, header_regex=DEFAULT_FORMAT_HEADER_REGEX) -> tuple[int, str]:
+    """Split a response into its leading format header tokens and the body.
 
-    Returns the longest token prefix (at most 64 tokens) whose decoded text fully
-    matches ``header_regex``; 0 when the response does not start with a header.
-    Body tokens are never counted, since a token that mixes header and body text
-    breaks the full match.
+    Returns ``(format_len, leftover)``: the first ``format_len`` response tokens carry the
+    header (at most 64 tokens) and ``leftover`` is the body text that the last of them also
+    carries. BPE often merges the header's closing ``>`` with the first body characters
+    (``<VERBATIM>In`` -> ``... 'IM', '>In'``); that token belongs to the header span, so it is
+    masked from the loss, and its body part (``"In"``) is returned for the teacher's prompt.
+    Returns ``(0, "")`` when the response does not start with a header.
     """
     pattern = re.compile(header_regex)
-    best = 0
+    best = (0, "", 0)  # (tokens, leftover, matched header chars)
     for k in range(1, min(len(response_ids), _MAX_FORMAT_TOKENS) + 1):
-        if pattern.fullmatch(tokenizer.decode(list(response_ids[:k]), skip_special_tokens=False)):
-            best = k
-    return best
+        text = tokenizer.decode(list(response_ids[:k]), skip_special_tokens=False)
+        match = pattern.match(text)
+        if match is None:
+            continue
+        if match.end() == len(text):
+            best = (k, "", match.end())  # the header ends exactly at a token boundary
+            continue
+        # This token runs past the header: it straddles header and body, unless a shorter
+        # prefix already matched the whole header.
+        if match.end() > best[2]:
+            best = (k, text[match.end() :], match.end())
+        break
+    return best[0], best[1]
+
+
+def format_header_len(tokenizer, response_ids, header_regex=DEFAULT_FORMAT_HEADER_REGEX) -> int:
+    """Number of leading response tokens that carry the format header (see ``format_header_split``)."""
+    return format_header_split(tokenizer, response_ids, header_regex)[0]
 
 
 def teacher_forced_response_ids(tokenizer, chat, messages, target, chat_template_kwargs=None):

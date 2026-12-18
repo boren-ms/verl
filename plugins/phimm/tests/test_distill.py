@@ -9,6 +9,7 @@ from recipe.phimm.agentic.distill import (
     align_native_teacher_rows,
     align_teacher_rows,
     format_header_len,
+    format_header_split,
     opd_options,
     teacher_forced_response_ids,
 )
@@ -117,14 +118,30 @@ def test_format_header_len_counts_only_header_tokens(text, header):
     assert format_header_len(tok, tok.encode(text)) == len(header)
 
 
-def test_format_header_len_stops_at_token_mixing_header_and_body():
-    class Tok:
-        pieces = {1: "<VERBATIM", 2: ">he", 3: "llo"}
+class _PieceTokenizer:
+    def __init__(self, pieces):
+        self.pieces = pieces
 
-        def decode(self, ids, **kwargs):
-            return "".join(self.pieces[i] for i in ids)
+    def decode(self, ids, **kwargs):
+        return "".join(self.pieces[i] for i in ids)
 
-    assert format_header_len(Tok(), [1, 2, 3]) == 0
+
+@pytest.mark.parametrize(
+    "pieces,ids,expected",
+    [
+        # Qwen BPE merges the closing '>' with the first body characters: '<','VER','BAT','IM','>In'.
+        ({1: "<", 2: "VER", 3: "BAT", 4: "IM", 5: ">In", 6: " the"}, [1, 2, 3, 4, 5, 6], (5, "In")),
+        ({1: "<", 2: "VER", 3: "BAT", 4: "IM", 5: ">", 6: "Okay"}, [1, 2, 3, 4, 5, 6], (5, "")),
+        # The header ends at a token boundary and the next token starts with a newline + body.
+        ({1: "<VERBATIM>", 2: "\nIn", 3: " x"}, [1, 2, 3], (2, "In")),
+        ({1: "<VERBATIM>\n", 2: "In"}, [1, 2], (1, "")),
+        ({1: "In", 2: " the"}, [1, 2], (0, "")),
+        ({1: "<VERBATIM"}, [1], (0, "")),
+    ],
+)
+def test_format_header_split_masks_tokens_straddling_header_and_body(pieces, ids, expected):
+    assert format_header_split(_PieceTokenizer(pieces), ids) == expected
+    assert format_header_len(_PieceTokenizer(pieces), ids) == expected[0]
 
 
 def test_opd_options_default_keeps_pre_opd_behavior():
