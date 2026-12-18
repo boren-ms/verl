@@ -696,6 +696,13 @@ class ValidationGenerationsLogger:
         if not hasattr(self, "validation_table"):
             # Initialize the table on first call
             self.validation_table = wandb.Table(columns=columns)
+        elif len(columns) != len(self.validation_table.columns):
+            # The sample count can change between validations (e.g. a larger validation set at
+            # some steps), but a W&B table keeps the columns it was created with: keep the
+            # table's width, truncating extra samples or padding missing ones with None.
+            columns = list(self.validation_table.columns)
+            width = (len(columns) - 1) // 3
+            samples = list(samples[:width]) + [(None, None, None)] * max(0, width - len(samples))
 
         # Create a new table with same columns and existing data
         # Workaround for https://github.com/wandb/wandb/issues/2981#issuecomment-1997445737

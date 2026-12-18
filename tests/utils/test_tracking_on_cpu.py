@@ -98,3 +98,29 @@ def test_validation_generations_logger_logs_trackio_traces():
     assert trace_kwargs["metadata"]["score"] == 0.5
     mock_trackio.log.assert_called_once()
     assert mock_trackio.log.call_args.kwargs["step"] == 7
+
+
+class _FakeTable:
+    def __init__(self, columns, data=None):
+        self.columns = list(columns)
+        self.data = [list(row) for row in (data or [])]
+
+    def add_data(self, *row):
+        if len(row) != len(self.columns):
+            raise ValueError(f"This table expects {len(self.columns)} columns")
+        self.data.append(list(row))
+
+
+def test_validation_generations_keep_the_first_table_width():
+    mock_wandb = MagicMock()
+    mock_wandb.run = object()
+    mock_wandb.Table.side_effect = _FakeTable
+    logger = ValidationGenerationsLogger(project_name="p", experiment_name="e")
+    with patch.dict(sys.modules, {"wandb": mock_wandb}):
+        logger.log(["wandb"], [("i1", "o1", 1.0), ("i2", "o2", 0.5)], step=100)
+        logger.log(["wandb"], [("j1", "p1", 0.1), ("j2", "p2", 0.2), ("j3", "p3", 0.3)], step=500)
+        logger.log(["wandb"], [("k1", "q1", 0.9)], step=600)
+    rows = logger.validation_table.data
+    assert [len(row) for row in rows] == [7, 7, 7]
+    assert rows[1] == [500, "j1", "p1", 0.1, "j2", "p2", 0.2]
+    assert rows[2] == [600, "k1", "q1", 0.9, None, None, None]
