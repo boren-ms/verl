@@ -81,6 +81,43 @@ def utterance_counts(path):
     return counts
 
 
+RUNAWAY_RULE = (
+    "输出词数 > 3×参考词数且多出 ≥10 个词，或输出里有某个 n-gram（n=1–8）连续重复 ≥5 次而参考里没有这种连续重复"
+)
+
+
+def repeated_ngrams(words, max_n=8, times=5):
+    found = set()
+    for n in range(1, max_n + 1):
+        for start in range(0, len(words) - n * times + 1):
+            gram = words[start : start + n]
+            if all(words[start + k * n : start + (k + 1) * n] == gram for k in range(1, times)):
+                found.add(tuple(gram))
+    return found
+
+
+def is_runaway(hyp, ref, n_ref):
+    words = hyp.split()
+    if len(words) > 3 * n_ref and len(words) - n_ref >= 10:
+        return True
+    return bool(repeated_ngrams(words) - repeated_ngrams(ref.split()))
+
+
+def runaway_counts(path):
+    """Per data source: (runaway utterances, utterances, extra errors on runaway utterances)."""
+    counts = defaultdict(lambda: [0, 0, 0.0])
+    with open(path) as stream:
+        for line in stream:
+            row = json.loads(line)
+            entry = counts[row["asr_data_source"]]
+            entry[1] += 1
+            n_ref = float(row["n_ref"])
+            if is_runaway(row.get("output") or "", row.get("gts") or "", n_ref):
+                entry[0] += 1
+                entry[2] += float(row["n_err"])
+    return dict(counts)
+
+
 def paired_bootstrap(a_counts, b_counts, draws=2000, seed=20261217):
     ids = sorted(set(a_counts) & set(b_counts))
     assert len(ids) == len(a_counts) == len(b_counts), "different utterance sets"
@@ -196,6 +233,21 @@ def main():
                 lines.append(f"判定（相对 {arguments.a_label}，Researcher 规则）：{label}")
                 summary["rows"].setdefault(name, {})["verdict"] = {"label": label, **detail}
             lines.append("")
+    if predictions:
+        tables = {name: runaway_counts(path) for name, path in predictions.items()}
+        sources = sorted({source for table in tables.values() for source in table})
+        names = list(tables)
+        lines.append(f"重复失控条数（判据：{RUNAWAY_RULE}；格式 条数/总条数，括号内为这些句子上的错误词数）：")
+        lines.append("| 数据集 | " + " | ".join(names) + " |")
+        lines.append("|---|" + "---|" * len(names))
+        for source in sources:
+            cells = []
+            for name in names:
+                runaway, total, errors = tables[name].get(source, [0, 0, 0.0])
+                cells.append(f"{runaway}/{total}（{errors:.0f}）" if total else "—")
+            lines.append(f"| {source} | " + " | ".join(cells) + " |")
+        summary["runaway"] = {"rule": RUNAWAY_RULE, "counts": tables}
+        lines.append("")
     print("\n".join(lines))
     if arguments.json:
         json.dump(summary, open(arguments.json, "w"), ensure_ascii=False, indent=2)
