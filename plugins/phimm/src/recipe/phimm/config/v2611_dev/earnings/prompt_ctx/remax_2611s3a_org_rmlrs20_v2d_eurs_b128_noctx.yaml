@@ -1,0 +1,8 @@
+# @package _global_
+defaults:
+- remax_2611s3a_org_rmlrs20_v2d_eurs_noctx@_global_
+- _self_
+trainer:
+  experiment_name: remax_2611s3a_org_rmlrs20_v2d_eurs_b128_noctx
+data:
+  train_batch_size: 128
