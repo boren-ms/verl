@@ -1451,6 +1451,7 @@ def test_opd_masks_student_format_header(agent_loop, mask, validate):
     assert output.response_ids == [20, 21]
     if mask and not validate:
         assert output.extra_fields["asr_format_len"] == 1
+        assert output.extra_fields["asr_format_leftover"] == ""
         assert output.response_mask == [0, 1]
     else:
         # Validation (and the ReMax greedy baseline) never masks.
@@ -1464,17 +1465,20 @@ def test_without_opd_config_response_mask_is_unchanged(agent_loop):
     assert output.response_mask == [1, 1] and "asr_format_len" not in output.extra_fields
 
 
-@pytest.mark.parametrize("format_len", [0, 2])
-def test_native_teacher_prefix_replaces_student_header(agent_loop, format_len):
+@pytest.mark.parametrize("format_len,leftover", [(0, ""), (2, ""), (2, "In")])
+def test_native_teacher_prefix_replaces_student_header(agent_loop, format_len, leftover):
     worker = agent_loop["ASRWorker"]()
     worker.distillation_enabled = True
     worker.config = OmegaConf.create({"opd": {"teacher_prefix": "native", "mask_format_tokens": True}})
-    native = [7, 8, 9]
-    worker.tokenizer = SimpleNamespace(encode=Mock(return_value=native))
+    native, leftover_ids = [7, 8, 9], [5, 6]
+    worker.tokenizer = SimpleNamespace(
+        encode=Mock(side_effect=lambda text, **kwargs: leftover_ids if text == "In" else native)
+    )
+    extra_leftover = leftover_ids if leftover else []
     k = 1
     inference_ids, expanded_len, response = [10, 99, 11], 5, [60, 61, 40, 41, 101]
     body = response[format_len:]
-    teacher_len = len(inference_ids) + len(native) + len(body)
+    teacher_len = len(inference_ids) + len(native) + len(extra_leftover) + len(body)
     teacher_rows = [[100 + r] for r in range(teacher_len)]
     client = SimpleNamespace(
         generate=AsyncMock(
@@ -1491,13 +1495,17 @@ def test_native_teacher_prefix_replaces_student_header(agent_loop, format_len):
     )
     output = SimpleNamespace(
         multi_modal_data={"audios": [(object(), 16000)]},
-        extra_fields={"asr_inference_prompt_ids": inference_ids, "asr_format_len": format_len},
+        extra_fields={
+            "asr_inference_prompt_ids": inference_ids,
+            "asr_format_len": format_len,
+            "asr_format_leftover": leftover,
+        },
     )
     asyncio.run(worker._compute_teacher_logprobs(output, list(range(expanded_len)), response, validate=False))
-    assert client.generate.call_args.kwargs["prompt_ids"] == inference_ids + native + body
+    assert client.generate.call_args.kwargs["prompt_ids"] == inference_ids + native + extra_leftover + body
     ids = output.extra_fields["teacher_ids"]
     assert ids.shape == (expanded_len + len(response), k)
-    teacher_prompt_len = len(inference_ids) + len(native)
+    teacher_prompt_len = len(inference_ids) + len(native) + len(extra_leftover)
     for j in range(len(body)):
         assert ids[expanded_len + format_len - 1 + j].tolist() == teacher_rows[teacher_prompt_len - 1 + j]
     assert not ids[: expanded_len + format_len - 1].any()

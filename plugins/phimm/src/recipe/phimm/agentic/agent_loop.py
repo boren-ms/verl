@@ -21,7 +21,7 @@ from recipe.phimm.agentic.details import expand_segments, validation_detail
 from recipe.phimm.agentic.distill import (
     align_native_teacher_rows,
     align_teacher_rows,
-    format_header_len,
+    format_header_split,
     opd_options,
     teacher_forced_response_ids,
 )
@@ -196,8 +196,10 @@ class ASRAgentLoop(AgentLoopBase):
         opd = opd_options(self.config)
         if not validate and (opd["mask_format_tokens"] or opd["teacher_prefix"] == "native"):
             # Train (OPD or RL) on body tokens only; the header is the student's own format.
-            format_len = format_header_len(self.tokenizer, output.token_ids, opd["format_header_regex"])
+            format_len, leftover = format_header_split(self.tokenizer, output.token_ids, opd["format_header_regex"])
             extra_fields["asr_format_len"] = format_len
+            # Body text inside the last header token (e.g. "In" of '>In'); the teacher sees it re-encoded.
+            extra_fields["asr_format_leftover"] = leftover
             if opd["mask_format_tokens"]:
                 response_mask[:format_len] = [0] * format_len
         return AgentLoopOutput(
@@ -467,8 +469,12 @@ class ASRWorker(AgentLoopWorkerTQBase):
                 raise ValueError("opd.teacher_prefix=native requires the rollout's asr_format_len")
             if not hasattr(self, "_native_prefix_ids"):
                 self._native_prefix_ids = self.tokenizer.encode(opd["native_prefix"], add_special_tokens=False)
-            # Option (d): the teacher sees its own header, then exactly the student's body tokens.
-            teacher_response = list(self._native_prefix_ids) + list(response_ids[format_len:])
+            # Option (d): the teacher sees its own header, the body text of a header/body token
+            # (re-encoded), then exactly the student's remaining body tokens. Only the latter are
+            # scored; the rows are aligned from the end.
+            leftover = output.extra_fields.get("asr_format_leftover") or ""
+            leftover_ids = self.tokenizer.encode(leftover, add_special_tokens=False) if leftover else []
+            teacher_response = list(self._native_prefix_ids) + list(leftover_ids) + list(response_ids[format_len:])
         else:
             teacher_response = list(response_ids)
         teacher_output = await manager.teacher_client[teacher_key].generate(
