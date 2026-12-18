@@ -40,6 +40,7 @@ RUNS = {
     "l": "remax_2611s3a_lsopd_l_20261218",
     "f1": "remax_2611s3a_lsopd_f1_20261218",
     "f2": "remax_2611s3a_lsopd_f2_20261218",
+    "f1_calib": "remax_2611s3a_lsopd_f1calib_20261218",
 }
 # S-E: S plus a trainable audio encoder + projector. The seed's SFT stage froze the encoder
 # (config.json embd_layer.freeze_audio_processor = true), so there is no seed encoder lr to reuse;
@@ -55,6 +56,19 @@ SE2_TEST_FREQ = 200
 L_STEPS = 1367
 # F2: encoder/projector at 2x the LoRA lr (4.8e-6); the LoRA lr is unchanged.
 F2_LR_RATIO = 2.0
+# F1: encoder feature-consistency loss, coef * (1 - cos) between the trained encoder on the noisy audio
+# and the frozen seed encoder on the paired clean recording (frame-wise, per-utterance mean). The coef
+# is fixed before training from a coef-0 calibration run (F1_CALIB_STEPS steps logging both losses):
+# coef = mean CE / mean feature loss, so both terms start at the same magnitude.
+F1_CALIB_STEPS = 3
+FEATURE_CONSISTENCY = {
+    "module": "embed_tokens_extend.encoder",
+    "builder": "hf_qwen35_audio.frozen_encoder:frozen_audio_encoder",
+    "inputs": ["clean_input_audio_embeds", "clean_audio_attention_mask"],
+}
+F1_FEATURE_KEYS = {
+    f"actor_rollout_ref.actor.fsdp_config.feature_consistency.{key}" for key in ("coef", *FEATURE_CONSISTENCY)
+}
 # Keys each round-2 group may change relative to S-E2 (besides run naming).
 ROUND2_RUN_KEYS = {
     "trainer.experiment_name",
@@ -72,6 +86,8 @@ ROUND2_KEYS = {
         "asr.expected_training_steps",
     },
     "f2": {"actor_rollout_ref.actor.optim.override_optimizer_config.param_groups"},
+    # The clean path rides along in extra_info, as for D1/D2.
+    "f1": {"data.train_data", *F1_FEATURE_KEYS},
 }
 # C (cheat): RL on the simulated LS test seed0 noise realisation itself, 200 steps (~4.6 passes).
 C_MANIFEST = "az://orngwus2cresco/data/boren/data/verl/ls_urgent_sim/c_cheat_test_seed0_v1/data.jsonl"
@@ -258,10 +274,17 @@ def training_config(group, d2_coef=None):
     return config
 
 
-def round2_config(group):
+def round2_config(group, f1_coef=None):
     """Round-2 groups are S-E2 plus exactly one change (see ROUND2_KEYS)."""
     config = training_config("se2")
     set_run(config, RUNS[group])
+    if group == "f1":
+        if f1_coef is None or not f1_coef >= 0:
+            raise ValueError("F1 needs the pre-registered feature-consistency coefficient")
+        config.actor_rollout_ref.actor.fsdp_config.feature_consistency = {"coef": float(f1_coef), **FEATURE_CONSISTENCY}
+        extra = list(config.data.train_data[0].post_process.verl_format.extra_keys)
+        config.data.train_data[0].post_process.verl_format.extra_keys = [*extra, "original_audio_path"]
+        return config
     if group == "l":
         config.trainer.resume_mode = "resume_path"
         config.trainer.resume_from_path = LOCAL_ROOT + RUNS["se2"] + f"/global_step_{STEPS}"
@@ -282,6 +305,23 @@ def check_round2(group, changes):
     assert not unexpected, f"{group}: unexpected changes vs S-E2 {sorted(unexpected)}"
     missing = ROUND2_KEYS[group] - set(changes)
     assert not missing, f"{group}: intended changes vs S-E2 missing {sorted(missing)}"
+    if group == "f1":
+        before = copy.deepcopy(changes["data.train_data"]["a"])
+        after = copy.deepcopy(changes["data.train_data"]["new"])
+        after[0]["post_process"]["verl_format"]["extra_keys"].remove("original_audio_path")
+        assert before == after, "F1 may only add the clean path to the formatted extra_info"
+
+
+def f1_calibration_config():
+    """F1 with coef 0 for a few steps: logs the CE and the feature loss at the seed, trains like S-E2."""
+    config = round2_config("f1", 0.0)
+    set_run(config, RUNS["f1_calib"])
+    config.trainer.total_training_steps = F1_CALIB_STEPS
+    config.asr.expected_training_steps = F1_CALIB_STEPS
+    config.trainer.save_freq = -1
+    config.trainer.test_freq = -1
+    config.actor_rollout_ref.rollout.custom.lora_base_resync_freq = -1
+    return config
 
 
 def diagnostic_config(oracle_samples=16):
@@ -363,7 +403,7 @@ def check(group, changes):
         assert a_data == new_data, "D groups may only add the clean path to the formatted extra_info"
 
 
-def build(output, d2_coef=None):
+def build(output, d2_coef=None, f1_coef=None):
     output.mkdir(parents=True, exist_ok=True)
     a = load_a()
     receipts = {}
@@ -381,8 +421,8 @@ def build(output, d2_coef=None):
             "changed_keys": sorted(changes),
         }
     se2 = training_config("se2")
-    for group in ROUND2_KEYS:
-        config = round2_config(group)
+    for group in [name for name in ROUND2_KEYS if name != "f1" or f1_coef is not None]:
+        config = round2_config(group, f1_coef)
         changes = diff(se2, config)
         check_round2(group, changes)
         path = output / f"{group}.yaml"
@@ -393,6 +433,7 @@ def build(output, d2_coef=None):
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
             "changed_keys_vs_se2": sorted(changes),
         }
+    OmegaConf.save(f1_calibration_config(), output / "f1_calib.yaml", resolve=True)
     OmegaConf.save(smoke_config(), output / "smoke3.yaml", resolve=True)
     OmegaConf.save(se_smoke_config(), output / "se_smoke.yaml", resolve=True)
     config = diagnostic_config()
@@ -407,5 +448,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--d2-coef", type=float, default=None)
+    parser.add_argument("--f1-coef", type=float, default=None)
     arguments = parser.parse_args()
-    print(json.dumps(build(arguments.output, arguments.d2_coef), ensure_ascii=False, indent=2))
+    print(json.dumps(build(arguments.output, arguments.d2_coef, arguments.f1_coef), ensure_ascii=False, indent=2))
