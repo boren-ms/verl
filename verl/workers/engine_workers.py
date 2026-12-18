@@ -448,6 +448,11 @@ class TrainingWorker(Worker, DistProfilerExtension):
         return self.engine.load_checkpoint(local_path, hdfs_path, del_local_after_load)
 
 
+def _sync_empty_cache_kwargs() -> dict:
+    """Opt in to fewer weight-sync cleanup rounds; keep the stock three rounds by default."""
+    return {"max_retries": int(os.environ.get("VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES", "3"))}
+
+
 class ActorRolloutRefWorker(Worker, DistProfilerExtension):
     """Hybrid worker that includes actor model, rollout and optional ref model.
     For standalone actor or rollout, use ActorWorker or BaseRollout respectively.
@@ -705,6 +710,24 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
         return output.cpu() if output is not None else None
 
     @register(dispatch_mode=make_nd_compute_dataproto_dispatch_fn(mesh_name="actor"))
+    @DistProfiler.annotate(color="blue", role="actor_compute_log_prob_and_ref")
+    @_with_routing_replay_flag(enabled=True)
+    def compute_log_prob_and_ref(self, data: TensorDict) -> TensorDict:
+        """``compute_log_prob`` followed by the LoRA-disabled reference pass on the same data.
+
+        Equivalent to calling ``compute_log_prob`` twice (the second time with
+        ``calculate_entropy=False, no_lora_adapter=True``), but the batch is fetched and
+        dispatched once. The reference log probs are returned as ``ref_log_probs``.
+        """
+        output = self.actor.infer_batch(data)
+        tu.assign_non_tensor(data, calculate_entropy=False, no_lora_adapter=True)
+        ref_output = self.actor.infer_batch(data)
+        if output is None:
+            return None
+        output["ref_log_probs"] = ref_output["log_probs"]
+        return output.cpu()
+
+    @register(dispatch_mode=make_nd_compute_dataproto_dispatch_fn(mesh_name="actor"))
     # scheduled=True: this stage iterates over update mini-batches, so in discrete mode its trace
     # is the one a torch.profiler.schedule sub-samples (other stages stay full).
     @DistProfiler.annotate(color="red", role="actor_update", scheduled=True)
@@ -765,7 +788,7 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
             return metrics or {}
 
         set_expandable_segments(False)
-        aggressive_empty_cache(force_sync=True)
+        aggressive_empty_cache(force_sync=True, **_sync_empty_cache_kwargs())
         log_gpu_memory_usage("Before resume weights", logger=logger)
 
         # 1. resume rollout memory (weights were released during sleep)
@@ -809,7 +832,7 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
         # 3. offload model to cpu
         if self.actor.engine.is_param_offload_enabled:
             self.actor.engine.to("cpu", model=True, optimizer=False, grad=False)
-        aggressive_empty_cache(force_sync=True)
+        aggressive_empty_cache(force_sync=True, **_sync_empty_cache_kwargs())
 
         # 4. resume kv_cache
         if self.config.rollout.free_cache_engine:

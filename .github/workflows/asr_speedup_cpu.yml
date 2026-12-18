@@ -1,0 +1,57 @@
+name: ASR speedup CPU regression
+
+on:
+  pull_request:
+    branches: [boren/main_2611_dev]
+    paths:
+      - plugins/phimm/**
+      - verl/trainer/ppo/v1/trainer_base.py
+      - verl/workers/engine_workers.py
+      - verl/utils/memory_utils.py
+      - tests/workers/**
+      - .github/workflows/asr_speedup_cpu.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asr-speedup-cpu-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONPATH: plugins/phimm/src:plugins/qwen35_audio/src:.
+      HF_HUB_OFFLINE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v6
+      - name: Install CPU regression dependencies
+        run: |
+          uv venv --python 3.12
+          uv --no-config pip install 'torch==2.11.0' --index-url https://download.pytorch.org/whl/cpu
+          uv --no-config pip install 'transformers==5.3.0' 'tensordict==0.10.0' \
+            'ray[default]' hydra-core pytest pytest-asyncio numpy packaging psutil codetiming \
+            accelerate datasets dill peft torchdata wandb tensorboard fastapi uvicorn \
+            mathruler qwen-vl-utils cachetools nvtx blobfile soundfile scipy \
+            kaldialign opencc-python-reimplemented wetext jiwer whisper-normalizer \
+            'TransferQueue @ git+https://github.com/Ascend/TransferQueue.git@main'
+      - name: Run existing and new CPU regression tests
+        run: |
+          .venv/bin/python -m pytest -q \
+            plugins/phimm/tests/test_agent_loop.py \
+            plugins/phimm/tests/test_concurrent_greedy.py \
+            plugins/phimm/tests/test_preprocess_cache.py \
+            plugins/phimm/tests/test_native_recipe.py \
+            plugins/phimm/tests/test_submit.py \
+            plugins/phimm/tests/test_context_prompt.py \
+            plugins/phimm/tests/test_segment_cf.py \
+            tests/workers/test_fused_log_prob_ref_on_cpu.py \
+            tests/workers/test_weight_sync_cleanup_on_cpu.py \
+            tests/workers/test_engine_workers_mini_batch_trace_on_cpu.py
