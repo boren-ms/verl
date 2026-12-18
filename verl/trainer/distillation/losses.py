@@ -143,6 +143,9 @@ def compute_topk_loss(
         case "megatron":
             import verl.trainer.distillation.megatron.losses as megatron_losses
 
+            if distillation_config.distillation_loss.kd_temperature != 1.0:
+                raise NotImplementedError("kd_temperature != 1 is implemented for the FSDP top-k loss only")
+
             distillation_loss_fn = megatron_losses.compute_forward_kl_topk
         case _:
             raise NotImplementedError(f"Unsupported strategy: {config.strategy=}")
