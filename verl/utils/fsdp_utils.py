@@ -521,6 +521,12 @@ def fsdp2_load_full_state_dict(model: torch.nn.Module, full_state: dict, device_
     for name, buf in bufs:
         dist.broadcast(buf, src=0)
 
+    # Finish the broadcast/scatter copies on every stream before the caller touches the
+    # shards. Without this, an immediate parameter offload (`param_offload`, a non-blocking
+    # D2H copy) on non-zero ranks could snapshot shards the load had not written yet; with
+    # 7-way (uneven) sharding this silently corrupted student weights in the KD recipe.
+    get_torch_device().synchronize()
+
     if cpu_offload:
         model.to("cpu", non_blocking=True)
         for buf in model.buffers():
