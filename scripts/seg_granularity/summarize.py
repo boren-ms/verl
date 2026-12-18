@@ -263,9 +263,9 @@ def markdown_report(destination, result):
         )
     lines += [
         "",
-        "FA 拆分沿用 DAIS-2 既有定义：参考 merged-word activity 为空但原始 alignment segment"
-        " 的联合范围有活动为段内停顿；"
-        "二者都无活动为首尾/原始段外；参考有语音时多报说话人为其他。"
+        "FA 拆分按 hypothesis 段边界：同一 hypothesis 段内，参考第一次与最后一次语音相交之间的静音"
+        "为段内停顿；其余参考无语音的 FA 为贴段首尾（无参考相交的段也归此类）；"
+        "参考有语音时多报说话人为其他，不跨 hypothesis 段连接。"
         "三项与原始 scorer FA 对齐，不把全部非停顿都解释为幻觉。",
         "",
         "## 参考段粒度",

@@ -3,6 +3,7 @@
 import collections
 import math
 import re
+from bisect import bisect_left, bisect_right
 from functools import lru_cache
 
 
@@ -37,9 +38,31 @@ def reference_statistics(reference):
     return gaps, lengths
 
 
-def fa_breakdown(reference, original_reference, hypothesis, duration):
+def fa_breakdown(reference, hypothesis, duration):
+    reference_activity = union_intervals(
+        [
+            (max(0.0, item["start"]), min(duration, item["end"]))
+            for item in reference
+            if min(duration, item["end"]) > max(0.0, item["start"])
+        ]
+    )
+    reference_starts = [start for start, end in reference_activity]
+    reference_ends = [end for start, end in reference_activity]
+    interiors = []
+    for segment in hypothesis:
+        start, end = max(0.0, segment["start"]), min(duration, segment["end"])
+        first = bisect_right(reference_ends, start)
+        last = bisect_left(reference_starts, end) - 1
+        if end > start and first <= last:
+            interiors.append(
+                dict(
+                    start=max(start, reference_starts[first]),
+                    end=min(end, reference_ends[last]),
+                    speaker=segment["speaker"],
+                )
+            )
     events = collections.defaultdict(list)
-    for category, segments in enumerate((reference, original_reference, hypothesis)):
+    for category, segments in enumerate((reference, hypothesis, interiors)):
         for item in segments:
             start = max(0.0, item["start"])
             end = min(duration, item["end"])
@@ -51,10 +74,13 @@ def fa_breakdown(reference, original_reference, hypothesis, duration):
     previous = 0.0
     for timestamp, changes in sorted(events.items()):
         width = timestamp - previous
-        ref_count, original_count, hyp_count = [sum(count > 0 for count in group.values()) for group in active]
+        ref_count, hyp_count, interior_count = [sum(count > 0 for count in group.values()) for group in active]
         false_alarm = width * max(0, hyp_count - ref_count)
-        category = "other" if ref_count else "interior" if original_count else "edge"
-        totals[category] += false_alarm
+        if ref_count:
+            totals["other"] += false_alarm
+        else:
+            totals["interior"] += width * interior_count
+            totals["edge"] += width * (hyp_count - interior_count)
         totals["miss"] += width * max(0, ref_count - hyp_count)
         totals["reference"] += width * ref_count
         for category_index, speaker, delta in changes:

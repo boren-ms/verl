@@ -13,7 +13,8 @@
 - transcript 和 activity 是两个显式 sidecar：cpWER / 官方 cp 仅使用原始逻辑 transcript，不以重新切开的时间碎片重新规范化 ASR 文本；不声称 tcpWER 不变。每个源先重算 cp 并复现已有基线，再以 SHA-256 守卫所有 timing-only 变体的文本评分输入完全一致。
 - 官方 cp 的适用范围不扩大：官方 toolkit 对少于两个非空 reference speaker 的条目不提供 cp。仅当既有 `unavailable.cp_text` 明确记录这一原因、且重新核对 speaker 数量符合规则时，标记 `official_included=false`；仍独立计算 supplemental cp 分子/分母和输入 SHA 供逐变体硬守卫，官方聚合不计该条。没有明确原因或不符合规则的缺项报错，不用 `None == None` 代替验证。
 - 缓存必须匹配 runtime 和输入指纹：非测试 Python 源码、固定 toolkit/plugin/E0、包版本、MMS_FA 权重、md-eval、参考/假设/原文/会话顺序与音频内容 SHA-256 均绑定。变更任一项后旧 summary 或 alignment cache 不复用；每次运行保存 `identities/*.json`。
-- FA 拆分沿用 DAIS-2 既有 failure-analysis：参考 merged-word activity 为空、但原始 alignment segment 联合范围有活动的 FA 为段内停顿；二者都无活动为首尾/原始段外；参考有语音时多报说话人为其他。三项精确加总为 scorer 的 FA；不是把全部非停顿都解释为 hallucination。
+- FA 拆分按 hypothesis 的段边界：先在每个 hypothesis 段内找参考全局语音的第一次与最后一次相交，二者之间参考无语音的 FA 为段内停顿；其余参考无语音的 FA 为贴段首尾（完全没有参考语音相交的段也归此类）；参考有语音时多报说话人为其他。同 speaker 的重叠 hypothesis 按 speaker 并集计数，有任一活动段将该时刻夹在参考语音之间时归段内，避免重复计时；不同 hypothesis 段不跨段连接。三项精确加总为 scorer 的 FA。旧版按 original_reference 粗段边界的拆分仅作 reference proxy 诊断，不再替代本项主统计。
+- U-align 的最终片段合法性在 fallback 的保护范围内检查，校验通过后才增加成功数和成功时长；越界、乱序或空活动保留原段并继续后续段。
 - r1/r2 在同一物理会话上合并成 paired cluster，再按会话有放回抽样 10000 次，随机种子 20261218。报告 A、B、收益 `1 − B/A` 的 percentile 95% CI；DAIS-2 同时报整体和逐语言，不把 2 次重复当作独立会话。
 
 ## 预先规定的判定

@@ -23,15 +23,25 @@ class TimingTests(unittest.TestCase):
 
     def test_breakdown_disjoint_and_same_speaker_overlap(self):
         reference = [segment(1, 2), segment(3, 4)]
-        original = [segment(1, 4)]
         hypothesis = [segment(0, 5), segment(1, 2, "two"), segment(0, 1)]
-        result = fa_breakdown(reference, original, hypothesis, 5)
+        result = fa_breakdown(reference, hypothesis, 5)
         self.assertEqual(result, dict(interior=1, edge=2, other=1, miss=0, reference=2))
 
     def test_clipping_and_missing(self):
-        result = fa_breakdown([segment(0, 4)], [segment(0, 4)], [segment(1, 2)], 3)
+        result = fa_breakdown([segment(0, 4)], [segment(1, 2)], 3)
         self.assertEqual(result["reference"], 3)
         self.assertEqual(result["miss"], 2)
+
+    def test_leading_false_alarm_is_not_an_internal_reference_gap(self):
+        result = fa_breakdown([segment(1, 2), segment(3, 4)], [segment(2.2, 4)], 5)
+        self.assertAlmostEqual(result["edge"], 0.8)
+        self.assertEqual(result["interior"], 0)
+        self.assertEqual(result["other"], 0)
+
+    def test_separate_same_speaker_hypotheses_do_not_bridge_a_pause(self):
+        result = fa_breakdown([segment(1, 2), segment(3, 4)], [segment(1, 2.4), segment(2.6, 4)], 5)
+        self.assertAlmostEqual(result["edge"], 0.8)
+        self.assertEqual(result["interior"], 0)
 
     def test_fragment_validation(self):
         original = segment(1, 5)

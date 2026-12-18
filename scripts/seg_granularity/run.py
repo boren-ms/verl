@@ -376,6 +376,9 @@ def transform(session, variant, e0, aligner, romanizer):
                 else:
                     pieces, _ = e0.fa_pieces(times, units, 0.2, segment["start"], segment["end"])
                     pieces = e0.pad_pieces(pieces, 0.2, segment["start"], segment["end"])
+                    if not pieces:
+                        raise ValueError("Alignment produced no activity")
+                    checked_pieces(segment, pieces)
                     successes += 1
                     aligned_audio_seconds += segment["end"] - segment["start"]
             except (RuntimeError, ValueError, IndexError) as error:
@@ -446,7 +449,7 @@ def run_group(group, variant, root, e0, aligner, romanizer):
                 expected = cached[source]["denominator" if key == "reference" else "numerator"] / 1000
                 if abs(values[key] - expected) > 0.00005:
                     raise ValueError(f"DAIS-2 baseline mismatch for {session['id']}/{key}: {values[key]} != {expected}")
-        breakdown = fa_breakdown(session["reference"], session["original_reference"], activity, session["duration"])
+        breakdown = fa_breakdown(session["reference"], activity, session["duration"])
         if abs(sum(breakdown[key] for key in ("interior", "edge", "other")) - values["FA"]) > 0.002:
             raise ValueError("False-alarm decomposition does not reproduce scorer")
         if abs(breakdown["miss"] - values["miss"]) > 0.002:

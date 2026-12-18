@@ -7,8 +7,41 @@ from pathlib import Path
 from unittest.mock import patch
 
 from identity import canonical_digest, file_digest, group_identity
-from run import attach_text, digest, text_scores
+from run import attach_text, digest, text_scores, transform
 from summarize import decision, load_groups, paired_bootstrap
+
+
+class TransformTests(unittest.TestCase):
+    def test_out_of_bounds_alignment_keeps_original_and_continues(self):
+        segments = [
+            dict(start=0, end=5, speaker="one", text="first"),
+            dict(start=10, end=15, speaker="two", text="next"),
+        ]
+        session = dict(audio="unused.wav", hypothesis=segments, transcript=dict(segments=segments))
+        e0 = types.SimpleNamespace(
+            Audio=lambda path: object(),
+            text_units=lambda text, language: text.split(),
+            fa_pieces=lambda times, units, gap, start, end: (times, units),
+            pad_pieces=lambda pieces, padding, start, end: pieces,
+        )
+
+        class Romanizer:
+            @staticmethod
+            def romanize_string(text):
+                return text
+
+        romanizer = Romanizer()
+        for variant in ("U-align", "U-align-E0"):
+            with self.subTest(variant=variant):
+                aligner = types.SimpleNamespace(
+                    align=lambda audio, start, end, units: [(8, 9)] if start == 0 else [(11, 12)]
+                )
+                activity, audit = transform(session, variant, e0, aligner, romanizer)
+                self.assertEqual(activity, [dict(start=0, end=5, speaker="one"), dict(start=11, end=12, speaker="two")])
+                self.assertEqual(audit["attempts"], 2)
+                self.assertEqual(audit["successes"], 1)
+                self.assertEqual(audit["aligned_audio_seconds"], 5)
+                self.assertEqual(audit["fallback"], {"ValueError": 1})
 
 
 class PairedTests(unittest.TestCase):
