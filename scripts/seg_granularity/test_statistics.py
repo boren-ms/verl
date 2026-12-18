@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from core import FA_DEFINITION
 from identity import canonical_digest, file_digest, group_identity
 from run import attach_text, digest, text_scores, transform
 from summarize import decision, load_groups, paired_bootstrap
@@ -126,7 +127,8 @@ class IdentityTests(unittest.TestCase):
                     repeat="r1",
                     language="en",
                     variant=path.parent.name,
-                    implementation_version="20261218-v2",
+                    implementation_version="20261218-v3",
+                    FA_definition=FA_DEFINITION,
                     run_fingerprint="same-runtime",
                     cp_invariant=True,
                     input_fingerprint="same-input",
@@ -154,7 +156,8 @@ class IdentityTests(unittest.TestCase):
                         repeat="r1",
                         language="en",
                         variant="A",
-                        implementation_version="20261218-v2",
+                        implementation_version="20261218-v3",
+                        FA_definition=FA_DEFINITION,
                         run_fingerprint="runtime",
                         input_fingerprint="input",
                         result_fingerprint="wrong",
@@ -200,6 +203,52 @@ class IdentityTests(unittest.TestCase):
                 path.write_text(json.dumps(value))
             with self.assertRaises(ValueError):
                 load_groups(root)
+
+
+class FADefinitionTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+        self.path = self.root / "output" / "DAIS-2" / "M0" / "r1" / "en" / "A" / "summary.json"
+        self.path.parent.mkdir(parents=True)
+        self.value = dict(
+            dataset="DAIS-2",
+            model="M0",
+            repeat="r1",
+            language="en",
+            variant="A",
+            implementation_version="20261218-v3",
+            FA_definition=FA_DEFINITION,
+            run_fingerprint="runtime",
+            input_fingerprint="input",
+            result_fingerprint=canonical_digest(["input", "A"]),
+            cp_invariant=True,
+            records=[dict(FA_definition=FA_DEFINITION, FA_breakdown=dict(interior=0, edge=0.8, other=0))],
+        )
+
+    def test_accepts_versioned_hypothesis_definition(self):
+        self.path.write_text(json.dumps(self.value))
+        loaded = load_groups(self.root)[("DAIS-2", "M0", "A")][0]
+        self.assertEqual(loaded["FA_definition"], FA_DEFINITION)
+        self.assertEqual(loaded["records"][0]["FA_breakdown"]["edge"], 0.8)
+
+    def test_rejects_legacy_proxy_even_with_new_label(self):
+        self.value["implementation_version"] = "20261218-v2"
+        self.value["records"][0]["FA_breakdown"] = dict(interior=0.8, edge=0, other=0)
+        self.path.write_text(json.dumps(self.value))
+        with self.assertRaisesRegex(ValueError, "Unverified result generation"):
+            load_groups(self.root)
+
+    def test_rejects_missing_or_mixed_fa_definition(self):
+        for location in (self.value, self.value["records"][0]):
+            for definition in (None, "reference-proxy-v1"):
+                with self.subTest(location="summary" if location is self.value else "record", definition=definition):
+                    location["FA_definition"] = definition
+                    self.path.write_text(json.dumps(self.value))
+                    with self.assertRaisesRegex(ValueError, "Unverified FA definition"):
+                        load_groups(self.root)
+            location["FA_definition"] = FA_DEFINITION
 
 
 class OfficialCpTests(unittest.TestCase):

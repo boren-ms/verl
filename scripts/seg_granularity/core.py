@@ -6,6 +6,8 @@ import re
 from bisect import bisect_left, bisect_right
 from functools import lru_cache
 
+FA_DEFINITION = "hypothesis-boundaries-v1"
+
 
 def union_intervals(intervals, gap=0.0):
     merged = []

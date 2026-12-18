@@ -25,6 +25,8 @@
 
 ## 运行
 
+FA 定义使用 `FA_definition=hypothesis-boundaries-v1`，新 summary 的 `implementation_version=20261218-v3`，summary 与每条 record 都携带定义标记；汇总器拒绝旧 v2、缺失标记或混合定义，避免把旧 reference proxy 数值挂上 hypothesis 标签。冻结 v2 输出必须保留旧身份，不能只补标记冒充重算；历史报告的 CPU 派生修正另存原输入与结果 SHA、新代码 head 及口径，不回写旧 summary。
+
 输入 staging 在 `ROOT/dais/{prepared,scores}`、`ROOT/david/scores/M0/{r1,r2}`；固定 toolkit 放 `ROOT/runtime/src`，固定 E0 源码放 `ROOT/runtime/postproc.py`，既有 `vibevoice_asr` 与 HF normalizer 源码放 `ROOT/runtime/plugins`，DavidAI 既有 PX/HF 评分和音频也在 runtime。输入目录是私有 staging，不提交音频、参考转录、hypothesis 全文、token 或 SAS。
 
 ```bash

@@ -15,6 +15,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from core import (
+    FA_DEFINITION,
     checked_pieces,
     fa_breakdown,
     normalized_uroman,
@@ -460,6 +461,7 @@ def run_group(group, variant, root, e0, aligner, romanizer):
                 id=session["id"],
                 **values,
                 FA_breakdown=breakdown,
+                FA_definition=FA_DEFINITION,
                 segments=len(activity),
                 segment_seconds=sum(item["end"] - item["start"] for item in activity),
                 reference_gaps=gaps,
@@ -482,7 +484,8 @@ def run_group(group, variant, root, e0, aligner, romanizer):
         variant=variant,
         records=records,
         elapsed_s=time.monotonic() - started,
-        implementation_version="20261218-v2",
+        implementation_version="20261218-v3",
+        FA_definition=FA_DEFINITION,
         input_fingerprint=input_fingerprint,
         result_fingerprint=result_fingerprint,
         cpu_s=(after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime),

@@ -11,7 +11,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import numpy as np
-from core import rates
+from core import FA_DEFINITION, rates
 from identity import canonical_digest
 
 TERMS = ("reference", "miss", "FA", "conf")
@@ -24,8 +24,12 @@ def load_groups(root):
     input_fingerprints = {}
     for path in sorted((root / "output").glob("*/*/*/*/*/summary.json")):
         value = json.loads(path.read_text())
-        if value.get("implementation_version") != "20261218-v2" or not value.get("run_fingerprint"):
+        if value.get("implementation_version") != "20261218-v3" or not value.get("run_fingerprint"):
             raise ValueError(f"Unverified result generation: {path}")
+        if value.get("FA_definition") != FA_DEFINITION or any(
+            record.get("FA_definition") != FA_DEFINITION for record in value.get("records", [])
+        ):
+            raise ValueError(f"Unverified FA definition: {path}")
         if not value.get("result_fingerprint") or not value.get("cp_invariant"):
             raise ValueError(f"Missing result identity or cp validation: {path}")
         input_fingerprint = value.get("input_fingerprint")
