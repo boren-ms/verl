@@ -1,0 +1,170 @@
+"""Export a verl FSDP2 checkpoint of a loop (shared-layer) student to qwen_hf directories.
+
+Input: ``<step>/actor`` written by the v1 FSDP2 engine: ``model_world_size_<W>_rank_<r>.pt``
+(PEFT key names, DTensor shards along dim 0, fp32 master weights), ``lora_train_meta.json``
+and ``huggingface/`` (the compact loop config and remote code).
+
+Steps:
+1. Concatenate each tensor's local shards in rank order (FSDP2 shards with ``torch.chunk``,
+   so the last nonempty shard is short and unpadded in the saved state).
+2. Fold every PEFT adapter into its base weight in fp64: ``W + (alpha / r) * B @ A``, round
+   once to the teacher's dtype (bf16). Adapters sit on the shared ``model.loop_layers``, so
+   the merged weight is what the rollout sync loaded into vLLM during training.
+3. Write ``<out>/compact`` (loop config, ``loop_layers`` + ``loop_delta``) and
+   ``<out>/materialized``: plain per-depth ``model.layers.<d>`` via ``materialize_loop_state``
+   (per-depth ``loop_delta`` merged for R2), with the teacher's config and key set, so the
+   standard eval/vLLM path loads it like the teacher.
+"""
+
+import argparse
+import hashlib
+import json
+import re
+import shutil
+from pathlib import Path
+
+import torch
+from hf_qwen35_audio.loop import materialize_loop_state
+from safetensors import safe_open
+from safetensors.torch import save_file
+
+_PEFT_PREFIX = "base_model.model."
+_ADAPTER = re.compile(r"^(?P<module>.+)\.lora_(?P<kind>[AB])\.default\.weight$")
+
+
+def load_full_state(actor: Path, world_size: int) -> dict[str, torch.Tensor]:
+    shards = [
+        torch.load(
+            actor / f"model_world_size_{world_size}_rank_{rank}.pt", map_location="cpu", weights_only=False, mmap=True
+        )
+        for rank in range(world_size)
+    ]
+    full = {}
+    for name, value in shards[0].items():
+        if hasattr(value, "to_local"):
+            parts = [shard[name].to_local() for shard in shards]
+            tensor = torch.cat([part for part in parts if part.numel() > 0 or part.dim() == 0], dim=0)
+            if tuple(tensor.shape) != tuple(value.shape):
+                raise ValueError(f"{name}: shards concatenate to {tuple(tensor.shape)}, expected {tuple(value.shape)}")
+        else:
+            tensor = value
+        full[name] = tensor
+    return full
+
+
+def merge_adapters(full: dict[str, torch.Tensor], scale: float, dtype: torch.dtype) -> tuple[dict, dict]:
+    adapters: dict[str, dict[str, torch.Tensor]] = {}
+    base: dict[str, torch.Tensor] = {}
+    for name, tensor in full.items():
+        if not name.startswith(_PEFT_PREFIX):
+            raise ValueError(f"unexpected key {name}")
+        name = name[len(_PEFT_PREFIX) :]
+        match = _ADAPTER.match(name)
+        if match:
+            adapters.setdefault(match["module"], {})[match["kind"]] = tensor
+        else:
+            base[name.replace(".base_layer.", ".")] = tensor
+    report = {"adapters": len(adapters), "scale": scale, "delta_rel_norm_mean": 0.0}
+    rel = []
+    for module, pair in adapters.items():
+        key = module + ".weight"
+        weight = base[key].double()
+        delta = scale * (pair["B"].double() @ pair["A"].double())
+        rel.append(float(delta.norm() / weight.norm()))
+        base[key] = (weight + delta).to(dtype)
+    report["delta_rel_norm_mean"] = sum(rel) / max(1, len(rel))
+    report["delta_rel_norm_max"] = max(rel, default=0.0)
+    for name, tensor in base.items():
+        if ".loop_delta." in name:
+            base[name] = tensor.float()  # delta factors merge in fp32 inside materialize_loop_state
+        elif tensor.is_floating_point() and tensor.dtype != dtype:
+            base[name] = tensor.to(dtype)
+    return base, report
+
+
+def teacher_layout(teacher: Path) -> tuple[dict, dict[str, tuple]]:
+    keys = {}
+    for path in sorted(teacher.glob("*.safetensors")):
+        with safe_open(path, framework="pt", device="cpu") as reader:
+            for key in reader.keys():
+                sl = reader.get_slice(key)
+                keys[key] = (tuple(sl.get_shape()), sl.get_dtype())
+    return json.loads((teacher / "config.json").read_text()), keys
+
+
+def write_dir(source_files: Path, output: Path, state: dict[str, torch.Tensor], config: dict) -> str:
+    output.mkdir(parents=True, exist_ok=False)
+    for source in source_files.iterdir():
+        if source.is_file() and source.name != "config.json" and not source.name.endswith(".safetensors"):
+            if source.name != "model.safetensors.index.json":
+                shutil.copy2(source, output / source.name)
+    (output / "config.json").write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n")
+    seen, owned = set(), {}
+    for key, value in state.items():
+        value = value.contiguous()
+        if value.data_ptr() in seen:
+            value = value.clone()
+        seen.add(value.data_ptr())
+        owned[key] = value
+    save_file(owned, output / "model.safetensors", metadata={"format": "pt"})
+    digest = hashlib.sha256()
+    with open(output / "model.safetensors", "rb") as stream:
+        for block in iter(lambda: stream.read(1 << 24), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--actor", required=True, type=Path, help="<checkpoint>/global_step_<n>/actor")
+    parser.add_argument(
+        "--teacher", required=True, type=Path, help="teacher qwen_hf (config, key set, non-weight files)"
+    )
+    parser.add_argument("--out", required=True, type=Path)
+    args = parser.parse_args()
+
+    fsdp = json.loads((args.actor / "fsdp_config.json").read_text())
+    meta = json.loads((args.actor / "lora_train_meta.json").read_text())
+    hf_dir = args.actor / "huggingface"
+    loop_config = json.loads((hf_dir / "config.json").read_text()).get("loop_config")
+    if not loop_config:
+        raise ValueError("checkpoint config has no loop section")
+    teacher_config, teacher_keys = teacher_layout(args.teacher)
+    dtype = {"BF16": torch.bfloat16, "F16": torch.float16, "F32": torch.float32}[
+        next(d for k, (_, d) in teacher_keys.items() if k.endswith("embed_tokens.weight"))
+    ]
+
+    full = load_full_state(args.actor, int(fsdp["world_size"]))
+    compact, report = merge_adapters(full, float(meta["lora_alpha"]) / float(meta["r"]), dtype)
+    del full
+    report.update(world_size=fsdp["world_size"], lora=meta, loop_config=loop_config, tensors_compact=len(compact))
+    report["compact_sha256"] = write_dir(
+        hf_dir, args.out / "compact", compact, json.loads((hf_dir / "config.json").read_text())
+    )
+
+    materialized = dict(materialize_loop_state(compact.items(), loop_config))
+    materialized = {k: (v.to(dtype) if v.is_floating_point() else v) for k, v in materialized.items()}
+    missing = sorted(set(teacher_keys) - set(materialized))
+    # The HF class does not build mtp.* (vLLM skips it too), so training never saw it: copy the
+    # teacher's tensors unchanged to keep the export a complete copy of the teacher's layout.
+    copied = [key for key in missing if key.startswith("mtp.")]
+    for path in sorted(args.teacher.glob("*.safetensors")):
+        with safe_open(path, framework="pt", device="cpu") as reader:
+            for key in set(copied) & set(reader.keys()):
+                materialized[key] = reader.get_tensor(key)
+    report["mtp_copied_from_teacher"] = len(copied)
+    missing = sorted(set(teacher_keys) - set(materialized))
+    extra = sorted(set(materialized) - set(teacher_keys))
+    if missing or extra:
+        raise ValueError(f"materialized keys differ from the teacher: missing {missing[:5]} extra {extra[:5]}")
+    for key, (shape, _) in teacher_keys.items():
+        if tuple(materialized[key].shape) != shape:
+            raise ValueError(f"{key}: shape {tuple(materialized[key].shape)} vs teacher {shape}")
+    report["tensors_materialized"] = len(materialized)
+    report["materialized_sha256"] = write_dir(args.teacher, args.out / "materialized", materialized, teacher_config)
+    (args.out / "export.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+    print(json.dumps(report, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
