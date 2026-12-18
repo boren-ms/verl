@@ -37,6 +37,9 @@ RUNS = {
     "se": "remax_2611s3a_lsopd_se_20261217",
     "se_smoke": "remax_2611s3a_lsopd_se_smoke_20261217",
     "se2": "remax_2611s3a_lsopd_se2_20261217",
+    "l": "remax_2611s3a_lsopd_l_20261218",
+    "f1": "remax_2611s3a_lsopd_f1_20261218",
+    "f2": "remax_2611s3a_lsopd_f2_20261218",
 }
 # S-E: S plus a trainable audio encoder + projector. The seed's SFT stage froze the encoder
 # (config.json embd_layer.freeze_audio_processor = true), so there is no seed encoder lr to reuse;
@@ -47,6 +50,29 @@ SE_LR_RATIO = 0.1
 # (stop-loss check), so test_freq and the base resync move to 200.
 SE2_LR_RATIO = 1.0
 SE2_TEST_FREQ = 200
+# Round 2 (Researcher 12-18, baseline S-E2@400); each group differs from S-E2 in one factor only.
+# L: continue the S-E2 run from its @400 checkpoint (model, optimizer, dataloader) to one full pass.
+L_STEPS = 1367
+# F2: encoder/projector at 2x the LoRA lr (4.8e-6); the LoRA lr is unchanged.
+F2_LR_RATIO = 2.0
+# Keys each round-2 group may change relative to S-E2 (besides run naming).
+ROUND2_RUN_KEYS = {
+    "trainer.experiment_name",
+    "trainer.default_hdfs_dir",
+    "trainer.default_local_dir",
+    "trainer.validation_data_dir",
+    "asr.validation_remote_dir",
+    "actor_rollout_ref.rollout.trace.experiment_name",
+}
+ROUND2_KEYS = {
+    "l": {
+        "trainer.resume_mode",
+        "trainer.resume_from_path",
+        "trainer.total_training_steps",
+        "asr.expected_training_steps",
+    },
+    "f2": {"actor_rollout_ref.actor.optim.override_optimizer_config.param_groups"},
+}
 # C (cheat): RL on the simulated LS test seed0 noise realisation itself, 200 steps (~4.6 passes).
 C_MANIFEST = "az://orngwus2cresco/data/boren/data/verl/ls_urgent_sim/c_cheat_test_seed0_v1/data.jsonl"
 C_MANIFEST_SHA256 = "9dc332c97257ed0f96646d183b79cc04187f6bde229f7570d9de8103e035f80d"
@@ -232,6 +258,32 @@ def training_config(group, d2_coef=None):
     return config
 
 
+def round2_config(group):
+    """Round-2 groups are S-E2 plus exactly one change (see ROUND2_KEYS)."""
+    config = training_config("se2")
+    set_run(config, RUNS[group])
+    if group == "l":
+        config.trainer.resume_mode = "resume_path"
+        config.trainer.resume_from_path = LOCAL_ROOT + RUNS["se2"] + f"/global_step_{STEPS}"
+        config.trainer.total_training_steps = L_STEPS
+        config.asr.expected_training_steps = L_STEPS
+    elif group == "f2":
+        lr = config.actor_rollout_ref.actor.optim.lr * F2_LR_RATIO
+        config.actor_rollout_ref.actor.optim.override_optimizer_config.param_groups = [
+            {"pattern": SE_PATTERN, "lr": lr}
+        ]
+    else:
+        raise ValueError(group)
+    return config
+
+
+def check_round2(group, changes):
+    unexpected = set(changes) - ROUND2_RUN_KEYS - ROUND2_KEYS[group]
+    assert not unexpected, f"{group}: unexpected changes vs S-E2 {sorted(unexpected)}"
+    missing = ROUND2_KEYS[group] - set(changes)
+    assert not missing, f"{group}: intended changes vs S-E2 missing {sorted(missing)}"
+
+
 def diagnostic_config(oracle_samples=16):
     config = load_a()
     set_run(config, RUNS["diag"])
@@ -327,6 +379,19 @@ def build(output, d2_coef=None):
             "config": str(path),
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
             "changed_keys": sorted(changes),
+        }
+    se2 = training_config("se2")
+    for group in ROUND2_KEYS:
+        config = round2_config(group)
+        changes = diff(se2, config)
+        check_round2(group, changes)
+        path = output / f"{group}.yaml"
+        OmegaConf.save(config, path, resolve=True)
+        (output / f"{group}_vs_se2.json").write_text(json.dumps(changes, ensure_ascii=False, indent=2) + "\n")
+        receipts[group] = {
+            "config": str(path),
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "changed_keys_vs_se2": sorted(changes),
         }
     OmegaConf.save(smoke_config(), output / "smoke3.yaml", resolve=True)
     OmegaConf.save(se_smoke_config(), output / "se_smoke.yaml", resolve=True)
