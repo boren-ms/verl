@@ -59,6 +59,7 @@ def main():
     parser.add_argument("--num-shards", type=int, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--limit", type=int, default=0, help="debug: stop after this many utterances")
     arguments = parser.parse_args()
 
     import hf_qwen35_audio  # noqa: F401  registers the model classes
@@ -86,6 +87,8 @@ def main():
         for index, (source, row) in enumerate(rows):
             if index % arguments.num_shards != arguments.shard:
                 continue
+            if arguments.limit and index >= arguments.limit * arguments.num_shards:
+                break
             noisy = load_audio({"audio_path": row["audio_path"]})
             clean = load_audio({"audio_path": row["upstream_audio_path"]})
             noisy_encoded, noisy_projected = encode(embedding, extractor, noisy, device)
