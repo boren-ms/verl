@@ -1570,7 +1570,9 @@ class FSDPEngineWithLMHead(FSDPEngine):
                 global_batch_size=micro_batch["global_batch_size"],
             )
         finally:
-            if self._is_offload_param:
+            # Native FSDP2 CPU offloading (offload_policy) clears _is_offload_param but does not cover
+            # this separate module, so it is released in both cases.
+            if self._is_offload_param or getattr(self, "_uses_fsdp2_cpu_offload_policy", False):
                 frozen.to("cpu")
         metrics = {**metrics, **feature_metrics}
         return loss + feature.coef * feature_loss, metrics

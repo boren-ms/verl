@@ -279,3 +279,58 @@ def test_module_name_must_be_unique():
     eng = _engine({**OPTIONS, "module": "missing"})
     with pytest.raises(ValueError, match="matches 0"):
         eng.feature_consistency.find_target(eng.module)
+
+
+def _move_log(eng, monkeypatch):
+    moves = []
+    frozen = eng.feature_consistency.frozen
+    original = frozen.to
+
+    def to(*args, **kwargs):
+        moves.append(args[0] if args else kwargs.get("device"))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(frozen, "to", to)
+    return moves
+
+
+def test_padding_rows_without_audio_add_nothing(monkeypatch):
+    """V1 batch balancing pads with text-only rows (empty multi_modal_inputs) that can share a micro-batch."""
+    torch.manual_seed(4)
+    eng = _engine()
+    initial = copy.deepcopy(eng.module.embed.encoder)
+    noisy, clean = torch.randn(1, 4, MEL), torch.randn(1, 4, MEL)
+    batch = _batch(eng, noisy, clean, [4], global_batch_size=2)
+    eng.rows = [*eng.rows, {}]  # the padding row
+    batch = TensorDict({"input_ids": torch.zeros(2, 3, dtype=torch.long)}, batch_size=[2])
+    tu.assign_non_tensor(batch, dp_size=1, global_batch_size=2)
+
+    loss, output = FSDPEngineWithLMHead.forward_step(eng, batch, _loss_fn, False)
+
+    expected = _expected(eng.module.embed.encoder, initial, noisy, clean, [4], [4], 1, 2)
+    assert output["metrics"]["actor/feature_loss"].values[0] == pytest.approx(expected.item(), abs=1e-6)
+    assert torch.allclose(loss, 1.0 + 2.0 * expected, atol=1e-6)
+
+
+def test_more_feature_rows_than_sequences_is_an_error():
+    eng = _engine()
+    noisy = torch.randn(2, 4, MEL)
+    batch = _batch(eng, noisy, noisy, [4, 4])
+    batch = TensorDict({"input_ids": torch.zeros(1, 3, dtype=torch.long)}, batch_size=[1])
+    tu.assign_non_tensor(batch, dp_size=1, global_batch_size=1)
+    with pytest.raises(ValueError, match="paired rows"):
+        FSDPEngineWithLMHead.forward_step(eng, batch, _loss_fn, False)
+
+
+@pytest.mark.parametrize(
+    ("param_offload", "fsdp2_policy", "released"),
+    [(True, False, True), (False, True, True), (False, False, False)],
+)
+def test_frozen_copy_leaves_the_gpu_when_the_actor_is_offloaded(monkeypatch, param_offload, fsdp2_policy, released):
+    eng = _engine()
+    eng._is_offload_param = param_offload
+    eng._uses_fsdp2_cpu_offload_policy = fsdp2_policy
+    moves = _move_log(eng, monkeypatch)
+    noisy = torch.randn(1, 4, MEL)
+    FSDPEngineWithLMHead.forward_step(eng, _batch(eng, noisy, noisy, [4]), _loss_fn, False)
+    assert moves == (["cpu", "cpu"] if released else ["cpu"])
