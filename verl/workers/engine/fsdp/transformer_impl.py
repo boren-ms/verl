@@ -374,6 +374,24 @@ class FSDPEngine(BaseEngine):
 
         return module
 
+    def _freeze_untrainable(self, module):
+        """Full-parameter training of a subset: freeze every parameter whose name has
+        none of ``model.trainable_params`` (substrings)."""
+        patterns = list(self.model_config.trainable_params)
+        trainable = 0
+        frozen = 0
+        for name, parameter in module.named_parameters():
+            keep = any(pattern in name for pattern in patterns)
+            parameter.requires_grad_(keep)
+            if keep:
+                trainable += parameter.numel()
+            else:
+                frozen += parameter.numel()
+        if not trainable:
+            raise ValueError(f"model.trainable_params {patterns} matched no parameter")
+        if self.rank == 0:
+            print(f"model.trainable_params {patterns}: {trainable} trainable, {frozen} frozen params")
+
     def _build_fsdp_module(self, module):
         # TODO(ziheng): need to improve
         from torch.distributed.fsdp import CPUOffload, MixedPrecision
@@ -589,6 +607,8 @@ class FSDPEngine(BaseEngine):
         # Apply LoRA adapters if low-rank adaptation is enabled
         if self._is_lora:
             module = self._build_lora_module(module)
+        elif self.model_config.get("trainable_params", None):
+            self._freeze_untrainable(module)
 
         # Apply QAT before FSDP wrapping (training only)
         if self._qat_enabled and not self.engine_config.forward_only:
@@ -1006,6 +1026,12 @@ class FSDPEngine(BaseEngine):
             params = self.module.state_dict()
 
         params = convert_weight_keys(params, getattr(self.module, "_fsdp_wrapped_module", self.module))
+        if peft_config is None:
+            # Loop (shared-layer) models expand to the per-depth layout vLLM runs. The
+            # expansion only repeats references; tensors are materialized below.
+            export = getattr(getattr(self.module, "_fsdp_wrapped_module", self.module), "rollout_state_items", None)
+            if export is not None:
+                params = dict(export(params.items()))
 
         log_gpu_memory_usage("Before offload_fsdp_model_to_cpu", logger=logger)
         if self._is_offload_param and not _skip_staging:

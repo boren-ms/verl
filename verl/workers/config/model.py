@@ -133,6 +133,11 @@ class HFModelConfig(BaseConfig):
 
     # path to pre-trained LoRA adapter to load for continued training
     lora_adapter_path: Optional[str] = None
+
+    # Full-parameter training (lora_rank == 0, FSDP engine) of a subset: only parameters
+    # whose name contains one of these substrings train; all others are frozen.
+    # None trains every parameter.
+    trainable_params: Optional[list[str]] = None
     use_liger: bool = False
 
     use_fused_kernels: bool = False

@@ -116,6 +116,27 @@ def _tq_supports_checkpoint() -> bool:
     )
 
 
+def _select_val_sources(batch_dict: dict, sources: set) -> Optional[dict]:
+    """Rows of a collated validation batch whose ``data_source`` is in ``sources``."""
+    keep = np.array([str(source) in sources for source in batch_dict["data_source"]], dtype=bool)
+    if not keep.any():
+        return None
+    if keep.all():
+        return batch_dict
+    index = np.flatnonzero(keep)
+    selected = {}
+    for key, value in batch_dict.items():
+        if isinstance(value, torch.Tensor):
+            selected[key] = value[torch.as_tensor(index)]
+        elif isinstance(value, np.ndarray):
+            selected[key] = value[index]
+        elif isinstance(value, list):
+            selected[key] = [value[i] for i in index]
+        else:
+            selected[key] = value
+    return selected
+
+
 class PPOTrainer(ABC):
     """Base class for PPO trainer.
 
@@ -976,6 +997,21 @@ class PPOTrainer(ABC):
             trainer=self, global_step=self.global_steps, checkpoint_dir=local_global_step_folder, async_save=False
         )
 
+    def _light_val_sources(self) -> Optional[set]:
+        """Data sources to validate at this step, or None for all of them.
+
+        With ``trainer.val_light_sources`` set, validation runs only those data sources
+        except at the steps listed in ``trainer.val_full_steps`` (e.g. one expensive
+        long-form check mid-training on top of a cheap every-``test_freq`` set).
+        """
+        light = self.config.trainer.get("val_light_sources", None)
+        if not light:
+            return None
+        full_steps = self.config.trainer.get("val_full_steps", None) or []
+        if self.global_steps in set(full_steps):
+            return None
+        return set(light)
+
     def _validate(self) -> dict[str, float]:
         # Lists to collect samples for the table
         sample_uids = []
@@ -991,7 +1027,12 @@ class PPOTrainer(ABC):
         dump_all_keys: list[str] = []
         session_to_sample_idx: dict[str, int] = {}
 
+        light_sources = self._light_val_sources()
         for batch_dict in self.val_dataloader:
+            if light_sources is not None:
+                batch_dict = _select_val_sources(batch_dict, light_sources)
+                if batch_dict is None:
+                    continue
             # 1. put batch to agent loop manager
             batch_dict["uid"] = np.array(
                 [str(uuid.uuid4()) for _ in range(len(batch_dict["raw_prompt"]))], dtype=object

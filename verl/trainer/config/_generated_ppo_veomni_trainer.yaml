@@ -421,6 +421,7 @@ actor_rollout_ref:
     target_modules: all-linear
     exclude_modules: null
     lora_adapter_path: null
+    trainable_params: null
     use_liger: false
     use_fused_kernels: false
     fused_kernel_options:
@@ -648,6 +649,7 @@ critic:
     target_modules: all-linear
     exclude_modules: null
     lora_adapter_path: null
+    trainable_params: null
     use_liger: false
     use_fused_kernels: false
     fused_kernel_options:
@@ -927,6 +929,8 @@ trainer:
   val_before_train: true
   val_only: false
   test_freq: -1
+  val_light_sources: null
+  val_full_steps: null
   critic_warmup: 0
   default_hdfs_dir: null
   del_local_ckpt_after_load: false
