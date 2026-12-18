@@ -17,12 +17,13 @@ from unittest.mock import Mock
 from verl.utils import fsdp_utils
 
 
-def test_offload_fsdp2_model_to_cpu_uses_non_blocking_copy():
+def test_offload_fsdp2_model_to_cpu_uses_blocking_copy():
+    # Must be blocking: FSDP2 pads uneven shards on the host right after the copy.
     model = Mock()
 
     fsdp_utils.offload_fsdp2_model_to_cpu(model, empty_cache=False)
 
-    model.to.assert_called_once_with("cpu", non_blocking=True)
+    model.to.assert_called_once_with("cpu", non_blocking=False)
 
 
 def test_load_fsdp2_model_to_gpu_uses_non_blocking_copy(monkeypatch):
