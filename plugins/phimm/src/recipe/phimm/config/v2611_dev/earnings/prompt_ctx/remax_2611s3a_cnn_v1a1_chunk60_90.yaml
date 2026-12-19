@@ -74,9 +74,11 @@ asr:
   expected_training_steps: ${eval:${asr.expected_training_rows}//${data.train_batch_size}}
 
 trainer:
+  nnodes: 1
   experiment_name: remax_2611s3a_cnn_v1a1_chunk60_90
   total_epochs: 1
   total_training_steps: ${asr.expected_training_steps}
   save_freq: 100
   test_freq: 200
+  val_before_train: true
   resume_mode: disable

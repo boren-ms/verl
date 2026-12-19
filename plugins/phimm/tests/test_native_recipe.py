@@ -33,13 +33,14 @@ def test_cnn_v1a1_preserves_fast_training_settings(compose_recipe, monkeypatch):
     monkeypatch.setenv("CNN_V1A1_TRAIN_ROWS", "1000")
     config = compose_recipe(kind="earnings/prompt_ctx", name="remax_2611s3a_cnn_v1a1_chunk60_90")
     baseline = compose_recipe(kind="earnings/prompt_ctx", name="remax_2611s3a_org_sc23_v2d_eurs_fast")
-    assert config.trainer.nnodes == 2
+    assert config.trainer.nnodes == 1
     assert config.trainer.n_gpus_per_node == 8
     assert config.data.train_batch_size == 128
     assert config.trainer.total_epochs == 1
     assert config.trainer.total_training_steps == config.asr.expected_training_steps == 7
     assert config.asr.expected_training_rows == 1000
     assert config.trainer.test_freq == 200
+    assert config.trainer.val_before_train is True
     assert config.trainer.resume_mode == "disable"
     assert config.asr.context_aware.enable is True
     assert config.asr.context_aware.training_source == "generated"
@@ -63,7 +64,15 @@ def test_cnn_v1a1_preserves_fast_training_settings(compose_recipe, monkeypatch):
     for section, keys in {
         "data": ("train_data", "val_data", "mix"),
         "asr": ("expected_training_rows", "expected_training_steps"),
-        "trainer": ("experiment_name", "total_epochs", "total_training_steps", "test_freq", "resume_mode"),
+        "trainer": (
+            "nnodes",
+            "experiment_name",
+            "total_epochs",
+            "total_training_steps",
+            "test_freq",
+            "val_before_train",
+            "resume_mode",
+        ),
     }.items():
         for key in keys:
             actual[section].pop(key)

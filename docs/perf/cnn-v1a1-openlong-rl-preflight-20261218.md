@@ -1,10 +1,12 @@
 # CNN v1a.1 单数据源 RL：CPU 准备与启动门槛
 
-Last updated: 2026-12-18 17:22 PST
+Last updated: 2026-12-18 17:33 PST
 
 ## 当前状态
 
-仅完成 CPU 准备，没有提交训练、使用 GPU、创建或恢复 pool。正式 v1a.1 的发布通知、固定路径和 SHA256 尚未收到，不能使用旧 v1a 开训。分支为 `boren/cnn-v1a1-openlong-rl-prep`，base 为 fetch 当时最新的 `origin/boren/main_2611_dev`：`d7562143840bb6a095a4aa114326139e558b777e`，commit 时间为 2026-12-18 14:12:02 PST。
+已完成 CPU 准备并创建 Draft PR #43，目前没有提交训练、使用 GPU、创建或恢复 pool。已收到正式 v1a.1 发布通知，正在独立流式核验全量 manifest；核验成功前不启动。主人已明确批准带科学缺口的探索性训练，并授权仅将原规模改为 1 节点 × 8 GPU，其余 parent batch、n、lr 等不变。分支为 `boren/cnn-v1a1-openlong-rl-prep`，base 为 fetch 当时最新的 `origin/boren/main_2611_dev`：`d7562143840bb6a095a4aa114326139e558b777e`，commit 时间为 2026-12-18 14:12:02 PST。
+
+正式固定路径为 `az://orngwus2cresco/data/boren/data/diarization/cnn_speakerid/longform_v1a/_versions/v1a.1/chunk60_90/en.jsonl`，发布 SHA256 为 `bb4720b6307126c4e7a54927e7212ae37f13636c1d5eb0a0f383878abf741f02`，声明 105,421 parent、210,863 段、1,847.10 h，包含 gt90 附加窗口 3,675 条、31.14 h。不使用可变 canonical 路径训练，不过滤发布保留的短窗。
 
 主人最新更正优先：不做 random split，直接使用 manifest 的多元素 `audio_path` 和约 30 s 现成分段；不修改 loader、切分、scorer 或奖励分配。Researcher 已确认 `context_aware.enable=true`，保持 v2d_eurs 的 generated text history、`max_history=2`，不是先前误传的 false。`segment_reference_texts` 仅作 QA，不用于 reference-context prompt 或逐段奖励。
 
@@ -12,15 +14,17 @@ Last updated: 2026-12-18 17:22 PST
 
 新配方为 `plugins/phimm/src/recipe/phimm/config/v2611_dev/earnings/prompt_ctx/remax_2611s3a_cnn_v1a1_chunk60_90.yaml`，直接继承 `v2611_dev/opt_base.yaml`。它显式恢复 v2d_eurs 的 GSPO、seed checkpoint、reward identity normalization 和 generated context 设置，避免同时继承两条 base 链导致 Hydra 的 `model_engine` 重复声明。
 
-与当前 dev 的 v2d_eurs 完整 Hydra 解析结果相比，实质变更如下；完整逐字段机器 diff 保存在 `/tmp/cnn-v1a1-rl-prep-20261218/hydra-diff-qa-only.json`。该证据明确标为 QA：使用旧 v1a 审计行数说明预算公式，manifest 实际是三条 QA 快照，绝不是可提交的训练配置。
+与当前 dev 的 v2d_eurs 完整 Hydra 解析结果相比，实质变更如下；固定正式路径和发布行数组合出的逐字段 diff 保存在 `/tmp/cnn-v1a1-rl-prep-20261218/hydra-diff-v1a1.json`，完整配置为同目录 `v1a1-effective.yaml`。数据真实性另由独立全量 release receipt 证明，Hydra compose 本身不证明 SHA256。
 
 | 字段 | v2d_eurs | 新配方 |
 | --- | --- | --- |
 | `data.train_data` / `data.mix` | 多来源，175,056 行/遍 | 只用正式 v1a.1 chunk60_90，包括 >90 s 句的附加窗口；全量各一次 |
 | `data.val_data` | OpenLong、AISHELL、URGENT、ES_MLS | 只保留原 OpenLong 三集 |
 | `trainer.total_epochs` | 2 | 1 |
-| `trainer.total_training_steps` | 2734 | `floor(正式 manifest 行数 / 128)` |
-| `asr.expected_training_rows` / `expected_training_steps` | 175056 / 2734 | 正式发布后实数 / 同上步数 |
+| `trainer.total_training_steps` | 2734 | `floor(105421 / 128) = 823` |
+| `asr.expected_training_rows` / `expected_training_steps` | 175056 / 2734 | 105421 / 823 |
+| `trainer.nnodes` | 2 | 1，主人明确授权，其余 batch/n/lr 不变 |
+| `trainer.val_before_train` | false | true，补齐同链 seed step 0 明细与监控基线 |
 | `trainer.resume_mode` | auto | disable，从原 seed 重新训练，不捡历史 RL 状态 |
 | `actor_rollout_ref.model.lora.merge` | false | true |
 | actor 参数与 optimizer offload、ref 参数 offload | true | false |
@@ -33,9 +37,9 @@ Last updated: 2026-12-18 17:22 PST
 
 三个 env 开关是 `VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES`、`VERL_FUSE_OLD_LOG_PROB_REF`、`ASR_PREPROCESS_CACHE`。`max_num_batched_tokens` 两边均为 155648；新配方继续使用 `32 * max_model_length`，不随并发数放大。已停用的 `_eur_*`、`_split_*`、`_quartr_*` 等辅助配置组也不再组合，不是混入这些数据。
 
-其余设置经回归比较与 v2d_eurs_fast 相同：2 节点 × 8 GPU，每步 parent batch 128，rollout `n=8`，lr `2.4e-6`，LoRA r320/alpha640，模型长度4864，GSPO clip low/high `0.0003/0.0004`，seq-mean-token-mean，原 seed checkpoint、reward 配置及 generated context 均不变。`test_freq=200`、`save_freq=100` 与 v2d_eurs 对齐；不继承 fast 的 `test_freq=400`。
+除表中明确授权差异外，其余设置经回归比较与 v2d_eurs_fast 相同：每节点 8 GPU，每步 parent batch 128，rollout `n=8`，lr `2.4e-6`，LoRA r320/alpha640，模型长度4864，GSPO clip low/high `0.0003/0.0004`，seq-mean-token-mean，原 seed checkpoint、reward 配置及 generated context 均不变。`test_freq=200`、`save_freq=100` 与 v2d_eurs 对齐；不继承 fast 的 `test_freq=400`。
 
-正式路径通过 `CNN_V1A1_MANIFEST` 提供，正式行数通过 `CNN_V1A1_TRAIN_ROWS` 提供，二者无默认值，缺失时完整 Hydra 解析失败。路径、SHA256 和行数必须先在发布核验中绑定；这两个环境变量不是发布验证或启动授权的替代品。提交 wrapper 不应重新注入 `DATA_PATH`、`USER_HOME_PATH`、`USER_DATA_PATH`、`USER_OUTPUT_PATH`。
+配方支持通过 `CNN_V1A1_MANIFEST` 和 `CNN_V1A1_TRAIN_ROWS` 组合，二者无默认值，缺失时完整 Hydra 解析失败。正式提交优先显式覆盖 `data.train_data.0.jsonl_paths` 和 `asr.expected_training_rows=105421`，不依赖 wrapper 传播 CNN env。路径、SHA256 和行数必须先在发布核验中绑定；提交 wrapper 不重新注入 `DATA_PATH`、`USER_HOME_PATH`、`USER_DATA_PATH`、`USER_OUTPUT_PATH`。
 
 混合预算使用 `epoch: 1`，保留实际来源的全部行各一次，再由现有 trainer 将实际长度与 `expected_training_rows` 独立比较。不能用声明行数作为 `sample` 预算，否则错误来源会被重复或截断到声明长度，掩盖发布错配；独立 Codex 审查发现的该 P2 已修复。回归使用真实 `ASRDataset` 的三条内存来源和 `ASRTrainerMixin` 原生护栏，确认始终保留三个唯一 parent，声明两行或四行均报错，声明三行通过。
 
@@ -59,11 +63,11 @@ Last updated: 2026-12-18 17:22 PST
 
 ## 预算、节点与启动前五项检查
 
-正式 v1a.1 行数尚未知，因此正式步数、GPU 时和 ETA 均待发布后计算，不能用旧版预算请求开训。对旧 v1a 的 101,741 行仅作公式示例：原 trainer `drop_last=true`，一遍为794个满 batch，尾部109行不进入 optimizer step；沿用该行为，不擅改 batch 或 dataloader。必须在确认单中明确这不等于每行均用于梯度更新。
+正式发布 105,421 行，原 trainer `drop_last=true`，一遍为823个满 batch，尾部77行不进入 optimizer step；沿用该行为，不擅改 batch 或 dataloader。这不等于每行均用于梯度更新，epoch:1 保证的是来源混合不重采样。
 
-若临时借用历史 P3-A 的24.73 s/step，仅旧版794步的训练主体就是约5.45 h、87.27 GPU·h，尚未计入 seed/周期/最终验证、编译、数据读取、保存和终评；CNN 分段分布不同，该数值不是实测 ETA 或上限。正式发布后要重新报告预算与预计结束的绝对 PST 时间。
+历史 P3-A 2×8 为24.73 s/step，1×8 暂按墙钟翻倍估计49.46 s/step：823步训练主体约11.31 h、90.46 GPU·h，尚未计入 seed/周期/最终验证、编译、数据读取、保存和终评。CNN 分段分布不同，该代理不是实测 ETA 或上限；例如18:00 PST启动，主体约2026-12-19 05:18 PST结束，绝对 ETA 必须按真实启动时刻及前20–30步实测速度重算。投影超过300 GPU·h就停下报告；1×8显存不足先停问，不自行改 batch 或 offload。
 
-2026-12-18 PST 本次准备期间已只读运行 `bls` 并查看 pool suspend 状态。未选择或恢复任何他人 pool，也未触碰 EUR 资源；没有可据此占用的已授权 CNN 2节点 pool。拟使用独立 CNN 2节点 pool，但具体名称、空闲节点、配额和权属须在正式启动确认单中核实，不能挪用看似 suspended 的其他研究线资源。
+2026-12-18 PST 已只读运行 `bls` 并查看 pool suspend 状态。计划申请独立 `cnn-v1a1-rl-n1-critical` 1×8 pool，创建前再次核实 exact name 未占用，通过正常 scheduler 分配；实际节点和 UID 启动后记录。不挪用他人、EUR、受保护 pool，特别不动 OPD 2b 的 e3 或 remax-segcf-n0-n1-critical。
 
 | 检查 | 当前结论 |
 | --- | --- |
@@ -73,15 +77,15 @@ Last updated: 2026-12-18 17:22 PST
 | 门槛不低于可检测最小效应 | 未满足：缺效应门槛和配对 bootstrap 的 MDE 估计，待同口径 seed 明细核定 |
 | 评测链路差异小于待测效应 | 未满足：计划 seed 与候选走同一当前 dev 链路，但未取得同口径 seed 输出或完成链路桥接核验 |
 
-以上缺口必须原样回报，不能用默认百分比补齐。正式发布后通过 `ask` 提交步数/GPU时/ETA、节点与pool、正式 Hydra diff 和这五项结论，取得明确确认前不提交训练。
+四项均标为“未满足，探索性”，不能用默认百分比补齐，也不宣称五项通过。主人已明确批准本次探索性训练；正式 manifest 全量核验通过且运行时检查通过后可启动，不再等待第二次配置确认。step0 补同链 seed 明细，但不自动补齐噪声、冲突 mask、MDE、bridge。
 
-四项未满足门槛的缺口目前均无法定量：没有同链 seed 明细就无法给出噪声与收益上限差值；没有参考冲突掩码及候选输出就无法计算冲突剔除后的净收益；没有预设效应门槛及 paired bootstrap 就无法比较门槛与 MDE；没有 bridge 或同链 seed 输出就无法约束评测链差异。建议分别先取得同链 seed 明细并估计噪声与可改善错误预算、冻结冲突掩码后报告全量及剔除口径、用配对数据估计 MDE 并预注册门槛、用固定样本对齐评测链；候选尚未生成的检查只能在训练后完成，是否允许带这些缺口探索性开训须由 Researcher 明确确认，不视为自动通过。
+四项未满足门槛的缺口目前均无法定量：没有同链 seed 明细就无法给出噪声与收益上限差值；没有参考冲突掩码及候选输出就无法计算冲突剔除后的净收益；没有预设效应门槛及 paired bootstrap 就无法比较门槛与 MDE；没有 bridge 或同链 seed 输出就无法约束评测链差异。建议分别取得同链 seed 明细并估计噪声与可改善错误预算、冻结冲突掩码后报告全量及剔除口径、用配对数据估计 MDE 并预注册门槛、用固定样本对齐评测链；候选尚未生成的检查只能在训练后完成。
 
 ## 启动后监控与终评约定
 
-- 前台阻塞监控，NaN/Inf 独立硬停保持不变。2026-12-18 PST 协调者要求参照 OPD 2b 写成以下建议，待 Researcher 确认，不作为已获授权的执行规则。
-- `entropy < 0.2` 只报告，不单独停训。建议组合停训条件为三项同时成立：输出长度相对同口径 seed 缩短10%以上、重复率大于5%、OpenLong macro WER 连续两轮比 seed 差10%以上（`B/A > 1.10`）；三集及宏均值每轮仍均报告。
-- 以上将“组合条件”按 AND 理解；输出长度的聚合单位、重复率定义与分母、两项生成指标是否也须连续两轮满足仍待 Researcher 确认，不自行补阈值。正式执行以确认回复为准，不能把 entropy 低于阈值或单集 WER 恶化自动当作组合停训触发。
+- 前台阻塞监控，NaN/Inf 独立硬停。以下按协调者最新明确授权的 OPD 2b 口径执行，替代先前 AND 三项的建议。
+- `entropy < 0.2` 单独出现只报告；低熵同时满足下列任一项就停：同一验证集平均输出 token 数比 step0 seed 短10%以上；验证输出5-gram重复率大于5%；OpenLong macro WER比seed差10%以上（`B/A > 1.10`）。
+- 独立兜底：OpenLong macro WER连续两次验证比seed差10%以上，不论entropy都停。5-gram按单条输出内重复窗口数/全部窗口数累计，tokenization与验证 response_ids 同链；不把跨样本重复计入。每轮均报告三集及宏均值。
 - 每轮使用同一 seed checkpoint 的 E21、E22、CORAAL 为 A，候选为 B，格式为“WER A → B（收益 x%）”，`x=100*(1-B/A)`。v2d_eurs checkpoint 只作参考，不作收益分母。
 - E21/E22 按语料累计错误数/参考词数；CORAAL 使用八个子集 WER 的宏均值，OpenLong 为 E21/E22/CORAAL 三集等权宏均值，不能拿 pooled CORAAL 替换。
 - 终评保留同录音配对、同样本覆盖的 seed/候选明细，报告95%配对 bootstrap CI 和 D/I/S；每次重采样后按上述层级重新聚合，不平均 utterance WER，不从聚合 WER 猜 D/I/S。重采样单位和潜在节目/说话人相关性作为统计局限说明。
@@ -101,4 +105,4 @@ PYTHONPATH=plugins/phimm/src:plugins/qwen35_audio/src:. \
 
 Ruff check/format 和 `git diff --check` 通过。pre-commit 已执行，文档时间检查、license 和 test structure 三项被既有文件阻碍：旧文档缺更新时间、既有 `test_audio_ffmpeg.py` 缺 license、既有 `tests/skills` 和 `tests/recipe` 不在结构 allow-list；其余 hook 通过，不扩大修改这些无关文件。日志为 `/tmp/cnn-v1a1-rl-prep-20261218/pre-commit.log`。
 
-当前尚未提交或创建 PR，独立 Codex review 和针对行数护栏的复审已完成。复审于2026-12-18 17:18 PST 关闭唯一 P2，最窄 CPU 回归为6 passed、74 deselected、10.70 s，修复范围内未发现新增问题或代码阻塞；这不替代正式数据核验或人类签核。已检查本 fork 及上游 open PR；本 fork #38 负责 CNN 数据生产与评测配置，本变更只负责独立 RL 配方，不重复其数据生成实现。未提供关联 GitHub issue，因此不能假造 issue 编号完成 issue 检查。遵守 AGENTS 的人类责任要求：人类提交者仍须理解、逐行复核并运行相关测试；不能把纯 agent 产物冒充已满足该要求的 PR。全文和实现使用 AI assistance。
+已提交准备 commit `7c34967206cf3fa018da09abdffcb3cbae74d1e6` 并按主人授权开 Draft PR #43。仓库 Actions 被禁用，手动 dispatch 返回422，因此不能宣称远端 checks 通过；本地运行完全相同 ASR speedup CPU workflow 清单，497 passed、7 warnings、73.63 s，日志为 `/tmp/cnn-v1a1-rl-prep-20261218/workflow-local-tests.log`。独立 Codex review 于17:18 PST关闭唯一行数护栏 P2，17:29 PST复审单节点和step0两项新增设置，无阻塞，最窄6 passed、74 deselected、10.28 s；这不替代正式数据核验、运行时容量或人类签核。已检查本 fork 及上游 open PR；本 fork #38 负责数据生产与评测配置，本变更不重复该实现。没有关联 issue，不编造编号。人类提交者仍须理解、逐行复核并亲自测试，主人安排；未经人类签核不合并。全文和实现使用 AI assistance。
