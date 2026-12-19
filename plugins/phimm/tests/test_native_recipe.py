@@ -7,6 +7,7 @@ import pytest
 from hydra import compose, initialize_config_dir
 from hydra.errors import ConfigCompositionException
 from omegaconf import OmegaConf, open_dict
+from omegaconf.errors import InterpolationResolutionError
 
 
 @pytest.fixture
@@ -25,6 +26,94 @@ def compose_recipe():
 
 
 P3A_ENV = ("VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES", "VERL_FUSE_OLD_LOG_PROB_REF", "ASR_PREPROCESS_CACHE")
+
+
+def test_cnn_v1a1_preserves_fast_training_settings(compose_recipe, monkeypatch):
+    monkeypatch.setenv("CNN_V1A1_MANIFEST", "/qa-only/published-v1a1.jsonl")
+    monkeypatch.setenv("CNN_V1A1_TRAIN_ROWS", "1000")
+    config = compose_recipe(kind="earnings/prompt_ctx", name="remax_2611s3a_cnn_v1a1_chunk60_90")
+    baseline = compose_recipe(kind="earnings/prompt_ctx", name="remax_2611s3a_org_sc23_v2d_eurs_fast")
+    assert config.trainer.nnodes == 2
+    assert config.trainer.n_gpus_per_node == 8
+    assert config.data.train_batch_size == 128
+    assert config.trainer.total_epochs == 1
+    assert config.trainer.total_training_steps == config.asr.expected_training_steps == 7
+    assert config.asr.expected_training_rows == 1000
+    assert config.trainer.test_freq == 200
+    assert config.trainer.resume_mode == "disable"
+    assert config.asr.context_aware.enable is True
+    assert config.asr.context_aware.training_source == "generated"
+    assert config.asr.context_aware.validation_source == "generated"
+    assert config.asr.context_aware.max_history == 2
+    assert config.data.train_data[0].jsonl_paths == "/qa-only/published-v1a1.jsonl"
+    assert config.data.mix[0].datasource[0].epoch == 1
+    assert "sample" not in config.data.mix[0].datasource[0]
+    assert "random_split" not in OmegaConf.to_yaml(config.data.train_data)
+    sources = {item.post_process.add_field.fields.data_source for item in config.data.val_data[0]}
+    assert sources == {"earnings21", "earnings22", "coraal"}
+    assert config.reward_map.cnn_chunk60_90_v1a1 == "train_librispeech"
+    assert "segment_reference_texts" in config.data.train_data[0].post_process.verl_format.extra_keys
+    actual = OmegaConf.to_container(config, resolve=False)
+    expected = OmegaConf.to_container(baseline, resolve=False)
+    for settings in (actual, expected):
+        for key in list(settings):
+            if key.startswith("_"):
+                settings.pop(key)
+        settings.pop("reward_map")
+    for section, keys in {
+        "data": ("train_data", "val_data", "mix"),
+        "asr": ("expected_training_rows", "expected_training_steps"),
+        "trainer": ("experiment_name", "total_epochs", "total_training_steps", "test_freq", "resume_mode"),
+    }.items():
+        for key in keys:
+            actual[section].pop(key)
+            expected[section].pop(key)
+    assert actual == expected
+
+
+@pytest.mark.parametrize("missing", ["CNN_V1A1_MANIFEST", "CNN_V1A1_TRAIN_ROWS"])
+def test_cnn_v1a1_requires_published_manifest_and_row_count(compose_recipe, monkeypatch, missing):
+    monkeypatch.setenv("CNN_V1A1_MANIFEST", "/qa-only/published-v1a1.jsonl")
+    monkeypatch.setenv("CNN_V1A1_TRAIN_ROWS", "1000")
+    monkeypatch.delenv(missing)
+    config = compose_recipe(kind="earnings/prompt_ctx", name="remax_2611s3a_cnn_v1a1_chunk60_90")
+    with pytest.raises(InterpolationResolutionError):
+        OmegaConf.to_container(config, resolve=True)
+
+
+@pytest.mark.parametrize("expected_rows", [2, 3, 4])
+def test_cnn_v1a1_rejects_source_row_count_mismatch(compose_recipe, monkeypatch, expected_rows):
+    import datasets
+
+    from recipe.phimm.agentic import dataset
+    from recipe.phimm.agentic.trainer import ASRTrainerMixin
+
+    monkeypatch.setenv("CNN_V1A1_MANIFEST", "/qa-only/published-v1a1.jsonl")
+    monkeypatch.setenv("CNN_V1A1_TRAIN_ROWS", str(expected_rows))
+    config = compose_recipe(kind="earnings/prompt_ctx", name="remax_2611s3a_cnn_v1a1_chunk60_90")
+    source = datasets.Dataset.from_list(
+        [{"id": f"parent-{index}", "data_source": "cnn_chunk60_90_v1a1"} for index in range(3)]
+    )
+    monkeypatch.setattr(dataset, "create_audio_dataset", lambda **kwargs: source)
+    training = dataset.ASRDataset(config.data.train_files, tokenizer=object(), config=config.data)
+    assert len(training) == 3
+    assert set(training.ds["id"]) == {"parent-0", "parent-1", "parent-2"}
+
+    class DataloaderStub:
+        def _init_dataloader(self):
+            self.train_dataset = training
+            self.total_training_steps = config.trainer.total_training_steps
+
+    class GuardedTrainer(ASRTrainerMixin, DataloaderStub):
+        pass
+
+    trainer = GuardedTrainer()
+    trainer.config = config
+    if expected_rows == 3:
+        trainer._init_dataloader()
+    else:
+        with pytest.raises(ValueError, match="ASR training row count changed: 3"):
+            trainer._init_dataloader()
 
 
 def assert_p3a_speed_defaults(config):
