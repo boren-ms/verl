@@ -1,6 +1,6 @@
 # CNN v1a.1 单数据源 RL：CPU 准备与启动门槛
 
-Last updated: 2026-12-18 18:35 PST
+Last updated: 2026-12-18 18:58 PST
 
 ## 当前状态
 
@@ -74,6 +74,8 @@ Last updated: 2026-12-18 18:35 PST
 配置与实际imageID均为 `iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830`。bpush snapshot与remote HEAD匹配启动commit；editable注册三个当前包，无runtime依赖重装。torch 2.11.0+cu130、CUDA13、Ray 1节点8GPU均核实；W&B只用现有namespace Secret的secretKeyRef，未读出key。独立Ray smoke `cnn-v1a1-readiness-20261218-1800` 为SUCCEEDED，验证Hydra、多语奖励、HF/vLLM注册和8个不同GPU各自backward，不能把它当作完整ASR模型容量或质量证明。实际提交显式固定manifest和105421行，没有重新注入四个保留路径env。
 
 按18:01:44 PST提交，49.46 s/step代理得到训练主体ETA为2026-12-19 05:20 PST，未含其他开销；真正总ETA须前20–30步后重算。输出root为 `az://orngwus2cresco/data/boren/outputs/v2611/cnn-v1a1-openlong-p3a-n1-20261218-1802`。前台阻塞外部watchdog已运行，六项CPU边界测试通过；原始训练/奖励代码未作监控改动。
+
+18:58 PST 首次实测重算取代上述代理：已完成22步，22个训练step中位82.97355 s/step，预算使用保守上中位82.97841 s/step，范围77.51–211.40 s/step。累计8.24 GPU·h，剩余801步加5轮验证，每轮验证allowance1753.81 s（初始化/seed验证开销与已观测testing的较大者）；投影总175.43 GPU·h，距300上限余量124.57 GPU·h，ETA为2026-12-19 15:52 PST。该投影包含现有开销但不是完工承诺；检查点、后续真实验证耗时和数据分布会使它变化，watchdog持续滚动重算，超过300即停报。实测receipt为 `/tmp/cnn-v1a1-rl-prep-20261218/step20-throughput.json`。step12起观测低熵，按已定规则单独不停止，下一轮候选完整验证在step200。
 
 | 检查 | 当前结论 |
 | --- | --- |
