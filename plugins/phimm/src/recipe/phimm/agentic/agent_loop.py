@@ -18,6 +18,7 @@ from recipe.phimm.agentic.context_prompt import (
     context_source,
 )
 from recipe.phimm.agentic.details import expand_segments, validation_detail
+from recipe.phimm.agentic.distill import format_header_split, mask_format_tokens, native_teacher_response
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
 from recipe.phimm.agentic.segment_cf import cf_alpha, cf_beta, counterfactual_scores
@@ -25,6 +26,7 @@ from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
 from verl.audio_source import AUDIO_AUGMENT_FIELDS, audio_spec_source, parse_audio_spec
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutput, DictConfigWrap, register
+from verl.trainer.distillation import is_distillation_enabled
 from verl.trainer.ppo.v1.agent_loop_tq import AgentLoopManagerTQ, AgentLoopWorkerTQBase
 from verl.utils.profiler import simple_timer
 
@@ -146,15 +148,24 @@ class ASRAgentLoop(AgentLoopBase):
             output.log_probs is None or len(output.log_probs) != len(output.token_ids)
         ):
             raise ValueError("ASR generation must return one rollout logprob per sampled token")
+        response_mask = [1] * len(output.token_ids)
+        extra_fields = {"asr_previous_context": previous_context}
+        if not validate and mask_format_tokens(self.config):
+            # Train (OPD or RL) on body tokens only; the header is the student's own format.
+            format_len, leftover = format_header_split(self.tokenizer, output.token_ids)
+            response_mask[:format_len] = [0] * format_len
+            extra_fields["asr_format_len"] = format_len
+            # Body text inside the last header token (e.g. "In" of '>In'); the teacher sees it re-encoded.
+            extra_fields["asr_format_leftover"] = leftover
         return AgentLoopOutput(
             prompt_ids=prompt_ids,
             response_ids=output.token_ids,
-            response_mask=[1] * len(output.token_ids),
+            response_mask=response_mask,
             response_logprobs=output.log_probs,
             multi_modal_data={"multi_modal_inputs": dict(inputs)},
             metrics=metrics,
             num_turns=2,
-            extra_fields={**output.extra_fields, "asr_previous_context": previous_context},
+            extra_fields={**output.extra_fields, **extra_fields},
         )
 
     async def generate_segments(self, rows, sampling_params, *, validate, training_context=None, global_steps=None):
@@ -276,6 +287,8 @@ class ASRAgentLoop(AgentLoopBase):
             # Concurrent ReMax: the greedy baseline decoded alongside these samples;
             # wait for it only now, before scoring reads its extra_info.
             kwargs.update(await resolve_greedy())
+        if not validate and len(outputs) != 1 and is_distillation_enabled(getattr(self.config, "distillation", None)):
+            raise ValueError("ASR distillation scores one teacher sequence per row; use single-segment rows")
         output = outputs[0]
         if validate:
             info = copy.deepcopy(rows[0].get("extra_info") or {})
@@ -300,6 +313,9 @@ class ASRAgentLoop(AgentLoopBase):
                 ensure_ascii=False,
             ),
         }
+        if not validate and "asr_format_len" in output.extra_fields:
+            # Logged per sample: 0 means the response started without a format header.
+            reward_info["asr_format_len"] = output.extra_fields["asr_format_len"]
         if validate:
             # Aggregate text is only for validation display, after raw scoring.
             response = get_hyp_text(texts, version=self.config.data.version)
@@ -372,6 +388,24 @@ class ASRAgentLoop(AgentLoopBase):
 class ASRWorker(AgentLoopWorkerTQBase):
     def _compute_multi_modal_inputs(self, output, input_ids):
         return (output.multi_modal_data or {}).get("multi_modal_inputs")
+
+    async def _compute_teacher_logprobs(self, output, prompt_ids, response_ids, validate, sample_kwargs=None):
+        """Record the response the colocated teacher scores (option d with format masking).
+
+        The teacher sees the HF-expanded prompt (same IDs and audio features as the student), its
+        native format header, the re-encoded body text of the last header token and then the
+        student's remaining body tokens; only the latter get teacher rows.
+        """
+        if not self.distillation_enabled or validate:
+            return
+        if not self.colocated_teacher:
+            raise NotImplementedError("ASR distillation requires distillation.teacher_placement=colocated")
+        if mask_format_tokens(self.config):
+            teacher_response, skip = native_teacher_response(self.tokenizer, output.extra_fields, response_ids)
+        else:
+            teacher_response, skip = list(response_ids), 0
+        output.extra_fields["teacher_responses"] = teacher_response
+        output.extra_fields["teacher_response_skip"] = skip
 
     def make_agent(self):
         return ASRAgentLoop(

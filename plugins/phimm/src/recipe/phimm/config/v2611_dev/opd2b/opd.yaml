@@ -1,0 +1,39 @@
+# @package _global_
+# OPD group: the student samples; teacher mixed@1200 (frozen) scores its native header + the
+# student's body tokens. Per-token advantage -(log p_s - log p_t) on body tokens only (k1),
+# optimized by the same actor policy loss as the RL group; no task reward.
+# The teacher is a forward-only FSDP engine sharded over the student's 8 GPUs (like a non-LoRA
+# reference model); it scores the whole batch after the old_log_prob/ref stage while vLLM sleeps.
+defaults:
+  - common@_global_
+  - _self_
+
+algorithm:
+  # No ReMax greedy baseline: the advantage comes from the teacher.
+  adv_estimator: grpo
+
+actor_rollout_ref:
+  rollout:
+    # At 0.9 one GPU reached 80.4 GB during vLLM start-up; 0.8 keeps every GPU at or below 75 GB.
+    gpu_memory_utilization: 0.8
+
+distillation:
+  enabled: true
+  teacher_placement: colocated
+  n_gpus_per_node: 0
+  nnodes: 0
+  teacher_models:
+    teacher_model:
+      model_path: az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur_fisher_mixed/global_step_1200/qwen_hf/
+  distillation_loss:
+    loss_mode: k1
+    topk: null
+    use_task_rewards: false
+    use_policy_gradient: true
+    # The k1 advantage goes through the actor's own policy loss (GSPO, the common clip
+    # ratios, token IS, KL-to-ref 0.001), so OPD and RL differ only in the advantage.
+    policy_loss_from_actor: true
+    loss_max_clamp: 10.0
+
+trainer:
+  experiment_name: opd2b_opd_coloc_v1
