@@ -76,13 +76,16 @@ def aggregate(out):
         assert len(windows) == 50
         for temperature in (1.0, 1.2):
             pairs = defaultdict(list)
-            stds, sampled, greedy = [], [], []
+            stds, valid_stds, sampled, greedy = [], [], [], []
             oracle_pairs = []
             for window in windows:
                 g = next(r for r in window if r["temperature"] == 0)
                 samples = [r for r in window if r["temperature"] == temperature]
                 assert len(samples) == 16
                 stds.append(float(np.std([r["score"] for r in samples], ddof=0)))
+                valid_scores = [r["score"] for r in samples if r["valid"]]
+                if len(valid_scores) >= 2:
+                    valid_stds.append(float(np.std(valid_scores, ddof=0)))
                 sampled.extend(samples)
                 greedy.append(g)
                 if g["empty_reference"]:
@@ -103,6 +106,8 @@ def aggregate(out):
                     "p50": float(np.median(stds)),
                     "p90": float(np.quantile(stds, 0.9)),
                     "zero_fraction": float(np.mean(np.array(stds) == 0)),
+                    "valid_only_mean": float(np.mean(valid_stds)) if valid_stds else None,
+                    "valid_only_groups": len(valid_stds),
                 },
                 "sample_parse_failure_rate": sum(r["invalid_reason"] in ("unparsed", "bad_time") for r in sampled)
                 / len(sampled),
