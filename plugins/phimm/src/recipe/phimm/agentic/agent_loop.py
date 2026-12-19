@@ -18,7 +18,12 @@ from recipe.phimm.agentic.context_prompt import (
     context_source,
 )
 from recipe.phimm.agentic.details import expand_segments, validation_detail
-from recipe.phimm.agentic.distill import format_header_split, mask_format_tokens, native_teacher_response
+from recipe.phimm.agentic.distill import (
+    distillation_enabled,
+    format_header_split,
+    mask_format_tokens,
+    native_teacher_response,
+)
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
 from recipe.phimm.agentic.segment_cf import cf_alpha, cf_beta, counterfactual_scores
@@ -26,7 +31,6 @@ from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
 from verl.audio_source import AUDIO_AUGMENT_FIELDS, audio_spec_source, parse_audio_spec
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutput, DictConfigWrap, register
-from verl.trainer.distillation import is_distillation_enabled
 from verl.trainer.ppo.v1.agent_loop_tq import AgentLoopManagerTQ, AgentLoopWorkerTQBase
 from verl.utils.profiler import simple_timer
 
@@ -287,7 +291,7 @@ class ASRAgentLoop(AgentLoopBase):
             # Concurrent ReMax: the greedy baseline decoded alongside these samples;
             # wait for it only now, before scoring reads its extra_info.
             kwargs.update(await resolve_greedy())
-        if not validate and len(outputs) != 1 and is_distillation_enabled(getattr(self.config, "distillation", None)):
+        if not validate and len(outputs) != 1 and distillation_enabled(self.config):
             raise ValueError("ASR distillation scores one teacher sequence per row; use single-segment rows")
         output = outputs[0]
         if validate:
