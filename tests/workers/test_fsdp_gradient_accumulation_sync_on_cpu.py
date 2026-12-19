@@ -23,6 +23,7 @@ from torch.distributed.device_mesh import init_device_mesh
 from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
 from torch.distributed.fsdp import ShardingStrategy, fully_shard
 
+from verl.workers.config import FSDPEngineConfig
 from verl.workers.engine.fsdp import transformer_impl
 from verl.workers.engine.fsdp.transformer_impl import FSDPEngine
 
@@ -48,16 +49,50 @@ class _FSDP2Module:
         self.events.append(enabled)
 
 
-def _make_engine(module):
+def _make_engine(module, engine_config=None):
     engine = object.__new__(FSDPEngine)
     engine.module = module
+    if engine_config is not None:
+        engine.engine_config = engine_config
     return engine
+
+
+def test_defer_grad_sync_defaults_to_true():
+    assert FSDPEngineConfig().defer_grad_sync is True
+    assert FSDPEngineConfig(defer_grad_sync=False).defer_grad_sync is False
 
 
 @pytest.mark.parametrize("version,module_cls", [(1, _FSDP1Module), (2, _FSDP2Module)])
 def test_gradient_sync_context_skips_non_final_micro_batch(monkeypatch, version, module_cls):
     module = module_cls()
     engine = _make_engine(module)
+    monkeypatch.setattr(transformer_impl, "fsdp_version", lambda _: version)
+
+    with engine._gradient_sync_context(is_last_micro_batch=False):
+        module.events.append("backward")
+
+    expected = ["enter", "backward", "exit"] if version == 1 else [False, "backward", True]
+    assert module.events == expected
+
+
+@pytest.mark.parametrize("version,module_cls", [(1, _FSDP1Module), (2, _FSDP2Module)])
+def test_gradient_sync_context_syncs_every_micro_batch_when_defer_disabled(monkeypatch, version, module_cls):
+    module = module_cls()
+    engine = _make_engine(module, FSDPEngineConfig(defer_grad_sync=False))
+    monkeypatch.setattr(transformer_impl, "fsdp_version", lambda _: version)
+
+    for is_last_micro_batch in (False, False, True):
+        with engine._gradient_sync_context(is_last_micro_batch=is_last_micro_batch):
+            module.events.append("backward")
+
+    # No no_sync()/set_requires_gradient_sync(False): every backward reduce-scatters.
+    assert module.events == ["backward"] * 3
+
+
+@pytest.mark.parametrize("version,module_cls", [(1, _FSDP1Module), (2, _FSDP2Module)])
+def test_gradient_sync_context_defers_with_explicit_default_config(monkeypatch, version, module_cls):
+    module = module_cls()
+    engine = _make_engine(module, FSDPEngineConfig())
     monkeypatch.setattr(transformer_impl, "fsdp_version", lambda _: version)
 
     with engine._gradient_sync_context(is_last_micro_batch=False):
@@ -150,10 +185,10 @@ def _build_distributed_model(strategy, mesh):
     return model
 
 
-def _run_distributed_step(model, inputs, targets, strategy, defer_sync):
+def _run_distributed_step(model, inputs, targets, strategy, defer_sync, engine_config=None):
     optimizer = torch.optim.SGD(model.parameters(), lr=0.05)
     optimizer.zero_grad(set_to_none=True)
-    engine = _make_engine(model)
+    engine = _make_engine(model, engine_config)
     for micro_batch_idx, (inputs_micro_batch, targets_micro_batch) in enumerate(zip(inputs, targets, strict=True)):
         if defer_sync:
             is_last_micro_batch = micro_batch_idx == len(inputs) - 1
@@ -204,8 +239,22 @@ def _distributed_equivalence_worker(rank, world_size, rendezvous_file):
                 defer_sync=True,
             )
 
-            for baseline_parameter, optimized_parameter in zip(baseline_parameters, optimized_parameters, strict=True):
+            # defer_grad_sync=False routes every micro-batch through the engine context without deferral.
+            per_micro_batch = _build_distributed_model(strategy, mesh)
+            per_micro_batch_parameters = _run_distributed_step(
+                per_micro_batch,
+                input_micro_batches,
+                target_micro_batches,
+                strategy,
+                defer_sync=True,
+                engine_config=FSDPEngineConfig(defer_grad_sync=False),
+            )
+
+            for baseline_parameter, optimized_parameter, per_micro_batch_parameter in zip(
+                baseline_parameters, optimized_parameters, per_micro_batch_parameters, strict=True
+            ):
                 torch.testing.assert_close(baseline_parameter, optimized_parameter, rtol=1e-6, atol=1e-6)
+                torch.testing.assert_close(baseline_parameter, per_micro_batch_parameter, rtol=1e-6, atol=1e-6)
     finally:
         dist.destroy_process_group()
 
