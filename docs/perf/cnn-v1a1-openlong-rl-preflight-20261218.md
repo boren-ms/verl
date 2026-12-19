@@ -122,6 +122,19 @@ seed 平均输出8189.17955 tokens，条内5-gram重复率3.67577%。这些是�
 
 另一项独立审查发现补全工具的 input/output/partial/receipt 路径别名可能覆盖原始输入；已在任何写入前对四路径全部六对执行 `resolve/samefile` 校验，含软链接和硬链接。两项 P1 均于19:31 PST 独立 Codex 复审关闭，21项 CPU 回归全部通过，额外离线桩覆盖 RUNNING/PENDING 各三类停止原因及12个路径别名场景；未连接真实 Ray、未运行真实停止，也不宣称具备并发路径替换防护。相关临时工具不进入训练代码，不把统计链 QA 当作模型收益。
 
+### 19:53 PST 同链 seed D/I/S 全量校验完成
+
+CPU补全已完成440行，全部 parent 参考及 `n_ref/n_err` 与原生保存值逐行精确一致。原始 artifact SHA256 为 `8543ff303cf24cc07b9cc835a1fc70af075018d901687e5ea2d96153e89d2460`，独立补全文件 SHA256 为 `422c4d922ed3d35ed572a65dd86fc0e438ca6803e2986506f28d38a577fdab53`。同 seed 自配对10,000次统计链 QA 中，四聚合 WER 与原生 `0.metrics.json` 的差均小于1e-12，D/I/S分项和等于WER，配对绝对差及其CI均为0；这只是统计链 QA，不能当候选收益、跨seed方差或 bridge 门槛已满足的证据。
+
+| seed口径 | 替换率 S | 删除率 D | 插入率 I | WER |
+| --- | --- | --- | --- | --- |
+| E21 | 3.29467% | 4.15582% | 1.39436% | 8.84485% |
+| E22 | 4.42349% | 2.48060% | 2.78946% | 9.69355% |
+| CORAAL 八子集宏 | 4.62071% | 7.27746% | 1.38007% | 13.27824% |
+| OpenLong 三集宏 | 4.11296% | 4.63796% | 1.85463% | 10.60555% |
+
+本地证据为 `/tmp/cnn-v1a1-rl-prep-20261218/seed-step0-dis-receipt.json`、`seed-self-pair-qa.json` 和 `seed-dis-qa-summary.json`；原始输出保持不变，终评实际候选须以相同步骤逐条核验再配对，不能用seed自配对替代候选CI。
+
 ## 测试与评审状态
 
 行数护栏修复后361项 CPU 测试通过，最终复测耗时70.93 s，日志为 `/tmp/cnn-v1a1-rl-prep-20261218/cpu-tests-row-guard-final.log`；新增测试已整理入现有 `test_native_recipe.py`，该文件本来就在 ASR speedup CPU workflow 内，不另改 CI。新增配方测试还覆盖 env 必填、单数据源、OpenLong 集合、预算公式、实际来源行数错配拒绝，以及除授权的数据/预算/实验元数据差异外与 fast 配方完全相同的配置。
