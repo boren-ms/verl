@@ -128,7 +128,10 @@ def silence_cuts(words, duration, *, window_s=600.0, search_s=30.0, min_tail_s=3
     noise in the annotation times never leaves a sliver of a segment on the far side). Within
     ``search_s`` of each target the nearest silent frame wins (earlier on ties); without one, the
     frame with the fewest active speakers, then the nearest. A target leaving less than
-    ``min_tail_s`` to the end is dropped, so that remainder joins the previous window. Returns
+    ``min_tail_s`` to the end is dropped, so that remainder joins the previous window. The tail
+    rule looks at the nominal target, not the chosen cut, so an actual last window can be up to
+    ``search_s`` shorter than ``min_tail_s`` and a merged one up to ``window_s + min_tail_s +
+    search_s`` long (930 s by default; the exported data spans 300.66-905.13 s). Returns
     ``(cuts, fallbacks)``, cuts from 0 to ``duration``.
     Uses the reference, so it is for training data only (evaluation cuts at fixed multiples).
     """

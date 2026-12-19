@@ -211,6 +211,9 @@ def test_silence_cuts_nearest_silence_fallback_and_tail():
     assert silence_cuts([(590.0, 599.999999999, "A")], 1300.0)[0][1] == 600.01
     assert silence_cuts([], 1450.0)[0] == [0.0, 600.0, 1450.0]  # 250 s tail joins the previous window
     assert silence_cuts([], 250.0)[0] == [0.0, 250.0]
+    # The tail rule looks at the nominal target: the actual cut may still move by up to search_s.
+    assert silence_cuts([(570.0, 620.0, "A", "x")], 905.0)[0] == [0.0, 620.01, 905.0]  # 284.99 s tail
+    assert silence_cuts([(570.01, 631.0, "A", "x")], 1499.0)[0] == [0.0, 570.0, 1499.0]  # 929 s window
 
 
 def test_session_rows_inside_sorted_and_cut_items():
@@ -369,3 +372,58 @@ def test_agent_scores_single_window_against_greedy():
     )
     assert metrics["moss_vote/ami_train/d_miss/nonzero_frac"] == 1.0
     assert metrics["moss_vote/all/acc_fmt/mean"] == 0.5
+
+
+def test_agent_run_waits_for_greedy_before_scoring():
+    """run(): sample rollout first, then await the concurrent greedy, then score against its accuracies."""
+    import asyncio
+    from types import SimpleNamespace
+
+    rl_agent = pytest.importorskip("vibevoice_asr.moss.rl_agent")
+    from omegaconf import OmegaConf
+    from vibevoice_asr.moss.rl_score import WindowOutput
+
+    events, released = [], asyncio.Event()
+    agent = rl_agent.MossTrajectoryAgentLoop.__new__(rl_agent.MossTrajectoryAgentLoop)
+    agent.config = OmegaConf.create({"asr": {"moss": {"reward_mode": "vote", "sample_dump_dir": None}}})
+    window = WindowOutput(0, 0.0, 600.0, [Segment(1.0, 500.0, "S01", "hi")])
+    record = {"raw": "", "n_exemplars": 0, "prefix_len": 0, "tokens": 10, "gen_s": 1.0, "invalid": None}
+
+    async def rollout(traj, sampling_params, *, greedy, segments):
+        events.append("rollout")
+        return [SimpleNamespace(reward_score=None, extra_fields={})], [window], [record], None
+
+    def score(traj, windows, wav, baseline=None):
+        events.append(("score", baseline))
+        return {"score": 0.1, "acc_word": 0.6}
+
+    async def resolve():
+        events.append("resolve")
+        await released.wait()
+        return {"extra_info": {"greedy_reward": {"score": 0.0, "acc_word": 0.5, "acc_fmt": 1.0}}}
+
+    agent.rollout, agent.score = rollout, score
+    kwargs = {
+        "asr_validate": False,
+        "moss_traj_json": '{"id": "x"}',
+        "asr_segments": None,
+        "data_source": "ami_train",
+        "uid": "u",
+        "extra_info": {"greedy_reward": {"score": 9.0, "acc_word": 0.0}},  # stale, must not be used
+    }
+
+    async def main():
+        task = asyncio.create_task(agent.run({}, asr_resolve_greedy=resolve, **kwargs))
+        for _ in range(20):
+            await asyncio.sleep(0)
+        assert events == ["rollout", "resolve"]  # waiting on greedy, not scoring yet
+        released.set()
+        return await task
+
+    outputs = asyncio.run(main())
+    assert events[2] == ("score", {"word": 0.5, "fmt": 1.0})
+    info = outputs[0].extra_fields["reward_extra_info"]
+    assert outputs[0].reward_score == 0.1 and info["greedy_score"] == 0.0 and info["adv_raw"] == 0.1
+    events.clear()
+    with pytest.raises(ValueError, match="greedy baseline"):
+        asyncio.run(agent.run({}, **{**kwargs, "extra_info": {}}))

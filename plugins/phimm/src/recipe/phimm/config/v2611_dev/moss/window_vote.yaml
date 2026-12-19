@@ -1,11 +1,11 @@
 # @package _global_
 # diar-grpo single-window RL: MOSS-Transcribe-Diarize 0.9B, one ~600 s window per row (cut at reference
-# silences near multiples of 600 s, 300-900 s; no exemplar prefix, local labels only), one input; ReMax with 8 samples + concurrent greedy. Reward: per-field
+# silences near multiples of 600 s; at most 930 s by the rule, 300.66-905.13 s in the data; no exemplar prefix, local labels only), one input; ReMax with 8 samples + concurrent greedy. Reward: per-field
 # accuracies (word/char = 1 - cpWER/cpCER, miss/fa/conf = 1 - DER component, fmt = parseable)
 # voted against the greedy window as in recipe/phimm/reward/asr_vote.py (vote: delta, clip [-2, 2],
 # reduce: average); see vibevoice_asr.moss.rl_vote. DER fields use collar 0 with overlap scored.
 # Same LoRA/optimizer/KL as linked_rl_win; only data, prefix, reward and the lengths a 600-900 s input
-# needs change. Lengths: prompt of 900 s audio = 11,856 tokens; response = 1.3 x p99 (15,611) of the
+# needs change. Lengths: prompt of 900 s audio = 11,856 tokens (930 s ~ 12,250 < 12,288); response = 1.3 x p99 (15,611) of the
 # training references written as MOSS output (AMI words merged into turns), rounded up.
 # Inputs: MOSS_RL_MODEL (HF dir), MOSS_RL_DATA (600 s window v2 jsonl, string audio_path).
 defaults:
