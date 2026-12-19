@@ -143,3 +143,23 @@ def test_guard_stops_at_min_seconds():
         config=GuardConfig(min_seconds=60.0),
     )
     assert out[0]["loop_reasons"] and record["replaced"] == []
+
+
+def test_fill_gaps_merges_same_speaker_only():
+    from vibevoice_asr.moss.format import Segment, fill_gaps
+
+    segs = [
+        Segment(0.0, 1.0, "A", "a"),
+        Segment(1.4, 2.0, "A", "b"),
+        Segment(1.5, 1.8, "B", "x"),
+        Segment(3.0, 4.0, "A", "c"),
+        Segment(4.2, 5.0, "B", "y"),
+    ]
+    assert fill_gaps(segs, 0.0) == segs
+    assert fill_gaps(segs, 0.5) == [
+        Segment(0.0, 2.0, "A", "a b"),
+        Segment(1.5, 1.8, "B", "x"),
+        Segment(3.0, 4.0, "A", "c"),
+        Segment(4.2, 5.0, "B", "y"),
+    ]
+    assert fill_gaps(segs, 1.01)[0] == Segment(0.0, 4.0, "A", "a b c")

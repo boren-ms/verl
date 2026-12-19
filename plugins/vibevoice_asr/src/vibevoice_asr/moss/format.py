@@ -126,6 +126,26 @@ def window_plan_overlap(
     return plan, keep
 
 
+def fill_gaps(segments: list[Segment], max_gap_s: float) -> list[Segment]:
+    """Merge consecutive segments of the same speaker separated by less than ``max_gap_s`` seconds.
+
+    Segments of one speaker are taken in start order; a segment starting less than ``max_gap_s``
+    after the current one ends (or overlapping it) is merged into it (text joined with a space).
+    ``max_gap_s <= 0`` returns the segments unchanged. Output is in start order.
+    """
+    if max_gap_s <= 0:
+        return segments
+    by_speaker: dict[str, list[Segment]] = {}
+    for seg in sorted(segments, key=lambda s: (s.start, s.end)):
+        run = by_speaker.setdefault(seg.speaker, [])
+        if run and seg.start - run[-1].end < max_gap_s:
+            last = run[-1]
+            run[-1] = Segment(last.start, max(last.end, seg.end), last.speaker, f"{last.text} {seg.text}")
+        else:
+            run.append(seg)
+    return sorted((s for run in by_speaker.values() for s in run), key=lambda s: (s.start, s.end))
+
+
 def has_loop(text: str) -> bool:
     """True if the upstream VibeVoice repetition detector fires anywhere in ``text``.
 

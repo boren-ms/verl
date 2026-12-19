@@ -26,13 +26,13 @@ import glob
 import json
 from pathlib import Path
 
-from .format import Segment, has_loop, merge_windows, parse_moss, to_vibevoice_json, window_prefix
+from .format import Segment, fill_gaps, has_loop, merge_windows, parse_moss, to_vibevoice_json, window_prefix
 from .format_fallback import local_windows
 from .memory import replay
 from .prefix_control import CONTROL_MODES
 
 
-def convert_row(raw_row: dict, speaker_map: dict[str, str] | None = None) -> dict:
+def convert_row(raw_row: dict, speaker_map: dict[str, str] | None = None, fill_gap_s: float = 0.0) -> dict:
     windows = raw_row["windows"]
     has_fallback = any("format_fallback" in window for window in windows)
     if has_fallback and (speaker_map is None or any(not key.startswith("w") for key in speaker_map)):
@@ -54,6 +54,7 @@ def convert_row(raw_row: dict, speaker_map: dict[str, str] | None = None) -> dic
         segments = parse_moss(windows[0]["raw"])
     else:
         segments = merge_windows(windows, speaker_map)
+    segments = fill_gaps(segments, fill_gap_s)
     return {
         "id": raw_row["id"],
         "raw_response": to_vibevoice_json(segments),
@@ -91,9 +92,18 @@ def main(argv=None):
     p.add_argument("raw_glob")
     p.add_argument("out", type=Path)
     p.add_argument("--speaker-map", type=Path, help="JSON {session: {w000_S01: global_label}} (M2)")
+    p.add_argument(
+        "--fill-gap-seconds",
+        type=float,
+        default=0.0,
+        help="merge consecutive same-speaker segments closer than this (0 = off)",
+    )
     args = p.parse_args(argv)
     maps = json.loads(args.speaker_map.read_text()) if args.speaker_map else {}
-    rows = [convert_row(r, maps[r["id"]] if args.speaker_map else None) for r in read_raw(args.raw_glob)]
+    rows = [
+        convert_row(r, maps[r["id"]] if args.speaker_map else None, args.fill_gap_seconds)
+        for r in read_raw(args.raw_glob)
+    ]
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
     print(f"{len(rows)} sessions -> {args.out}")
