@@ -403,8 +403,9 @@ class MossTrainerSync(ASRTrainerSync):
         """``asr.moss.advantage.mode=valid_group``: replace the ReMax advantage (``rl_adv``).
 
         Before the base step, invalid samples and skipped groups get an all-zero ``response_mask``
-        and ``loss_mask``, so rollout correction, PG, KL and the token-mean denominator see only
-        kept tokens. After it, advantages become the per-sample valid-group value on kept tokens.
+        and ``loss_mask``, so rollout-correction weights, PG, KL and the token-mean denominator see
+        only kept tokens. After it, advantages become the per-sample valid-group value on kept tokens.
+        When no token is kept, the base step is not run and the actor update is skipped.
         The ReMax greedy decode still runs (adv_estimator stays remax); its score is unused here.
         """
         config = advantage_config(self.config)
@@ -432,12 +433,8 @@ class MossTrainerSync(ASRTrainerSync):
         adv = np.zeros(len(batch), dtype=np.float64)
         keep = np.ones(len(batch), dtype=bool)  # padding rows keep their (no-op) masks
         adv[rows], keep[rows] = adv_rows, keep_rows
-        stats["moss_v2/all_skipped"] = float(not keep_rows.any())
-        if not keep_rows.any():
-            # Nothing to learn from: keep the masks (an all-zero mask would make the global token
-            # count 0) and zero every advantage, so the step is KL-only.
-            keep[:] = True
-            adv[:] = 0.0
+        all_skipped = not keep_rows.any()
+        stats["moss_v2/all_skipped"] = float(all_skipped)
         masks = list(data["response_mask"].unbind())
         masked = [m * int(k) for m, k in zip(masks, keep, strict=True)]
         stats["moss_v2/kept_token_frac"] = float(sum(int(m.sum()) for m in masked)) / max(
@@ -452,7 +449,12 @@ class MossTrainerSync(ASRTrainerSync):
                 batch_size=len(batch),
             ),
         )
-        batch = super()._compute_advantage(batch, metrics)
+        if all_skipped:
+            # No kept token: the base step would divide by zero (rollout correction asserts on an
+            # all-zero mask, token-mean gets 0/0), so write zero advantages and skip the actor update.
+            self._moss_skip_update = True
+        else:
+            batch = super()._compute_advantage(batch, metrics)
         values = nested([m.to(torch.float32) * float(a) for m, a in zip(masked, adv, strict=True)])
         tq.kv_batch_put(
             keys=batch.keys,
@@ -460,12 +462,20 @@ class MossTrainerSync(ASRTrainerSync):
             fields=TensorDict({"advantages": values, "returns": values.clone()}, batch_size=len(batch)),
         )
         metrics.update(stats)
-        if config.debug_dump_dir:
+        if config.debug_dump_dir and not all_skipped:
             threshold = float(self.config.algorithm.rollout_correction.rollout_is_threshold)
             _dump_advantage_check(
                 batch, config.debug_dump_dir, self.global_steps, uids, rows, valid, keep, adv, threshold
             )
         return batch
+
+    def _update_actor(self, batch, metrics):
+        if getattr(self, "_moss_skip_update", False):
+            self._moss_skip_update = False
+            metrics["moss_v2/update_skipped"] = 1.0
+            return batch
+        metrics["moss_v2/update_skipped"] = 0.0
+        return super()._update_actor(batch, metrics)
 
     def _compute_metrics(self, batch, metrics, timing_raw, global_steps, epoch):
         super()._compute_metrics(batch, metrics, timing_raw, global_steps, epoch)
@@ -482,7 +492,8 @@ class MossTrainerSync(ASRTrainerSync):
                 infos.append(info)
         metrics.update(group_metrics(records))
         metrics.update(vote_metrics(infos))
-        # Generated length of every sample; response_length/* only counts tokens kept by the v2 masks.
+        # Generated length of every non-padding sample (as response_length/*, which uses the response
+        # offsets, not the v2 masks), averaged over rows that carry the vote info.
         tokens = [float(info["resp_tokens"]) for info in infos if "resp_tokens" in info]
         if tokens:
             metrics["moss/resp_tokens/mean"] = float(np.mean(tokens))

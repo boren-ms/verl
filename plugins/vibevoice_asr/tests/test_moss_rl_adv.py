@@ -146,28 +146,28 @@ def test_v2_recipe_differs_from_r1_only_in_the_four_changes(monkeypatch):
         assert a[key] == b[key]
 
 
-def test_trainer_masks_invalid_and_skipped_rows_before_the_base_step(monkeypatch, tmp_path):
-    """MossTrainerSync._compute_advantage against an in-memory TransferQueue."""
+def _trainer_env(monkeypatch, tmp_path, rows, lengths):
+    """MossTrainerSync with an in-memory TransferQueue; the base advantage step and actor update are stubs.
+
+    ``rows``: (uid, score, invalid) per sample; one zero-mask padding row (length 1) is appended.
+    """
     tq = pytest.importorskip("transfer_queue")
     from omegaconf import OmegaConf
     from vibevoice_asr.moss import rl_agent
 
-    store = {}
+    store, seen = {}, {"base_calls": 0, "actor_calls": 0}
+    nested = lambda xs: torch.nested.as_nested_tensor(xs, layout=torch.jagged)  # noqa: E731
 
     def get(keys, partition_id, select_fields):
-        return {f: (store[f] if f == "extra_fields" else _nested(store[f])) for f in select_fields}
+        return {f: (store[f] if f == "extra_fields" else nested(store[f])) for f in select_fields}
 
     def put(keys, partition_id, fields):
         for name in fields.keys():
             store[name] = list(fields[name].unbind())
 
-    def _nested(rows):
-        return torch.nested.as_nested_tensor(rows, layout=torch.jagged)
-
-    seen = {}
-
     def base_step(self, batch, metrics):
         # What the base step (rollout correction, ReMax) sees: masks already applied.
+        seen["base_calls"] += 1
         seen["mask"] = [int(m.sum()) for m in store["response_mask"]]
         seen["loss_mask"] = [int(m.sum()) for m in store["loss_mask"]]
         store["advantages"] = [torch.full_like(m, 9.0, dtype=torch.float32) for m in store["response_mask"]]
@@ -177,25 +177,28 @@ def test_trainer_masks_invalid_and_skipped_rows_before_the_base_step(monkeypatch
         store["responses"] = [torch.ones(len(m), dtype=torch.int64) for m in store["response_mask"]]
         return batch
 
+    def base_update(self, batch, metrics):
+        seen["actor_calls"] += 1
+        return batch
+
     monkeypatch.setattr(tq, "kv_batch_get", get)
     monkeypatch.setattr(tq, "kv_batch_put", put)
     monkeypatch.setattr(rl_agent.ASRTrainerSync, "_compute_advantage", base_step)
+    monkeypatch.setattr(rl_agent.ASRTrainerSync, "_update_actor", base_update)
 
-    # Group a: 3 valid + 1 unparsed; group b: valid scores all equal (skipped); last row: padding.
-    rows = [("a", 0.1, 0), ("a", 0.2, 0), ("a", 0.3, 0), ("a", -1.0, 1), ("b", 0.5, 0), ("b", 0.5, 0)]
-    lengths = [4, 5, 6, 7, 3, 2, 1]
-    store["response_mask"] = [torch.ones(n, dtype=torch.int64) for n in lengths]
+    n = len(rows) + 1
+    store["response_mask"] = [torch.ones(k, dtype=torch.int64) for k in lengths] + [torch.zeros(1, dtype=torch.int64)]
     store["extra_fields"] = [
         {"reward_extra_info": {"traj_uid": u, "score": s, "invalid": bad, "greedy_invalid": 0.0}} for u, s, bad in rows
     ] + [{}]
 
     class Batch:
-        keys = [f"k{i}" for i in range(7)]
-        tags = [{}] * 6 + [{"is_padding": True}]
+        keys = [f"k{i}" for i in range(n)]
+        tags = [{}] * (n - 1) + [{"is_padding": True}]
         partition_id = "train"
 
         def __len__(self):
-            return 7
+            return n
 
     trainer = object.__new__(rl_agent.MossTrainerSync)
     trainer.global_steps = 3
@@ -205,10 +208,20 @@ def test_trainer_masks_invalid_and_skipped_rows_before_the_base_step(monkeypatch
             "algorithm": {"rollout_correction": {"rollout_is_threshold": 2.0}},
         }
     )
-    metrics = {}
-    trainer._compute_advantage(Batch(), metrics)
+    return trainer, store, seen, Batch()
 
-    assert seen["mask"] == [4, 5, 6, 0, 0, 0, 1] and seen["loss_mask"] == seen["mask"]
+
+def test_trainer_masks_invalid_and_skipped_rows_before_the_base_step(monkeypatch, tmp_path):
+    # Group a: 3 valid + 1 unparsed; group b: valid scores all equal (skipped); then the padding row.
+    rows = [("a", 0.1, 0), ("a", 0.2, 0), ("a", 0.3, 0), ("a", -1.0, 1), ("b", 0.5, 0), ("b", 0.5, 0)]
+    lengths = [4, 5, 6, 7, 3, 2]
+    trainer, store, seen, batch = _trainer_env(monkeypatch, tmp_path, rows, lengths)
+    metrics = {}
+    trainer._compute_advantage(batch, metrics)
+    trainer._update_actor(batch, metrics)
+
+    assert seen["mask"] == [4, 5, 6, 0, 0, 0, 0] and seen["loss_mask"] == seen["mask"]
+    assert seen["base_calls"] == 1 and seen["actor_calls"] == 1 and metrics["moss_v2/update_skipped"] == 0
     good = np.array([0.1, 0.2, 0.3])
     expected = (good - good.mean()) / good.std()
     for i in range(3):
@@ -216,10 +229,25 @@ def test_trainer_masks_invalid_and_skipped_rows_before_the_base_step(monkeypatch
     for i in range(3, 7):
         assert not store["advantages"][i].any()
     assert metrics["moss_v2/skipped_group_frac"] == 0.5 and metrics["moss_v2/skipped_zero_std_frac"] == 0.5
-    assert metrics["moss_v2/invalid_frac"] == pytest.approx(1 / 6)
+    assert metrics["moss_v2/invalid_frac"] == pytest.approx(1 / 6) and metrics["moss_v2/all_skipped"] == 0
     records = [json.loads(line) for f in tmp_path.iterdir() for line in f.read_text().splitlines()]
     assert len(records) == 6
     for r in records:
         assert r["adv_nonzero_outside_mask"] == 0 and r["is_weight_nonzero_outside_mask"] == 0
         assert r["is_weight_max_abs_err"] < 1e-6 and r["mask_sum"] == r["loss_mask_sum"]
         assert len(set(r["lengths"].values())) == 1
+
+
+def test_trainer_skips_the_update_when_every_group_is_skipped(monkeypatch, tmp_path):
+    # a: zero std; b: one valid sample. Nothing is kept, so neither the base step nor the actor runs.
+    rows = [("a", 0.4, 0), ("a", 0.4, 0), ("b", 0.1, 0), ("b", -1.0, 1)]
+    trainer, store, seen, batch = _trainer_env(monkeypatch, tmp_path, rows, [3, 4, 5, 6])
+    metrics = {}
+    trainer._compute_advantage(batch, metrics)
+    trainer._update_actor(batch, metrics)
+    assert seen["base_calls"] == 0 and seen["actor_calls"] == 0
+    assert metrics["moss_v2/all_skipped"] == 1 and metrics["moss_v2/update_skipped"] == 1
+    assert all(not m.any() for m in store["response_mask"] + store["loss_mask"] + store["advantages"])
+    # The skip flag is consumed: the next step updates again.
+    trainer._update_actor(batch, metrics)
+    assert seen["actor_calls"] == 1 and metrics["moss_v2/update_skipped"] == 0
