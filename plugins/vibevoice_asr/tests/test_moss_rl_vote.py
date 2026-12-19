@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from vibevoice_asr.moss.format import Segment
-from vibevoice_asr.moss.rl_data import convert_row, validate_row, window_rows
+from vibevoice_asr.moss.rl_data import session_rows, validate_row
 from vibevoice_asr.moss.rl_score import RewardConfig, der_counts, reference_items, score_span
 from vibevoice_asr.moss.rl_vote import (
     DEFAULT_FIELDS,
@@ -177,37 +177,48 @@ def test_vote_matches_asr_vote_semantics():
         field_configs({"wer": {}})
 
 
-def test_window_rows_split_follow_v2_rule():
-    legacy = {
-        "traj_id": "ami_train:ES2006c:w001k2",
-        "data_source": "ami_train",
-        "session": "ES2006c",
-        "windows": [[90.0, 90.0], [180.0, 90.0]],
-        "audio_path": "/old/ES2006c.wav",
-        "ref_words": [],
-        "state": {},
-    }
+@pytest.mark.parametrize(
+    ("duration", "expected"),
+    [
+        (1500.0, [(0.0, 600.0), (600.0, 600.0), (1200.0, 300.0)]),  # tail exactly 300 s stays
+        (1450.0, [(0.0, 600.0), (600.0, 850.0)]),  # 250 s tail joins the previous window
+        (1799.0, [(0.0, 600.0), (600.0, 600.0), (1200.0, 599.0)]),
+        (250.0, [(0.0, 250.0)]),  # short session: one window
+        (899.0, [(0.0, 899.0)]),
+    ],
+)
+def test_window_plan_merges_short_tail(duration, expected):
+    from vibevoice_asr.moss.format import window_plan
+
+    assert window_plan(duration, 600.0, 300.0) == expected
+    assert window_plan(duration, 90.0) == window_plan(duration, 90.0, 0.0)  # default unchanged
+
+
+def test_session_rows_follow_v2_rule():
     session = {
-        "audio_path": "az://test/audio/ES2006c.wav",
-        "duration": 360.0,
+        "audio_path": "az://test/audio/EN2009d.wav",
+        "duration": 1450.0,
         "language": "English",
         "words": [
             [100.0, 101.0, "A", "first"],
-            [178.5, 179.0, "B", "edge"],
-            [179.5, 181.0, "B", "cross"],
-            [200.0, 201.0, "A", "second"],
+            [598.5, 599.0, "B", "edge"],
+            [599.5, 601.0, "B", "cross"],
+            [1400.0, 1401.0, "A", "late"],
         ],
     }
-    trajectory = convert_row(legacy, session)
-    rows = window_rows(legacy, session)
-    assert [row["audio_path"] for row in rows] == trajectory["audio_path"]
-    assert [row["id"] for row in rows] == ["ami_train:ES2006c:w001k2:0", "ami_train:ES2006c:w001k2:1"]
+    rows = session_rows("ami_train", "EN2009d", session)
+    assert [row["id"] for row in rows] == ["ami_train:EN2009d:t000", "ami_train:EN2009d:t001"]
+    assert [row["audio_path"] for row in rows] == [
+        "az://test/audio/EN2009d.wav#0%:41.3793103448276%",
+        "az://test/audio/EN2009d.wav#41.3793103448276%:100%",
+    ]
     first, second = rows
-    assert first["offset"] == 90.0 and second["offset"] == 180.0 and first["audio_length"] == 90.0
-    # Window 2 keeps B's chain that starts 1.5 s before it (inside the 2 s context), relative times.
-    assert [(s["start"], s["speaker"]) for s in second["segments"]] == [(-1.5, "S01"), (-0.5, "S01"), (20.0, "S02")]
+    assert (first["offset"], first["audio_length"]) == (0.0, 600.0)
+    assert (second["offset"], second["audio_length"]) == (600.0, 850.0)
+    # B's chain starting 1.5 s before window 2 is kept whole, relative to the window start.
+    assert [(s["start"], s["speaker"]) for s in second["segments"]] == [(-1.5, "S01"), (-0.5, "S01"), (800.0, "S02")]
     assert second["speaker_map"] == {"S01": "B", "S02": "A"}
-    assert first["speaker_map"]["S01"] == "A"
+    assert "edge" not in second["text"] and "cross" in second["text"]
     for row in rows:
         validate_row(row)
         assert isinstance(row["audio_path"], str)

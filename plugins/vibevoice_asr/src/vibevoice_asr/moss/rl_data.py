@@ -121,20 +121,31 @@ def convert_row(row, session):
     return result
 
 
-def window_rows(row, session):
-    """Split a legacy trajectory row into single-window v2 rows (``convert_row`` per window).
+def session_rows(source, session_id, session, *, window_s=600.0, min_tail_s=300.0):
+    """Cut one session into non-overlapping long windows, one v2 row each (``convert_row`` rule).
 
-    Each window keeps the v2 reference rule (whole same-speaker chains touching the
-    window's 2 s surroundings), local speaker labels in window order, and times
-    relative to the window start. ``audio_path`` is the window's selector string.
+    Windows start at 0 s every ``window_s``; a last remainder shorter than ``min_tail_s``
+    joins the previous window (``format.window_plan``). Each row keeps the v2 reference
+    rule (whole same-speaker chains touching the window's 2 s surroundings), speaker
+    labels in window order, times relative to the window start, and a string
+    ``audio_path`` (the window's percentage selector).
     """
-    out = []
-    for k, window in enumerate(row["windows"]):
-        single = convert_row({**row, "windows": [window], "traj_id": f"{row['traj_id']}:{k}"}, session)
-        (single["audio_path"],) = single["audio_path"]
-        validate_row(single)
-        out.append(single)
-    return out
+    from .format import window_plan
+
+    rows = []
+    for index, (offset, length) in enumerate(window_plan(float(session["duration"]), window_s, min_tail_s)):
+        legacy = {
+            "traj_id": f"{source}:{session_id}:t{index:03d}",
+            "data_source": source,
+            "session": session_id,
+            "windows": [[offset, length]],
+            "ref_words": [],
+        }
+        row = convert_row(legacy, session)
+        (row["audio_path"],) = row["audio_path"]
+        validate_row(row)
+        rows.append(row)
+    return rows
 
 
 def open_text(path, mode="r"):
