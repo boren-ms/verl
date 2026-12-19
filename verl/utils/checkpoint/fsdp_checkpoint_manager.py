@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import copy
 import json
 import logging
 import os
@@ -39,6 +40,26 @@ from .checkpoint_manager import BaseCheckpointManager
 # Setup logging
 logger = logging.getLogger(__file__)
 logger.setLevel(os.getenv("VERL_LOGGING_LEVEL", "INFO"))
+
+
+def build_hf_export_model(auto_model_cls, model_config, trust_remote_code=False):
+    """Build an empty bf16 model for the HF export from a copy of the training model's config.
+
+    from_config shares the config object, and save_pretrained then sets config.dtype to a string
+    ("bfloat16"); on the next checkpoint, layers that pass config.dtype to torch.empty (fla's
+    FusedRMSNormGated in Qwen3.5 linear attention) fail.
+    """
+    with init_empty_weights():
+        return auto_model_cls.from_config(
+            copy.deepcopy(model_config), torch_dtype=torch.bfloat16, trust_remote_code=trust_remote_code
+        )
+
+
+def drop_none_auto_map(config) -> None:
+    """Remove a None key from config.auto_map so the config serializes with sorted keys."""
+    auto_map = getattr(config, "auto_map", None)
+    if isinstance(auto_map, dict) and None in auto_map:
+        config.auto_map = {k: v for k, v in auto_map.items() if k is not None}
 
 
 @dataclass
@@ -388,8 +409,7 @@ class FSDPCheckpointManager(BaseCheckpointManager):
                     # if the generation config isn't available, we don't save it
                     pass
 
-            if hasattr(model_config, "auto_map") and None in model_config.auto_map:
-                model_config.auto_map = {k: v for k, v in model_config.auto_map.items() if k is not None}
+            drop_none_auto_map(model_config)
 
             model_config.save_pretrained(hf_config_tokenizer_path)
             if self.processing_class is not None:
@@ -409,6 +429,9 @@ class FSDPCheckpointManager(BaseCheckpointManager):
                 # first; get_base_model() is peft-only (a plain model lacks it and is passed through).
                 save_obj = unwrap_model.get_base_model() if hasattr(unwrap_model, "get_base_model") else unwrap_model
                 custom_object_save(save_obj, hf_config_tokenizer_path, config=model_config)
+                # custom_object_save records the class under its _auto_class, which is None for classes
+                # registered with AutoModel.register; that key breaks the sorted JSON of later saves.
+                drop_none_auto_map(model_config)
 
             # Also save runtime FSDP config
             fsdp_config_path = os.path.join(local_path, "fsdp_config.json")
@@ -445,10 +468,7 @@ class FSDPCheckpointManager(BaseCheckpointManager):
                 else:
                     raise NotImplementedError(f"Unknown architecture {model_config['architectures']}")
 
-                with init_empty_weights():
-                    save_model = auto_model_cls.from_config(
-                        model_config, torch_dtype=torch.bfloat16, trust_remote_code=self.trust_remote_code
-                    )
+                save_model = build_hf_export_model(auto_model_cls, model_config, self.trust_remote_code)
 
                 save_model.to_empty(device="cpu")
 
@@ -462,6 +482,7 @@ class FSDPCheckpointManager(BaseCheckpointManager):
                         )
 
                 drop_tied_target_keys(state_dict, save_model, model_config)
+                drop_none_auto_map(save_model.config)
 
                 save_model.save_pretrained(hf_local_path, state_dict=state_dict)
                 log_with_rank(

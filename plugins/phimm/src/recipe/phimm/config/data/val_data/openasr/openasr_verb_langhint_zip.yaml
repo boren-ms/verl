@@ -5,33 +5,9 @@
 # VoxPopuli-Cleaned-AA is the full-length 628-row set (open_asr_leaderboard runs it
 # unsegmented); the earlier 30s-presegmented manifest split 3 recordings in two.
 # URGENT2024 noisy test split follows open_asr_leaderboard commit 60e2e3b.
+# LibriSpeech test-clean/test-other (ls_clean/ls_other) were removed on 2026-12-17: the
+# OpenASR report lists only the seven open_asr_leaderboard public sets (EN-LB7).
 # Source: hf-audio/open-asr-leaderboard @ de79e57adf9983993bcc72586d7313460825f5eb.
-
-- dataset_name: jsonl
-  jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/ls-clean/data_zip.jsonl
-  add_task_info:
-    style: verb
-    language: English
-    lang_hint: true
-  post_process:
-    add_field:
-      fields:
-        data_source: ls_clean
-    verl_format:
-      prompt_key: prompt
-
-- dataset_name: jsonl
-  jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/ls-other/data_zip.jsonl
-  add_task_info:
-    style: verb
-    language: English
-    lang_hint: true
-  post_process:
-    add_field:
-      fields:
-        data_source: ls_other
-    verl_format:
-      prompt_key: prompt
 
 - dataset_name: jsonl
   jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/spgispeech/data_zip.jsonl

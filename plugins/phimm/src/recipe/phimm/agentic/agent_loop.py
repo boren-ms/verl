@@ -3,6 +3,8 @@
 import asyncio
 import copy
 import json
+import os
+from collections import OrderedDict
 from uuid import uuid4
 
 import ray
@@ -21,9 +23,69 @@ from recipe.phimm.agentic.scoring import score_response
 from recipe.phimm.agentic.segment_cf import cf_alpha, cf_beta, counterfactual_scores
 from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
+from verl.audio_source import AUDIO_AUGMENT_FIELDS, audio_spec_source, parse_audio_spec
 from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutput, DictConfigWrap, register
 from verl.trainer.ppo.v1.agent_loop_tq import AgentLoopManagerTQ, AgentLoopWorkerTQBase
 from verl.utils.profiler import simple_timer
+
+_PREPROCESS_CACHE_SIZE = 1024
+_preprocess_cache: "OrderedDict[tuple, asyncio.Task]" = OrderedDict()
+
+
+def _audio_source_key(row):
+    """Hashable identity of a row's audio when loading it is deterministic, else None.
+
+    Inline audio is not keyed, and neither is any source carrying augmentation settings: those
+    resample random settings / noise seeds on every load, so each request must keep its own draw.
+    """
+    if row.get("audio") is not None or row.get("sr") is not None:
+        return None
+    source = row.get("audio_path") or row.get("audio_file") or row.get("audio_chunk")
+    if not isinstance(source, str | dict) or not source:
+        return None
+    nested_source = source
+    try:
+        # Match _load_audio_source: every JSON envelope can enclose another one.
+        while (spec := parse_audio_spec(nested_source)) is not None:
+            if spec.keys() & AUDIO_AUGMENT_FIELDS:
+                return None
+            nested_source = audio_spec_source(spec)
+    except ValueError:
+        return None
+    return json.dumps(source, sort_keys=True, default=str)
+
+
+async def _shared(key, compute):
+    """Run ``compute`` once per key in this worker; concurrent and later callers share its result.
+
+    The n sampled requests and the greedy request of one prompt carry the same audio and text, and
+    loading plus feature extraction are deterministic, so sharing the result does not change inputs.
+    """
+    if key is None or os.environ.get("ASR_PREPROCESS_CACHE", "0") != "1":
+        return await compute()
+    key = (id(asyncio.get_running_loop()), *key)
+    task = _preprocess_cache.get(key)
+    if task is None:
+        task = asyncio.ensure_future(compute())
+        _preprocess_cache[key] = task
+        while len(_preprocess_cache) > _PREPROCESS_CACHE_SIZE:
+            _preprocess_cache.popitem(last=False)
+    else:
+        _preprocess_cache.move_to_end(key)
+    try:
+        return await asyncio.shield(task)
+    except BaseException:
+        if task.done() and _preprocess_cache.get(key) is task:
+            del _preprocess_cache[key]
+        raise
+
+
+def _copy_features(inputs):
+    """Per-request copy so no two outputs share (and could mutate) the same tensors."""
+    out = copy.copy(inputs)
+    for name, value in inputs.items():
+        out[name] = value.clone() if isinstance(value, torch.Tensor) else copy.deepcopy(value)
+    return out
 
 
 @register("asr")
@@ -34,7 +96,13 @@ class ASRAgentLoop(AgentLoopBase):
 
     async def generate_row(self, row, sampling_params, *, validate, previous_context=""):
         """Preserve the source recipe's chat template and audio processor."""
-        audio = await asyncio.to_thread(load_audio, row, self.config.data.max_audio_dur)
+        cache_enabled = os.environ.get("ASR_PREPROCESS_CACHE", "0") == "1"
+        source_key = _audio_source_key(row) if cache_enabled else None
+        max_dur = self.config.data.max_audio_dur
+        audio = await _shared(
+            None if source_key is None else ("audio", source_key, max_dur),
+            lambda: asyncio.to_thread(load_audio, row, max_dur),
+        )
         chat = self.processor if getattr(self.processor, "chat_template", None) else self.tokenizer
         messages = row[self.config.data.prompt_key]
         if previous_context:
@@ -51,7 +119,12 @@ class ASRAgentLoop(AgentLoopBase):
             tokenize=False,
             **dict(self.config.data.get("apply_chat_template_kwargs", {})),
         )
-        inputs = await asyncio.to_thread(self.processor, text=[text], audios=[audio], return_tensors="pt")
+        inputs = await _shared(
+            None if source_key is None else ("features", source_key, max_dur, text),
+            lambda: asyncio.to_thread(self.processor, text=[text], audios=[audio], return_tensors="pt"),
+        )
+        if cache_enabled:
+            inputs = _copy_features(inputs)
         prompt_ids = inputs["input_ids"][0].tolist()
         if len(prompt_ids) > self.rollout_config.prompt_length:
             raise ValueError(f"Audio prompt has {len(prompt_ids)} tokens; limit={self.rollout_config.prompt_length}")
@@ -197,11 +270,16 @@ class ASRAgentLoop(AgentLoopBase):
 
     async def run(self, sampling_params, **kwargs):
         beta = cf_beta(self.config)
+        resolve_greedy = kwargs.pop("asr_resolve_greedy", None)
         validate = kwargs["asr_validate"]
         rows = expand_segments(kwargs, kwargs["asr_segments"])
         outputs, texts = await self.generate_segments(
             rows, sampling_params, validate=validate, global_steps=kwargs.get("global_steps")
         )
+        if resolve_greedy is not None:
+            # Concurrent ReMax: the greedy baseline decoded alongside these samples;
+            # wait for it only now, before scoring reads its extra_info.
+            kwargs.update(await resolve_greedy())
         output = outputs[0]
         if validate:
             info = copy.deepcopy(rows[0].get("extra_info") or {})
@@ -324,24 +402,64 @@ class ASRWorker(AgentLoopWorkerTQBase):
             hf_model_type=self.hf_model_type,
         )
 
+    async def _greedy_fields(self, prompt):
+        """Decode the ReMax greedy baseline and return the fields it adds to the prompt."""
+        text, result = await self.make_agent().greedy_baseline(prompt)
+        extra_info = copy.deepcopy(prompt.get("extra_info") or {})
+        extra_info.update(greedy_hyp=text, greedy_reward=result)
+        baseline = float(result["score"])
+        if cf_beta(self.config) is not None and len(expand_segments(prompt)) > 1:
+            baseline *= cf_alpha(self.config)
+        return {"extra_info": extra_info, "reward_baselines": torch.tensor(baseline, dtype=torch.float32)}
+
     async def _run_prompt(self, prompt, sampling_params, trajectory, trace=False):
-        if not trajectory["validate"] and self.config.algorithm.adv_estimator == "remax":
-            try:
-                text, result = await self.make_agent().greedy_baseline(prompt)
-                prompt = dict(prompt)
-                prompt["extra_info"] = copy.deepcopy(prompt.get("extra_info") or {})
-                prompt["extra_info"].update(greedy_hyp=text, greedy_reward=result)
-                baseline = float(result["score"])
-                if cf_beta(self.config) is not None and len(expand_segments(prompt)) > 1:
-                    baseline *= cf_alpha(self.config)
-                prompt["reward_baselines"] = torch.tensor(baseline, dtype=torch.float32)
-            except Exception:
-                # Settle the prompt even if baseline generation fails before sampled tasks start.
+        if trajectory["validate"] or self.config.algorithm.adv_estimator != "remax":
+            return await super()._run_prompt(prompt, sampling_params, trajectory, trace)
+        if not hasattr(self, "_greedy_tasks"):
+            self._greedy_tasks = {}
+        uid = prompt["uid"]
+        task = asyncio.create_task(self._greedy_fields(prompt))
+        self._greedy_tasks[uid] = task
+
+        async def resolve_greedy():
+            # A cancelled sample must not cancel the baseline its siblings share.
+            return await asyncio.shield(task)
+
+        if prompt["agent_name"] == "asr":
+            prompt = {**prompt, "asr_resolve_greedy": resolve_greedy}
+        # Preserve the registry and trace context in the framework agent loop.
+        samples = asyncio.create_task(super()._run_prompt(prompt, sampling_params, trajectory, trace))
+        failed = False
+        try:
+            done, _ = await asyncio.wait((task, samples), return_when=asyncio.FIRST_COMPLETED)
+            if task in done:
+                task.result()  # A failed baseline must not leave decoders running indefinitely.
+            result = await samples
+            if task.done():
+                task.result()  # Propagate baseline errors even if the base worker settled its samples.
+            return result
+        except BaseException:
+            failed = True
+            raise
+        finally:
+            for pending in (samples, task):
+                if not pending.done():
+                    pending.cancel()
+            # No sample may publish after the terminal failure clears its prompt group.
+            await asyncio.gather(samples, task, return_exceptions=True)
+            self._greedy_tasks.pop(uid, None)
+            if failed:
                 import transfer_queue as tq
 
-                await tq.async_kv_put(key=prompt["uid"], partition_id="train", tag={"status": "failure"})
-                raise
-        return await super()._run_prompt(prompt, sampling_params, trajectory, trace)
+                await tq.async_kv_put(key=uid, partition_id="train", tag={"status": "failure"})
+
+    async def _agent_loop_postprocess(self, output, validate, **kwargs):
+        kwargs.pop("asr_resolve_greedy", None)
+        task = None if validate else getattr(self, "_greedy_tasks", {}).get(kwargs.get("uid"))
+        if task is not None:
+            # Generic registered agents score here; ASR also resolves before its internal scoring.
+            kwargs.update(await asyncio.shield(task))
+        return await super()._agent_loop_postprocess(output, validate, **kwargs)
 
 
 class ASRManager(AgentLoopManagerTQ):

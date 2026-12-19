@@ -24,6 +24,106 @@ def compose_recipe():
     return load
 
 
+P3A_ENV = ("VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES", "VERL_FUSE_OLD_LOG_PROB_REF", "ASR_PREPROCESS_CACHE")
+
+
+def assert_p3a_speed_defaults(config):
+    """The P3-A (v2deff_p3a_20261217) speed settings from opt_base."""
+    rollout = config.actor_rollout_ref.rollout
+    assert config.actor_rollout_ref.model.lora.merge is True
+    assert config.actor_rollout_ref.actor.fsdp_config.param_offload is False
+    assert config.actor_rollout_ref.actor.fsdp_config.optimizer_offload is False
+    assert config.actor_rollout_ref.ref.fsdp_config.param_offload is False
+    assert rollout.max_num_seqs == 128
+    assert rollout.max_num_batched_tokens == 32 * config.data.max_model_length
+    assert rollout.engine_kwargs.vllm.compilation_config.mode == 3
+    assert config.data.val_batch_size == 512
+    env = config.ray_kwargs.ray_init.runtime_env.env_vars
+    for key in P3A_ENV:
+        assert env[key] == "1" and isinstance(env[key], str)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "remax_2611s3a_org_sc23_v2d_eurs",
+        "remax_2611s3a_org_sc23_v2d_eurs_segcf",
+        "remax_2611s3a_eur_changed_euros",
+        "remax_2611s3a_org_sc23_v4",
+    ],
+)
+def test_gspo_base_recipes_keep_original_speed_settings(compose_recipe, name):
+    config = compose_recipe(kind="earnings/prompt_ctx", name=name)
+    assert_original_speed_defaults(config)
+    assert config.actor_rollout_ref.model.lora_rank == 320
+
+
+def test_opt_base_adds_only_p3a_speed_settings(compose_recipe):
+    base = compose_recipe(kind=".", name="base")
+    optimized = compose_recipe(kind=".", name="opt_base")
+    assert_p3a_speed_defaults(optimized)
+    for config in (base, optimized):
+        rollout = config.actor_rollout_ref
+        rollout.model.lora.merge = None
+        rollout.actor.fsdp_config.param_offload = rollout.actor.fsdp_config.optimizer_offload = None
+        rollout.ref.fsdp_config.param_offload = None
+        rollout.rollout.max_num_seqs = rollout.rollout.max_num_batched_tokens = None
+        rollout.rollout.engine_kwargs.vllm.compilation_config.mode = None
+        config.data.val_batch_size = None
+        with open_dict(config):
+            for key in P3A_ENV:
+                config.ray_kwargs.ray_init.runtime_env.env_vars.pop(key, None)
+    assert OmegaConf.to_container(optimized) == OmegaConf.to_container(base)
+
+
+def test_eurs_fast_recipe_preserves_p3a_settings(compose_recipe):
+    name = "remax_2611s3a_org_sc23_v2d_eurs"
+    baseline = compose_recipe(kind="earnings/prompt_ctx", name=name)
+    assert baseline.actor_rollout_ref.rollout.max_num_batched_tokens == 155648
+    assert "concurrent_greedy_baseline" not in baseline.asr
+    assert baseline.trainer.test_freq == 200
+    fast = compose_recipe(kind="earnings/prompt_ctx", name=name + "_fast")
+    assert_p3a_speed_defaults(fast)
+    assert fast.trainer.experiment_name == name + "_fast"
+    assert fast.trainer.test_freq == 400
+    normalized = OmegaConf.create(OmegaConf.to_container(fast))
+    expected = OmegaConf.create(OmegaConf.to_container(baseline))
+    for key in (
+        "actor_rollout_ref.model.lora.merge",
+        "actor_rollout_ref.actor.fsdp_config.param_offload",
+        "actor_rollout_ref.actor.fsdp_config.optimizer_offload",
+        "actor_rollout_ref.ref.fsdp_config.param_offload",
+        "actor_rollout_ref.rollout.max_num_seqs",
+        "actor_rollout_ref.rollout.max_num_batched_tokens",
+        "actor_rollout_ref.rollout.engine_kwargs.vllm.compilation_config.mode",
+        "data.val_batch_size",
+        "trainer.experiment_name",
+        "trainer.test_freq",
+    ):
+        OmegaConf.update(normalized, key, OmegaConf.select(expected, key))
+    with open_dict(normalized):
+        for key in P3A_ENV:
+            normalized.ray_kwargs.ray_init.runtime_env.env_vars.pop(key)
+    assert OmegaConf.to_container(normalized, resolve=True) == OmegaConf.to_container(expected, resolve=True)
+
+
+def assert_original_speed_defaults(config):
+    rollout = config.actor_rollout_ref.rollout
+    assert config.actor_rollout_ref.model.lora.merge is False
+    assert config.actor_rollout_ref.actor.fsdp_config.param_offload is True
+    assert config.actor_rollout_ref.actor.fsdp_config.optimizer_offload is True
+    assert config.actor_rollout_ref.ref.fsdp_config.param_offload is True
+    assert rollout.max_num_seqs == 32
+    assert rollout.engine_kwargs.vllm.compilation_config.mode == 0
+    assert config.data.val_batch_size == 256
+    env = config.ray_kwargs.ray_init.runtime_env.env_vars
+    assert not any(key in env for key in P3A_ENV)
+
+
+def test_shared_base_keeps_original_speed_settings(compose_recipe):
+    assert_original_speed_defaults(compose_recipe())
+
+
 @pytest.mark.parametrize("no_context", [False, True])
 def test_segcf_recipes_only_change_credit_context_budget_and_topology(compose_recipe, no_context):
     from recipe.phimm.agentic.context_prompt import context_options, context_source
@@ -398,9 +498,9 @@ def test_evaluation_composes_native_base_without_training_manifests(compose_reci
     assert config.data.val_batch_size == 768
     assert config.data.train_data == config.data.val_data
     configs = [item for group in config.data.val_data for item in (group if OmegaConf.is_list(group) else [group])]
-    assert len(configs) == 36  # includes hy_fleurs, hy_mcv and ur_fleurs
+    assert len(configs) == 34  # includes hy_fleurs, hy_mcv and ur_fleurs; LibriSpeech removed 2026-12-17
     sources = {item.post_process.add_field.fields.data_source for item in configs}
-    assert {"eslo_telephony_fr", "accueil_ubs_fr"}.isdisjoint(sources)
+    assert {"eslo_telephony_fr", "accueil_ubs_fr", "ls_clean", "ls_other"}.isdisjoint(sources)
     assert {"zh_fleurs", "zh_aishell1", "vi_fleurs", "vi_mcv", "hy_fleurs", "hy_mcv", "ur_fleurs"} <= sources
     for source in sources:
         scorer = config.reward_map.get(source, source)

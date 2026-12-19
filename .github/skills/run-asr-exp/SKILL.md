@@ -249,8 +249,11 @@ Use `remote-development` for generic Brix setup when needed.
 
 After training reaches its persisted target `T` and final checkpoint writes and
 uploads complete, export that exact final checkpoint and evaluate the full
-OpenEN, OpenML (legacy + leaderboard metric, including hy/ur), OpenLong and
-OpenExt (Chinese/Vietnamese) suites. Follow
+OpenEN, OpenML (legacy + leaderboard metric; ML-LB avg covers the 11 leaderboard
+languages including zh/hi/hy/ur), OpenLong and
+OpenExt (Chinese/Vietnamese) suites. The default report shows the three
+openasr-report main tables EN-LB7, ML-LB and LF (CORAAL macro) with legacy
+averages in an appendix. Follow
 [references/openasr-pipeline.md](references/openasr-pipeline.md), preserving
 explicit dataset, resource and reference choices. Never substitute an earlier
 checkpoint for the final one or change training to obtain evaluation evidence.
