@@ -11,7 +11,7 @@ from omegaconf import OmegaConf
 from test_agent_loop import agent_loop, multi_turn_loop  # noqa: F401
 from test_concurrent_greedy import make_worker, serial_reference, summary
 
-from recipe.phimm.agentic.reference_traj import luffy_reward_metrics, split_reward_infos
+from recipe.phimm.agentic.reference_traj import exclusion_reasons, luffy_reward_metrics, split_reward_infos
 
 N = 8
 STANDARD = "<src=English><tgt=English>\n<VERBATIM>\n"
@@ -186,27 +186,33 @@ def test_single_segment_keeps_seven_samples_and_one_reference(multi_turn_loop, m
     assert actual[N - 1][0].reward_score == 0.5
 
 
-def test_char_only_reward_keeps_all_onpolicy_slots(multi_turn_loop, monkeypatch):
+def test_char_only_reward_keeps_n_minus_one_onpolicy_slots(multi_turn_loop, monkeypatch):
     loop, rows, _ = multi_turn_loop
     worker, records, queue, prompt = setup(loop, rows, monkeypatch, inject=True)
+    scores = {"char": 1.0, "lang": 1.0, "fmt": 1.0, "score": 0.9}
 
     def score(config, row, texts, extra_info=None):
-        return {"char": 1.0, "lang": 1.0, "fmt": 1.0, "score": 0.9}
+        return dict(scores)
 
+    assert exclusion_reasons("你好世界", scores, "你好世界", [], scores) == ["missing_lexical_measure"]
     monkeypatch.setitem(loop.run.__globals__, "score_response", score)
     monkeypatch.setitem(worker._reference_plan.__globals__, "score_response", score)
     loop.reference_output = AsyncMock(side_effect=AssertionError("unexpected reference output"))
     asyncio.run(worker._run_prompt(prompt, {"logprobs": True}, {"validate": False}))
     actual = rows_by_session(records)
-    assert sorted(actual) == list(range(N))
+    assert sorted(actual) == list(range(N - 1))
     assert all(int(kwargs["luffy_reference"]) == 0 for _, kwargs in records)
     plan = json.loads(actual[0][1]["asr_reference_traj"])
-    assert plan["n_on_policy"] == N and plan["session_id"] == -1
+    assert plan["n_on_policy"] == N - 1 and plan["session_id"] == -1
     assert plan["prompt_info"]["luffy_inject"] == 0.0
-    assert loop.server_manager.generate.await_count == N + 1
+    assert loop.server_manager.generate.await_count == N
     assert queue.async_kv_put.await_args.kwargs["tag"] == {"status": "finished"}
     assert not worker._greedy_tasks
     loop.reference_output.assert_not_awaited()
+    _, prompt_infos, reference_infos = split_reward_infos(
+        [output.extra_fields["reward_extra_info"] for output, _ in records]
+    )
+    assert luffy_reward_metrics(prompt_infos, reference_infos, N - 1)["luffy/excluded_online_count"] == 1.0
 
 
 def test_disabled_reference_matches_standard_rollout(multi_turn_loop, monkeypatch):
