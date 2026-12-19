@@ -114,6 +114,14 @@ seed 平均输出8189.17955 tokens，条内5-gram重复率3.67577%。这些是�
 - 终评保留同录音配对、同样本覆盖的 seed/候选明细，报告95%配对 bootstrap CI 和 D/I/S；每次重采样后按上述层级重新聚合，不平均 utterance WER，不从聚合 WER 猜 D/I/S。重采样单位和潜在节目/说话人相关性作为统计局限说明。
 - resume 获授权后仍须按惯例 editable install 与 import 检查。brix 不可用时仅对获授权本任务 pool 使用指定 `kubectl --context prod-westus2-cw-6 -n boren patch pools.brix.openai.com ...`，并用 `bls` 核实。
 
+### 19:41 PST 外部安全护栏复审与分项统计准备
+
+训练仍为同一 run，未改动或重启 Ray 训练；当前已到 step53/823，低熵单独出现，无 OOM/NaN/Inf，投影约175.85 GPU·h，仍低于300上限。外部监控新增 OOM 独立停止后，独立 Codex 审查发现“已识别停止原因，却可能先被 tokenizer/统计异常阻断”的安全缺陷；已改为 OOM/NaN/Inf/预算原因先按精确 submission ID 请求停止，再跳过非必要验证统计，仅重新部署并重启外部 monitor。CPU AST 回归覆盖三类原因且要求仅调用一次精确 job 的停止请求；未在真实作业上故意触发停止。
+
+原生440行 step0 artifact 只有 `n_ref/n_err`，没有保存 D/I/S。终评准备采用独立 CPU 工具 `enrich_dis.py`，从原始 `asr_detail.segment_outputs` 按 `get_hyp_text(version=2609)`、原生 English scorer 和 `kaldialign==0.12.0` 重算，逐行要求 parent 参考及 `n_ref/n_err` 完全一致才输出新的 D/I/S artifact，不修改原始文件或训练奖励。首行复算为参考1550词、错误152，其中 S74/D59/I19；全量补全仍在进行，首行一致不等于440行均已通过。
+
+另一项独立审查发现补全工具的 input/output/partial/receipt 路径别名可能覆盖原始输入；已在任何写入前对四路径全部六对执行 `resolve/samefile` 校验，含软链接和硬链接。两项 P1 均于19:31 PST 独立 Codex 复审关闭，21项 CPU 回归全部通过，额外离线桩覆盖 RUNNING/PENDING 各三类停止原因及12个路径别名场景；未连接真实 Ray、未运行真实停止，也不宣称具备并发路径替换防护。相关临时工具不进入训练代码，不把统计链 QA 当作模型收益。
+
 ## 测试与评审状态
 
 行数护栏修复后361项 CPU 测试通过，最终复测耗时70.93 s，日志为 `/tmp/cnn-v1a1-rl-prep-20261218/cpu-tests-row-guard-final.log`；新增测试已整理入现有 `test_native_recipe.py`，该文件本来就在 ASR speedup CPU workflow 内，不另改 CI。新增配方测试还覆盖 env 必填、单数据源、OpenLong 集合、预算公式、实际来源行数错配拒绝，以及除授权的数据/预算/实验元数据差异外与 fast 配方完全相同的配置。
