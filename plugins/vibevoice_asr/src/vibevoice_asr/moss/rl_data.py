@@ -121,31 +121,99 @@ def convert_row(row, session):
     return result
 
 
-def session_rows(source, session_id, session, *, window_s=600.0, min_tail_s=300.0):
-    """Cut one session into non-overlapping long windows, one v2 row each (``convert_row`` rule).
+def silence_cuts(words, duration, *, window_s=600.0, search_s=30.0, min_tail_s=300.0):
+    """Training cut points near every multiple of ``window_s`` where no reference speaker talks.
 
-    Windows start at 0 s every ``window_s``; a last remainder shorter than ``min_tail_s``
-    joins the previous window (``format.window_plan``). Each row keeps the v2 reference
-    rule (whole same-speaker chains touching the window's 2 s surroundings), speaker
-    labels in window order, times relative to the window start, and a string
-    ``audio_path`` (the window's percentage selector).
+    Speech is marked on 10 ms frames from ``floor(start)`` to ``ceil(end)`` inclusive (so float
+    noise in the annotation times never leaves a sliver of a segment on the far side). Within
+    ``search_s`` of each target the nearest silent frame wins (earlier on ties); without one, the
+    frame with the fewest active speakers, then the nearest. A remainder shorter than ``min_tail_s``
+    joins the previous window. Returns ``(cuts, fallbacks)``, cuts from 0 to ``duration``.
+    Uses the reference, so it is for training data only (evaluation cuts at fixed multiples).
     """
-    from .format import window_plan
+    import numpy as np
 
-    rows = []
-    for index, (offset, length) in enumerate(window_plan(float(session["duration"]), window_s, min_tail_s)):
-        legacy = {
-            "traj_id": f"{source}:{session_id}:t{index:03d}",
-            "data_source": source,
+    frames = int(math.ceil(duration * 100)) + 2
+    by_speaker = {}
+    for a, b, speaker, *_ in words:
+        if b > a:
+            by_speaker.setdefault(str(speaker), []).append((a, b))
+    active = np.zeros(frames, np.int32)
+    for spans in by_speaker.values():
+        mask = np.zeros(frames, bool)
+        for a, b in spans:
+            mask[max(0, int(math.floor(a * 100))) : min(frames, int(math.ceil(b * 100)) + 1)] = True
+        active += mask
+    cuts, fallbacks, target = [0.0], 0, window_s
+    while target < duration - 1e-6:
+        center = int(round(target * 100))
+        lo = max(int(round(cuts[-1] * 100)) + 1, center - int(round(search_s * 100)), 1)
+        hi = min(center + int(round(search_s * 100)), int(math.floor(duration * 100)) - 1)
+        candidates = np.arange(lo, hi + 1)
+        best = int(candidates[np.lexsort((candidates, np.abs(candidates - center), active[candidates]))[0]])
+        fallbacks += int(active[best] > 0)
+        cuts.append(best / 100)
+        target += window_s
+    cuts.append(float(duration))
+    if len(cuts) > 2 and cuts[-1] - cuts[-2] < min_tail_s:
+        del cuts[-2]
+    return cuts, fallbacks
+
+
+def session_rows(source, session_id, session, *, window_s=600.0, search_s=30.0, min_tail_s=300.0):
+    """Cut one training session at reference silences near every ``window_s``; one v2 row per window.
+
+    Segments lie inside ``[0, audio_length]`` relative to the selected audio and are sorted by
+    (start, end). An item crossing a cut is clipped on both sides; its text stays only in the window
+    holding the item's midpoint (the other piece has empty text). Speaker labels follow first
+    appearance in the window. Returns ``(rows, stats)`` with the number of cut items and fallbacks.
+    """
+    duration = float(session["duration"])
+    path = session["audio_path"]
+    if "?" in path or "#" in path:
+        raise ValueError("Session audio_path must be a credential-free unsliced path")
+    words = sorted((float(a), float(b), str(spk), text) for a, b, spk, text in session["words"])
+    cuts, fallbacks = silence_cuts(words, duration, window_s=window_s, search_s=search_s, min_tail_s=min_tail_s)
+    rows, cut_items = [], 0
+    for index, (a, b) in enumerate(zip(cuts[:-1], cuts[1:], strict=True)):
+        pieces = []
+        for start, end, speaker, text in words:
+            if end <= a or start >= b:
+                continue
+            clipped = start < a or end > b
+            cut_items += int(clipped and start >= a)  # count each crossing item once (its left piece)
+            keep = a <= (start + end) / 2 < b
+            pieces.append((round(max(start, a) - a, 6), round(min(end, b) - a, 6), speaker, text if keep else ""))
+        pieces.sort(key=lambda item: (item[0], item[1]))
+        speakers = {}
+        for _, _, speaker, _ in pieces:
+            speakers.setdefault(speaker, f"S{len(speakers) + 1:02d}")
+        length = round(b - a, 9)
+        segments = [
+            {"start": start, "end": end, "speaker": speakers[speaker], "text": text}
+            for start, end, speaker, text in pieces
+        ]
+        assert all(0 <= s["start"] < s["end"] <= length + 1e-6 for s in segments)
+        assert all(
+            (x["start"], x["end"]) <= (y["start"], y["end"]) for x, y in zip(segments, segments[1:], strict=False)
+        )
+        row = {
+            "id": f"{source}:{session_id}:t{index:03d}",
+            "language": session["language"],
+            "audio_length": length,
+            "audio_path": f"{path}#{100 * a / duration:.15g}%:{100 * b / duration:.15g}%",
+            "text": "".join(
+                "[{start:.2f}][{speaker}]{text}[{end:.2f}]".format(**item) for item in segments if item["text"]
+            ),
+            "segments": segments,
+            "source": source,
             "session": session_id,
-            "windows": [[offset, length]],
-            "ref_words": [],
+            "offset": a,
+            "speaker_map": {value: key.replace("<", "").replace(">", "") for key, value in speakers.items()},
         }
-        row = convert_row(legacy, session)
-        (row["audio_path"],) = row["audio_path"]
         validate_row(row)
         rows.append(row)
-    return rows
+    return rows, {"cut_items": cut_items, "items": len(words), "fallbacks": fallbacks}
 
 
 def open_text(path, mode="r"):

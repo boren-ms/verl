@@ -194,34 +194,54 @@ def test_window_plan_merges_short_tail(duration, expected):
     assert window_plan(duration, 90.0) == window_plan(duration, 90.0, 0.0)  # default unchanged
 
 
-def test_session_rows_follow_v2_rule():
+def test_silence_cuts_nearest_silence_fallback_and_tail():
+    from vibevoice_asr.moss.rl_data import silence_cuts
+
+    words = [
+        (580.0, 587.6, "A", "x"),
+        (587.8, 605.0, "B", "y"),  # frames 587.61-587.78 are silent (floor/ceil marking)
+        (605.0, 631.0, "A", "v"),
+        (1165.0, 1235.0, "A", "z"),  # the whole +-30 s around 1200 is spoken ...
+        (1195.0, 1210.0, "B", "w"),  # ... and partly by two speakers
+    ]
+    cuts, fallbacks = silence_cuts(words, 1500.0)
+    assert cuts[:2] == [0.0, 587.78] and cuts[-1] == 1500.0 and fallbacks == 1
+    assert cuts[2] == 1194.99  # fewest active speakers, nearest to 1200 (B is marked from 1195.00)
+    # Annotation float noise: an end at 599.999999999 still marks the 600.00 frame as speech.
+    assert silence_cuts([(590.0, 599.999999999, "A")], 1300.0)[0][1] == 600.01
+    assert silence_cuts([], 1450.0)[0] == [0.0, 600.0, 1450.0]  # 250 s tail joins the previous window
+    assert silence_cuts([], 250.0)[0] == [0.0, 250.0]
+
+
+def test_session_rows_inside_sorted_and_cut_items():
     session = {
-        "audio_path": "az://test/audio/EN2009d.wav",
+        "audio_path": "az://test/audio/R0003.wav",
         "duration": 1450.0,
-        "language": "English",
+        "language": "Chinese",
         "words": [
-            [100.0, 101.0, "A", "first"],
-            [598.5, 599.0, "B", "edge"],
-            [599.5, 601.0, "B", "cross"],
-            [1400.0, 1401.0, "A", "late"],
+            [100.0, 101.0, "<B>", "后"],
+            [50.0, 51.0, "<A>", "先"],
+            [570.0, 640.0, "<C>", "长句跨过切点"],  # covers +-30 s around 600: must be cut
+            [700.0, 701.0, "<A>", "再"],
         ],
     }
-    rows = session_rows("ami_train", "EN2009d", session)
-    assert [row["id"] for row in rows] == ["ami_train:EN2009d:t000", "ami_train:EN2009d:t001"]
-    assert [row["audio_path"] for row in rows] == [
-        "az://test/audio/EN2009d.wav#0%:41.3793103448276%",
-        "az://test/audio/EN2009d.wav#41.3793103448276%:100%",
-    ]
+    rows, stats = session_rows("alimeeting_train", "R0003", session)
+    assert stats == {"cut_items": 1, "items": 4, "fallbacks": 1}
     first, second = rows
-    assert (first["offset"], first["audio_length"]) == (0.0, 600.0)
-    assert (second["offset"], second["audio_length"]) == (600.0, 850.0)
-    # B's chain starting 1.5 s before window 2 is kept whole, relative to the window start.
-    assert [(s["start"], s["speaker"]) for s in second["segments"]] == [(-1.5, "S01"), (-0.5, "S01"), (800.0, "S02")]
-    assert second["speaker_map"] == {"S01": "B", "S02": "A"}
-    assert "edge" not in second["text"] and "cross" in second["text"]
+    cut = first["audio_length"]
+    assert 570.0 <= cut <= 630.0 and second["offset"] == cut and second["audio_length"] == pytest.approx(1450.0 - cut)
+    assert first["audio_path"].startswith("az://test/audio/R0003.wav#0%:")
     for row in rows:
         validate_row(row)
-        assert isinstance(row["audio_path"], str)
+        spans = [(s["start"], s["end"]) for s in row["segments"]]
+        assert spans == sorted(spans) and all(0 <= a < b <= row["audio_length"] for a, b in spans)
+    assert [s["speaker"] for s in first["segments"]] == ["S01", "S02", "S03"]
+    assert first["speaker_map"] == {"S01": "A", "S02": "B", "S03": "C"}
+    long_first, long_second = first["segments"][-1], second["segments"][0]
+    assert long_first["end"] == pytest.approx(cut) and long_second["start"] == 0.0
+    # Text stays on the side holding the item's midpoint (605 s).
+    assert (long_first["text"], long_second["text"]) == (("长句跨过切点", "") if cut > 605 else ("", "长句跨过切点"))
+    assert "[" + f"{long_second['start']:.2f}" in second["text"] or long_second["text"] == ""
 
 
 def test_single_window_string_path_through_shared_dataset(tmp_path):

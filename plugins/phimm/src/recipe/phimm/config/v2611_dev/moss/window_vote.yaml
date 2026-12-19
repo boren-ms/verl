@@ -1,6 +1,6 @@
 # @package _global_
-# diar-grpo single-window RL: MOSS-Transcribe-Diarize 0.9B, one ~600 s window per row (300-900 s; no
-# exemplar prefix, local labels only), decoded as one input; ReMax with 8 samples + concurrent greedy. Reward: per-field
+# diar-grpo single-window RL: MOSS-Transcribe-Diarize 0.9B, one ~600 s window per row (cut at reference
+# silences near multiples of 600 s, 300-900 s; no exemplar prefix, local labels only), one input; ReMax with 8 samples + concurrent greedy. Reward: per-field
 # accuracies (word/char = 1 - cpWER/cpCER, miss/fa/conf = 1 - DER component, fmt = parseable)
 # voted against the greedy window as in recipe/phimm/reward/asr_vote.py (vote: delta, clip [-2, 2],
 # reduce: average); see vibevoice_asr.moss.rl_vote. DER fields use collar 0 with overlap scored.
@@ -32,6 +32,8 @@ asr:
   expected_training_steps: 221
   moss:
     reward_mode: vote
+    # Smoke diagnostics: directory for per-sample raw outputs (sample and greedy) and field scores.
+    sample_dump_dir: null
     enable_prefix: false
     reward:
       protocol: v2
