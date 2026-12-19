@@ -1,10 +1,10 @@
 # CNN v1a.1 单数据源 RL：CPU 准备与启动门槛
 
-Last updated: 2026-12-18 18:04 PST
+Last updated: 2026-12-18 18:35 PST
 
 ## 当前状态
 
-已先创建 Draft PR #43、独立核验正式 v1a.1 全量 manifest，再于2026-12-18 18:01:44 PST提交唯一训练 run `cnn-v1a1-openlong-p3a-n1-20261218-1802`。当前 Ray RUNNING，初始化不代表 optimizer step 已完成；W&B实际链接尚待初始化产出。主人已明确批准带科学缺口的探索性训练，并授权仅将原规模改为 1 节点 × 8 GPU，其余 parent batch、n、lr 等不变。分支为 `boren/cnn-v1a1-openlong-rl-prep`，base 为 fetch 当时最新的 `origin/boren/main_2611_dev`：`d7562143840bb6a095a4aa114326139e558b777e`，commit 时间为 2026-12-18 14:12:02 PST；启动代码为 `0379710494694375e09ca744134e4c4b12e1135e`。
+已先创建 Draft PR #43、独立核验正式 v1a.1 全量 manifest，再于2026-12-18 18:01:44 PST提交唯一训练 run `cnn-v1a1-openlong-p3a-n1-20261218-1802`。18:35 PST Ray RUNNING，已观察到 optimizer step5，实际 W&B 链接及完整 step0 基线见后文。主人已明确批准带科学缺口的探索性训练，并授权仅将原规模改为 1 节点 × 8 GPU，其余 parent batch、n、lr 等不变。分支为 `boren/cnn-v1a1-openlong-rl-prep`，base 为 fetch 当时最新的 `origin/boren/main_2611_dev`：`d7562143840bb6a095a4aa114326139e558b777e`，commit 时间为 2026-12-18 14:12:02 PST；启动代码为 `0379710494694375e09ca744134e4c4b12e1135e`。
 
 正式固定路径为 `az://orngwus2cresco/data/boren/data/diarization/cnn_speakerid/longform_v1a/_versions/v1a.1/chunk60_90/en.jsonl`，发布 SHA256 为 `bb4720b6307126c4e7a54927e7212ae37f13636c1d5eb0a0f383878abf741f02`，声明 105,421 parent、210,863 段、1,847.10 h，包含 gt90 附加窗口 3,675 条、31.14 h。不使用可变 canonical 路径训练，不过滤发布保留的短窗。
 
@@ -77,17 +77,32 @@ Last updated: 2026-12-18 18:04 PST
 
 | 检查 | 当前结论 |
 | --- | --- |
-| 收益上限相对 seed 噪声 | 未满足：缺同口径 OpenLong seed 误差明细及可用噪声估计，不把其他 run 的差值当成本实验噪声 |
+| 收益上限相对 seed 噪声 | 未满足，探索性：18:33 PST 已补同链 step0 明细，但仍缺重复 seed 噪声估计，不把其他 run 的差值当成本实验噪声 |
 | 扣除参考冲突位置后的净收益 | 未满足：缺候选输出及参考冲突掩码，不能把 oracle QA 当净收益 |
 | 一次只改一个因素 | 条件满足：研究因素是 CNN 单数据源一遍训练；P3-A 是主人明确要求的执行基底，不把与旧普通配置的差异冒充单因素消融；context、奖励、seed、batch 不变 |
 | 门槛不低于可检测最小效应 | 未满足：缺效应门槛和配对 bootstrap 的 MDE 估计，待同口径 seed 明细核定 |
-| 评测链路差异小于待测效应 | 未满足：计划 seed 与候选走同一当前 dev 链路，但未取得同口径 seed 输出或完成链路桥接核验 |
+| 评测链路差异小于待测效应 | 未满足，探索性：同链 step0 输出已取得，仍未完成 bridge 核验及差异上限量化 |
 
 四项均标为“未满足，探索性”，不能用默认百分比补齐，也不宣称五项通过。主人已明确批准本次探索性训练；正式 manifest 全量核验通过且运行时检查通过后可启动，不再等待第二次配置确认。step0 补同链 seed 明细，但不自动补齐噪声、冲突 mask、MDE、bridge。
 
 四项未满足门槛的缺口目前均无法定量：没有同链 seed 明细就无法给出噪声与收益上限差值；没有参考冲突掩码及候选输出就无法计算冲突剔除后的净收益；没有预设效应门槛及 paired bootstrap 就无法比较门槛与 MDE；没有 bridge 或同链 seed 输出就无法约束评测链差异。建议分别取得同链 seed 明细并估计噪声与可改善错误预算、冻结冲突掩码后报告全量及剔除口径、用配对数据估计 MDE 并预注册门槛、用固定样本对齐评测链；候选尚未生成的检查只能在训练后完成。
 
 ## 启动后监控与终评约定
+
+### 18:35 PST 同链 seed 与监控校验
+
+W&B 实际 run 为 `https://msaip.wandb.io/genai/v2611/runs/y38wk1t0`；运行时验证目录为 `/root/checkpoints/v2611/cnn-v1a1-openlong-p3a-n1-20261218-1802/val_data_gen`，不使用 CPU 配置解析时的 `/home/boren` 路径。step0 原始 `0.jsonl` 已核实精确 `Dumped generations to` 完成日志和440条完整记录，包含 E21 44条、E22 125条、CORAAL 271条；SHA256 为 `8543ff303cf24cc07b9cc835a1fc70af075018d901687e5ea2d96153e89d2460`。
+
+| 同链 step0 | WER A → A | 收益 |
+| --- | --- | --- |
+| E21 | 8.84485% → 8.84485% | 0% |
+| E22 | 9.69355% → 9.69355% | 0% |
+| CORAAL 八子集宏 | 13.27824% → 13.27824% | 0% |
+| OpenLong 三集宏 | 10.60555% → 10.60555% | 0% |
+
+seed 平均输出8189.17955 tokens，条内5-gram重复率3.67577%。这些是同链参考点，不是 RL 候选收益或跨 seed 方差证据；四项科学门槛仍未满足，探索性。18:35 PST 观察到 step5/823、entropy=0.24425，无 OOM/NaN/Inf，预算累计约5.10 GPU·h，正式速度投影仍等前20–30步。
+
+独立 Codex 复审指出外部临时监控可能在异步 JSONL 未写完时固化 seed，以及把空输出计为1 token的边界问题。两处已仅在 `/tmp/cnn-v1a1-rl-prep-20261218` 修复：必须等精确文件完成日志，旧监控状态重新核算并确认完成；空输出保留0。9项 CPU 回归通过，重新核算后的440行、SHA256与长度均值均与原值一致；仅重启外部监控，没有改动或重启 Ray 训练。终评脚本另修复零参考分母和 seed 零错误率 bootstrap 尾部：保留合法零参考插入，明确报告 CI 不可用及抽样数，不筛掉非有限相对收益，同时给配对绝对错误率差；4项合成回归通过。18:41 PST 独立 Codex 只读复审已关闭全部四项，13项 CPU 回归及离线 monitor AST 四场景、零参考插入和全零 seed 两场景均通过，无新增阻塞；审查未连接真实 Ray，真实完整 artifact 与重启效果由本 worker 另行核实，终评实际候选数据尚未生成。
 
 - 前台阻塞监控，NaN/Inf 独立硬停。以下按协调者最新明确授权的 OPD 2b 口径执行，替代先前 AND 三项的建议。
 - `entropy < 0.2` 单独出现只报告；低熵同时满足下列任一项就停：同一验证集平均输出 token 数比 step0 seed 短10%以上；验证输出5-gram重复率大于5%；OpenLong macro WER比seed差10%以上（`B/A > 1.10`）。
