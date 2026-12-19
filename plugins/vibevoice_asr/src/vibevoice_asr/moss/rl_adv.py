@@ -26,6 +26,12 @@ class AdvantageConfig:
     min_valid: int = 2
     zero_std: float = 1e-9
     debug_dump_dir: str | None = None
+    # Smoke-only fault injection (0 = off), applied per step in group order of first appearance:
+    # the first groups lose every sample (invalid), the next get equal scores (zero std), and the
+    # next ones lose their first sample each (single invalid samples inside an updated group).
+    debug_invalid_groups: int = 0
+    debug_zero_std_groups: int = 0
+    debug_invalid_samples: int = 0
 
     def __post_init__(self):
         if self.mode not in (None, "valid_group"):
@@ -97,3 +103,26 @@ def valid_group_advantages(
         "moss_v2/adv_abs/max": float(np.abs(adv[keep]).max()) if keep.any() else float("nan"),
     }
     return adv, keep, stats
+
+
+def inject_faults(uids: list[str], scores: list[float], valid: list[bool], config: AdvantageConfig):
+    """Smoke-only: copies of ``scores``/``valid`` with the configured faults, and the touched rows."""
+    scores, valid, touched = list(scores), list(valid), set()
+    groups: dict[str, list[int]] = {}
+    for i, uid in enumerate(uids):
+        groups.setdefault(uid, []).append(i)
+    order = list(groups.values())
+    a, b = config.debug_invalid_groups, config.debug_invalid_groups + config.debug_zero_std_groups
+    for rows in order[:a]:
+        for i in rows:
+            valid[i] = False
+            touched.add(i)
+    for rows in order[a:b]:
+        mean = float(np.mean([scores[i] for i in rows]))
+        for i in rows:
+            scores[i] = mean
+            touched.add(i)
+    for rows in order[b : b + config.debug_invalid_samples]:
+        valid[rows[0]] = False
+        touched.add(rows[0])
+    return scores, valid, touched

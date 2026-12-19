@@ -27,7 +27,7 @@ from verl.experimental.agent_loop.agent_loop import AgentLoopOutput
 from verl.utils.profiler import simple_timer
 
 from .memory import MemoryConfig, SessionMemory
-from .rl_adv import AdvantageConfig, valid_group_advantages
+from .rl_adv import AdvantageConfig, inject_faults, valid_group_advantages
 from .rl_score import RewardConfig, WindowOutput, score_trajectory
 from .rl_traj import local_window_segments, window_validity
 from .rl_vote import field_configs, reward_config, vote_reward, window_accuracies
@@ -429,7 +429,11 @@ class MossTrainerSync(ASRTrainerSync):
             scores.append(float(info["score"]))
             valid.append(not info["invalid"])
             greedy_valid.append(not info["greedy_invalid"])
+        injected = set()
+        if config.debug_invalid_groups or config.debug_zero_std_groups or config.debug_invalid_samples:
+            scores, valid, injected = inject_faults(uids, scores, valid, config)
         adv_rows, keep_rows, stats = valid_group_advantages(uids, scores, valid, greedy_valid, config)
+        stats["moss_v2/debug_injected_rows"] = float(len(injected))
         adv = np.zeros(len(batch), dtype=np.float64)
         keep = np.ones(len(batch), dtype=bool)  # padding rows keep their (no-op) masks
         adv[rows], keep[rows] = adv_rows, keep_rows
@@ -465,7 +469,17 @@ class MossTrainerSync(ASRTrainerSync):
         if config.debug_dump_dir and not all_skipped:
             threshold = float(self.config.algorithm.rollout_correction.rollout_is_threshold)
             _dump_advantage_check(
-                batch, config.debug_dump_dir, self.global_steps, uids, rows, valid, keep, adv, threshold
+                batch,
+                config.debug_dump_dir,
+                self.global_steps,
+                uids,
+                rows,
+                valid,
+                keep,
+                adv,
+                threshold,
+                scores,
+                injected,
             )
         return batch
 
@@ -509,7 +523,7 @@ def advantage_config(config) -> AdvantageConfig:
     return AdvantageConfig(**(OmegaConf.to_container(node, resolve=True) if OmegaConf.is_config(node) else node))
 
 
-def _dump_advantage_check(batch, directory, step, uids, rows, valid, keep, adv, threshold):
+def _dump_advantage_check(batch, directory, step, uids, rows, valid, keep, adv, threshold, scores, injected):
     """Smoke diagnostics: per-row mask/advantage/IS alignment as one JSON line per row."""
     import transfer_queue as tq
 
@@ -526,6 +540,8 @@ def _dump_advantage_check(batch, directory, step, uids, rows, valid, keep, adv, 
             "step": int(step),
             "uid": uids[j],
             "valid": bool(valid[j]),
+            "score": float(scores[j]),
+            "injected": j in injected,
             "keep": bool(keep[i]),
             "adv": float(adv[i]),
             "lengths": {k: int(v.numel()) for k, v in row.items()},

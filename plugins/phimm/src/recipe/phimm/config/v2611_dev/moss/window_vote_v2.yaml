@@ -32,3 +32,7 @@ asr:
       min_valid: 2
       # Smoke diagnostics: per-row mask/advantage/IS-weight alignment records.
       debug_dump_dir: null
+      # Smoke-only fault injection per step (see rl_adv.AdvantageConfig); 0 in training.
+      debug_invalid_groups: 0
+      debug_zero_std_groups: 0
+      debug_invalid_samples: 0

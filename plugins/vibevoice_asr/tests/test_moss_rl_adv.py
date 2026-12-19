@@ -251,3 +251,18 @@ def test_trainer_skips_the_update_when_every_group_is_skipped(monkeypatch, tmp_p
     # The skip flag is consumed: the next step updates again.
     trainer._update_actor(batch, metrics)
     assert seen["actor_calls"] == 1 and metrics["moss_v2/update_skipped"] == 0
+
+
+def test_smoke_fault_injection_produces_each_skip_reason():
+    from vibevoice_asr.moss.rl_adv import inject_faults
+
+    config = AdvantageConfig(
+        mode="valid_group", debug_invalid_groups=1, debug_zero_std_groups=1, debug_invalid_samples=1
+    )
+    uids = [u for u in "abcd" for _ in range(3)]
+    scores = [0.1, 0.2, 0.3] * 4
+    s, v, touched = inject_faults(uids, scores, [True] * 12, config)
+    adv, keep, stats = valid_group_advantages(uids, s, v, [True] * 12, config)
+    assert stats["moss_v2/skipped_too_few_valid_frac"] == 0.25 and stats["moss_v2/skipped_zero_std_frac"] == 0.25
+    assert keep.tolist() == [False] * 6 + [False, True, True] + [True] * 3
+    assert touched == {0, 1, 2, 3, 4, 5, 6}
