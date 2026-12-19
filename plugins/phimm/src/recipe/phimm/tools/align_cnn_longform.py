@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from recipe.phimm.tools.align_mix4_reference import duration_bounded_align
 from recipe.phimm.tools.prepare_cnn_longform_v1a import (
     RATE,
     assign_words,
@@ -17,6 +18,12 @@ from recipe.phimm.tools.prepare_cnn_longform_v1a import (
     source_digest,
     split_frames,
 )
+
+TIMESTAMP_POLICY = "duration_bounded_logit_argmax"
+
+
+def align_words(aligner, audio, rate, text):
+    return duration_bounded_align(aligner, [(audio, rate)], [text], ["English"])[0]
 
 
 def alignment_units(processor, text):
@@ -42,7 +49,11 @@ def align(args):
         raise ValueError("Use a downloaded, revision-pinned model snapshot directory")
     source_sha = hashlib.sha256(Path(args.candidates).read_bytes()).hexdigest()
     settings = dict(
-        input_sha256=source_sha, model=str(model_path.resolve()), rank=args.rank, world_size=args.world_size
+        input_sha256=source_sha,
+        model=str(model_path.resolve()),
+        rank=args.rank,
+        world_size=args.world_size,
+        timestamp_policy=TIMESTAMP_POLICY,
     )
     meta = root / f"part-{args.rank:03d}.metadata.json"
     output = root / f"part-{args.rank:03d}.jsonl"
@@ -78,10 +89,11 @@ def align(args):
                 if rate != RATE or len(audio) != round(utterance["audio_length"] * RATE):
                     raise ValueError("alignment_source_duration_mismatch")
                 unit_counts, expected_units = alignment_units(aligner.aligner_processor, utterance["text"])
-                aligned = aligner.align(audio=(audio, rate), text=utterance["text"], language="English")[0]
+                aligned = align_words(aligner, audio, rate, utterance["text"])
                 if [word.text for word in aligned] != expected_units:
                     raise ValueError("alignment_token_mapping_mismatch")
                 spans = [dict(text=word.text, start=word.start_time, end=word.end_time) for word in aligned]
+                row.update(words=spans, unit_counts=unit_counts, bounds_diagnostics=aligner.last_bounds_diagnostics[0])
                 texts = assign_words(utterance["text"], spans, unit_counts, split_frames(utterance["audio_length"]))
                 row.update(
                     words=spans,

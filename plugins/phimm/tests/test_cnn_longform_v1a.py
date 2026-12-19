@@ -280,3 +280,56 @@ def test_v1a_config_inherits_opt_base_without_context_override(kind):
     assert config.actor_rollout_ref.actor.fsdp_config.param_offload is False
     source = OmegaConf.to_container(config.data.val_data[0], resolve=True)
     assert source == validation_source(kind, source[0]["jsonl_paths"])
+
+
+def test_cnn_aligner_uses_segcredit_bounded_call(monkeypatch):
+    from recipe.phimm.tools import align_cnn_longform
+
+    aligner, audio, expected = object(), object(), object()
+    calls = []
+
+    def bounded(model, waveforms, texts, languages):
+        calls.append((model, waveforms, texts, languages))
+        return [expected]
+
+    monkeypatch.setattr(align_cnn_longform, "duration_bounded_align", bounded)
+    assert align_cnn_longform.align_words(aligner, audio, RATE, "Original, text!") is expected
+    assert calls == [(aligner, [(audio, RATE)], ["Original, text!"], ["English"])]
+    assert align_cnn_longform.TIMESTAMP_POLICY == "duration_bounded_logit_argmax"
+
+
+def test_repair_deduplicates_both_datasets_and_keeps_source_names(tmp_path):
+    from recipe.phimm.tools.prepare_cnn_repair import prepare as repair
+
+    original = parent([60, 60])
+    sources = list(source_utterances(original))
+    source = tmp_path / "input"
+    for kind in ("session", "chunk60_90"):
+        (source / kind).mkdir(parents=True)
+        (source / kind / "en.jsonl").write_text(encoded(original) + "\n")
+    (source / "_excluded").mkdir()
+    (source / "_excluded/utterances.jsonl").write_text(
+        encoded(dict(sources[0], utt_id="gt90", audio_length=120, speaker_name="Alice")) + "\n"
+    )
+    journal = tmp_path / "alignment.jsonl"
+    journal.write_text(
+        encoded(dict(utt_id=sources[0]["utt_id"], error="alignment_empty_segment"))
+        + "\n"
+        + encoded(alignment(sources[1]))
+        + "\n"
+    )
+    release = tmp_path / "release"
+    audit = prepare(source, journal, release, "base", min_aligned_split_wpm=20, release_status="v1a.1")
+    assert audit["release_status"] == "v1a.1" and "正式版 v1a.1" in audit["usage"]
+    summary = repair(source, journal, release, expected_gt90_count=1)
+    rows = [json.loads(line) for line in (release / "_repair/to_fix.jsonl").read_text().splitlines()]
+    assert summary["utterances"] == len(rows) == 3
+    assert summary["removed_slice_seconds"] == 60
+    removed = next(row for row in rows if row["reason"] == "low_wpm_slice")
+    assert removed["speaker_name"] == "Bob"
+    assert len(removed["removed_ranges"]) == 2
+    assert removed["audio_path"] == sources[1]["audio_path"] and "#" not in removed["audio_path"]
+    assert all("removed_ranges" not in row for row in rows if row["reason"] != "low_wpm_slice")
+    assert all(
+        summary["by_reason"][reason]["utterances"] == 1 for reason in ("gt90s", "alignment_empty", "low_wpm_slice")
+    )

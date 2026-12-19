@@ -367,7 +367,7 @@ def prepare(
     audit = dict(
         line="研究线",
         release_status=release_status,
-        usage="研究线；正式版 v1a" if release_status == "v1a" else "临时版，不用于训练",
+        usage=f"研究线；正式版 {release_status}" if release_status in ("v1a", "v1a.1") else "临时版，不用于训练",
         base_commit=base_commit,
         updated_pst=datetime.now(ZoneInfo("America/Los_Angeles")).isoformat(),
         input_dir=str(input_dir),
@@ -489,7 +489,7 @@ def main():
     parser.add_argument("--sample-limit", type=int, default=-1)
     parser.add_argument("--max-segment-wpm", type=float)
     parser.add_argument("--min-aligned-split-wpm", type=float)
-    parser.add_argument("--release-status", choices=("v1a-provisional", "v1a"), default="v1a-provisional")
+    parser.add_argument("--release-status", choices=("v1a-provisional", "v1a", "v1a.1"), default="v1a-provisional")
     args = parser.parse_args()
     if args.candidates:
         print(encoded(candidates(args.input_dir, args.candidates)))

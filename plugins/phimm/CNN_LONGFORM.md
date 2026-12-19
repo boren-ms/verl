@@ -98,3 +98,22 @@ nice -n 19 python -m recipe.phimm.tools.verify_cnn_longform \
 正式 v1a 必须显式传 `--min-aligned-split-wpm 20 --release-status v1a`；最低阈值默认保留 `None`，用于复现历史未过滤预览，不能把省略阈值的运行当成最终规则。发布回执记录实际生成命令和阈值，audit 的最低切片过滤与旧最高词速过滤分别标记，并区分过滤前切片统计与最终合并段统计。
 
 对齐进程必须使用隔离环境和任务保留 GPU，不能修改共享训练环境；八个 rank 各占一张已授权 GPU。全量准备使用默认 `--sample-limit -1`，不可把 preview 当全量发布；下载模型和所有 Azure I/O 均放远程节点。当前文档仅描述实现与验收要求，实际完成状态以回执为准。
+
+## v1a.1：有界时间戳和人工修复清单
+
+`align_cnn_longform` 使用 segcredit 的 `duration_bounded_align`：在 argmax 前屏蔽超过真实音频时长的时间格，不事后 clamp、不补音频、不改原文。metadata 中的 `timestamp_policy=duration_bounded_logit_argmax` 防止错误复用旧裸调用 journal；失败记录也保留可取得的 spans 与 raw/bounded bins 供审计。
+有界后仍有空片、时间戳非法等失败仍整句删除；成功长句的 `<20 WPM` 切片仍只删该片，其余生成规则及 opt_base 配置不变。
+
+```bash
+nice -n 19 python -m recipe.phimm.tools.prepare_cnn_longform_v1a \
+  --input-dir /path/to/verified-v1 --alignments /tmp/cnn-bounded-alignments \
+  --output-dir /tmp/cnn-v1a1 --min-aligned-split-wpm 20 --release-status v1a.1 \
+  --base-commit 26252aec4051257eaee24879485d1e9c591e4f78
+nice -n 19 python -m recipe.phimm.tools.prepare_cnn_repair \
+  --input-dir /path/to/verified-v1 --alignments /tmp/cnn-bounded-alignments \
+  --release-dir /tmp/cnn-v1a1 --expected-gt90-count 6606
+```
+
+发布前把旧版及其原始 `publish_receipt.json` 完整保留到 `longform_v1a/_versions/v1a/`，新版本标记为 `v1a.1`，正式覆盖 canonical 路径前先完成两套各 20 条真实音频的 opt_base loader dry-run。回执须记录生成命令、最低阈值、时间戳策略、版本变更、旧版位置及全部文件读回 SHA256；不能把 oracle 打分链路检查称为模型推理 WER。
+
+`longform_v1a/_repair/to_fix.jsonl` 每行唯一源句、一个 reason：`gt90s`、`alignment_empty`、`alignment_invalid_timestamp`、`low_wpm_slice`。后者独有 `removed_ranges`，坐标为相对整句音频开头的秒数；`source_start_ms/end_ms` 是原节目时间，不混用。两个数据集重复使用同一句不重复列出；`speaker_name` 由 v1 的局部编号还原原始姓名。修复者应听完整句并补全或纠正转写，字段说明见旁边的中文 README；按原因统计的小时数是整句音频，另报真正删片时长。未分类的对齐失败会使导出报错，不能默默漏掉。
