@@ -150,3 +150,37 @@ def test_padding_template_resets_teacher_fields():
     assert sample["teacher_response_skip"].item() == 0
     assert sample["teacher_logprobs"].shape == (2, 1) and not sample["teacher_logprobs"].any()
     assert sample["teacher_ids"].shape == (2, 1) and not sample["teacher_ids"].any()
+
+
+def _budget_rank(rank, world_size, port, layouts, results):
+    import torch.distributed as dist
+
+    from verl.workers.engine_workers import teacher_token_budget
+
+    dist.init_process_group("gloo", init_method=f"tcp://127.0.0.1:{port}", rank=rank, world_size=world_size)
+    try:
+        results[rank] = teacher_token_budget(layouts[rank], budget=10)
+    finally:
+        dist.destroy_process_group()
+
+
+def test_teacher_token_budget_is_identical_across_dp_ranks():
+    import socket
+
+    import torch.multiprocessing as mp
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    # rank 0 fits the budget; rank 1 has a 13-token teacher sequence (native header).
+    layouts = [[(4, 3, 4, 2)], [(5, 6, 8, 3)]]
+    results = mp.Manager().dict()
+    mp.spawn(_budget_rank, args=(2, port, layouts, results), nprocs=2, join=True)
+    assert dict(results) == {0: 13, 1: 13}
+
+
+def test_teacher_token_budget_keeps_configured_budget_without_dist():
+    from verl.workers.engine_workers import teacher_token_budget
+
+    assert teacher_token_budget([(4, 3, 4, 2)], budget=10) == 10
+    assert teacher_token_budget([(5, 6, 8, 3)], budget=10) == 13

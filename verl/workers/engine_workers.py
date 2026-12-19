@@ -505,6 +505,20 @@ def colocated_teacher_training_config(
     return training_config
 
 
+def teacher_token_budget(layout, budget: int, group=None, device="cpu") -> int:
+    """Micro-batch token budget of the colocated teacher, identical on every DP rank.
+
+    A teacher sequence can be a few tokens longer than the student's (native header), so the
+    budget grows to the longest teacher sequence. The maximum is taken over the DP group:
+    micro-batching syncs the number of micro-batches across ranks, so ranks must agree.
+    """
+    longest = max((prompt_len + teacher_len for prompt_len, _, teacher_len, _ in layout), default=0)
+    longest = torch.tensor(longest, device=device)
+    if torch.distributed.is_initialized():
+        torch.distributed.all_reduce(longest, op=torch.distributed.ReduceOp.MAX, group=group)
+    return max(budget, int(longest.item()))
+
+
 class ActorRolloutRefWorker(Worker, DistProfilerExtension):
     """Hybrid worker that includes actor model, rollout and optional ref model.
     For standalone actor or rollout, use ActorWorker or BaseRollout respectively.
@@ -782,10 +796,12 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
 
         teacher_data, layout = build_teacher_batch(data)
         # A teacher sequence can be a few tokens longer than the student's (native header).
-        longest = max((prompt_len + teacher_len for prompt_len, _, teacher_len, _ in layout), default=0)
         budget = self.teacher.engine_config.infer_max_token_len_per_gpu
-        if budget is not None and longest > budget:
-            tu.assign_non_tensor(teacher_data, max_token_len_per_gpu=longest)
+        if budget is not None:
+            budget = teacher_token_budget(
+                layout, budget, self.teacher.engine.get_data_parallel_group(), device=get_device_name()
+            )
+            tu.assign_non_tensor(teacher_data, max_token_len_per_gpu=budget)
         output = self.teacher.infer_batch(teacher_data)
         if output is None:
             return None
