@@ -116,6 +116,30 @@ def _tq_supports_checkpoint() -> bool:
     )
 
 
+def _v2de_probe_dump(data, metrics):
+    """Experiment-only (V2DE_PROBE_DUMP=az://... or a local dir): dump per-token rollout vs actor log probs, then stop.
+
+    Used by the v2d-eurs merge-mechanism check E1: one probe step from a fixed checkpoint, no actor update.
+    """
+    target = os.environ.get("V2DE_PROBE_DUMP")
+    if not target:
+        return
+    import subprocess
+
+    keep = ["responses", "response_mask", "rollout_log_probs", "old_log_probs", "entropy"]
+    dump = {k: data.batch[k].detach().cpu() for k in keep if k in data.batch.keys()}
+    dump["metrics"] = {k: v for k, v in metrics.items() if isinstance(v, int | float)}
+    local = "/tmp/v2de_probe_dump.pt"
+    torch.save(dump, local)
+    if target.startswith("az://"):
+        subprocess.run(["bbb", "cp", "-q", local, target.rstrip("/") + "/probe_dump.pt"], check=True)
+    else:
+        os.makedirs(target, exist_ok=True)
+        torch.save(dump, os.path.join(target, "probe_dump.pt"))
+    print(f"V2DE_PROBE_DONE {target} {json.dumps(dump['metrics'])}", flush=True)
+    raise SystemExit("V2DE probe dump finished; stopping before the actor update")
+
+
 class PPOTrainer(ABC):
     """Base class for PPO trainer.
 
@@ -1602,6 +1626,7 @@ class PPOTrainer(ABC):
         # 4. calculate rollout vs actor logprobs diff
         if self.config.actor_rollout_ref.rollout.calculate_log_probs:
             metrics.update(calculate_debug_metrics(data))
+            _v2de_probe_dump(data, metrics)
 
         return batch
 
@@ -1656,6 +1681,7 @@ class PPOTrainer(ABC):
         metrics["actor/entropy"] = entropy_agg.detach().item()
         if self.config.actor_rollout_ref.rollout.calculate_log_probs:
             metrics.update(calculate_debug_metrics(data))
+            _v2de_probe_dump(data, metrics)
         return batch
 
     def _compute_ref_log_prob(self, batch: KVBatchMeta, metrics: dict) -> KVBatchMeta:
