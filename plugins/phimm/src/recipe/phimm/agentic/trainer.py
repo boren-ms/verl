@@ -106,6 +106,11 @@ class ASRTrainerMixin:
 
     def _write_generations(self, inputs, outputs, gts, scores, reward_extra_infos_dict, dump_path, global_steps):
         super()._write_generations(inputs, outputs, gts, scores, reward_extra_infos_dict, dump_path, global_steps)
+        validation_dir = self.config.trainer.get("validation_data_dir")
+        if not validation_dir or Path(dump_path).resolve() != Path(validation_dir).resolve():
+            # Training rollout dumps (trainer.rollout_data_dir) keep only the plain per-step file: they carry no
+            # asr_data_source and must not be uploaded into the validation result directory.
+            return
         remote = self.config.asr.validation_remote_dir
         if remote:
             upload_path(Path(dump_path) / f"{global_steps}.jsonl", f"{remote}/{global_steps}.jsonl")

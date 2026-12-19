@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
+
 from recipe.phimm.agentic.scoring import aggregate_error_rates, score_response
 
 
@@ -180,9 +181,10 @@ def test_joint_segment_reward_uses_full_reference_and_joint_greedy_measures(conf
 
 def test_vllm_no_repeat_uses_configured_window(config):
     import torch
-    from recipe.phimm.agentic.sampling import sampling_params_for_row
     from vllm import SamplingParams
     from vllm.model_executor.models.deepseek_ocr import NGramPerReqLogitsProcessor
+
+    from recipe.phimm.agentic.sampling import sampling_params_for_row
 
     for validate in (False, True):
         params = sampling_params_for_row(
@@ -233,7 +235,6 @@ def test_training_reward_metrics_from_transfer_queue(monkeypatch, trainer_name):
     from types import SimpleNamespace
 
     from recipe.phimm.agentic import trainer
-
     from verl.utils import tensordict_utils as tu
 
     # Use the real TensorDict non-tensor representation returned by TransferQueue.
@@ -267,6 +268,35 @@ def test_training_reward_metrics_from_transfer_queue(monkeypatch, trainer_name):
     assert metrics["reward-core/wer/mean"] == pytest.approx(0.2)
     assert metrics["reward-delta/wer/mean"] == pytest.approx(-0.1)
     assert metrics["reward-vote/wer/mean"] == 0.5
+
+
+@pytest.mark.parametrize("trainer_name", ["ASRTrainerSync", "ASRTrainerColocateAsync"])
+def test_training_rollout_dump_skips_validation_grouping(monkeypatch, tmp_path, trainer_name):
+    import json
+
+    from recipe.phimm.agentic import trainer
+
+    uploads = []
+    monkeypatch.setattr(trainer, "upload_path", lambda local, remote: uploads.append(remote))
+    val_dir, rollout_dir = tmp_path / "val_data_gen", tmp_path / "rollout_dump"
+    cls = getattr(trainer, trainer_name)
+    obj = cls.__new__(cls)
+    obj.config = OmegaConf.create(
+        {"trainer": {"validation_data_dir": str(val_dir)}, "asr": {"validation_remote_dir": "az://test/val"}}
+    )
+
+    # Training rows carry no asr_data_source: only the plain per-step file, nothing uploaded.
+    obj._write_generations(["p"], ["o"], ["g"], [0.5], {"uid": ["u"]}, str(rollout_dir), 7)
+    assert json.loads((rollout_dir / "7.jsonl").read_text())["output"] == "o"
+    assert [p.name for p in rollout_dir.iterdir()] == ["7.jsonl"]
+    assert uploads == []
+
+    # Validation dumps are still split per source and uploaded.
+    obj._write_generations(
+        ["p", "q"], ["o", "r"], ["g", "h"], [0.5, 0.1], {"asr_data_source": ["e21", "e22"]}, str(val_dir), 7
+    )
+    assert (val_dir / "e21" / "7.jsonl").exists() and (val_dir / "e22" / "7.jsonl").exists()
+    assert uploads == ["az://test/val/7.jsonl", "az://test/val/e21/7.jsonl", "az://test/val/e22/7.jsonl"]
 
 
 def test_asr_async_uses_async_lifecycle():
@@ -313,6 +343,7 @@ def test_remote_resume_restores_async_queue(monkeypatch, tmp_path, trainer_name,
     from unittest.mock import Mock
 
     import torch
+
     from recipe.phimm.agentic import trainer
 
     cls = getattr(trainer, trainer_name)
