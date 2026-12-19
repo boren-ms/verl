@@ -6,7 +6,6 @@ import json
 import logging
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -175,7 +174,11 @@ def test_reward_config_logged_at_default_warning_level(caplog, legacy, session, 
     agent_class = next(
         node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "MossTrajectoryAgentLoop"
     )
-    score_method = next(node for node in agent_class.body if isinstance(node, ast.FunctionDef) and node.name == "score")
+    methods = [
+        node
+        for node in agent_class.body
+        if isinstance(node, ast.FunctionDef) and node.name in ("score", "_log_effective")
+    ]
     namespace = {
         "__name__": module_name,
         "json": json,
@@ -183,18 +186,22 @@ def test_reward_config_logged_at_default_warning_level(caplog, legacy, session, 
         "RewardConfig": RewardConfig,
         "score_trajectory": score_trajectory,
     }
-    exec(compile(ast.Module(body=[score_method], type_ignores=[]), str(source), "exec"), namespace)
+    exec(compile(ast.Module(body=methods, type_ignores=[]), str(source), "exec"), namespace)
     from omegaconf import OmegaConf
 
     config = OmegaConf.create({"reward_mode": "win", "reward": {}})
-    agent = SimpleNamespace(_moss=lambda: config)
+    agent = type(
+        "Agent",
+        (),
+        {"score": namespace["score"], "_log_effective": namespace["_log_effective"], "_moss": lambda _: config},
+    )()
     row = convert_row(legacy, session)
     windows = [WindowOutput(0, 0.0, 90.0, [])]
     caplog.set_level(logging.WARNING)
     monkeypatch.setattr(logging.getLogger(module_name), "level", logging.NOTSET)
     assert logging.getLogger(module_name).getEffectiveLevel() == logging.WARNING
-    namespace["score"](agent, row, windows, None)
-    namespace["score"](agent, row, windows, None)
+    agent.score(row, windows, None)
+    agent.score(row, windows, None)
     records = [record for record in caplog.records if record.name == module_name]
     assert len(records) == 1 and records[0].levelno == logging.WARNING
     payload = json.loads(records[0].getMessage().split(": ", 1)[1])

@@ -1,0 +1,41 @@
+# @package _global_
+# diar-grpo single-window RL: MOSS-Transcribe-Diarize 0.9B, one 90 s window per row (no exemplar
+# prefix, local labels only), ReMax with 8 samples + concurrent greedy baseline. Reward: per-field
+# accuracies (word/char = 1 - cpWER/cpCER, miss/fa/conf = 1 - DER component, fmt = parseable)
+# voted against the greedy window as in recipe/phimm/reward/asr_vote.py (vote: delta, clip [-2, 2],
+# reduce: average); see vibevoice_asr.moss.rl_vote. DER fields use collar 0 with overlap scored.
+# Same LoRA/optimizer/KL as linked_rl_win; only data, prefix and reward change.
+# Inputs: MOSS_RL_MODEL (HF dir), MOSS_RL_DATA (single-window v2 jsonl, string audio_path).
+defaults:
+- linked_rl_main@_global_
+- _self_
+data:
+  # About 12 trajectories x 3 windows of the trajectory recipe.
+  train_batch_size: 36
+asr:
+  expected_training_rows: 12070
+  expected_training_steps: 335
+  moss:
+    reward_mode: vote
+    enable_prefix: false
+    reward:
+      protocol: v2
+      der_collar: 0.0
+      der_include_overlap: true
+      ref_merge_gap_s: 0.0
+      ref_merge_gap_s_by_source:
+        ami_train: 1.0
+    vote:
+      reduce: average
+      fields:
+        word: {vote: delta, beta: 1.0, clip: [-2.0, 2.0]}
+        char: {vote: delta, beta: 1.0, clip: [-2.0, 2.0]}
+        miss: {vote: delta, beta: 1.0, clip: [-2.0, 2.0]}
+        fa: {vote: delta, beta: 1.0, clip: [-2.0, 2.0]}
+        conf: {vote: delta, beta: 1.0, clip: [-2.0, 2.0]}
+        fmt: {vote: abs, beta: 0.05, clip: [-2.0, 2.0]}
+trainer:
+  project_name: diar_grpo_p3v3
+  nnodes: 1
+  n_gpus_per_node: 8
+  save_freq: 50

@@ -29,9 +29,13 @@ def validate_row(row):
     """Reject old-format rows, invalid selectors, and inconsistent speaker metadata."""
     if set(row) != FIELDS:
         raise ValueError(f"Invalid v2 fields: missing={FIELDS - set(row)}, extra={set(row) - FIELDS}")
-    if not isinstance(row["audio_path"], list) or not row["audio_path"]:
-        raise ValueError("audio_path must be a nonempty list")
-    for path in row["audio_path"]:
+    paths = row["audio_path"]
+    if isinstance(paths, str):
+        # Single-window rows: one input, semicolon-joined sources concatenated in order (load_audio).
+        paths = paths.split(";")
+    if not isinstance(paths, list) or not paths:
+        raise ValueError("audio_path must be a nonempty list or string")
+    for path in paths:
         source, separator, selector = path.rpartition("#")
         if not separator or not source or "?" in source:
             raise ValueError("Audio references must have range selectors and no credentials")
@@ -115,6 +119,22 @@ def convert_row(row, session):
     }
     validate_row(result)
     return result
+
+
+def window_rows(row, session):
+    """Split a legacy trajectory row into single-window v2 rows (``convert_row`` per window).
+
+    Each window keeps the v2 reference rule (whole same-speaker chains touching the
+    window's 2 s surroundings), local speaker labels in window order, and times
+    relative to the window start. ``audio_path`` is the window's selector string.
+    """
+    out = []
+    for k, window in enumerate(row["windows"]):
+        single = convert_row({**row, "windows": [window], "traj_id": f"{row['traj_id']}:{k}"}, session)
+        (single["audio_path"],) = single["audio_path"]
+        validate_row(single)
+        out.append(single)
+    return out
 
 
 def open_text(path, mode="r"):
