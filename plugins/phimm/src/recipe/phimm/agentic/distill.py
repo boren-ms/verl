@@ -18,6 +18,11 @@ FORMAT_HEADER_REGEX = re.compile(r"(?:<src=[^>\n]+><tgt=[^>\n]+>[^\S\n]*\n)?<(?:
 _MAX_FORMAT_TOKENS = 64
 
 
+def distillation_enabled(config) -> bool:
+    """Whether ``distillation.enabled`` is set (works for DictConfig and plain namespaces)."""
+    return bool(getattr(getattr(config, "distillation", None), "enabled", False))
+
+
 def mask_format_tokens(config) -> bool:
     """Whether ``opd.mask_format_tokens`` is set (absent: the pre-OPD behavior)."""
     opd = config.get("opd", None) if hasattr(config, "get") else getattr(config, "opd", None)
