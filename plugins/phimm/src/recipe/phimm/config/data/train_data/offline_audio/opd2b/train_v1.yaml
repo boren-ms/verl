@@ -1,0 +1,32 @@
+# OPD-2b training sources: the mixed recipe's three org sources after eval dedup
+# (D8 flags + 5% whole-recording drop, also applied to the Quartr batch1 rows inside
+# earnings_org) and Fisher seed-WER>100% removal. Built by build_train_data.py;
+# counts in build_report.json beside the manifests:
+#   earnings_org 19,684 rows / 98.16 h; quartr_org 8,438 / 43.54 h; fisher_org 264,411 / 1,327.85 h.
+# Data sources keep the mixed recipe's names so its reward routes apply unchanged.
+# Fisher appears twice (clean and SNR [-5, +5] dB, seed 43) under one data source, as in mixed.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/v1/earnings_org.jsonl
+  add_task_info: {style: verb, language: English, lang_hint: true}
+  post_process:
+    add_field: {fields: {data_source: earnings_org}}
+    verl_format: {prompt_key: prompt, extra_keys: [audio_length, random_segment_count]}
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/v1/quartr_org.jsonl
+  add_task_info: {style: verb, language: English, lang_hint: true}
+  post_process:
+    add_field: {fields: {data_source: quartr_b2_1st74_org}}
+    verl_format: {prompt_key: prompt, extra_keys: [audio_length, random_segment_count]}
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/v1/fisher_org.jsonl
+  add_task_info: {style: verb, language: English, lang_hint: true}
+  post_process:
+    add_field: {fields: {data_source: fisher_org}}
+    verl_format: {prompt_key: prompt, extra_keys: [audio_length, random_segment_count]}
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/v1/fisher_org.jsonl
+  add_task_info: {style: verb, language: English, lang_hint: true}
+  post_process:
+    audio_augment: {seed: 43, snr: [-5, 5]}
+    add_field: {fields: {data_source: fisher_org}}
+    verl_format: {prompt_key: prompt, extra_keys: [audio_length, random_segment_count]}

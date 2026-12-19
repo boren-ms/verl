@@ -1,0 +1,27 @@
+# @package _global_
+# OPD 2b baseline (research line): EN-LB7 (OpenEN, LibriSpeech excluded) and canonical OpenLong
+# (complete earnings21, earnings22 and coraal parents) on one 1x8 node.
+# Supply a verified merged HF checkpoint and a unique experiment name.
+
+defaults:
+  - eval_base
+  - /data/val_data/openasr/openen_langhit_zip@_openen
+  - /data/val_data/openasr/openlong_seg_verb_langhint_zip@_openlong
+  - _self_
+
+actor_rollout_ref:
+  model:
+    path: ???
+    lora_rank: 0
+
+data:
+  dataloader_num_workers: 0
+  val_data:
+    - ${_openen}
+    - ${_openlong}
+
+trainer:
+  experiment_name: ???
+  nnodes: 1
+  n_gpus_per_node: 8
+  resume_mode: disable

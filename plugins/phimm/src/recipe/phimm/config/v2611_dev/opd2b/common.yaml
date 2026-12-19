@@ -1,0 +1,112 @@
+# @package _global_
+# OPD-2b shared settings: every field except the training signal is identical for the
+# OPD and RL groups. Base: opt_base.yaml (base.yaml + P3-A). Training hyperparameters
+# copy the mixed teacher recipe (remax_v2s3a_v4_ab_eur_fisher_mixed via v2s3a_base):
+# lr 2.4e-6 cosine (min 0.1), GSPO clip, seq-mean-token-mean, n 16, generated context,
+# LoRA r320/alpha640 on the same modules, KL-to-ref 0.001, token IS cap 5.
+# Student: 2b fast-llm 2611 step 142000, merged qwen_hf; verl adds a zero-init LoRA (B0).
+defaults:
+  - /v2611_dev/opt_base@_global_
+  - /data/train_data/offline_audio/opd2b/train_v1@_opd2b_train
+  - /data/val_data/openasr/openlong_all_2parents_error_2609r2b_u2@_u2_val
+  - _self_
+
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/boren/outputs/opd_2b/student_2b_142000/qwen_hf/
+  actor:
+    optim:
+      lr: 2.4e-06
+      lr_scheduler_type: cosine
+      min_lr_ratio: 0.1
+      num_cycles: 0.5
+      lr_warmup_steps: 0
+      lr_warmup_steps_ratio: 0.0
+      total_training_steps: ${trainer.total_training_steps}
+      zero_indexed_step: true
+    ppo_max_token_len_per_gpu: ${data.max_model_length}
+    clip_ratio_low: 0.0003
+    clip_ratio_high: 0.0004
+    policy_loss:
+      loss_mode: gspo
+    loss_agg_mode: seq-mean-token-mean
+  ref:
+    log_prob_max_token_len_per_gpu: ${data.max_model_length}
+  rollout:
+    n: 16
+    # eos: the student ends turns with <|im_end|> (248046); base.yaml already stops on
+    # <|im_end|> and keeps 248044 as a stop token.
+
+data:
+  # 112 prompts x 16 = 1,792 rollouts/step; 112 divides both the 7-GPU (OPD) and
+  # 8-GPU (RL) data-parallel sizes. One optimizer update per step, as in mixed.
+  train_batch_size: 112
+  max_prompt_length: 4096
+  train_data:
+    - ${_opd2b_train.0}
+    - ${_opd2b_train.1}
+    - ${_opd2b_train.2}
+    - ${_opd2b_train.3}
+  # In-training validation: the Earnings-21 U2 subset (full-parent references).
+  val_data:
+    - ${_u2_val.0}
+  # The mixed recipe's per-source sample ratio (earnings_org 24,868 : fisher_org 25,995 :
+  # quartr 9,435 = 41.2% : 43.1% : 15.6%), scaled to the binding source (all 19,684
+  # deduplicated earnings_org rows). Fisher draws from clean + SNR, as in mixed.
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: earnings_org, sample: 19684, shuffle: true}
+        - {name: fisher_org, sample: 20576, shuffle: true}
+        - {name: quartr_b2_1st74_org, sample: 7468, shuffle: true}
+
+asr:
+  context_aware:
+    enable: true
+    mode: text
+    max_history: 2
+    training_source: generated
+    validation_source: generated
+  # One pass over the mixed data: 47,728 rows / 112 = 426 steps.
+  expected_training_rows: 47728
+  expected_training_steps: 426
+
+# Option (d): train on body tokens only; OPD's teacher scores its native header + the body.
+opd:
+  teacher_prefix: native
+  mask_format_tokens: true
+
+trainer:
+  project_name: opd_2b
+  total_epochs: 1
+  total_training_steps: 426
+  nnodes: 1
+  n_gpus_per_node: 8
+  test_freq: 100
+  save_freq: 100
+  max_actor_ckpt_to_keep: null
+  # Step-0 validation is the B0 online measurement (zero-init LoRA on the merged export).
+  val_before_train: true
+  resume_mode: auto
+  default_hdfs_dir: az://orngwus2cresco/data/boren/outputs/opd_2b/runs/${trainer.experiment_name}
+
+rewards:
+  train_formatted_identity:
+    path: recipe/phimm/reward/asr_vote.py
+    name: compute_score
+    reward_kwargs:
+      version: 2609
+      reduce: {mode: average, total: 2}
+      measures:
+        char: {delta: abs, beta: 1.0, vote: delta, clip: [-2, 2]}
+        word: {delta: abs, beta: 1.0, vote: delta, clip: [-2, 2]}
+        word_del: {delta: abs, beta: 0.2, vote: delta, clip: [-2, 2]}
+        word_ins: {delta: abs, beta: 0.1, vote: delta, clip: [-2, 2]}
+        word_kw: {delta: abs, beta: 0.2, vote: delta, clip: [-2, 2]}
+        lang: {score: acc, beta: 0.05, vote: abs, clip: [-2, 2]}
+        fmt: {score: acc, beta: 0.05, vote: abs, clip: [-2, 2]}
+      text_norm: identity
+reward_map:
+  earnings_org: train_formatted_identity
+  quartr_b2_1st74_org: train_formatted_identity
+  fisher_org: train_librispeech

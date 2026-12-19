@@ -1,0 +1,33 @@
+# @package _global_
+# opd2b_rl_mixed_v1: the mixed teacher recipe (remax_v2s3a_v4_ab_eur_fisher_mixed, which
+# produced mixed@1200) run unchanged on the 2b student. Full recipe data (all sources and
+# sample ratios), hyperparameters, rewards, validation sets and test/save frequency are
+# inherited as resolved on main; this file only changes what the 2b seed and a 1x8 node
+# require. It does not use opt_base: the chain is mixed -> eur_fisher -> v4 -> v2s3a_base
+# -> base.
+defaults:
+  - /v2611_dev/v2_release/remax_v2s3a_v4_ab_eur_fisher_mixed@_global_
+  - _self_
+
+actor_rollout_ref:
+  model:
+    # 2b fast-llm 2611 step 142000, merged qwen_hf export; verl adds a zero-init LoRA with
+    # the recipe's r320/alpha640 on the same module pattern (the 2b decoder has the same
+    # projection names). Stop tokens stay [248044, 248046]; the 2b ends turns with 248046.
+    path: az://orngwus2cresco/data/boren/outputs/opd_2b/student_2b_142000/qwen_hf/
+
+# Body-only loss (PR #39): zero the leading format header, including a BPE token that
+# straddles the header and the first body characters, in response_mask on training rollouts.
+opd:
+  mask_format_tokens: true
+
+trainer:
+  experiment_name: opd2b_rl_mixed_v1
+  project_name: opd_2b
+  # The recipe ran on 4x8; this run is 1x8 with the same batch (128 prompts x 16).
+  nnodes: 1
+  n_gpus_per_node: 8
+  # Step-0 validation on the recipe's validation sets is the 2b B0.
+  val_before_train: true
+  resume_mode: auto
+  default_hdfs_dir: az://orngwus2cresco/data/boren/outputs/opd_2b/runs/${trainer.experiment_name}

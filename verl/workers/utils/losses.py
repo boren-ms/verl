@@ -54,8 +54,13 @@ def sft_loss(config: ActorConfig, model_output, data: TensorDict, dp_group=None)
     return loss, {}
 
 
-def ppo_loss(config: ActorConfig, model_output, data: TensorDict, dp_group=None):
-    """Computes ppo loss from model output (log_prob, entropy, values, etc. ) and old_log_probs from data."""
+def ppo_loss(config: ActorConfig, model_output, data: TensorDict, dp_group=None, advantages=None):
+    """Computes ppo loss from model output (log_prob, entropy, values, etc. ) and old_log_probs from data.
+
+    ``advantages`` (padded ``(bsz, response_len)``) replaces ``data["advantages"]`` when given, e.g. the
+    per-token on-policy distillation advantage, so it goes through the same actor policy loss, clipping,
+    rollout correction, entropy and KL-to-reference terms as task-reward training.
+    """
     log_prob = no_padding_2_padding(model_output["log_probs"], data)
     entropy = model_output.get("entropy", None)
     if entropy is not None:
@@ -83,7 +88,7 @@ def ppo_loss(config: ActorConfig, model_output, data: TensorDict, dp_group=None)
     metrics = {}
 
     # select fields and convert to padded tensor
-    fields = ["response_mask", "old_log_probs", "advantages"]
+    fields = ["response_mask", "old_log_probs"] + (["advantages"] if advantages is None else [])
     if "rollout_is_weights" in data:
         fields.append("rollout_is_weights")
     if "ref_log_prob" in data:
@@ -93,7 +98,10 @@ def ppo_loss(config: ActorConfig, model_output, data: TensorDict, dp_group=None)
     response_mask = data["response_mask"].to(bool)
     # compute policy loss
     old_log_prob = data["old_log_probs"]
-    advantages = data["advantages"]
+    if advantages is None:
+        advantages = data["advantages"]
+    elif advantages.shape != log_prob.shape:
+        raise ValueError(f"advantages override must match log_prob: {advantages.shape=} != {log_prob.shape=}")
     rollout_is_weights = data.get("rollout_is_weights", None)
 
     loss_agg_mode = config.loss_agg_mode
