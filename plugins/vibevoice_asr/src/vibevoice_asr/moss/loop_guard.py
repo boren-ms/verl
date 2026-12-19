@@ -15,13 +15,19 @@ shorter than ``min_seconds``. Halves keep the parent's ``keep`` range split at t
 stitching still owns every instant once. The halves replace the parent in ``windows`` (new unique
 ``index`` values, so M2 linking treats them as separate windows); the replaced parents are kept in the
 returned record for diagnosis.
+
+``python -m vibevoice_asr.moss.loop_guard`` applies the same guard after the fact to saved M1
+``details.raw.jsonl`` rows (only flagged windows are decoded again, with the saved vLLM settings).
 """
 
 from __future__ import annotations
 
+import argparse
+import json
 import re
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 from .format import has_loop
 
@@ -30,7 +36,7 @@ TIMESTAMP_RE = re.compile(r"\[(\d+(?:\.\d+)?)\]")
 
 @dataclass(frozen=True)
 class GuardConfig:
-    max_tokens_per_s: float = 20.0
+    max_tokens_per_s: float = 30.0
     stall_chars: int = 3000
     min_seconds: float = 60.0
     max_depth: int = 2
@@ -120,3 +126,62 @@ def guard_windows(windows, wav, sr, generate, *, prompt_text, max_new_tokens, co
     out = sorted((w for w, _, _ in final), key=lambda w: (w["offset"], w["index"]))
     record = {"replaced": replaced, "generate_s": round(spent, 2), "config": config.__dict__}
     return out, record
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Apply the loop guard to saved M1 window_decode outputs")
+    parser.add_argument("--raw", nargs="+", type=Path, required=True, help="details.raw.jsonl files of one run")
+    parser.add_argument("--config", type=Path, required=True, help="a config.<pid>.json of the same decode")
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--max-tokens-per-s", type=float, default=GuardConfig.max_tokens_per_s)
+    parser.add_argument("--stall-chars", type=int, default=GuardConfig.stall_chars)
+    parser.add_argument("--min-seconds", type=float, default=GuardConfig.min_seconds)
+    parser.add_argument("--max-depth", type=int, default=GuardConfig.max_depth)
+    args = parser.parse_args(argv)
+    import moss_transcribe_diarize.inference_utils as iu
+
+    from .window_decode import VllmBackend
+
+    saved = json.loads(args.config.read_text())
+    if saved["mode"] != "m1" or saved.get("backend") != "vllm":
+        raise ValueError("expected a saved vLLM M1 configuration")
+    config = GuardConfig(args.max_tokens_per_s, args.stall_chars, args.min_seconds, args.max_depth)
+    rows = [json.loads(line) for path in args.raw for line in path.read_text().splitlines() if line.strip()]
+    if len({r["id"] for r in rows}) != len(rows):
+        raise ValueError("duplicate recording IDs")
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    backend = None
+    with args.output.open("x") as output:
+        for row in rows:
+            if "loop_guard" in row:
+                raise ValueError(f"{row['id']} already went through the loop guard")
+            record = {"replaced": [], "generate_s": 0.0, "config": config.__dict__}
+            if any(reasons(w, config) for w in row["windows"]):
+                if backend is None:
+                    backend = VllmBackend(
+                        args.model,
+                        max_model_len=saved["max_model_len"],
+                        gpu_memory_utilization=saved["gpu_memory_utilization"],
+                        max_new_tokens=saved["max_new_tokens"],
+                        seed=saved["seed"],
+                    )
+                sr = saved["sampling_rate"]
+                wav = iu.load_audio_item(row["audio_path"], sampling_rate=sr)
+                windows, record = guard_windows(
+                    row["windows"],
+                    wav,
+                    sr,
+                    backend.generate,
+                    prompt_text=saved["prompt_text"],
+                    max_new_tokens=saved["max_new_tokens"],
+                    config=config,
+                )
+                row = {**row, "windows": windows, "generate_s": row["generate_s"] + record["generate_s"]}
+                print("GUARDED", row["id"], [(r["index"], r["loop_reasons"]) for r in record["replaced"]], flush=True)
+            output.write(json.dumps({**row, "loop_guard": record}, ensure_ascii=False) + "\n")
+            output.flush()
+
+
+if __name__ == "__main__":
+    main()
