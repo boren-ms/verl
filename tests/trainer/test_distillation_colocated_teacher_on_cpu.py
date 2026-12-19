@@ -86,6 +86,29 @@ def test_teacher_batch_rejects_mismatched_body():
         build_teacher_batch(data)
 
 
+def test_teacher_rows_map_body_tokens_to_student_rows():
+    data = _student_batch(SAMPLES)
+    _, layout = build_teacher_batch(data)
+    # Sentinel log-probs: sample i, teacher row r -> -(1000 * i + r).
+    rows = [-(1000.0 * i + torch.arange(p + t, dtype=torch.float32)) for i, (p, _, t, _) in enumerate(layout)]
+    out = teacher_rows_to_student(_nested(rows), data, layout)
+    for i, ((prompt, response, teacher_response, skip), logprobs, ids) in enumerate(
+        zip(SAMPLES, out["teacher_logprobs"].unbind(), out["teacher_ids"].unbind(), strict=True)
+    ):
+        p, r, t, body = len(prompt), len(response), len(teacher_response), len(response) - skip
+        expected_lp = torch.zeros(p + r)
+        expected_ids = torch.zeros(p + r, dtype=torch.int32)
+        for j in range(body):
+            # Row r scores token r + 1: the student's body token skip + j is scored by the teacher row
+            # that predicts its own copy of that token, at the end of the teacher response.
+            expected_lp[p - 1 + skip + j] = -(1000.0 * i + p - 1 + t - body + j)
+            expected_ids[p - 1 + skip + j] = response[skip + j]
+        assert logprobs.shape == ids.shape == (p + r, 1)
+        assert logprobs.dtype == torch.float32 and ids.dtype == torch.int32
+        assert torch.equal(logprobs[:, 0], expected_lp)
+        assert torch.equal(ids[:, 0], expected_ids)
+
+
 def test_teacher_rows_reject_wrong_length():
     data = _student_batch(SAMPLES[:1])
     _, layout = build_teacher_batch(data)
