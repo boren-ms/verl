@@ -302,6 +302,8 @@ def test_window_vote_recipe(monkeypatch):
         ".data.max_prompt_length",
         ".data.max_response_length",
         ".data.max_model_length",
+        ".data.shuffle",
+        ".data.seed",
         ".ray_kwargs.ray_init.runtime_env.env_vars.MOSS_TD_MAX_AUDIO_S",
     }
     assert RewardConfig(**OmegaConf.to_container(reference.asr.moss.reward)).der_collar == 0.25

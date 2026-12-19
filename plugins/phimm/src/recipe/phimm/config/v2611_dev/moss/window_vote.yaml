@@ -21,6 +21,9 @@ actor_rollout_ref:
     max_model_len: 32768
 data:
   train_batch_size: 8
+  # Rows are exported grouped by source and session; a seeded shuffle mixes sources per step.
+  shuffle: true
+  seed: 0
   max_prompt_length: 12288
   max_response_length: 20480
   max_model_length: 32768
