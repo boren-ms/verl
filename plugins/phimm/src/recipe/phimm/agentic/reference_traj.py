@@ -70,6 +70,8 @@ def exclusion_reasons(reference, greedy_scores, greedy_cleaned, header_issues, r
     reference lexical self-score, reference without word characters, or
     greedy WER >= 1 with cleaned hypothesis words >= 2x reference words.
     """
+    if "word" not in greedy_scores or any(key not in reference_scores for key in LEXICAL_MEASURES):
+        return ["missing_lexical_measure"]
     n_ref = len(reference.split())
     # Recover the integer error count as the precheck did, so 0.1-style float
     # boundaries land in the same bucket.

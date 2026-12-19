@@ -186,6 +186,29 @@ def test_single_segment_keeps_seven_samples_and_one_reference(multi_turn_loop, m
     assert actual[N - 1][0].reward_score == 0.5
 
 
+def test_char_only_reward_keeps_all_onpolicy_slots(multi_turn_loop, monkeypatch):
+    loop, rows, _ = multi_turn_loop
+    worker, records, queue, prompt = setup(loop, rows, monkeypatch, inject=True)
+
+    def score(config, row, texts, extra_info=None):
+        return {"char": 1.0, "lang": 1.0, "fmt": 1.0, "score": 0.9}
+
+    monkeypatch.setitem(loop.run.__globals__, "score_response", score)
+    monkeypatch.setitem(worker._reference_plan.__globals__, "score_response", score)
+    loop.reference_output = AsyncMock(side_effect=AssertionError("unexpected reference output"))
+    asyncio.run(worker._run_prompt(prompt, {"logprobs": True}, {"validate": False}))
+    actual = rows_by_session(records)
+    assert sorted(actual) == list(range(N))
+    assert all(int(kwargs["luffy_reference"]) == 0 for _, kwargs in records)
+    plan = json.loads(actual[0][1]["asr_reference_traj"])
+    assert plan["n_on_policy"] == N and plan["session_id"] == -1
+    assert plan["prompt_info"]["luffy_inject"] == 0.0
+    assert loop.server_manager.generate.await_count == N + 1
+    assert queue.async_kv_put.await_args.kwargs["tag"] == {"status": "finished"}
+    assert not worker._greedy_tasks
+    loop.reference_output.assert_not_awaited()
+
+
 def test_disabled_reference_matches_standard_rollout(multi_turn_loop, monkeypatch):
     loop, rows, _ = multi_turn_loop
     for count in (1, 2, 3):

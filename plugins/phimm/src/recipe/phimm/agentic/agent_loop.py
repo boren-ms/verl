@@ -490,10 +490,10 @@ class ASRWorker(AgentLoopWorkerTQBase):
                 sampling_params, trajectory, agent_name=agent_name, trace=trace, **kwargs
             )
         # Reference slot: wait for the greedy baseline and its plan, then teacher-force the reference
-        # or, when the prompt is excluded, settle without output so the group keeps its n - 1 samples.
+        # or, for rewards with lexical measures, drop excluded slots to keep n - 1 samples.
         fields = await asyncio.shield(self._greedy_tasks[kwargs["uid"]])
         plan = json.loads(fields[PLAN_FIELD])
-        if plan["session_id"] != kwargs["session_id"]:
+        if plan["session_id"] != kwargs["session_id"] and kwargs["session_id"] >= plan["n_on_policy"]:
             return None
         return await super()._run_agent_loop(
             sampling_params, trajectory, agent_name=agent_name, trace=trace, **{**kwargs, **fields}
@@ -575,6 +575,8 @@ class ASRWorker(AgentLoopWorkerTQBase):
         scores = await asyncio.to_thread(score_response, self.config, score_row, [response], extra_info=info)
         greedy_cleaned = get_hyp_text(agent.greedy_texts, version=self.config.data.version)
         reasons = exclusion_reasons(reference, greedy, greedy_cleaned, header_issues, scores)
+        if "missing_lexical_measure" in reasons:
+            n_on_policy = rollout.n
         row_id = str((rows[0].get("extra_info") or {}).get("id"))
         offline = (rows[0]["data_source"], row_id) in self.reference_exclusions
         response_ids = self.tokenizer.encode(response, add_special_tokens=False)
