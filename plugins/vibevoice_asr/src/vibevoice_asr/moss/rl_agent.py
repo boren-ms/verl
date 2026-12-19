@@ -29,6 +29,7 @@ from verl.utils.profiler import simple_timer
 from .memory import MemoryConfig, SessionMemory
 from .rl_score import RewardConfig, WindowOutput, score_trajectory
 from .rl_traj import local_window_segments, window_validity
+from .rl_vote import field_configs, reward_config, vote_reward, window_accuracies
 
 SR = 16000
 DEFAULT_PROMPT = (
@@ -141,6 +142,7 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
                     "prompt_len": len(prompt_ids),
                     "invalid": why,
                     "raw": raw,
+                    "gen_s": metrics.get("generate_sequences"),
                 }
             )
             outputs.append(
@@ -160,10 +162,12 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
     def _prompt_text(self):
         return moss_processor(self.config.actor_rollout_ref.model.path)[1]
 
-    def score(self, traj, windows, wav):
+    def score(self, traj, windows, wav, baseline=None):
         cfg = self._moss()
+        if cfg.reward_mode == "vote":
+            return self._score_vote(traj, windows, baseline)
         if cfg.reward_mode != "win":
-            raise ValueError("Data format v2 supports R-win only; R_linked is unavailable without CAM++")
+            raise ValueError("Data format v2 supports R-win or vote only; R_linked is unavailable without CAM++")
         config = RewardConfig(**dict(cfg.get("reward", {})))
         effective = {
             **config.effective(traj["source"]),
@@ -171,12 +175,46 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
             "language": traj["language"],
             "r_linked": "unavailable",
         }
+        self._log_effective(effective)
+        return score_trajectory(traj, windows, config=config)
+
+    def _log_effective(self, effective):
         serialized = json.dumps(effective, sort_keys=True)
         logged = getattr(self, "_logged_reward_configs", set())
         if serialized not in logged:
             logging.getLogger(__name__).warning("MOSS effective reward config: %s", serialized)
             self._logged_reward_configs = logged | {serialized}
-        return score_trajectory(traj, windows, config=config)
+
+    def _score_vote(self, traj, windows, baseline):
+        """Single-window field votes against the greedy window (``rl_vote``)."""
+        if len(windows) != 1:
+            raise ValueError(f"The window vote reward needs single-window rows, got {len(windows)} windows")
+        from omegaconf import OmegaConf
+
+        cfg = self._moss()
+        plain = lambda node: OmegaConf.to_container(node, resolve=True) if OmegaConf.is_config(node) else node  # noqa: E731
+        config = reward_config(plain(cfg.get("reward")))
+        vote = plain(cfg.get("vote")) or {}
+        fields = field_configs(vote.get("fields"))
+        reduce = vote.get("reduce", "average")
+        self._log_effective(
+            {
+                **config.effective(traj["source"]),
+                "source": traj["source"],
+                "language": traj["language"],
+                "reward_mode": "vote",
+                "fields": fields,
+                "reduce": reduce,
+            }
+        )
+        window = windows[0]
+        accs = window_accuracies(traj, window.lo, window.hi, window.segments, valid=window.valid, config=config)
+        result = vote_reward(accs, baseline, fields=fields, reduce=reduce)
+        result.update({k: float(accs[k]) for k in ("ref_s", "miss_s", "fa_s", "conf_s")})
+        result.update({k: float(accs[k]) for k in ("word_err", "word_len", "char_err", "char_len")})
+        result["invalid"] = int(not window.valid)
+        result["n_windows"] = 1
+        return result
 
     @staticmethod
     def _traj(row):
@@ -197,8 +235,17 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
         outputs, windows, records, wav = await self.rollout(
             traj, sampling_params, greedy=False, segments=kwargs["asr_segments"]
         )
-        result = await asyncio.to_thread(self.score, traj, windows, wav)
+        resolve_greedy = kwargs.pop("asr_resolve_greedy", None)
+        if resolve_greedy is not None:
+            # Concurrent ReMax: wait for the greedy baseline only now, before scoring reads it.
+            kwargs.update(await resolve_greedy())
         greedy = (kwargs.get("extra_info") or {}).get("greedy_reward") or {}
+        baseline = None
+        if self._moss().reward_mode == "vote":
+            if not greedy:
+                raise ValueError("The window vote reward needs the concurrent greedy baseline (adv_estimator=remax)")
+            baseline = {k.removeprefix("acc_"): v for k, v in greedy.items() if k.startswith("acc_")}
+        result = await asyncio.to_thread(self.score, traj, windows, wav, baseline)
         info = {
             **{k: v for k, v in result.items() if isinstance(v, int | float)},
             "greedy_score": float(greedy.get("score", float("nan"))),
@@ -207,17 +254,51 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
             "n_exemplars": float(np.mean([r["n_exemplars"] for r in records])),
             "prefix_s": float(np.mean([r["prefix_len"] for r in records])),
             "resp_tokens": float(np.mean([r["tokens"] for r in records])),
+            "gen_s": float(np.mean([r["gen_s"] or 0.0 for r in records])),
+            # Share of the window covered by the output; early stop = last end < 80% of the window.
+            "last_end_frac": float(np.mean([_last_end_frac(w) for w in windows])),
+            "early_stop": float(np.mean([_last_end_frac(w) < 0.8 for w in windows])),
             "truncated": float(np.mean([r["invalid"] == "truncated" for r in records])),
             "asr_data_source": kwargs["data_source"],
             "traj_uid": str(kwargs["uid"]),
             "traj_sample": f"{kwargs['uid']}_{kwargs.get('session_id', 0)}",
         }
+        dump_dir = self._moss().get("sample_dump_dir")
+        if dump_dir:
+            # Smoke diagnostics: one JSON line per sample with its and the greedy raw outputs.
+            record = {
+                "id": traj["id"],
+                "uid": str(kwargs["uid"]),
+                "sample": info["traj_sample"],
+                "raw": [r["raw"] for r in records],
+                "greedy_raw": (kwargs.get("extra_info") or {}).get("greedy_hyp"),
+                "result": result,
+                "greedy": greedy,
+                "tokens": [r["tokens"] for r in records],
+                "invalid": [r["invalid"] for r in records],
+                "generate_s": [r["gen_s"] for r in records],
+            }
+            await asyncio.to_thread(_append_jsonl, dump_dir, record)
         for index, output in enumerate(outputs):
             output.reward_score = float(result["score"])
             output.extra_fields["reward_extra_info"] = info
             output.extra_fields["asr_segment_index"] = index
             output.extra_fields["asr_num_segments"] = len(outputs)
         return outputs
+
+
+def _last_end_frac(window) -> float:
+    last = max((segment.end for segment in window.segments), default=window.lo)
+    return (last - window.lo) / max(window.hi - window.lo, 1e-9)
+
+
+def _append_jsonl(directory, record):
+    import os
+
+    os.makedirs(directory, exist_ok=True)
+    line = json.dumps(record, ensure_ascii=False, default=float) + "\n"
+    with open(os.path.join(directory, f"samples.{os.getpid()}.jsonl"), "a", encoding="utf-8") as stream:
+        stream.write(line)
 
 
 class MossTrajectoryDataset(ASRDataset):
@@ -287,17 +368,46 @@ def group_metrics(records: list[tuple[str, str, float]]) -> dict:
     }
 
 
+def vote_metrics(infos: list[dict]) -> dict:
+    """Per-source means of the window vote fields and the share of samples whose delta is nonzero.
+
+    ``infos``: one ``reward_extra_info`` per actor row. Keys ``acc_/g_/d_/v_<field>``; NaN
+    (fields undefined for a window) is skipped.
+    """
+    by_source = {}
+    for info in infos:
+        for source in ("all", info.get("asr_data_source", "unknown")):
+            bucket = by_source.setdefault(source, {})
+            for key, value in info.items():
+                if key.startswith(("acc_", "g_", "d_", "v_")) and isinstance(value, int | float):
+                    bucket.setdefault(key, []).append(float(value))
+    metrics = {}
+    for source, bucket in by_source.items():
+        for key, values in bucket.items():
+            values = np.asarray(values, dtype=np.float64)
+            values = values[np.isfinite(values)]
+            if not values.size:
+                continue
+            metrics[f"moss_vote/{source}/{key}/mean"] = float(values.mean())
+            if key.startswith("d_"):
+                metrics[f"moss_vote/{source}/{key}/nonzero_frac"] = float(np.mean(np.abs(values) > 1e-12))
+                metrics[f"moss_vote/{source}/{key}/std"] = float(values.std())
+    return metrics
+
+
 class MossTrainerSync(ASRTrainerSync):
     def _compute_metrics(self, batch, metrics, timing_raw, global_steps, epoch):
         super()._compute_metrics(batch, metrics, timing_raw, global_steps, epoch)
         import transfer_queue as tq
 
         data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=["extra_fields"])
-        records = []
+        records, infos = [], []
         for tag, record in zip(batch.tags, list(data["extra_fields"]), strict=True):
             if tag.get("is_padding", False):
                 continue
             info = record.get("reward_extra_info", {})
             if "traj_uid" in info:
                 records.append((info["traj_uid"], info["traj_sample"], float(info["score"])))
+                infos.append(info)
         metrics.update(group_metrics(records))
+        metrics.update(vote_metrics(infos))

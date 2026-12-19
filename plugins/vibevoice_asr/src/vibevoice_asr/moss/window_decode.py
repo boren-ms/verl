@@ -78,6 +78,9 @@ def main(argv=None):
     p.add_argument("--prefix-plan", type=Path, help="P3-E0d control plan (prefix_control; m3b-silence/m3b-foreign)")
     p.add_argument("--campplus", help="CAM++ checkpoint (M3b fallback; same model/features as M2 speaker_link)")
     p.add_argument("--window-seconds", type=float, default=90.0)
+    p.add_argument(
+        "--min-tail-seconds", type=float, default=0.0, help="merge a shorter last window into the previous one"
+    )
     p.add_argument("--max-new-tokens", type=int, default=65536)
     p.add_argument("--max-model-len", type=int, default=69632)
     p.add_argument("--gpu-memory-utilization", type=float, default=0.85)
@@ -161,13 +164,18 @@ def main(argv=None):
             "row": row,
             "duration": duration,
             "mem": ControlSession(
-                wav, sr, window_plan(duration, args.window_seconds), control_plan[row["id"]], args.mode, load_donor
+                wav,
+                sr,
+                window_plan(duration, args.window_seconds, args.min_tail_seconds),
+                control_plan[row["id"]],
+                args.mode,
+                load_donor,
             )
             if control_plan is not None
             else SessionMemory(
                 wav,
                 sr,
-                window_plan(duration, args.window_seconds),
+                window_plan(duration, args.window_seconds, args.min_tail_seconds),
                 use_memory=args.mode != "m1",
                 config=memory_config,
                 embed=embed,
@@ -212,6 +220,7 @@ def main(argv=None):
                         "audio_path": s["row"]["audio_path"],
                         "duration": round(s["duration"], 3),
                         "window_seconds": args.window_seconds,
+                        "min_tail_seconds": args.min_tail_seconds,
                         "mode": args.mode,
                         "memory_config": config["memory_config"],
                         "seed": args.seed,

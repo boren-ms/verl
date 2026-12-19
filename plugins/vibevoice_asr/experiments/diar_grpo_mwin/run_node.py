@@ -34,7 +34,7 @@ ENV = {
     **os.environ,
     "VLLM_PLUGINS": "moss_td",
     "VLLM_WORKER_MULTIPROC_METHOD": "spawn",
-    "MOSS_TD_MAX_AUDIO_S": "200",
+    "MOSS_TD_MAX_AUDIO_S": os.environ.get("MOSS_TD_MAX_AUDIO_S", "200"),  # 600 s windows need >= 900
     "HF_HUB_OFFLINE": "1",
     "TOKENIZERS_PARALLELISM": "false",
     "PYTHONPATH": f"{BMC}/MOSS-Transcribe-Diarize:/root/code/verl/plugins/vibevoice_asr/src",
