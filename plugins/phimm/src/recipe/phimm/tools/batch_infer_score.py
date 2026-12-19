@@ -202,9 +202,10 @@ class ServerAdapter:
 
     async def generate(self, request_id, prompt_ids, sampling_params, audio_data):
         self.seconds += sum(len(waveform) / rate for waveform, rate in audio_data)
-        return await self.replica.server_handle.generate.remote(
+        output = await self.replica.server_handle.generate.remote(
             request_id=request_id, prompt_ids=prompt_ids, sampling_params=sampling_params, audio_data=audio_data
         )
+        return output
 
 
 async def generate_sample(config, row, replica, model, index):
@@ -235,7 +236,7 @@ async def generate_sample(config, row, replica, model, index):
             repetition_penalty=1.0,
             logprobs=config.actor_rollout_ref.rollout.calculate_log_probs,
         )
-        _, texts = await agent.generate_segments(segments, params, validate=True)
+        outputs, texts = await agent.generate_segments(segments, params, validate=True)
         scores = await asyncio.to_thread(
             score_response,
             config,
@@ -253,6 +254,8 @@ async def generate_sample(config, row, replica, model, index):
             raw=texts if len(texts) > 1 or isinstance(row["audio_path"], list) else texts[0],
             cleaned=get_hyp_text(texts, version=config.data.version),
             scores=scores,
+            finish_reasons=[(output.extra_fields or {}).get("finish_reason") for output in outputs],
+            output_token_counts=[len(output.response_ids) for output in outputs],
         )
     except Exception as error:
         raise RuntimeError(f"Sample {index} audio_path={paths!r}: {error}") from error

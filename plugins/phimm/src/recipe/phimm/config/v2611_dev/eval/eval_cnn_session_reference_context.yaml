@@ -1,0 +1,13 @@
+# @package _global_
+# 研究线：复用 OpenLong reference-context 的逐段解码及整 sample WER。
+defaults:
+  - eval_openlong_reference_context_zip
+  - /data/val_data/openasr/cnn_session_reference_context@_cnn_session
+  - _self_
+
+data:
+  val_data:
+    - ${_cnn_session}
+
+reward_map:
+  cnn_session: val_openasr_en

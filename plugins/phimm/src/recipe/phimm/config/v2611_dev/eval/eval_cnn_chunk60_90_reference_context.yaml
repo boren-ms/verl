@@ -1,0 +1,13 @@
+# @package _global_
+# 研究线：复用 OpenLong reference-context；每个窗口独立计算 WER。
+defaults:
+  - eval_openlong_reference_context_zip
+  - /data/val_data/openasr/cnn_chunk60_90_reference_context@_cnn_chunk60_90
+  - _self_
+
+data:
+  val_data:
+    - ${_cnn_chunk60_90}
+
+reward_map:
+  cnn_chunk60_90: val_openasr_en
