@@ -27,6 +27,7 @@ from verl.experimental.agent_loop.agent_loop import AgentLoopOutput
 from verl.utils.profiler import simple_timer
 
 from .memory import MemoryConfig, SessionMemory
+from .rl_adv import AdvantageConfig, valid_group_advantages
 from .rl_score import RewardConfig, WindowOutput, score_trajectory
 from .rl_traj import local_window_segments, window_validity
 from .rl_vote import field_configs, reward_config, vote_reward, window_accuracies
@@ -250,6 +251,8 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
             **{k: v for k, v in result.items() if isinstance(v, int | float)},
             "greedy_score": float(greedy.get("score", float("nan"))),
             "greedy_r_win": float(greedy.get("r_win", float("nan"))),
+            # 1 when the greedy window did not parse; NaN without a greedy baseline.
+            "greedy_invalid": float(greedy.get("invalid", float("nan"))),
             "adv_raw": float(result["score"]) - float(greedy.get("score", float("nan"))),
             "n_exemplars": float(np.mean([r["n_exemplars"] for r in records])),
             "prefix_s": float(np.mean([r["prefix_len"] for r in records])),
@@ -396,6 +399,74 @@ def vote_metrics(infos: list[dict]) -> dict:
 
 
 class MossTrainerSync(ASRTrainerSync):
+    def _compute_advantage(self, batch, metrics):
+        """``asr.moss.advantage.mode=valid_group``: replace the ReMax advantage (``rl_adv``).
+
+        Before the base step, invalid samples and skipped groups get an all-zero ``response_mask``
+        and ``loss_mask``, so rollout correction, PG, KL and the token-mean denominator see only
+        kept tokens. After it, advantages become the per-sample valid-group value on kept tokens.
+        The ReMax greedy decode still runs (adv_estimator stays remax); its score is unused here.
+        """
+        config = advantage_config(self.config)
+        if config.mode is None:
+            return super()._compute_advantage(batch, metrics)
+        import transfer_queue as tq
+        from tensordict import TensorDict
+
+        data = tq.kv_batch_get(
+            keys=batch.keys, partition_id=batch.partition_id, select_fields=["extra_fields", "response_mask"]
+        )
+        rows, uids, scores, valid, greedy_valid = [], [], [], [], []
+        for i, (tag, record) in enumerate(zip(batch.tags, list(data["extra_fields"]), strict=True)):
+            if tag.get("is_padding", False):
+                continue
+            info = record.get("reward_extra_info", {})
+            if "traj_uid" not in info or not np.isfinite(info.get("greedy_invalid", float("nan"))):
+                raise ValueError("valid_group advantages need the vote reward with its concurrent greedy")
+            rows.append(i)
+            uids.append(info["traj_uid"])
+            scores.append(float(info["score"]))
+            valid.append(not info["invalid"])
+            greedy_valid.append(not info["greedy_invalid"])
+        adv_rows, keep_rows, stats = valid_group_advantages(uids, scores, valid, greedy_valid, config)
+        adv = np.zeros(len(batch), dtype=np.float64)
+        keep = np.ones(len(batch), dtype=bool)  # padding rows keep their (no-op) masks
+        adv[rows], keep[rows] = adv_rows, keep_rows
+        stats["moss_v2/all_skipped"] = float(not keep_rows.any())
+        if not keep_rows.any():
+            # Nothing to learn from: keep the masks (an all-zero mask would make the global token
+            # count 0) and zero every advantage, so the step is KL-only.
+            keep[:] = True
+            adv[:] = 0.0
+        masks = list(data["response_mask"].unbind())
+        masked = [m * int(k) for m, k in zip(masks, keep, strict=True)]
+        stats["moss_v2/kept_token_frac"] = float(sum(int(m.sum()) for m in masked)) / max(
+            sum(int(m.sum()) for m in masks), 1
+        )
+        nested = lambda xs: torch.nested.as_nested_tensor(xs, layout=torch.jagged)  # noqa: E731
+        tq.kv_batch_put(
+            keys=batch.keys,
+            partition_id=batch.partition_id,
+            fields=TensorDict(
+                {"response_mask": nested(masked), "loss_mask": nested([m.clone() for m in masked])},
+                batch_size=len(batch),
+            ),
+        )
+        batch = super()._compute_advantage(batch, metrics)
+        values = nested([m.to(torch.float32) * float(a) for m, a in zip(masked, adv, strict=True)])
+        tq.kv_batch_put(
+            keys=batch.keys,
+            partition_id=batch.partition_id,
+            fields=TensorDict({"advantages": values, "returns": values.clone()}, batch_size=len(batch)),
+        )
+        metrics.update(stats)
+        if config.debug_dump_dir:
+            threshold = float(self.config.algorithm.rollout_correction.rollout_is_threshold)
+            _dump_advantage_check(
+                batch, config.debug_dump_dir, self.global_steps, uids, rows, valid, keep, adv, threshold
+            )
+        return batch
+
     def _compute_metrics(self, batch, metrics, timing_raw, global_steps, epoch):
         super()._compute_metrics(batch, metrics, timing_raw, global_steps, epoch)
         import transfer_queue as tq
@@ -411,3 +482,49 @@ class MossTrainerSync(ASRTrainerSync):
                 infos.append(info)
         metrics.update(group_metrics(records))
         metrics.update(vote_metrics(infos))
+        # Generated length of every sample; response_length/* only counts tokens kept by the v2 masks.
+        tokens = [float(info["resp_tokens"]) for info in infos if "resp_tokens" in info]
+        if tokens:
+            metrics["moss/resp_tokens/mean"] = float(np.mean(tokens))
+            metrics["moss/resp_tokens/max"] = float(np.max(tokens))
+
+
+def advantage_config(config) -> AdvantageConfig:
+    from omegaconf import OmegaConf
+
+    node = config.asr.moss.get("advantage")
+    if node is None:
+        return AdvantageConfig()
+    return AdvantageConfig(**(OmegaConf.to_container(node, resolve=True) if OmegaConf.is_config(node) else node))
+
+
+def _dump_advantage_check(batch, directory, step, uids, rows, valid, keep, adv, threshold):
+    """Smoke diagnostics: per-row mask/advantage/IS alignment as one JSON line per row."""
+    import transfer_queue as tq
+
+    fields = ["response_mask", "loss_mask", "advantages", "old_log_probs", "rollout_log_probs", "rollout_is_weights"]
+    fields.append("responses")
+    data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=fields)
+    columns = {k: list(data[k].unbind()) for k in fields}
+    for j, i in enumerate(rows):
+        row = {k: columns[k][i] for k in fields}
+        mask = row["response_mask"].bool()
+        expect = torch.exp(row["old_log_probs"].float() - row["rollout_log_probs"].float()).clamp(max=threshold)
+        weights = row["rollout_is_weights"].float()
+        record = {
+            "step": int(step),
+            "uid": uids[j],
+            "valid": bool(valid[j]),
+            "keep": bool(keep[i]),
+            "adv": float(adv[i]),
+            "lengths": {k: int(v.numel()) for k, v in row.items()},
+            "mask_sum": int(mask.sum()),
+            "loss_mask_sum": int(row["loss_mask"].sum()),
+            "adv_nonzero_outside_mask": int((row["advantages"][~mask] != 0).sum()),
+            "adv_unique_on_mask": sorted({round(float(x), 6) for x in row["advantages"][mask].tolist()}),
+            "is_weight_max_abs_err": float((weights - expect)[mask].abs().max()) if mask.any() else 0.0,
+            "is_weight_nonzero_outside_mask": int((weights[~mask] != 0).sum()),
+            "is_weight_mean": float(weights[mask].mean()) if mask.any() else float("nan"),
+            "is_trunc_frac": float((expect[mask] >= threshold).float().mean()) if mask.any() else float("nan"),
+        }
+        _append_jsonl(directory, record)

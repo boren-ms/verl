@@ -1,0 +1,225 @@
+"""600 s RL v2: valid-only group advantages, masking of invalid samples, TIS and the v2 recipe."""
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+import torch
+from vibevoice_asr.moss.rl_adv import AdvantageConfig, valid_group_advantages
+
+CONFIG = AdvantageConfig(mode="valid_group", std_floor=0.005, min_valid=2)
+
+
+def run(groups, greedy_bad=()):
+    uids, scores, valid, greedy_valid = [], [], [], []
+    for uid, samples in groups.items():
+        for score, ok in samples:
+            uids.append(uid)
+            scores.append(score)
+            valid.append(ok)
+            greedy_valid.append(uid not in greedy_bad)
+    return valid_group_advantages(uids, scores, valid, greedy_valid, CONFIG)
+
+
+def test_std_uses_valid_samples_only():
+    # The invalid sample's very negative score must not enter the mean or the std.
+    adv, keep, stats = run({"a": [(0.10, True), (0.20, True), (0.30, True), (-1.5, False)]})
+    good = np.array([0.10, 0.20, 0.30])
+    np.testing.assert_allclose(adv[:3], (good - good.mean()) / good.std())
+    assert adv[3] == 0 and keep.tolist() == [True, True, True, False]
+    assert stats["moss_v2/valid_std/mean"] == pytest.approx(good.std())
+    assert stats["moss_v2/invalid_frac"] == 0.25 and stats["moss_v2/skipped_group_frac"] == 0
+
+
+def test_std_floor_and_hit_fraction():
+    # std 0.0025 < floor 0.005: the advantage is divided by the floor, not blown up to +-1.
+    adv, keep, stats = run({"a": [(0.0, True), (0.005, True)], "b": [(0.0, True), (0.2, True)]})
+    np.testing.assert_allclose(adv[:2], [-0.5, 0.5])
+    np.testing.assert_allclose(adv[2:], [-1.0, 1.0])
+    assert keep.all() and stats["moss_v2/floor_hit_frac"] == 0.5
+
+
+@pytest.mark.parametrize(
+    ("samples", "greedy_bad", "reason"),
+    [
+        ([(0.1, False), (0.2, False)], (), "too_few_valid"),
+        ([(0.1, True), (0.2, False), (0.3, False)], (), "too_few_valid"),
+        ([(0.3, True), (0.3, True), (-1.0, False)], (), "zero_std"),
+        ([(0.1, True), (0.2, True)], ("a",), "greedy_invalid"),
+    ],
+)
+def test_skipped_groups_are_fully_masked(samples, greedy_bad, reason):
+    adv, keep, stats = run({"a": samples, "b": [(0.0, True), (0.1, True)]}, greedy_bad)
+    n = len(samples)
+    assert not keep[:n].any() and (adv[:n] == 0).all()
+    assert keep[n:].all()
+    assert stats["moss_v2/skipped_group_frac"] == 0.5 and stats[f"moss_v2/skipped_{reason}_frac"] == 0.5
+
+
+def test_rejects_unknown_mode_and_bad_floor():
+    with pytest.raises(ValueError):
+        AdvantageConfig(mode="grpo")
+    with pytest.raises(ValueError):
+        AdvantageConfig(mode="valid_group", std_floor=0)
+
+
+def test_masked_rows_get_zero_pg_and_kl_gradient_and_leave_the_denominator():
+    """Token-mean PG (with TIS weights) + low_var_kl as verl's ppo_loss combines them."""
+    from verl.trainer.ppo.core_algos import agg_loss, get_policy_loss_fn, kl_penalty
+    from verl.workers.config import ActorConfig
+
+    torch.manual_seed(0)
+    lengths, keep = [5, 3, 4], [True, False, True]
+    width = max(lengths)
+    mask = torch.zeros(3, width)
+    for i, (n, k) in enumerate(zip(lengths, keep, strict=True)):
+        mask[i, :n] = float(k)
+    log_prob = (-torch.rand(3, width)).requires_grad_()
+    old = log_prob.detach() + 0.01 * torch.randn(3, width)
+    ref = log_prob.detach() + 0.05 * torch.randn(3, width)
+    rollout = old + 0.3 * torch.randn(3, width)
+    weights = torch.exp(old - rollout).clamp(max=2.0) * mask
+    adv = torch.tensor([[0.7], [-3.0], [-0.4]]).expand(3, width) * mask
+    config = ActorConfig(strategy="fsdp", rollout_n=1, ppo_micro_batch_size_per_gpu=1, loss_agg_mode="token-mean")
+    tokens = int(mask.sum())
+    config.global_batch_info.update(dp_size=1, batch_num_tokens=tokens, global_batch_size=None, loss_scale_factor=None)
+    pg, _ = get_policy_loss_fn("vanilla")(
+        old_log_prob=old,
+        log_prob=log_prob,
+        advantages=adv,
+        response_mask=mask.bool(),
+        loss_agg_mode="token-mean",
+        config=config,
+        rollout_is_weights=weights,
+    )
+    kl = agg_loss(
+        kl_penalty(log_prob, ref, "low_var_kl"), mask.bool(), "token-mean", dp_size=1, batch_num_tokens=tokens
+    )
+    (pg + 0.001 * kl).backward()
+    assert torch.count_nonzero(log_prob.grad[1]) == 0
+    assert torch.count_nonzero(log_prob.grad[0, :5]) == 5 and torch.count_nonzero(log_prob.grad[0, 5:]) == 0
+    # Denominator = kept tokens only: scaling the masked row's tokens away leaves the KL a mean over 9 tokens.
+    assert tokens == 9
+    expected = (kl_penalty(log_prob, ref, "low_var_kl") * mask).sum() / 9
+    assert kl.item() == pytest.approx(expected.item())
+
+
+def test_v2_recipe_differs_from_r1_only_in_the_four_changes(monkeypatch):
+    from hydra import compose, initialize_config_dir
+    from omegaconf import OmegaConf
+
+    monkeypatch.setenv("MOSS_RL_MODEL", "/seed")
+    monkeypatch.setenv("MOSS_RL_DATA", "/data.jsonl")
+    OmegaConf.register_new_resolver("eval", lambda text: eval(text, {"__builtins__": {}}, {}), replace=True)
+    directory = Path(__file__).resolve().parents[2] / "phimm/src/recipe/phimm/config/v2611_dev/moss"
+    with initialize_config_dir(config_dir=str(directory), version_base=None):
+        r1 = OmegaConf.to_container(compose(config_name="window_vote"), resolve=False)
+        v2 = OmegaConf.to_container(compose(config_name="window_vote_v2"), resolve=False)
+
+    def flat(node, prefix=""):
+        if isinstance(node, dict):
+            out = {}
+            for key, value in node.items():
+                out.update(flat(value, f"{prefix}{key}."))
+            return out
+        return {prefix[:-1]: node}
+
+    a, b = flat(r1), flat(v2)
+    diff = {k for k in a.keys() | b.keys() if a.get(k, "<absent>") != b.get(k, "<absent>")}
+    # Only the loss aggregation, the TIS block and the advantage block may change.
+    unexpected = sorted(
+        k
+        for k in diff
+        if k != "actor_rollout_ref.actor.loss_agg_mode"
+        and not k.startswith(("algorithm.rollout_correction", "asr.moss.advantage"))
+    )
+    assert not unexpected, unexpected
+    assert b["actor_rollout_ref.actor.loss_agg_mode"] == "token-mean"
+    assert b["algorithm.rollout_correction.rollout_is"] == "token"
+    assert b["algorithm.rollout_correction.rollout_is_threshold"] == 2.0
+    assert b["algorithm.rollout_correction.bypass_mode"] is False
+    assert b["algorithm.rollout_correction.rollout_is_batch_normalize"] is False
+    assert b["algorithm.adv_estimator"] == "remax"
+    assert (b["actor_rollout_ref.rollout.temperature"], b["actor_rollout_ref.rollout.n"]) == (1.0, 8)
+    for key in ("asr.moss.vote.fields.word.beta", "actor_rollout_ref.actor.kl_loss_coef", "data.max_response_length"):
+        assert a[key] == b[key]
+
+
+def test_trainer_masks_invalid_and_skipped_rows_before_the_base_step(monkeypatch, tmp_path):
+    """MossTrainerSync._compute_advantage against an in-memory TransferQueue."""
+    tq = pytest.importorskip("transfer_queue")
+    from omegaconf import OmegaConf
+    from vibevoice_asr.moss import rl_agent
+
+    store = {}
+
+    def get(keys, partition_id, select_fields):
+        return {f: (store[f] if f == "extra_fields" else _nested(store[f])) for f in select_fields}
+
+    def put(keys, partition_id, fields):
+        for name in fields.keys():
+            store[name] = list(fields[name].unbind())
+
+    def _nested(rows):
+        return torch.nested.as_nested_tensor(rows, layout=torch.jagged)
+
+    seen = {}
+
+    def base_step(self, batch, metrics):
+        # What the base step (rollout correction, ReMax) sees: masks already applied.
+        seen["mask"] = [int(m.sum()) for m in store["response_mask"]]
+        seen["loss_mask"] = [int(m.sum()) for m in store["loss_mask"]]
+        store["advantages"] = [torch.full_like(m, 9.0, dtype=torch.float32) for m in store["response_mask"]]
+        store["old_log_probs"] = [torch.zeros(len(m)) for m in store["response_mask"]]
+        store["rollout_log_probs"] = [torch.full((len(m),), -0.1) for m in store["response_mask"]]
+        store["rollout_is_weights"] = [torch.exp(torch.tensor(0.1)).repeat(len(m)) * m for m in store["response_mask"]]
+        store["responses"] = [torch.ones(len(m), dtype=torch.int64) for m in store["response_mask"]]
+        return batch
+
+    monkeypatch.setattr(tq, "kv_batch_get", get)
+    monkeypatch.setattr(tq, "kv_batch_put", put)
+    monkeypatch.setattr(rl_agent.ASRTrainerSync, "_compute_advantage", base_step)
+
+    # Group a: 3 valid + 1 unparsed; group b: valid scores all equal (skipped); last row: padding.
+    rows = [("a", 0.1, 0), ("a", 0.2, 0), ("a", 0.3, 0), ("a", -1.0, 1), ("b", 0.5, 0), ("b", 0.5, 0)]
+    lengths = [4, 5, 6, 7, 3, 2, 1]
+    store["response_mask"] = [torch.ones(n, dtype=torch.int64) for n in lengths]
+    store["extra_fields"] = [
+        {"reward_extra_info": {"traj_uid": u, "score": s, "invalid": bad, "greedy_invalid": 0.0}} for u, s, bad in rows
+    ] + [{}]
+
+    class Batch:
+        keys = [f"k{i}" for i in range(7)]
+        tags = [{}] * 6 + [{"is_padding": True}]
+        partition_id = "train"
+
+        def __len__(self):
+            return 7
+
+    trainer = object.__new__(rl_agent.MossTrainerSync)
+    trainer.global_steps = 3
+    trainer.config = OmegaConf.create(
+        {
+            "asr": {"moss": {"advantage": {"mode": "valid_group", "debug_dump_dir": str(tmp_path)}}},
+            "algorithm": {"rollout_correction": {"rollout_is_threshold": 2.0}},
+        }
+    )
+    metrics = {}
+    trainer._compute_advantage(Batch(), metrics)
+
+    assert seen["mask"] == [4, 5, 6, 0, 0, 0, 1] and seen["loss_mask"] == seen["mask"]
+    good = np.array([0.1, 0.2, 0.3])
+    expected = (good - good.mean()) / good.std()
+    for i in range(3):
+        assert torch.allclose(store["advantages"][i], torch.full((lengths[i],), float(expected[i])))
+    for i in range(3, 7):
+        assert not store["advantages"][i].any()
+    assert metrics["moss_v2/skipped_group_frac"] == 0.5 and metrics["moss_v2/skipped_zero_std_frac"] == 0.5
+    assert metrics["moss_v2/invalid_frac"] == pytest.approx(1 / 6)
+    records = [json.loads(line) for f in tmp_path.iterdir() for line in f.read_text().splitlines()]
+    assert len(records) == 6
+    for r in records:
+        assert r["adv_nonzero_outside_mask"] == 0 and r["is_weight_nonzero_outside_mask"] == 0
+        assert r["is_weight_max_abs_err"] < 1e-6 and r["mask_sum"] == r["loss_mask_sum"]
+        assert len(set(r["lengths"].values())) == 1
