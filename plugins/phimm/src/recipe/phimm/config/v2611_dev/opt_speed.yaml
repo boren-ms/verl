@@ -1,0 +1,37 @@
+# @package _global_
+# P3-A speed settings without LoRA merging (docs/perf/v2d-eurs-speedup.md), as an overlay with no
+# defaults of its own. opt_base.yaml is base + this overlay; recipes whose own chain already has base
+# (for example the mixed@1200 fine-tunes) add this overlay after it so later fixes here reach both
+# without re-applying base over their settings.
+
+actor_rollout_ref:
+  model:
+    lora:
+      merge: false
+  actor:
+    fsdp_config:
+      param_offload: false  # E: keep actor parameters on GPU
+      optimizer_offload: false  # E: keep actor optimizer state on GPU
+  ref:
+    fsdp_config:
+      param_offload: false  # E: keep reference parameters on GPU
+  rollout:
+    max_num_seqs: 128  # B2: more concurrent vLLM sequences
+    # B2: keep the batched-token budget at the former 32-sequence size (155648 at 4864);
+    # scaling it with max_num_seqs makes the compile warmup OOM.
+    max_num_batched_tokens: ${eval:32*${data.max_model_length}}
+    engine_kwargs:
+      vllm:
+        compilation_config:
+          mode: 3  # B1: vLLM torch.compile + CUDA graph
+
+data:
+  val_batch_size: 512  # Validation: all 440 OpenLong recordings in one wave
+
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES: '1'  # 2b cleanup: one empty_cache round around weight sync
+        VERL_FUSE_OLD_LOG_PROB_REF: '1'  # 2b fuse: old_log_prob and ref in one worker call
+        ASR_PREPROCESS_CACHE: '1'  # 2b cache: share audio loading/features across a prompt's requests

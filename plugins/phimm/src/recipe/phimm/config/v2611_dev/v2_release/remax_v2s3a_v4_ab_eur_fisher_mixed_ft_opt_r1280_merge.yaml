@@ -1,6 +1,6 @@
 # @package _global_
 # LoRA rank 1280 (4x, alpha 2560) with merge=true (see the r640 arm). Trainable 2.957B; the deferred
-# unsharded fp32 LoRA gradient is about 11 GiB per GPU, estimated peak about 54 GiB.
+# unsharded fp32 LoRA gradient is about 11 GiB per GPU, estimated peak about 57 GiB on 16 GPUs.
 defaults:
 - remax_v2s3a_v4_ab_eur_fisher_mixed_ft_opt@_global_
 - _self_

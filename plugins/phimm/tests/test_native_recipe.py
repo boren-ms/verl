@@ -803,6 +803,8 @@ def test_mixed_ft_opt_arms_change_only_parameter_scope(compose_recipe, suffix, r
     assert model.lora_rank == rank
     if rank:
         assert model.lora_alpha == 2 * rank
+    assert arm.trainer.nnodes == 2 and arm.trainer.n_gpus_per_node == 8
+    assert arm.data.train_batch_size == 128 and arm.actor_rollout_ref.rollout.n == 16
     rollout = arm.actor_rollout_ref.rollout
     assert arm.actor_rollout_ref.actor.fsdp_config.param_offload is False
     assert arm.actor_rollout_ref.actor.fsdp_config.optimizer_offload is False
@@ -856,3 +858,207 @@ def test_mixed_ft_opt_arms_change_only_parameter_scope(compose_recipe, suffix, r
         if expected.get(key) != actual.get(key) and not any(name in str(actual.get(key)) for name in names[1:])
     }
     assert differing <= allowed, sorted(differing - allowed)
+
+
+def _flatten(node, prefix=""):
+    if isinstance(node, dict):
+        items = {}
+        for key, value in node.items():
+            items.update(_flatten(value, f"{prefix}.{key}" if prefix else str(key)))
+        return items
+    return {prefix: node}
+
+
+OPT_SPEED_KEYS = {
+    "actor_rollout_ref.model.lora.merge",
+    "actor_rollout_ref.actor.fsdp_config.param_offload",
+    "actor_rollout_ref.actor.fsdp_config.optimizer_offload",
+    "actor_rollout_ref.ref.fsdp_config.param_offload",
+    "actor_rollout_ref.rollout.max_num_seqs",
+    "actor_rollout_ref.rollout.max_num_batched_tokens",
+    "actor_rollout_ref.rollout.engine_kwargs.vllm.compilation_config.mode",
+    "data.val_batch_size",
+    *(f"ray_kwargs.ray_init.runtime_env.env_vars.{key}" for key in P3A_ENV),
+}
+
+
+def test_opt_base_and_mixed_ft_opt_share_the_opt_speed_overlay():
+    """Both files list the same overlay, so a fix to opt_speed.yaml reaches opt_base and the fine-tunes."""
+    import yaml
+
+    import recipe.phimm
+
+    root = Path(recipe.phimm.__file__).parent / "config/v2611_dev"
+    opt_base = yaml.safe_load((root / "opt_base.yaml").read_text())
+    fine_tune = yaml.safe_load((root / f"v2_release/{MIXED_FT_OPT}.yaml").read_text())
+    assert opt_base["defaults"] == ["/v2611_dev/base@_global_", "/v2611_dev/opt_speed@_global_", "_self_"]
+    assert set(opt_base) == {"defaults"}
+    assert fine_tune["defaults"] == [
+        "remax_v2s3a_v4_ab_eur_fisher_mixed@_global_",
+        "/v2611_dev/opt_speed@_global_",
+        "_self_",
+    ]
+    overlay = _flatten(yaml.safe_load((root / "opt_speed.yaml").read_text()))
+    assert set(overlay) == OPT_SPEED_KEYS
+    # The fine-tune restates none of the overlay's keys, so the overlay alone decides them.
+    assert not OPT_SPEED_KEYS & set(_flatten(fine_tune))
+
+
+def test_mixed_ft_opt_control_differs_from_mixed_only_by_whitelist(compose_recipe):
+    mixed = compose_recipe(kind="v2_release", name="remax_v2s3a_v4_ab_eur_fisher_mixed")
+    opt_base = compose_recipe(kind=".", name="opt_base")
+    control = compose_recipe(kind="v2_release", name=MIXED_FT_OPT)
+    before = _flatten(OmegaConf.to_container(mixed, resolve=True))
+    after = _flatten(OmegaConf.to_container(control, resolve=True))
+    speed = _flatten(OmegaConf.to_container(opt_base, resolve=True))
+    whitelist = OPT_SPEED_KEYS | {
+        "actor_rollout_ref.model.path",
+        "actor_rollout_ref.rollout.prometheus.served_model_name",
+        "actor_rollout_ref.actor.optim.total_training_steps",
+        "trainer.total_training_steps",
+        "asr.expected_training_steps",
+        "trainer.test_freq",
+        "trainer.val_at_end",
+        "trainer.val_before_train",
+        "trainer.nnodes",
+    }
+    name = control.trainer.experiment_name
+    differing = {
+        key
+        for key in before.keys() | after.keys()
+        if before.get(key) != after.get(key) and name not in str(after.get(key))
+    }
+    assert differing <= whitelist, sorted(differing - whitelist)
+    # Speed settings equal opt_base's; the batched-token budget is the same formula at mixed's length.
+    for key in OPT_SPEED_KEYS - {"actor_rollout_ref.rollout.max_num_batched_tokens"}:
+        assert after[key] == speed[key], key
+    assert after["actor_rollout_ref.rollout.max_num_batched_tokens"] == 32 * control.data.max_model_length
+    # Training data, rewards, sampling and optimizer shape stay mixed's.
+    for key in ("data.train_batch_size", "actor_rollout_ref.rollout.n", "actor_rollout_ref.actor.optim.lr"):
+        assert after[key] == before[key]
+    assert control.data.mix == mixed.data.mix and control.rewards == mixed.rewards
+    assert control.reward_map == mixed.reward_map
+
+
+def test_full_dec_reference_runtime_uses_cpu_offload_policy(compose_recipe):
+    """Accepted difference: the forward-only reference is CPU-offloaded whatever ref.param_offload says."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    import torch
+
+    from verl.utils.config import omega_conf_to_dataclass
+    from verl.workers.engine.fsdp import transformer_impl
+    from verl.workers.engine.fsdp.transformer_impl import FSDPEngine
+
+    arm = compose_recipe(kind="v2_release", name=MIXED_FT_OPT + "_full_dec")
+    policies = {}
+    for role in ("ref", "actor"):
+        engine_config = omega_conf_to_dataclass(arm.actor_rollout_ref[role].fsdp_config)
+        # FSDPActorConfig.__post_init__ copies the role strategy (fsdp2) into its engine config.
+        assert arm.actor_rollout_ref[role].strategy == "fsdp2"
+        object.__setattr__(engine_config, "strategy", arm.actor_rollout_ref[role].strategy)
+        assert engine_config.param_offload is False and engine_config.offload_policy is False
+        assert engine_config.forward_only is (role == "ref")
+        engine = object.__new__(FSDPEngine)
+        engine.engine_config = engine_config
+        engine.model_config = SimpleNamespace(lora_rank=0, enable_activation_offload=False, freeze_modules=None)
+        engine.device_mesh = None
+        engine._is_offload_param = engine._is_offload_optimizer = False
+        engine._uses_fsdp2_cpu_offload_policy = False
+        with (
+            patch.object(transformer_impl, "get_fsdp_wrap_policy", return_value=None),
+            patch.object(transformer_impl, "get_sharding_strategy", return_value=None),
+            patch.object(transformer_impl, "apply_fsdp2") as apply,
+            patch.object(transformer_impl, "fsdp2_load_full_state_dict"),
+            patch.object(torch.distributed, "get_world_size", return_value=2),
+            patch.object(transformer_impl, "fsdp_version", return_value=2),
+        ):
+            engine._build_fsdp_module(torch.nn.Linear(2, 2))
+        policies[role] = (apply.call_args.args[1]["offload_policy"], engine._uses_fsdp2_cpu_offload_policy)
+    assert isinstance(policies["ref"][0], transformer_impl.CPUOffloadPolicy) and policies["ref"][1] is True
+    assert policies["actor"] == (None, False)
+
+
+# Decoder dimensions of the s3/15 base (mixed@1200 export has the same config.json).
+S3_15_CONFIG = {
+    "hidden_size": 4096,
+    "intermediate_size": 12288,
+    "num_hidden_layers": 32,
+    "num_attention_heads": 16,
+    "num_key_value_heads": 4,
+    "head_dim": 256,
+    "vocab_size": 248320,
+    "attn_output_gate": True,
+    "full_attention_interval": 4,
+    "linear_conv_kernel_dim": 4,
+    "linear_key_head_dim": 128,
+    "linear_num_key_heads": 16,
+    "linear_num_value_heads": 32,
+    "linear_value_head_dim": 128,
+    "tie_word_embeddings": False,
+    "partial_rotary_factor": 0.25,
+    "rope_parameters": {
+        "mrope_interleaved": True,
+        "mrope_section": [11, 11, 10],
+        "partial_rotary_factor": 0.25,
+        "rope_theta": 10000000,
+        "rope_type": "default",
+    },
+    "embd_layer": {
+        "compression_rate": 8,
+        "downsample_rate": 1,
+        "embedding_cls": "audio",
+        "freeze_audio_processor": True,
+        "projection_cls": "mlp",
+        "use_qformer": False,
+    },
+    "audio_processor": {
+        "name": "flash",
+        "config": {
+            "causal": False,
+            "frontend_layers": [{"kernel_size": [3, 3], "out_dim": 1024, "padding": [1, 1], "stride": [1, 1]}],
+            "frontend_window_size": 8,
+            "hidden_size": 1280,
+            "input_size": 80,
+            "intermediate_size": 5120,
+            "local_conv_dropout": 0.0,
+            "local_conv_kernel_size": 31,
+            "local_conv_use_glu": True,
+            "mask_frontend_padding": True,
+            "num_attention_heads": 20,
+            "num_hidden_layers": 23,
+            "num_key_value_heads": 10,
+            "rms_norm_eps": 1e-06,
+            "rope_theta": 1000000.0,
+            "sliding_window": 500,
+            "use_fused_kernels": True,
+            "use_local_conv": True,
+        },
+    },
+}
+
+
+def test_full_dec_trainable_parameters_are_decoder_layers_and_final_norm(compose_recipe):
+    torch = pytest.importorskip("torch")
+    try:
+        from hf_qwen35_audio.configuration_qwen3_5_audio import Qwen3_5AudioConfig
+        from hf_qwen35_audio.modeling_qwen3_5_audio import Qwen3_5AudioForCausalLM
+    except ImportError as error:  # needs the transformers 5 Qwen3.5 stack
+        pytest.skip(f"Qwen3.5 audio model unavailable: {error}")
+    from verl.workers.engine.fsdp.transformer_impl import freeze_parameters
+
+    arm = compose_recipe(kind="v2_release", name=MIXED_FT_OPT + "_full_dec")
+    patterns = list(arm.actor_rollout_ref.model.freeze_modules)
+    with torch.device("meta"):
+        model = Qwen3_5AudioForCausalLM(Qwen3_5AudioConfig(**S3_15_CONFIG))
+    counts = freeze_parameters(model, patterns)
+    trainable = {name: p.numel() for name, p in model.named_parameters() if p.requires_grad}
+    frozen = {name for name, p in model.named_parameters() if not p.requires_grad}
+    assert set(trainable) - {n for n in trainable if n.startswith("model.layers.")} == {"model.norm.weight"}
+    assert trainable["model.norm.weight"] == 4096
+    assert counts["trainable"] == sum(trainable.values()) == 6_919_565_824
+    assert all(name.startswith(("model.embed_tokens", "lm_head")) for name in frozen)
+    assert any(name.startswith("model.embed_tokens_extend.encoder.") for name in frozen)
+    assert any(name.startswith("model.embed_tokens_extend.audio_projection") for name in frozen)
+    assert {"model.embed_tokens.weight", "lm_head.weight"} <= frozen

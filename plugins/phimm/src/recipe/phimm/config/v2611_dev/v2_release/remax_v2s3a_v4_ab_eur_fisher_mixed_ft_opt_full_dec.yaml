@@ -1,12 +1,21 @@
 # @package _global_
-# Full-parameter RL on the 32 LLM decoder layers (6.919B trainable); token embeddings, lm_head and the
-# audio encoder/adapter are frozen (the first pattern also matches model.embed_tokens_extend.*).
-# The reference is a separate model loaded from the same mixed@1200 export.
-# Memory (32 x H100, estimates in reports/mixed_full_param_recipes.md):
+# Full-parameter RL on the LLM decoder: the 32 decoder layers plus the final model.norm (4,096
+# parameters; a standard decoder fine-tune includes it) are trainable, 6,919,565,824 parameters.
+# Token embeddings, lm_head and the audio encoder/adapter are frozen (the first pattern also matches
+# model.embed_tokens_extend.*).
+#
+# Reference: a separate model loaded from the same mixed@1200 export (fp32). Accepted difference
+# from the LoRA arms: the FSDP engine always gives a forward-only reference CPUOffloadPolicy
+# (transformer_impl.py, fsdp2 branch), so ref.fsdp_config.param_offload=false from opt_speed has no
+# effect here. The reference shard lives in pinned host memory and is staged to the GPU for each
+# reference micro-batch (estimated +1-2 s per step on 16 GPUs); it is not resident during rollout.
+#
+# Memory on 2 x 8 H100 (estimates, reports/mixed_more_params_recipes.md):
 # - defer_grad_sync=false reduce-scatters gradients after every micro-batch; the default deferral
-#   would hold a 25.8 GiB unsharded fp32 gradient per GPU (estimated peak ~69 GiB).
-# - Actor parameters and AdamW state stay on the GPU during rollout (~3.9 GiB with the reference),
-#   so vLLM's share drops from 0.9 to 0.85; KV demand (128 x 4864 tokens) still fits.
+#   would hold a 25.8 GiB unsharded fp32 gradient per GPU (estimated training peak ~71 GiB).
+#   With it the training peak is ~47 GiB.
+# - Actor fp32 parameters (2.25 GiB) and AdamW state (3.22 GiB) stay on the GPU during rollout,
+#   5.5 GiB per GPU, so vLLM's share drops from 0.9 (8.0 GiB left) to 0.85 (12.0 GiB left).
 # LR: 2.4e-7 (about 1/10 of the LoRA rate), 30 warmup steps (fresh Adam state), cosine to 10%.
 defaults:
 - remax_v2s3a_v4_ab_eur_fisher_mixed_ft_opt@_global_

@@ -1,7 +1,10 @@
 # @package _global_
 # Shared base and r320 control for the "more trainable LLM parameters" study (owner, 2026-12-19).
-# Fine-tunes mixed@1200 on mixed's own training data with the opt_base speed settings
-# (opt_base.yaml: no actor/ref offload, LoRA merge=false, vLLM compile, 128 sequences, P3-A env vars).
+# Fine-tunes mixed@1200 on mixed's own training data with the opt_base speed settings: the shared
+# /v2611_dev/opt_speed overlay that opt_base.yaml also uses (no actor/ref offload, LoRA merge=false,
+# vLLM compile, 128 sequences, P3-A env vars). opt_base itself is not stacked here because its base
+# would override mixed's settings. Resources: 2 nodes x 8 GPUs (owner, 2026-12-19); global batch 128
+# and rollout n=16 are mixed's.
 # Arms inherit this file and change only their parameter scope; run as-is it is the r320 control
 # that separates "more parameters" from "512 more steps on opt_base".
 #
@@ -17,12 +20,11 @@
 # audio encoder/adapter stay frozen (not LoRA targets; PEFT freezes all base weights).
 defaults:
 - remax_v2s3a_v4_ab_eur_fisher_mixed@_global_
+- /v2611_dev/opt_speed@_global_
 - _self_
 actor_rollout_ref:
   model:
     path: az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur_fisher_mixed/global_step_1200/qwen_hf/
-    lora:
-      merge: false
   actor:
     optim:
       lr: 2.4e-06
@@ -30,26 +32,12 @@ actor_rollout_ref:
       min_lr_ratio: 0.1
       lr_warmup_steps: 0  # <= 0 selects lr_warmup_steps_ratio, which is 0: no warmup
       lr_warmup_steps_ratio: 0.0
-    fsdp_config:
-      param_offload: false
-      optimizer_offload: false
-  ref:
-    fsdp_config:
-      param_offload: false
-  rollout:
-    max_num_seqs: 128
-    # Keep the 32-sequence batched-token budget; scaling it with max_num_seqs OOMs the compile warmup.
-    max_num_batched_tokens: ${eval:32*${data.max_model_length}}
-    engine_kwargs:
-      vllm:
-        compilation_config:
-          mode: 3
-data:
-  val_batch_size: 512
 asr:
   expected_training_steps: 512
 trainer:
   experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_ft_opt
+  nnodes: 2
+  n_gpus_per_node: 8
   total_training_steps: 512
   test_freq: 100
   save_freq: 100
@@ -58,10 +46,3 @@ trainer:
   max_actor_ckpt_to_keep: null
   resume_mode: auto
   resume_from_path: null
-ray_kwargs:
-  ray_init:
-    runtime_env:
-      env_vars:
-        VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES: '1'
-        VERL_FUSE_OLD_LOG_PROB_REF: '1'
-        ASR_PREPROCESS_CACHE: '1'
