@@ -775,3 +775,84 @@ def test_merged_segment_recipes_load_their_prepared_partitions(compose_recipe, k
     assert config.data.val_data == base.data.val_data
     assert len(sources) == len(list(_flatten_data_confs(base.data.train_data)))
     assert config.data.max_audio_dur is None
+
+
+MIXED_FT_OPT = "remax_v2s3a_v4_ab_eur_fisher_mixed_ft_opt"
+MIXED_1200 = "az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur_fisher_mixed/global_step_1200/qwen_hf/"
+
+
+@pytest.mark.parametrize(
+    "suffix,rank,merge",
+    [
+        ("", 320, False),
+        ("_r512", 512, False),
+        ("_r320_merge", 320, True),
+        ("_r640_merge", 640, True),
+        ("_r1280_merge", 1280, True),
+        ("_full_dec", 0, False),
+    ],
+)
+def test_mixed_ft_opt_arms_change_only_parameter_scope(compose_recipe, suffix, rank, merge):
+    control = compose_recipe(kind="v2_release", name=MIXED_FT_OPT)
+    arm = compose_recipe(kind="v2_release", name=MIXED_FT_OPT + suffix)
+    model = arm.actor_rollout_ref.model
+    assert model.path == MIXED_1200
+    assert arm.trainer.resume_from_path is None
+    assert arm.trainer.total_training_steps == arm.asr.expected_training_steps == 512
+    assert arm.trainer.val_before_train is True and arm.trainer.test_freq == arm.trainer.save_freq == 100
+    assert model.lora_rank == rank
+    if rank:
+        assert model.lora_alpha == 2 * rank
+    rollout = arm.actor_rollout_ref.rollout
+    assert arm.actor_rollout_ref.actor.fsdp_config.param_offload is False
+    assert arm.actor_rollout_ref.actor.fsdp_config.optimizer_offload is False
+    assert arm.actor_rollout_ref.ref.fsdp_config.param_offload is False
+    assert rollout.max_num_seqs == 128
+    assert rollout.max_num_batched_tokens == 32 * arm.data.max_model_length
+    assert rollout.engine_kwargs.vllm.compilation_config.mode == 3
+    assert arm.data.val_batch_size == 512
+    for key in P3A_ENV:
+        assert arm.ray_kwargs.ray_init.runtime_env.env_vars[key] == "1"
+    assert model.lora.merge is merge
+
+    # Everything outside the parameter scope matches the r320 control (run names and paths aside).
+    allowed = {
+        "actor_rollout_ref.model.lora_rank",
+        "actor_rollout_ref.model.lora_alpha",
+        "actor_rollout_ref.model.lora.merge",
+    }
+    if suffix == "_full_dec":
+        assert model.freeze_modules == ["model\\.embed_tokens", "lm_head"]
+        assert arm.actor_rollout_ref.actor.fsdp_config.defer_grad_sync is False
+        assert arm.actor_rollout_ref.actor.optim.lr == 2.4e-7
+        assert arm.actor_rollout_ref.actor.optim.lr_warmup_steps == 30
+        assert rollout.gpu_memory_utilization == 0.85
+        assert arm.trainer.max_actor_ckpt_to_keep == 2
+        allowed |= {
+            "actor_rollout_ref.model.freeze_modules",
+            "actor_rollout_ref.actor.fsdp_config.defer_grad_sync",
+            "actor_rollout_ref.actor.optim.lr",
+            "actor_rollout_ref.actor.optim.lr_warmup_steps",
+            "actor_rollout_ref.rollout.gpu_memory_utilization",
+            "trainer.max_actor_ckpt_to_keep",
+        }
+    else:
+        assert arm.actor_rollout_ref.actor.fsdp_config.defer_grad_sync is True
+
+    def flatten(node, prefix=""):
+        if isinstance(node, dict):
+            items = {}
+            for key, value in node.items():
+                items.update(flatten(value, f"{prefix}.{key}" if prefix else str(key)))
+            return items
+        return {prefix: node}
+
+    expected = flatten(OmegaConf.to_container(control, resolve=True))
+    actual = flatten(OmegaConf.to_container(arm, resolve=True))
+    names = (control.trainer.experiment_name, arm.trainer.experiment_name)
+    differing = {
+        key
+        for key in expected.keys() | actual.keys()
+        if expected.get(key) != actual.get(key) and not any(name in str(actual.get(key)) for name in names[1:])
+    }
+    assert differing <= allowed, sorted(differing - allowed)

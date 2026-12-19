@@ -1,0 +1,12 @@
+# @package _global_
+# LoRA rank 320 -> 512 (alpha 2r = 1024, scale 2.0 unchanged); merge=false. 512 is the largest rank
+# vLLM 0.24 serves as an adapter (MaxLoRARanks). Trainable 0.739B -> 1.183B (1.6x). Everything else is
+# the shared fine-tune base, so the comparison against its r320 control changes only the rank.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_ft_opt@_global_
+- _self_
+actor_rollout_ref:
+  model:
+    lora_rank: 512
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_ft_opt_r512

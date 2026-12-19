@@ -1,0 +1,14 @@
+# @package _global_
+# LoRA rank 640 (2x, alpha 1280) with merge=true: vLLM 0.24 cannot serve adapters above rank 512, so
+# the adapter is merged before each weight sync. Trainable 1.478B. Compare with the r320_merge control
+# to separate the rank effect from the merge effect.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_ft_opt@_global_
+- _self_
+actor_rollout_ref:
+  model:
+    lora_rank: 640
+    lora:
+      merge: true
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_ft_opt_r640_merge
