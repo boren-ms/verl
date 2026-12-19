@@ -54,6 +54,17 @@ distillation_loss:
   # Upper bound for PPO clipping ratio.
   clip_ratio_high: 0.2
 
+  # With use_policy_gradient=true and use_task_rewards=false: use the negative distillation loss as the
+  # advantage of the actor's own policy loss (actor.policy_loss, actor clip ratios, rollout correction,
+  # entropy and KL-to-reference) instead of policy_loss_mode/clip_ratio above.
+  policy_loss_from_actor: false
+
+# Where the teacher runs. "pool": vLLM servers on their own resource pool (n_gpus_per_node * nnodes),
+# scoring each sample during rollout. "colocated": an FSDP forward-only engine in the actor's worker,
+# sharded over the actor's GPUs (like a non-LoRA reference model); it scores the whole batch after the
+# old/ref log-prob stage while the rollout servers sleep. Colocated requires n_gpus_per_node * nnodes == 0
+# and a single teacher.
+teacher_placement: pool
 
 # Number of GPUs per node in the distillation teacher resource pool
 n_gpus_per_node: 8

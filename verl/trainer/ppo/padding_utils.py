@@ -115,6 +115,10 @@ def construct_minimal_padding_template(
     )
     if "multi_modal_inputs" in template_sample:
         template_sample["multi_modal_inputs"] = {}
+    if "teacher_responses" in template_sample:
+        # Colocated distillation teacher: score the minimal response as is (masked by response_mask=0).
+        template_sample["teacher_responses"] = prompts.clone()
+        template_sample["teacher_response_skip"] = torch.tensor(0, dtype=torch.int64)
     if routed_experts is not None:
         template_sample["routed_experts"] = routed_experts
     else:
