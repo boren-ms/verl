@@ -81,12 +81,12 @@ def standard_segment(item):
     )
 
 
-def dais_groups(root):
+def dais_groups(root, models=("M0", "PX"), repeats=("r1", "r2")):
     from vibevoice_asr import meeting_eval
 
     meeting_eval.LENIENT = True
-    for model in ("M0", "PX"):
-        for repeat in ("r1", "r2"):
+    for model in models:
+        for repeat in repeats:
             for directory in sorted((root / "dais/scores" / model / repeat).iterdir()):
                 if not directory.is_dir() or not (directory / "official.raw.json").exists():
                     continue
