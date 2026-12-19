@@ -309,7 +309,7 @@ def test_repair_deduplicates_both_datasets_and_keeps_source_names(tmp_path):
         (source / kind / "en.jsonl").write_text(encoded(original) + "\n")
     (source / "_excluded").mkdir()
     (source / "_excluded/utterances.jsonl").write_text(
-        encoded(dict(sources[0], utt_id="gt90", audio_length=120, speaker_name="Alice")) + "\n"
+        encoded(dict(sources[0], utt_id="gt90", cue=3, audio_length=301, speaker_name="Alice")) + "\n"
     )
     journal = tmp_path / "alignment.jsonl"
     journal.write_text(
@@ -331,5 +331,81 @@ def test_repair_deduplicates_both_datasets_and_keeps_source_names(tmp_path):
     assert removed["audio_path"] == sources[1]["audio_path"] and "#" not in removed["audio_path"]
     assert all("removed_ranges" not in row for row in rows if row["reason"] != "low_wpm_slice")
     assert all(
-        summary["by_reason"][reason]["utterances"] == 1 for reason in ("gt90s", "alignment_empty", "low_wpm_slice")
+        summary["by_reason"][reason]["utterances"] == 1
+        for reason in ("gt90s_over_aligner_limit", "alignment_empty", "low_wpm_slice")
     )
+
+
+def test_gt90_empty_and_low_slices_keep_other_slices_and_append_windows(tmp_path):
+    from recipe.phimm.tools.prepare_cnn_longform_v1a import gt90_sources
+    from recipe.phimm.tools.prepare_cnn_repair import prepare as repair
+
+    original = parent([10])
+    source = tmp_path / "input"
+    for kind in ("session", "chunk60_90"):
+        (source / kind).mkdir(parents=True)
+        (source / kind / "en.jsonl").write_text(encoded(original) + "\n")
+    raw = dict(
+        next(source_utterances(original)),
+        utt_id="gt90",
+        cue=2,
+        audio_length=120,
+        speaker_name="Bob",
+        text=" ".join(f"Word{i}," for i in range(36)),
+    )
+    over = dict(raw, utt_id="over300", cue=3, audio_length=301)
+    (source / "_excluded").mkdir()
+    (source / "_excluded/utterances.jsonl").write_text(encoded(raw) + "\n" + encoded(over) + "\n")
+    utterance = next(gt90_sources(source))
+    spans = [dict(start=1 + i, end=1 + i) for i in range(12)]
+    spans += [dict(start=35, end=35)]
+    spans += [dict(start=61 + i, end=61 + i) for i in range(23)]
+    aligned = dict(utt_id="gt90", source_sha256=source_digest(utterance), unit_counts=[1] * 36, words=spans)
+    journal = tmp_path / "alignment.jsonl"
+    journal.write_text(encoded(aligned) + "\n")
+    root = tmp_path / "release"
+    audit = prepare(source, journal, root, "base", min_aligned_split_wpm=20, release_status="v1a.1")
+    for kind, stats in audit["datasets"].items():
+        assert stats["duration_conservation_passed"] and stats["audio_seconds"] == 70
+        assert stats["gt90_retained_slices"] == 2
+        assert stats["gt90s_empty_slice"] == stats["gt90s_low_wpm_slice"] == 1
+        assert stats["excluded_gt90_empty_slice_audio_seconds"] == 30
+        assert stats["excluded_low_wpm_slice_audio_seconds"] == 30
+        examples = [json.loads(line) for line in (root / kind / "examples.jsonl").read_text().splitlines()]
+        assert any("gt90" in ids for row in examples for ids in row["source_utt_ids"])
+    chunk = [json.loads(line) for line in (root / "chunk60_90/en.jsonl").read_text().splitlines()]
+    assert chunk[0]["id"] == original["id"]
+    assert "/gt90_cue000002/window000000" in chunk[1]["id"] and chunk[1]["total_audio_length"] == 60
+    assert audit["datasets"]["chunk60_90"]["gt90_additional_windows"] == 1
+    summary = repair(source, journal, root, expected_gt90_count=2)
+    assert summary["rows"] == 3 and summary["utterances"] == summary["unique_source_utterances"] == 2
+    assert summary["removed_slice_seconds"] == 60
+    assert all(
+        summary["by_reason"][reason]["utterances"] == 1
+        for reason in ("gt90s_empty_slice", "gt90s_low_wpm_slice", "gt90s_over_aligner_limit")
+    )
+
+
+def test_gt90_allows_empty_but_rejects_invalid_timestamps():
+    source = next(source_utterances(parent([120])))
+    aligned = alignment(source)
+    aligned["words"] = [dict(start=1, end=1) for _ in aligned["words"]]
+    units = parts(source, aligned)
+    assert [bool(unit["text"]) for unit in units] == [True, False, False, False]
+    aligned["words"][-1] = dict(start=121, end=121)
+    with pytest.raises(ValueError, match="alignment_invalid_word_interval"):
+        parts(source, aligned)
+
+
+def test_gt90_additional_windows_preserve_short_tail_and_frames():
+    from recipe.phimm.tools.prepare_cnn_longform_v1a import additional_windows
+
+    original = parent([204])
+    original["segment_reference_texts"] = [" ".join(f"Word{i}" for i in range(14))]
+    source = next(source_utterances(original))
+    row, rejected = regroup(original, {source["utt_id"]: alignment(source)})
+    assert not rejected
+    windows = list(additional_windows(row))
+    assert len(windows) == 3 and windows[-1]["total_audio_length"] < 60
+    assert sum(round(row["total_audio_length"] * RATE) for row in windows) == 204 * RATE
+    assert len({row["id"] for row in windows}) == 3

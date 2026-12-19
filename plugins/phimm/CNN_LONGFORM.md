@@ -17,7 +17,7 @@
 
 通用名规则基于全部输入姓名的频次/时长统计制定，完整名单写入 `audit.json`，全部姓名写入 `speaker_names.csv`。包含 `ANNOUNCER`、`UNIDENTIFIED` 等泛称；精确正则也写入 audit，便于复核。
 
-主人于 2026-12-18 最终确定，两套及 v1a 均跳过单句超过 90 s 的具名语音（6,606 句）。清单完整写入 `_excluded/utterances.jsonl`，保留 `utt_id`、`episode_id`、`audio_length`、`speaker_name`、转写与原始 chunk spec；这不是静默丢弃。代码保留可重现旧研究口径的参数，但当前发布不使用恢复超长句的选项。
+历史 v1、v1a 跳过单句超过 90 s 的具名语音（6,606 句），源清单写入 `_excluded/utterances.jsonl`。主人于 2026-12-18 PST 更正：v1a.1 恢复其中不超过 300 s 的句子，按下文逐片处理；超过 300 s 的本次暂不对齐，列入人工修复清单。历史版本不改。
 
 窗口按 episode 内 cue 排序，累加至至少 60 s 且不超过 90 s 便收段；不跨 episode，不重复使用任何句子。当前连续 run 的尾巴不足 60 s 时，只能在不超过 90 s 的前提下并入同一 run 的上一窗口，否则丢弃。若当前不足 60 s 的前缀加下一句会超过 90 s，采用相同的并入/丢弃规则，并单独审计 `overflow_prefix`。断点后不会并回断点前的窗口。
 
@@ -102,7 +102,9 @@ nice -n 19 python -m recipe.phimm.tools.verify_cnn_longform \
 ## v1a.1：有界时间戳和人工修复清单
 
 `align_cnn_longform` 使用 segcredit 的 `duration_bounded_align`：在 argmax 前屏蔽超过真实音频时长的时间格，不事后 clamp、不补音频、不改原文。metadata 中的 `timestamp_policy=duration_bounded_logit_argmax` 防止错误复用旧裸调用 journal；失败记录也保留可取得的 spans 与 raw/bounded bins 供审计。
-有界后仍有空片、时间戳非法等失败仍整句删除；成功长句的 `<20 WPM` 切片仍只删该片，其余生成规则及 opt_base 配置不变。
+40–90 s 句有界后仍有空片、时间戳非法等失败仍整句删除，成功句的 `<20 WPM` 切片只删该片。主人更正后，同版纳入 6,538 条 `90<d≤300 s` 句，317.132 音频小时：完整句只对齐一次，`n=round(d/30)` 等分，空片及 `<20 WPM` 片各自删除，其余片保留；时间戳非法仍整句删除。68 条 `d>300 s`、9.908 小时本次暂不对齐，不把整句参考复制给粗切窗口。
+
+session 按原 cue 顺序恢复这些句子，沿用同一节目身份。已有 chunk 窗口保持原身份及边界；每个 >90 s 句的保留片另外按累计 60–90 s 组成附加窗口，末尾不足 60 s 也保留。附加 ID 使用 `<episode>/gt90_cue<cue>/window<index>`，不跨原句，audit 单列条数及帧数。删片处不硬断、不补静音；每组 examples 两行尽量含一条实际保留 >90 s 片的样本。opt_base 配置不变。
 
 ```bash
 nice -n 19 python -m recipe.phimm.tools.prepare_cnn_longform_v1a \
@@ -116,4 +118,4 @@ nice -n 19 python -m recipe.phimm.tools.prepare_cnn_repair \
 
 发布前把旧版及其原始 `publish_receipt.json` 完整保留到 `longform_v1a/_versions/v1a/`，新版本标记为 `v1a.1`，正式覆盖 canonical 路径前先完成两套各 20 条真实音频的 opt_base loader dry-run。回执须记录生成命令、最低阈值、时间戳策略、版本变更、旧版位置及全部文件读回 SHA256；不能把 oracle 打分链路检查称为模型推理 WER。
 
-`longform_v1a/_repair/to_fix.jsonl` 每行唯一源句、一个 reason：`gt90s`、`alignment_empty`、`alignment_invalid_timestamp`、`low_wpm_slice`。后者独有 `removed_ranges`，坐标为相对整句音频开头的秒数；`source_start_ms/end_ms` 是原节目时间，不混用。两个数据集重复使用同一句不重复列出；`speaker_name` 由 v1 的局部编号还原原始姓名。修复者应听完整句并补全或纠正转写，字段说明见旁边的中文 README；按原因统计的小时数是整句音频，另报真正删片时长。未分类的对齐失败会使导出报错，不能默默漏掉。
+`longform_v1a/_repair/to_fix.jsonl` 每行唯一 `(utt_id,reason)`，一个 reason：`alignment_empty`、`alignment_invalid_timestamp`、`low_wpm_slice`，以及 `gt90s_empty_slice`、`gt90s_low_wpm_slice`、`gt90s_invalid_timestamp`、`gt90s_over_aligner_limit`。逐片删除的三类有 `removed_ranges`，坐标相对整句音频开头；节目时间仍为 `source_start_ms/end_ms`。同一 >90 s 句若同时删空片和低词速片，会各列一行，区间分别归属对应原因；两套数据的重复记录会去重。按原因统计整句小时数另报实际删片时长，混合原因的整句时长不能直接相加当作唯一音频。姓名还原、字段说明和修复任务见旁边中文 README；未分类的对齐失败使导出报错。

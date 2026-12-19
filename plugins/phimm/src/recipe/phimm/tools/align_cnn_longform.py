@@ -94,7 +94,13 @@ def align(args):
                     raise ValueError("alignment_token_mapping_mismatch")
                 spans = [dict(text=word.text, start=word.start_time, end=word.end_time) for word in aligned]
                 row.update(words=spans, unit_counts=unit_counts, bounds_diagnostics=aligner.last_bounds_diagnostics[0])
-                texts = assign_words(utterance["text"], spans, unit_counts, split_frames(utterance["audio_length"]))
+                texts = assign_words(
+                    utterance["text"],
+                    spans,
+                    unit_counts,
+                    split_frames(utterance["audio_length"]),
+                    allow_empty=utterance["audio_length"] > 90,
+                )
                 row.update(
                     words=spans,
                     unit_counts=unit_counts,

@@ -5,7 +5,7 @@ import hashlib
 import itertools
 import json
 import math
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -80,6 +80,107 @@ def source_utterances(parent):
         )
 
 
+def gt90_rows(input_dir):
+    path = Path(input_dir) / "_excluded/utterances.jsonl"
+    if path.exists():
+        for row in read_rows(path):
+            if row["audio_length"] <= 90:
+                raise ValueError("Expected historical gt90 source list")
+            yield row
+
+
+def gt90_sources(input_dir):
+    keys = ("audio_path", "text", "audio_length", "utt_id", "cue", "start_ms", "end_ms", "episode_id")
+    for row in gt90_rows(input_dir):
+        yield dict({key: row[key] for key in keys}, speaker="1", audio_length=round(row["audio_length"] * RATE) / RATE)
+
+
+def additional_windows(row):
+    """Keep every surviving gt90 slice; preserve a final window shorter than 60 s."""
+    groups, pending, frames = [], [], 0
+    for index, duration in enumerate(row["audio_length"]):
+        value = round(duration * RATE)
+        if pending and frames + value > 90 * RATE:
+            groups.append(pending)
+            pending, frames = [], 0
+        pending.append(index)
+        frames += value
+        if frames >= 60 * RATE:
+            groups.append(pending)
+            pending, frames = [], 0
+    if pending:
+        groups.append(pending)
+    arrays = (
+        "audio_path",
+        "segment_reference_texts",
+        "speaker",
+        "audio_length",
+        "cue_indices",
+        "source_utt_ids",
+        "source_start_ms",
+        "source_end_ms",
+        "segment_provenance_json",
+    )
+    cue = row["cue_indices"][0][0]
+    for index, indices in enumerate(groups):
+        result = dict(row)
+        result.update({key: [row[key][point] for point in indices] for key in arrays})
+        identifier = f"{row['episode_id']}/gt90_cue{cue:06d}/window{index:06d}"
+        result.update(
+            id=f"cnn_chunk60_90:{identifier}",
+            parent_audio_path=identifier,
+            n_segments=len(indices),
+            total_audio_length=sum(result["audio_length"]),
+            seg_end=sum(result["audio_length"]),
+            text=" ".join(result["segment_reference_texts"]),
+            speaker_switches=0,
+        )
+        yield result
+
+
+def release_parents(input_dir, kind, alignments, max_segment_wpm, min_aligned_split_wpm, include_gt90):
+    from recipe.phimm.tools.prepare_cnn_longform import sample
+
+    additions = defaultdict(list)
+    if include_gt90:
+        for row in gt90_rows(input_dir):
+            additions[row["episode_id"]].append(row)
+    gaps = {}
+    gap_path = Path(input_dir) / "episode_audit.jsonl"
+    if additions and gap_path.exists():
+        gaps = {row["episode_id"]: row["source_missing_cue_ranges"] for row in read_rows(gap_path)}
+    for parent in read_rows(Path(input_dir) / kind / "en.jsonl"):
+        if kind == "session" and (extra := additions.pop(parent["episode_id"], [])):
+            originals = [
+                dict(unit, speaker_name=parent["speaker_names"][int(unit["speaker"]) - 1])
+                for unit in source_utterances(parent)
+            ]
+            combined = sorted(originals + extra, key=lambda unit: unit["cue"])
+            if len({unit["utt_id"] for unit in combined}) != len(combined):
+                raise ValueError("Duplicate restored gt90 source")
+            parent = sample(combined, "session", 0, gaps.get(parent["episode_id"], []))
+        yield dict(parent, _from_v1=True)
+    if kind == "session":
+        for episode in sorted(additions):
+            yield sample(sorted(additions[episode], key=lambda unit: unit["cue"]), "session", 0, gaps.get(episode, []))
+    else:
+        for episode in sorted(additions):
+            for source in sorted(additions[episode], key=lambda unit: unit["cue"]):
+                parent = sample([source], "session", 0, [])
+                removed = []
+                row, excluded = regroup(parent, alignments, max_segment_wpm, min_aligned_split_wpm, removed)
+                windows = list(additional_windows(row)) if row is not None else [None]
+                for index, window in enumerate(windows):
+                    # Source accounting occurs once, even when it produces several windows.
+                    yield dict(
+                        parent,
+                        _prepared=(window, excluded if index == 0 else [], removed if index == 0 else []),
+                        _input_frames=round(source["audio_length"] * RATE) if index == 0 else 0,
+                        _audit_source=index == 0,
+                        _gt90_additional=True,
+                    )
+
+
 def candidates(input_dir, output):
     count = boundary = 0
     frames = 0
@@ -92,6 +193,11 @@ def candidates(input_dir, output):
                     count += 1
                     boundary += duration < 45
                     frames += round(duration * RATE)
+        for utterance in gt90_sources(input_dir):
+            if utterance["audio_length"] <= 300:
+                stream.write(encoded(utterance) + "\n")
+                count += 1
+                frames += round(utterance["audio_length"] * RATE)
     return {"utterances": count, "audio_seconds": frames / RATE, "round_boundary_40_45_utterances": boundary}
 
 
@@ -101,7 +207,7 @@ def split_frames(duration):
     return [round(index * frames / count) for index in range(count + 1)]
 
 
-def assign_words(text, word_spans, unit_counts, boundaries, max_segment_wpm=None):
+def assign_words(text, word_spans, unit_counts, boundaries, max_segment_wpm=None, allow_empty=False):
     words = text.split()
     if len(unit_counts) != len(words) or sum(unit_counts) != len(word_spans):
         raise ValueError("alignment_token_mapping_mismatch")
@@ -129,7 +235,7 @@ def assign_words(text, word_spans, unit_counts, boundaries, max_segment_wpm=None
     for word, point in zip(words, midpoints, strict=True):
         segment = next((index for index, end in enumerate(boundaries[1:]) if point * RATE < end), len(buckets) - 1)
         buckets[segment].append(word)
-    if any(not bucket for bucket in buckets):
+    if not allow_empty and any(not bucket for bucket in buckets):
         raise ValueError("alignment_empty_segment")
     if max_segment_wpm is not None and any(
         len(bucket) * 60 / ((end - start) / RATE) > max_segment_wpm
@@ -137,7 +243,7 @@ def assign_words(text, word_spans, unit_counts, boundaries, max_segment_wpm=None
     ):
         raise ValueError("alignment_segment_above_max_wpm")
     texts = [" ".join(bucket) for bucket in buckets]
-    if " ".join(texts) != " ".join(words):
+    if " ".join(text for text in texts if text) != " ".join(words):
         raise ValueError("alignment_word_order_changed")
     return texts
 
@@ -155,6 +261,8 @@ def parts(utterance, alignment, max_segment_wpm=None):
     if duration <= 40:
         boundaries, texts = [0, total], [utterance["text"]]
     else:
+        if duration > 300:
+            raise ValueError("alignment_over_aligner_limit")
         if alignment is None:
             raise ValueError("alignment_missing")
         if alignment.get("error"):
@@ -163,7 +271,12 @@ def parts(utterance, alignment, max_segment_wpm=None):
             raise ValueError("alignment_source_mismatch")
         boundaries = split_frames(duration)
         texts = assign_words(
-            utterance["text"], alignment["words"], alignment["unit_counts"], boundaries, max_segment_wpm
+            utterance["text"],
+            alignment["words"],
+            alignment["unit_counts"],
+            boundaries,
+            max_segment_wpm,
+            allow_empty=duration > 90,
         )
     result = []
     for text, start, end in zip(texts, boundaries, boundaries[1:], strict=False):
@@ -225,7 +338,10 @@ def regroup(parent, alignments, max_segment_wpm=None, min_aligned_split_wpm=None
             continue
         for unit in units:
             word_rate = len(unit["text"].split()) * 60 * RATE / unit["frames"]
-            if unit["split_origin"] and min_aligned_split_wpm is not None and word_rate < min_aligned_split_wpm:
+            empty_gt90 = utterance["audio_length"] > 90 and not unit["text"]
+            if empty_gt90 or (
+                unit["split_origin"] and min_aligned_split_wpm is not None and word_rate < min_aligned_split_wpm
+            ):
                 excluded_slices.append(
                     dict(
                         utt_id=unit["utt_id"],
@@ -237,7 +353,13 @@ def regroup(parent, alignments, max_segment_wpm=None, min_aligned_split_wpm=None
                         audio_length=unit["frames"] / RATE,
                         text=unit["text"],
                         words_per_minute=word_rate,
-                        reason="aligned_split_below_min_wpm",
+                        reason=(
+                            "gt90s_empty_slice"
+                            if empty_gt90
+                            else "gt90s_low_wpm_slice"
+                            if utterance["audio_length"] > 90
+                            else "aligned_split_below_min_wpm"
+                        ),
                         minimum_words_per_minute=min_aligned_split_wpm,
                     )
                 )
@@ -381,6 +503,13 @@ def prepare(
         audio_storage="原chunk spec与#start:end、;组合，不物化音频",
         datasets={},
     )
+    include_gt90 = release_status == "v1a.1"
+    gt90_identifiers = {row["utt_id"] for row in gt90_rows(input_dir)} if include_gt90 else set()
+    audit["gt90_policy"] = (
+        "90<d<=300整句对齐后逐片删空片和低词速片；d>300暂不跑；原chunk窗口不动，另建gt90窗口并保留尾窗"
+        if include_gt90
+        else "历史v1排除"
+    )
     for kind in ("session", "chunk60_90"):
         directory = root / kind
         directory.mkdir()
@@ -389,23 +518,41 @@ def prepare(
         parent_durations = []
         word_rates, aligned_split_word_rates = [], []
         digest = hashlib.sha256()
+        example_rows, example_gt90 = [], None
+        removed_low_frames = removed_empty_frames = 0
         with (
             (directory / "en.jsonl").open("w") as manifest,
             (directory / "examples.jsonl").open("w") as examples,
             (directory / "excluded_alignment.jsonl").open("w") as excluded_stream,
             (directory / "excluded_low_wpm_slices.jsonl").open("w") as excluded_slice_stream,
+            (directory / "excluded_gt90_empty_slices.jsonl").open("w") as empty_slice_stream,
         ):
-            for index, parent in enumerate(read_rows(Path(input_dir) / kind / "en.jsonl")):
+            parents = release_parents(input_dir, kind, alignments, max_segment_wpm, min_aligned_split_wpm, include_gt90)
+            for index, parent in enumerate(parents):
                 if 0 <= sample_limit <= index:
                     break
-                input_frames += sum(round(duration * RATE) for duration in parent["audio_length"])
-                excluded_slices = []
-                row, excluded = regroup(parent, alignments, max_segment_wpm, min_aligned_split_wpm, excluded_slices)
+                input_frames += parent.get(
+                    "_input_frames", sum(round(duration * RATE) for duration in parent["audio_length"])
+                )
+                if "_prepared" in parent:
+                    row, excluded, excluded_slices = parent["_prepared"]
+                else:
+                    excluded_slices = []
+                    row, excluded = regroup(parent, alignments, max_segment_wpm, min_aligned_split_wpm, excluded_slices)
                 for unit in excluded_slices:
-                    excluded_slice_stream.write(encoded(unit) + "\n")
-                    counters["excluded_low_wpm_slices"] += 1
+                    empty = unit["reason"] == "gt90s_empty_slice"
+                    (empty_slice_stream if empty else excluded_slice_stream).write(encoded(unit) + "\n")
+                    counters["excluded_gt90_empty_slices" if empty else "excluded_low_wpm_slices"] += 1
                     excluded_slice_frames += round(unit["audio_length"] * RATE)
+                    if empty:
+                        removed_empty_frames += round(unit["audio_length"] * RATE)
+                    else:
+                        removed_low_frames += round(unit["audio_length"] * RATE)
+                    if unit["utt_id"] in gt90_identifiers:
+                        counters[unit["reason"]] += 1
+                        counters[unit["reason"] + "_frames"] += round(unit["audio_length"] * RATE)
                 counters["input_samples"] += 1
+                counters["source_v1_samples"] += bool(parent.get("_from_v1"))
                 for utterance in excluded:
                     excluded_stream.write(encoded(utterance) + "\n")
                     counters["excluded_alignment_utterances"] += 1
@@ -413,6 +560,14 @@ def prepare(
                     excluded_frames += round(utterance["audio_length"] * RATE)
                 excluded_ids = {utterance["utt_id"] for utterance in excluded}
                 for utterance in source_utterances(parent):
+                    if not parent.get("_audit_source", True):
+                        continue
+                    if utterance["utt_id"] in gt90_identifiers:
+                        counters["gt90_input_utterances"] += 1
+                        counters["gt90_input_frames"] += round(utterance["audio_length"] * RATE)
+                        if utterance["utt_id"] in excluded_ids:
+                            counters["gt90_whole_excluded_utterances"] += 1
+                            counters["gt90_whole_excluded_frames"] += round(utterance["audio_length"] * RATE)
                     if utterance["audio_length"] > 40 and utterance["utt_id"] not in excluded_ids:
                         for unit in parts(utterance, alignments.get(utterance["utt_id"]), max_segment_wpm):
                             aligned_split_word_rates.append(len(unit["text"].split()) * 60 * RATE / unit["frames"])
@@ -422,9 +577,16 @@ def prepare(
                 raw = encoded(row) + "\n"
                 manifest.write(raw)
                 digest.update(raw.encode())
-                if counters["samples"] < 2:
-                    examples.write(raw)
+                if len(example_rows) < 2:
+                    example_rows.append(raw)
+                if example_gt90 is None and any(
+                    identifier in gt90_identifiers for segment in row["source_utt_ids"] for identifier in segment
+                ):
+                    example_gt90 = raw
                 counters["samples"] += 1
+                if parent.get("_gt90_additional"):
+                    counters["gt90_additional_windows"] += 1
+                    counters["gt90_additional_window_frames"] += round(row["total_audio_length"] * RATE)
                 parent_durations.append(row["total_audio_length"])
                 counters["samples_below60"] += row["total_audio_length"] < 60
                 counters["samples_below20"] += row["total_audio_length"] < 20
@@ -437,22 +599,31 @@ def prepare(
                 )
                 for duration, metadata in zip(row["audio_length"], row["segment_provenance_json"], strict=True):
                     entries = json.loads(metadata)
+                    for entry in entries:
+                        if entry["source_utt_id"] in gt90_identifiers:
+                            counters["gt90_retained_slices"] += 1
+                            counters["gt90_retained_frames"] += round(entry["audio_length"] * RATE)
                     counters["segments_from_merge"] += len(entries) > 1
                     counters["segments_from_split"] += any(entry["split_origin"] for entry in entries)
                     counters["segments_cross_speaker"] += len({entry["speaker"] for entry in entries}) > 1
                     counters["segments_below20"] += duration < 20
                     counters["segments_above40_tail_merge"] += duration > 40
                     counters["audio_frames"] += round(duration * RATE)
+            if example_gt90 is not None and example_gt90 not in example_rows:
+                example_rows = example_rows[:1] + [example_gt90]
+            examples.writelines(example_rows)
             assert counters["samples"] + counters["empty_samples"] == counters["input_samples"]
             assert counters["audio_frames"] + excluded_frames + excluded_slice_frames == input_frames
         summary = dict(
             counters,
             audio_seconds=counters["audio_frames"] / RATE,
+            segments=len(durations),
             input_audio_seconds=input_frames / RATE,
             duration_conservation_passed=True,
             sample_duration_seconds=distribution(parent_durations),
             excluded_alignment_audio_seconds=excluded_frames / RATE,
-            excluded_low_wpm_slice_audio_seconds=excluded_slice_frames / RATE,
+            excluded_low_wpm_slice_audio_seconds=removed_low_frames / RATE,
+            excluded_gt90_empty_slice_audio_seconds=removed_empty_frames / RATE,
             excluded_alignment_reasons=dict(reasons),
             segment_duration_seconds=distribution(durations),
             segment_word_rate_audit=word_rate_summary(word_rates, max_segment_wpm, min_aligned_split_wpm),
