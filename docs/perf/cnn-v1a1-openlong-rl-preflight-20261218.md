@@ -1,12 +1,14 @@
 # CNN v1a.1 单数据源 RL：CPU 准备与启动门槛
 
-Last updated: 2026-12-18 17:33 PST
+Last updated: 2026-12-18 18:04 PST
 
 ## 当前状态
 
-已完成 CPU 准备并创建 Draft PR #43，目前没有提交训练、使用 GPU、创建或恢复 pool。已收到正式 v1a.1 发布通知，正在独立流式核验全量 manifest；核验成功前不启动。主人已明确批准带科学缺口的探索性训练，并授权仅将原规模改为 1 节点 × 8 GPU，其余 parent batch、n、lr 等不变。分支为 `boren/cnn-v1a1-openlong-rl-prep`，base 为 fetch 当时最新的 `origin/boren/main_2611_dev`：`d7562143840bb6a095a4aa114326139e558b777e`，commit 时间为 2026-12-18 14:12:02 PST。
+已先创建 Draft PR #43、独立核验正式 v1a.1 全量 manifest，再于2026-12-18 18:01:44 PST提交唯一训练 run `cnn-v1a1-openlong-p3a-n1-20261218-1802`。当前 Ray RUNNING，初始化不代表 optimizer step 已完成；W&B实际链接尚待初始化产出。主人已明确批准带科学缺口的探索性训练，并授权仅将原规模改为 1 节点 × 8 GPU，其余 parent batch、n、lr 等不变。分支为 `boren/cnn-v1a1-openlong-rl-prep`，base 为 fetch 当时最新的 `origin/boren/main_2611_dev`：`d7562143840bb6a095a4aa114326139e558b777e`，commit 时间为 2026-12-18 14:12:02 PST；启动代码为 `0379710494694375e09ca744134e4c4b12e1135e`。
 
 正式固定路径为 `az://orngwus2cresco/data/boren/data/diarization/cnn_speakerid/longform_v1a/_versions/v1a.1/chunk60_90/en.jsonl`，发布 SHA256 为 `bb4720b6307126c4e7a54927e7212ae37f13636c1d5eb0a0f383878abf741f02`，声明 105,421 parent、210,863 段、1,847.10 h，包含 gt90 附加窗口 3,675 条、31.14 h。不使用可变 canonical 路径训练，不过滤发布保留的短窗。
+
+独立流式核验于17:54 PST通过：1,173,866,829 bytes，SHA256完整匹配，105,421唯一parent、210,863段、1847.0956655208324 h；全部parent text等于按序拼接段参考，audio_path/segment_reference_texts/audio_length全量等长。receipt为 `/tmp/cnn-v1a1-rl-prep-20261218/v1a1-release-receipt.json`。正式版另以同三条七段重复真实CPU loader/scorer/audio QA通过，证据为同目录 `v1a1-loader-reward-receipt.json`，不把旧版receipt冒充正式版核验。
 
 主人最新更正优先：不做 random split，直接使用 manifest 的多元素 `audio_path` 和约 30 s 现成分段；不修改 loader、切分、scorer 或奖励分配。Researcher 已确认 `context_aware.enable=true`，保持 v2d_eurs 的 generated text history、`max_history=2`，不是先前误传的 false。`segment_reference_texts` 仅作 QA，不用于 reference-context prompt 或逐段奖励。
 
@@ -67,7 +69,11 @@ Last updated: 2026-12-18 17:33 PST
 
 历史 P3-A 2×8 为24.73 s/step，1×8 暂按墙钟翻倍估计49.46 s/step：823步训练主体约11.31 h、90.46 GPU·h，尚未计入 seed/周期/最终验证、编译、数据读取、保存和终评。CNN 分段分布不同，该代理不是实测 ETA 或上限；例如18:00 PST启动，主体约2026-12-19 05:18 PST结束，绝对 ETA 必须按真实启动时刻及前20–30步实测速度重算。投影超过300 GPU·h就停下报告；1×8显存不足先停问，不自行改 batch 或 offload。
 
-2026-12-18 PST 已只读运行 `bls` 并查看 pool suspend 状态。计划申请独立 `cnn-v1a1-rl-n1-critical` 1×8 pool，创建前再次核实 exact name 未占用，通过正常 scheduler 分配；实际节点和 UID 启动后记录。不挪用他人、EUR、受保护 pool，特别不动 OPD 2b 的 e3 或 remax-segcf-n0-n1-critical。
+2026-12-18 PST 已先运行 `bls`、查看 pool suspend 状态并核实 exact name 未占用，再申请独立 `cnn-v1a1-rl-n1-critical` 1×8 pool。通过正常scheduler分配至 `dh110-r142-node-01`，8×NVIDIA H100 80GB HBM3；pool UID为 `854bf373-e4d8-43fa-abc9-a00a47bf2b6c`，pod UID为 `7fe858e0-42cb-474e-9deb-a2868623a63c`。17:56:25 PST已分配，main容器17:58:33 PST启动；预算保守从分配计时。不挪用他人、EUR、受保护 pool，特别不动 OPD 2b 的 e3 或 remax-segcf-n0-n1-critical。
+
+配置与实际imageID均为 `iridiumsdc.azurecr.io/boren/verl-remax@sha256:d92ae2602a53dbe81fea9ee6e6c51325275b56ad2f71f26659b93155f47ff830`。bpush snapshot与remote HEAD匹配启动commit；editable注册三个当前包，无runtime依赖重装。torch 2.11.0+cu130、CUDA13、Ray 1节点8GPU均核实；W&B只用现有namespace Secret的secretKeyRef，未读出key。独立Ray smoke `cnn-v1a1-readiness-20261218-1800` 为SUCCEEDED，验证Hydra、多语奖励、HF/vLLM注册和8个不同GPU各自backward，不能把它当作完整ASR模型容量或质量证明。实际提交显式固定manifest和105421行，没有重新注入四个保留路径env。
+
+按18:01:44 PST提交，49.46 s/step代理得到训练主体ETA为2026-12-19 05:20 PST，未含其他开销；真正总ETA须前20–30步后重算。输出root为 `az://orngwus2cresco/data/boren/outputs/v2611/cnn-v1a1-openlong-p3a-n1-20261218-1802`。前台阻塞外部watchdog已运行，六项CPU边界测试通过；原始训练/奖励代码未作监控改动。
 
 | 检查 | 当前结论 |
 | --- | --- |
