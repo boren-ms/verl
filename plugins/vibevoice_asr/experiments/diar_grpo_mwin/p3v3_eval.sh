@@ -1,7 +1,7 @@
 #!/bin/bash
 # P3v3 evaluation on the pod (same recipes as P3-E0d):
 #   KIND=px      M3b-prefix decoding (Ray job, 8 GPUs) + M2 CAM++ linking (session_merge --out-m2)   [default]
-#   KIND=m2vllm  M1 decoding + M2 CAM++ linking (speaker_link)
+#   KIND=m2vllm  M1 decoding + M2 CAM++ linking (speaker_link); M2_DECODE_ARGS sets the window length
 # usage: [KIND=px|m2vllm] p3v3_eval.sh RUN_PREFIX MODEL_DIR SEEDS [DATASETS]
 #   RUN_PREFIX  e.g. p3v3-rmain-s300  -> runs <RUN_PREFIX>-<kind>-r<seed>
 #   MODEL_DIR   HF dir (base: /root/data/bmc/models/moss-10304d92, or an rl_export output)
@@ -19,11 +19,13 @@ L=/root/data/lrl/link-m2
 LOG=/root/data/lrl/eval_$PREFIX-$KIND.log
 case $KIND in
   px) MODE=m3b; EXTRA=(--campplus $CAMPP) ;;
-  m2vllm) MODE=m1; EXTRA=() ;;
+  # M2_DECODE_ARGS: extra window_decode args, e.g. "--window-seconds 600 --min-tail-seconds 300" (with
+  # MOSS_TD_MAX_AUDIO_S=960 in the environment for windows up to 900 s).
+  m2vllm) MODE=m1; read -r -a EXTRA <<< "${M2_DECODE_ARGS:-}" ;;
   *) echo "unknown KIND $KIND"; exit 2 ;;
 esac
 cd /root/code/verl
-echo "GIT $(git rev-parse HEAD) MODEL $MODEL KIND $KIND DS $DS" | tee -a $LOG
+echo "GIT $(git rev-parse HEAD) MODEL $MODEL KIND $KIND DS $DS EXTRA ${EXTRA[*]:-}" | tee -a $LOG
 for seed in ${SEEDS//,/ }; do
   rid=$PREFIX-$KIND-r$seed
   echo "SUBMIT $rid $(date -u +%H:%M:%S)" | tee -a $LOG
