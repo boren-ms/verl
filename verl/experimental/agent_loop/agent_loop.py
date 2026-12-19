@@ -158,6 +158,14 @@ class AgentLoopOutput(BaseModel):
             output["teacher_ids"] = teacher_ids
         if teacher_logprobs is not None:
             output["teacher_logprobs"] = teacher_logprobs
+        # Colocated teacher: the response the teacher scores and how many leading student
+        # response tokens have no teacher row (see AgentLoopWorker._compute_teacher_logprobs).
+        teacher_responses = extra_fields.pop("teacher_responses", None)
+        if teacher_responses is not None:
+            output["teacher_responses"] = torch.as_tensor(teacher_responses, dtype=torch.int64)
+            output["teacher_response_skip"] = torch.tensor(
+                int(extra_fields.pop("teacher_response_skip", 0)), dtype=torch.int64
+            )
         return output
 
 
@@ -486,7 +494,12 @@ class AgentLoopWorker:
 
         # Online policy distillation
         self.distillation_enabled = is_distillation_enabled(config.distillation)
-        if self.distillation_enabled:
+        # A colocated teacher scores the batch on the actor's GPUs after rollout; the agent loop
+        # only records which response the teacher should score.
+        self.colocated_teacher = self.distillation_enabled and (
+            config.distillation.get("teacher_placement", "pool") == "colocated"
+        )
+        if self.distillation_enabled and not self.colocated_teacher:
             from verl.experimental.teacher_loop.teacher_manager import AsyncTeacherLLMServerManager
 
             self.teacher_key: str = config.distillation.teacher_key
@@ -1009,7 +1022,16 @@ class AgentLoopWorker:
         validate: bool,
         sample_kwargs: Optional[dict[str, Any]] = None,
     ) -> None:
-        """Compute teacher logprobs for single sample."""
+        """Compute teacher logprobs for single sample.
+
+        With a colocated teacher, only record the teacher's response (by default the student's
+        own response); the trainer scores the whole batch after rollout.
+        """
+        if self.colocated_teacher:
+            if not validate:
+                output.extra_fields.setdefault("teacher_responses", list(response_ids))
+                output.extra_fields.setdefault("teacher_response_skip", 0)
+            return
         if self.distillation_enabled and not validate:
             routing_key = None
             if sample_kwargs is not None:

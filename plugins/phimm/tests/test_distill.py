@@ -189,3 +189,73 @@ def test_native_rows_for_header_only_response_are_zero():
     ids, logprobs = _rows(8, 1, offset=1)
     out_ids, out_lp = align_native_teacher_rows(ids, logprobs, student_prompt_len=5, format_len=3, response_len=3)
     assert out_ids.shape == (8, 1) and not out_ids.any() and not out_lp.any()
+
+
+def _nested(tensors):
+    return torch.nested.as_nested_tensor(tensors, layout=torch.jagged)
+
+
+COLOCATED_SAMPLES = [
+    # prompt (HF-expanded), student response (header + body), teacher response (native + body), skip
+    ([1, 2, 3, 4, 5], [60, 61, 40, 41, 101], [7, 8, 9, 40, 41, 101], 2),
+    ([1, 2, 3], [62, 42, 101], [7, 8, 9, 5, 42, 101], 1),  # straddling token: leftover [5] re-encoded
+    ([1, 2, 3, 4], [43, 44], [43, 44], 0),  # student prefix: teacher scores the response as is
+    ([1, 2], [63], [7, 8, 9], 1),  # header-only response: nothing scored
+]
+
+
+def _student_batch(samples):
+    from tensordict import TensorDict
+
+    return TensorDict(
+        {
+            "prompts": _nested([torch.tensor(p) for p, _, _, _ in samples]),
+            "responses": _nested([torch.tensor(r) for _, r, _, _ in samples]),
+            "position_ids": _nested([torch.arange(len(p) + len(r)) for p, r, _, _ in samples]),
+            "teacher_responses": _nested([torch.tensor(t) for _, _, t, _ in samples]),
+            "teacher_response_skip": torch.tensor([s for _, _, _, s in samples]),
+        },
+        batch_size=[len(samples)],
+    )
+
+
+def test_colocated_rows_match_pool_teacher_rows():
+    """Pool (vLLM) and colocated teachers scoring the same body tokens give identical student rows."""
+    from verl.trainer.distillation.colocated import build_teacher_batch, teacher_rows_to_student
+
+    data = _student_batch(COLOCATED_SAMPLES)
+    _, layout = build_teacher_batch(data)
+    inference_prompt_len = 3  # vLLM sees the unexpanded audio marker: a different prompt length
+
+    def score(token, j):  # the teacher's log-prob of the j-th scored body token
+        return -0.01 * token - 0.1 * j
+
+    engine_rows, expected = [], []
+    for prompt, response, teacher_response, skip in COLOCATED_SAMPLES:
+        body = response[skip:]
+        # Engine output over prompt + teacher response: row t scores token t + 1; other rows are noise.
+        rows = torch.full((len(prompt) + len(teacher_response),), -123.0)
+        start = len(prompt) - 1 + len(teacher_response) - len(body)
+        for j, token in enumerate(body):
+            rows[start + j] = score(token, j)
+        engine_rows.append(rows)
+        # vLLM prompt_logprobs over inference prompt + teacher response, aligned as the pool teacher.
+        pool_len = inference_prompt_len + len(teacher_response)
+        pool_lp = torch.full((pool_len, 1), -456.0)
+        pool_ids = torch.zeros((pool_len, 1), dtype=torch.int32)
+        pool_start = inference_prompt_len - 1 + len(teacher_response) - len(body)
+        for j, token in enumerate(body):
+            pool_lp[pool_start + j, 0] = score(token, j)
+            pool_ids[pool_start + j, 0] = token
+        expected.append(
+            align_native_teacher_rows(
+                pool_ids, pool_lp, student_prompt_len=len(prompt), format_len=skip, response_len=len(response)
+            )
+        )
+
+    out = teacher_rows_to_student(_nested(engine_rows), data, layout)
+    for i, (ids, logprobs) in enumerate(expected):
+        assert out["teacher_logprobs"][i].dtype == torch.float32
+        assert out["teacher_ids"][i].dtype == torch.int32
+        assert torch.equal(out["teacher_logprobs"][i], logprobs)
+        assert torch.equal(out["teacher_ids"][i], ids)

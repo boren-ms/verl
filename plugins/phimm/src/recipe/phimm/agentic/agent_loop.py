@@ -100,6 +100,10 @@ def _distillation_enabled(config):
     return bool(distillation is not None and getattr(distillation, "enabled", False))
 
 
+def _colocated_teacher(config):
+    return _distillation_enabled(config) and config.distillation.get("teacher_placement", "pool") == "colocated"
+
+
 @register("asr")
 class ASRAgentLoop(AgentLoopBase):
     def _teacher_forced(self, validate):
@@ -152,7 +156,7 @@ class ASRAgentLoop(AgentLoopBase):
         inference_prompt_ids = self.tokenizer.encode(text, add_special_tokens=False)
         multi_modal_data = {"multi_modal_inputs": dict(inputs)}
         extra_fields = {"asr_previous_context": previous_context}
-        if _distillation_enabled(self.config) and not validate:
+        if _distillation_enabled(self.config) and not _colocated_teacher(self.config) and not validate:
             # The teacher (vLLM) scores the unexpanded prompt and the raw waveform.
             # Neither is stored: TransferQueue drops multi_modal_data, and the worker
             # pops the inference prompt IDs after scoring.
@@ -452,6 +456,13 @@ class ASRWorker(AgentLoopWorkerTQBase):
         inference_prompt_ids = output.extra_fields.pop("asr_inference_prompt_ids", None)
         if not self.distillation_enabled or validate:
             return
+        if getattr(self, "colocated_teacher", False):
+            # The colocated teacher scores the batch after rollout, on the HF-expanded prompt
+            # (same prompt IDs and audio features as the student) plus this response.
+            output.extra_fields["teacher_responses"], output.extra_fields["teacher_response_skip"] = (
+                self._teacher_response(output, response_ids)
+            )
+            return
         from verl.experimental.teacher_loop.teacher_manager import _get_teacher_sampling_params
 
         if inference_prompt_ids is None:
@@ -461,22 +472,8 @@ class ASRWorker(AgentLoopWorkerTQBase):
             raise ValueError("ASR distillation requires the rollout waveform for the teacher")
         manager = self.teacher_server_manager
         teacher_key = manager._resolve_teacher_key(None)
-        opd = opd_options(getattr(self, "config", None))
-        native = opd["teacher_prefix"] == "native"
-        if native:
-            format_len = output.extra_fields.get("asr_format_len")
-            if format_len is None:
-                raise ValueError("opd.teacher_prefix=native requires the rollout's asr_format_len")
-            if not hasattr(self, "_native_prefix_ids"):
-                self._native_prefix_ids = self.tokenizer.encode(opd["native_prefix"], add_special_tokens=False)
-            # Option (d): the teacher sees its own header, the body text of a header/body token
-            # (re-encoded), then exactly the student's remaining body tokens. Only the latter are
-            # scored; the rows are aligned from the end.
-            leftover = output.extra_fields.get("asr_format_leftover") or ""
-            leftover_ids = self.tokenizer.encode(leftover, add_special_tokens=False) if leftover else []
-            teacher_response = list(self._native_prefix_ids) + list(leftover_ids) + list(response_ids[format_len:])
-        else:
-            teacher_response = list(response_ids)
+        teacher_response, format_len = self._teacher_response(output, response_ids)
+        native = opd_options(getattr(self, "config", None))["teacher_prefix"] == "native"
         teacher_output = await manager.teacher_client[teacher_key].generate(
             request_id=uuid4().hex,
             prompt_ids=list(inference_prompt_ids) + teacher_response,
@@ -499,6 +496,27 @@ class ASRWorker(AgentLoopWorkerTQBase):
             )
         output.extra_fields["teacher_ids"] = teacher_ids
         output.extra_fields["teacher_logprobs"] = teacher_logprobs
+
+    def _teacher_response(self, output, response_ids):
+        """The response the teacher scores, and how many leading student tokens it replaces.
+
+        Option (d) (``opd.teacher_prefix=native``): the teacher sees its own header, the body text
+        of a header/body token (re-encoded), then exactly the student's remaining body tokens. Only
+        the latter are scored; the rows are aligned from the end. Otherwise the teacher scores the
+        student's response as is (nothing replaced).
+        """
+        opd = opd_options(getattr(self, "config", None))
+        if opd["teacher_prefix"] != "native":
+            return list(response_ids), 0
+        format_len = output.extra_fields.get("asr_format_len")
+        if format_len is None:
+            raise ValueError("opd.teacher_prefix=native requires the rollout's asr_format_len")
+        if not hasattr(self, "_native_prefix_ids"):
+            self._native_prefix_ids = self.tokenizer.encode(opd["native_prefix"], add_special_tokens=False)
+        leftover = output.extra_fields.get("asr_format_leftover") or ""
+        leftover_ids = self.tokenizer.encode(leftover, add_special_tokens=False) if leftover else []
+        teacher_response = list(self._native_prefix_ids) + list(leftover_ids) + list(response_ids[format_len:])
+        return teacher_response, format_len
 
     def make_agent(self):
         return ASRAgentLoop(

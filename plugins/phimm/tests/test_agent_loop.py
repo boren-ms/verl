@@ -1509,3 +1509,51 @@ def test_native_teacher_prefix_replaces_student_header(agent_loop, format_len, l
     for j in range(len(body)):
         assert ids[expanded_len + format_len - 1 + j].tolist() == teacher_rows[teacher_prompt_len - 1 + j]
     assert not ids[: expanded_len + format_len - 1].any()
+
+
+def test_colocated_teacher_rollout_drops_vllm_teacher_inputs(agent_loop):
+    loop, row, _, expanded_ids = _distill_loop(agent_loop, teacher_forced=False)
+    loop.config.distillation.teacher_placement = "colocated"
+    output = asyncio.run(loop.generate_row(row, {}, validate=False))
+    # The colocated teacher reuses the student's expanded prompt and audio features.
+    assert output.prompt_ids == expanded_ids
+    assert "audios" not in output.multi_modal_data
+    assert "asr_inference_prompt_ids" not in output.extra_fields
+    assert set(output.multi_modal_data) == {"multi_modal_inputs"}
+
+
+@pytest.mark.parametrize("prefix", ["student", "native"])
+@pytest.mark.parametrize("format_len,leftover", [(0, ""), (2, ""), (2, "In")])
+def test_colocated_teacher_records_teacher_response_without_scoring(agent_loop, prefix, format_len, leftover):
+    worker = agent_loop["ASRWorker"]()
+    worker.distillation_enabled = True
+    worker.colocated_teacher = True
+    worker.config = OmegaConf.create({"opd": {"teacher_prefix": prefix, "mask_format_tokens": True}})
+    native, leftover_ids = [7, 8, 9], [5, 6]
+    worker.tokenizer = SimpleNamespace(
+        encode=Mock(side_effect=lambda text, **kwargs: leftover_ids if text == "In" else native)
+    )
+    worker.teacher_server_manager = None  # must not be used
+    response = [60, 61, 40, 41, 101]
+    output = SimpleNamespace(
+        multi_modal_data={"multi_modal_inputs": {}},
+        extra_fields={"asr_format_len": format_len, "asr_format_leftover": leftover},
+    )
+    asyncio.run(worker._compute_teacher_logprobs(output, list(range(5)), response, validate=False))
+    assert "teacher_logprobs" not in output.extra_fields
+    if prefix == "native":
+        expected = native + (leftover_ids if leftover else []) + response[format_len:]
+        assert output.extra_fields["teacher_responses"] == expected
+        assert output.extra_fields["teacher_response_skip"] == format_len
+    else:
+        assert output.extra_fields["teacher_responses"] == response
+        assert output.extra_fields["teacher_response_skip"] == 0
+
+
+def test_colocated_teacher_skips_validation(agent_loop):
+    worker = agent_loop["ASRWorker"]()
+    worker.distillation_enabled = True
+    worker.colocated_teacher = True
+    output = SimpleNamespace(multi_modal_data={}, extra_fields={})
+    asyncio.run(worker._compute_teacher_logprobs(output, [1, 2], [3], validate=True))
+    assert output.extra_fields == {}

@@ -1,0 +1,18 @@
+# @package _global_
+# OPD group with a colocated teacher: identical to opd.yaml except the resource layout.
+# The teacher mixed@1200 is a forward-only FSDP engine sharded over the same 8 GPUs as the
+# student actor (like a non-LoRA reference model). It scores the whole batch (native header +
+# the student's body tokens, option d) after the old_log_prob/ref stage, while vLLM sleeps.
+# The student trains and rolls out on all 8 GPUs; there is no teacher pool and no vLLM teacher.
+defaults:
+  - opd@_global_
+  - _self_
+
+distillation:
+  teacher_placement: colocated
+  n_gpus_per_node: 0
+  nnodes: 0
+
+trainer:
+  experiment_name: opd2b_opd_coloc_v1
+  n_gpus_per_node: 8

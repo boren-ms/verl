@@ -289,6 +289,14 @@ class DistillationConfig(BaseConfig):
     teacher_key (str):
         Key to route examples to the appropriate teacher model in multi-teacher setups. Should correspond to a field in
         the data proto, e.g., data_source.
+    teacher_placement (str):
+        ``pool``: the teacher runs as vLLM servers on its own resource pool and scores each sample
+        during rollout. ``colocated``: the teacher is a forward-only FSDP engine inside the actor
+        worker, sharded over the actor's GPUs like a non-LoRA reference model, and scores the whole
+        batch after the old/ref log-prob stage. Colocated needs a single teacher and no teacher pool.
+    colocated_log_prob_max_token_len_per_gpu (int, optional):
+        Colocated teacher only: token budget of one teacher forward micro-batch per GPU. ``None``
+        uses ``actor_rollout_ref.ref.log_prob_max_token_len_per_gpu``.
     distillation_loss (DistillationLossConfig):
     Configuration for distillation loss settings.
 
@@ -320,10 +328,22 @@ class DistillationConfig(BaseConfig):
     nnodes: int = 0
     teacher_models: dict[str, DistillationTeacherModelConfig] = field(default_factory=dict)
     teacher_key: str = "data_source"
+    teacher_placement: str = "pool"
+    colocated_log_prob_max_token_len_per_gpu: Optional[int] = None
     distillation_loss: DistillationLossConfig = field(default_factory=DistillationLossConfig)
 
+    @property
+    def colocated(self) -> bool:
+        return self.enabled and self.teacher_placement == "colocated"
+
     def __post_init__(self):
+        if self.teacher_placement not in ("pool", "colocated"):
+            raise ValueError(f"teacher_placement must be 'pool' or 'colocated'; got {self.teacher_placement!r}")
         if not self.enabled:
+            return
+
+        if self.teacher_placement == "colocated":
+            self._check_colocated()
             return
 
         self.teacher_models = self._resolve_teacher_models()
@@ -341,6 +361,33 @@ class DistillationConfig(BaseConfig):
                 f"the distillation resource pool size "
                 f"({self.n_gpus_per_node=} * {self.nnodes=} = {total_pool_size})."
             )
+
+    def _check_colocated(self) -> None:
+        if self.n_gpus_per_node * self.nnodes != 0:
+            raise ValueError(
+                "distillation.teacher_placement=colocated runs the teacher on the actor's GPUs; set "
+                f"distillation.n_gpus_per_node * nnodes to 0 (got {self.n_gpus_per_node} * {self.nnodes})."
+            )
+        if set(self.teacher_models) != {"teacher_model"}:
+            raise ValueError("distillation.teacher_placement=colocated supports a single teacher_model entry only.")
+        if self.distillation_loss.loss_settings.use_topk:
+            raise NotImplementedError(
+                "A colocated teacher scores sampled tokens only; use an estimator loss (e.g. k1)."
+            )
+        teacher = self.teacher_models["teacher_model"]
+        model_path = teacher.get("model_path") if hasattr(teacher, "get") else teacher.model_path
+        if not model_path:
+            raise ValueError("distillation.teacher_models.teacher_model.model_path is required.")
+        if (
+            self.colocated_log_prob_max_token_len_per_gpu is not None
+            and self.colocated_log_prob_max_token_len_per_gpu <= 0
+        ):
+            raise ValueError("colocated_log_prob_max_token_len_per_gpu must be positive.")
+
+    @property
+    def colocated_teacher_path(self) -> str:
+        teacher = self.teacher_models["teacher_model"]
+        return teacher.get("model_path") if hasattr(teacher, "get") else teacher.model_path
 
     def _resolve_teacher_models(self) -> dict[str, DistillationTeacherModelConfig]:
         assert "teacher_model" in self.teacher_models
