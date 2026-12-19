@@ -1,6 +1,6 @@
 # CNN v1a.1 单数据源 RL：CPU 准备与启动门槛
 
-Last updated: 2026-12-18 18:58 PST
+Last updated: 2026-12-19 00:17 PST
 
 ## 当前状态
 
@@ -148,7 +148,13 @@ step200完整440行、精确完成marker及同step console均已确认，覆盖�
 
 macro绝对差约+0.01214个百分点，不以这个未附CI的微小差异宣称显著改善或退化。验证对应entropy为0.13121；平均输出8189.18→7947.40 tokens，缩短2.952%，条内5-gram重复率3.35688%。低熵单独出现，没有超过10%的长度缩短、5%重复率或10% macro WER退化，因此未触发保护组合或连续退化兜底，继续同一训练。23:26 PST附近已观察step203/823，累计43.92、投影172.59 GPU·h，ETA约2026-12-19 15:31 PST；滚动预算仍受300上限约束。
 
-已按要求向协调者回报三集及宏收益，候选 D/I/S 同链逐行复算与10,000次配对CI正在本机CPU进行，完成前不报告候选CI。中期报告只比较已指定的seed/candidate端点；未取得旧v2d_eurs的运行history，不捏造第二个训练对照或跨run reward-core差。默认 Obsidian vault `/mnt/c/Users/boren/code/ASR-Research` 在本机不可用，未写入。
+已按要求向协调者回报三集及宏收益，候选 D/I/S 同链逐行复算与10,000次配对CI已在本机CPU完成。配对收益95% CI：E21 [-2.761065%, +1.045055%]，E22 [-2.260867%, +1.005036%]，CORAAL [-0.235053%, +1.545117%]，OpenLong宏 [-0.946113%, +0.683443%]，全部跨0；宏配对绝对WER差95% CI为[-0.0737156, +0.0986377] pp，不宣称明确改善或退化。按语料及CORAAL八subset分层、parent行内配对bootstrap；行间共享节目或说话人可能令行级bootstrap低估相关性，不代表跨seed方差或MDE门槛通过。
+
+OpenLong宏分项：S 4.112956415% → 3.866368587%（收益+5.995391%），D 4.637961763% → 5.289582302%（收益-14.049718%），I 1.854628790% → 1.461738661%（收益+21.184300%）。补全候选SHA256为 `e17fe73b52b491e2ef5ae55c06518d078ea99d167fea42651584d729c73b00da`；每一行的原生n_ref/n_err均核对一致才补D/I/S。
+
+四页PDF、Excel、配置diff、验证/reward图、CSV、完整证据及CI已推至 `boren-ms/asr-exp-results` 的 `longform-asr/runs/cnn-v1a1-openlong-rl-20261218/step200/`，commit `e0a1e4809bd001c697cb29819eda06ba0eb35b8b`，远端main SHA已核实，临时sparse clone已删除。报告来源为 `/tmp/cnn-v1a1-rl-prep-20261218/reports/step200-20261219-0006/`；复制产物逐文件hash一致，只修复Markdown表头并新增中文说明、CSV及二进制属性，不修改原始数值。原始大JSONL不提交结果仓库。
+
+中期报告只比较已指定的seed/candidate端点；未取得旧v2d_eurs的运行history，不捏造第二个训练对照或跨run reward-core差。默认 Obsidian vault `/mnt/c/Users/boren/code/ASR-Research` 在本机不可用，未写入。
 
 ## 测试与评审状态
 
