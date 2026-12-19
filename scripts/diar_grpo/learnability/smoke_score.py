@@ -60,4 +60,4 @@ detail = {
 der, text = silent_counts(detail, norm, 10.0, meeting_eval)
 assert der["scored_speaker_time"] == 0 and der["falarm_speaker_time"] == 4.0
 assert text["length"] == 0 and text["cp_errors"] == 4
-print("EMPTY_REFERENCE_ADAPTER_OK same-speaker union, overlap, FA=4 s, insertions=4", flush=True)
+print("EMPTY_REFERENCE_DIAGNOSTIC_OK same-speaker union, overlap, FA=4 s, insertions=4", flush=True)

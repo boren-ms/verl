@@ -85,6 +85,8 @@ def aggregate(out):
                 stds.append(float(np.std([r["score"] for r in samples], ddof=0)))
                 sampled.extend(samples)
                 greedy.append(g)
+                if g["empty_reference"]:
+                    continue  # Frozen md-eval ignores recording IDs without reference RTTM speech.
                 gv = vector(g)
                 for n in (8, 16):
                     # The highest wvote reward selects the output; ties keep the earliest sample.
@@ -110,6 +112,8 @@ def aggregate(out):
                 "greedy_truncation_rate": sum(r["finish_reason"] == "length" for r in greedy) / len(greedy),
                 "sample_count": len(sampled),
                 "greedy_count": len(greedy),
+                "error_metric_windows": len(pairs["best_of_16"]),
+                "empty_reference_windows": sum(g["empty_reference"] for g in greedy),
             }
             report.update({name: compare(ps, 20261219) for name, ps in pairs.items()})
             for name, ps in pairs.items():

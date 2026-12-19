@@ -20,10 +20,10 @@ def write_json(path, value):
 
 
 def silent_counts(detail, normalize, duration, meeting_eval):
-    """All hypothesis speaker time is FA when the reference has no speech.
+    """Diagnostic FA and insertions for a window without reference speech.
 
     The frozen rescore coverage guard requires reference RTTM speech, so this
-    zero-denominator case is retained as raw counts outside that guard.
+    zero-denominator case is reported separately from the frozen error rates.
     """
     per_speaker = defaultdict(list)
     for line in meeting_eval.hypothesis_rttm_lines([detail]):
@@ -161,7 +161,7 @@ def score(args):
         for result in results:
             sid = result["score_id"]
             row = rows[result["id"]]
-            der, text = silent[sid] if sid in silent else (counts[sid], lexical["per_session"][sid])
+            der, text = (None, None) if sid in silent else (counts[sid], lexical["per_session"][sid])
             final.append(
                 {k: v for k, v in result.items() if k not in ("segments", "raw")}
                 | {
@@ -169,7 +169,8 @@ def score(args):
                     "session": row["session"],
                     "der": der,
                     "text": text,
-                    "empty_reference_adapter": sid in silent,
+                    "empty_reference": sid in silent,
+                    "empty_reference_diagnostics": silent.get(sid),
                 }
             )
         print(f"FROZEN_SCORED {args.shard} {source} {len(results)}", flush=True)
