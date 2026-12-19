@@ -1,6 +1,6 @@
 # CNN v1a.1 单数据源 RL：CPU 准备与启动门槛
 
-Last updated: 2026-12-19 00:13 PST
+Last updated: 2026-12-19 05:05 PST
 
 ## 当前状态
 
@@ -155,6 +155,23 @@ OpenLong宏分项：S 4.112956415% → 3.866368587%（收益+5.995391%），D 4.
 四页PDF、Excel、配置diff、验证/reward图、CSV、完整证据及CI已推至 `boren-ms/asr-exp-results` 的 `longform-asr/runs/cnn-v1a1-openlong-rl-20261218/step200/`，commit `e0a1e4809bd001c697cb29819eda06ba0eb35b8b`，远端main SHA已核实，临时sparse clone已删除。报告来源为 `/tmp/cnn-v1a1-rl-prep-20261218/reports/step200-20261219-0006/`；复制产物逐文件hash一致，只修复Markdown表头并新增中文说明、CSV及二进制属性，不修改原始数值。原始大JSONL不提交结果仓库。
 
 中期报告只比较已指定的seed/candidate端点；未取得旧v2d_eurs的运行history，不捏造第二个训练对照或跨run reward-core差。默认 Obsidian vault `/mnt/c/Users/boren/code/ASR-Research` 在本机不可用，未写入。
+
+### 2026-12-19 step400 中期验证与归档
+
+step400 的完整440行、精确完成marker和同step console均已确认，覆盖及参考identity与seed一致。原始候选SHA256为 `abc7235b1aaed20220a984244cae5951b9c2094771ea864ff25f36177ec112c6`；CPU逐行复算原生n_ref/n_err全部精确匹配，D/I/S补全SHA256为 `fcd953397f94c6c52430d08675a1a96173672b725b56756f4e322758890f7d88`。
+
+| 口径 | WER seed → step400 | 收益 `1-B/A` | 配对收益95% CI |
+| --- | --- | ---: | --- |
+| E21 | 8.844848687% → 8.828437917% | +0.185540% | [-2.028448%, +2.248577%] |
+| E22 | 9.693547337% → 9.880284614% | -1.926408% | [-3.732425%, -0.257751%] |
+| CORAAL八subset宏 | 13.278244879% → 13.238040457% | +0.302784% | [-0.735640%, +1.295439%] |
+| OpenLong三集宏 | 10.605546968% → 10.648920996% | -0.408975% | [-1.327658%, +0.449536%] |
+
+10000次按语料及CORAAL八subset分层、parent行内配对bootstrap：E22收益CI落于退化侧，其余三项跨0，宏配对绝对WER差95% CI为[-0.0482542, +0.1383846] pp。宏分项：S 4.112956415% → 3.818984799%（收益+7.147453%）；D 4.637961763% → 5.393683989%（收益-16.294275%）；I 1.854628790% → 1.436252209%（收益+22.558508%）。行间节目/说话人相关性、跨seed方差及多次查看验证的多重比较仍未覆盖，不据此宣称确定因果收益。
+
+step400 entropy为0.1084502265，平均输出8189.179545 → 7895.090909 tokens（缩短3.591186%），条内5-gram重复率3.340332%；watchdog未触发。主人已明确跑完823步，step400不因效果另做提前停止判断，仅既定保护条件可停。相对seed噪声、冲突mask净收益、MDE、历史bridge四项仍为“未满足，探索性”。最终必须先合并823步LoRA为HF，再作同口径OpenLong终评，不能用在线LoRA中期验证冒充HF结果。
+
+四页中文PDF、Excel、验证/reward图、CSV、完整证据及CI已推至 `boren-ms/asr-exp-results` 的 `longform-asr/runs/cnn-v1a1-openlong-rl-20261218/step400/`，commit `3bfa5b5162287fe98027a249755362094ce10b4f`，已核实远端main SHA并删除临时sparse clone。报告源为 `/tmp/cnn-v1a1-rl-prep-20261218/reports/step400-20261219-0459/`；复制产物逐文件hash一致，仅修正Markdown表头并新增中文说明、CSV和二进制属性，不修改原始数值。原始大JSONL不提交结果仓库。
 
 ## 测试与评审状态
 
