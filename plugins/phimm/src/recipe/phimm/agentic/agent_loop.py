@@ -468,23 +468,24 @@ class ASRWorker(AgentLoopWorkerTQBase):
             baseline *= cf_alpha(self.config)
         fields = {"extra_info": extra_info, "reward_baselines": torch.tensor(baseline, dtype=torch.float32)}
         options = reference_options(self.config)
-        if options:
+        if options and len(expand_segments(prompt)) == 1:
             # The reference plan needs the greedy response and its score, so it is part of the baseline task.
             plan = await self._reference_plan(agent, {**prompt, **fields}, result, options)
             fields[PLAN_FIELD] = json.dumps(plan, ensure_ascii=False)
         return fields
 
-    def _reference_slot(self, validate, session_id):
-        """Whether this session is the reference slot: the last of rollout.n when reference trajectories are on."""
+    def _reference_slot(self, validate, session_id, prompt):
+        """Reserve the last session for a reference only on enabled, single-segment training rows."""
         return (
             not validate
             and self.config.algorithm.adv_estimator == "remax"
             and reference_options(self.config) is not None
             and session_id == self.config.actor_rollout_ref.rollout.n - 1
+            and len(expand_segments(prompt)) == 1
         )
 
     async def _run_agent_loop(self, sampling_params, trajectory, *, agent_name, trace=True, **kwargs):
-        if not self._reference_slot(trajectory["validate"], kwargs.get("session_id")):
+        if not self._reference_slot(trajectory["validate"], kwargs.get("session_id"), kwargs):
             return await super()._run_agent_loop(
                 sampling_params, trajectory, agent_name=agent_name, trace=trace, **kwargs
             )
@@ -635,7 +636,7 @@ class ASRWorker(AgentLoopWorkerTQBase):
         if task is not None:
             # Generic registered agents score here; ASR also resolves before its internal scoring.
             kwargs.update(await asyncio.shield(task))
-        if not validate and PLAN_FIELD in kwargs:
+        if not validate and reference_options(self.config) is not None:
             # Per-row marker for the trainer and the actor loss's reference-row metrics.
             final = output[-1] if isinstance(output, list) else output
             flag = int(bool(final.extra_fields.pop(REFERENCE_FIELD, False)))

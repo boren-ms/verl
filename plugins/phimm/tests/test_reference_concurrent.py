@@ -3,12 +3,15 @@
 
 import asyncio
 import json
+from unittest.mock import AsyncMock
 
 import pytest
 import torch
 from omegaconf import OmegaConf
 from test_agent_loop import agent_loop, multi_turn_loop  # noqa: F401
-from test_concurrent_greedy import make_worker, summary
+from test_concurrent_greedy import make_worker, serial_reference, summary
+
+from recipe.phimm.agentic.reference_traj import luffy_reward_metrics, split_reward_infos
 
 N = 8
 STANDARD = "<src=English><tgt=English>\n<VERBATIM>\n"
@@ -143,3 +146,59 @@ def test_non_asr_agent_is_rejected_before_any_task_and_settles_the_prompt(multi_
     assert [call.kwargs["tag"] for call in queue.async_kv_put.await_args_list] == [{"status": "failure"}]
     assert not getattr(worker, "_greedy_tasks", {}) and not records
     assert loop.server_manager.generate.await_count == 0
+
+
+def test_multisegment_keeps_all_onpolicy_slots(multi_turn_loop, monkeypatch):
+    loop, rows, _ = multi_turn_loop
+    for count in (2, 3):
+        worker, records, queue, prompt = setup(loop, rows, monkeypatch, inject=True)
+        prompt["asr_segments"] = [rows[index % len(rows)] for index in range(count)]
+        loop.server_manager.generate.reset_mock()
+        worker._reference_plan = AsyncMock(side_effect=AssertionError("unexpected reference plan"))
+        loop.reference_output = AsyncMock(side_effect=AssertionError("unexpected reference output"))
+        asyncio.run(worker._run_prompt(prompt, {"logprobs": True}, {"validate": False}))
+        assert sorted(rows_by_session(records)) == list(range(N))
+        assert loop.server_manager.generate.await_count == (N + 1) * count
+        assert queue.async_kv_put.await_args.kwargs["tag"] == {"status": "finished"}
+        worker._reference_plan.assert_not_awaited()
+        loop.reference_output.assert_not_awaited()
+        infos = []
+        for outputs, kwargs in records:
+            assert "asr_reference_traj" not in kwargs and int(kwargs["luffy_reference"]) == 0
+            assert len(outputs) == count
+            for output in outputs:
+                info = output.extra_fields["reward_extra_info"]
+                assert output.reward_score == 0.1
+                assert not any(key.startswith("luffy_") for key in info)
+                infos.append(info)
+        _, prompt_infos, reference_infos = split_reward_infos(infos)
+        assert luffy_reward_metrics(prompt_infos, reference_infos, N - 1) == {"luffy/ref_count": 0.0}
+
+
+def test_single_segment_keeps_seven_samples_and_one_reference(multi_turn_loop, monkeypatch):
+    loop, rows, _ = multi_turn_loop
+    worker, records, _, prompt = setup(loop, rows, monkeypatch, inject=True)
+    asyncio.run(worker._run_prompt(prompt, {"logprobs": True}, {"validate": False}))
+    actual = rows_by_session(records)
+    assert sorted(actual) == list(range(N))
+    assert [int(actual[session][1]["luffy_reference"]) for session in range(N)] == [0] * (N - 1) + [1]
+    assert loop.server_manager.generate.await_count == N
+    assert actual[N - 1][0].reward_score == 0.5
+
+
+def test_disabled_reference_matches_standard_rollout(multi_turn_loop, monkeypatch):
+    loop, rows, _ = multi_turn_loop
+    for count in (1, 2, 3):
+        worker, records, _, prompt = setup(loop, rows, monkeypatch, inject=True)
+        worker.config.asr.reference_trajectory.enable = False
+        prompt["asr_segments"] = [rows[index % len(rows)] for index in range(count)]
+        asyncio.run(serial_reference(worker, prompt, {"logprobs": True}, {"validate": False}))
+        expected = summary(rows_by_session(records))
+        records.clear()
+        asyncio.run(worker._run_prompt(prompt, {"logprobs": True}, {"validate": False}))
+        assert summary(rows_by_session(records)) == expected
+        assert len(records) == N
+        for outputs, kwargs in records:
+            assert "asr_reference_traj" not in kwargs and "luffy_reference" not in kwargs
+            for output in outputs if isinstance(outputs, list) else [outputs]:
+                assert not any(key.startswith("luffy_") for key in output.extra_fields["reward_extra_info"])
