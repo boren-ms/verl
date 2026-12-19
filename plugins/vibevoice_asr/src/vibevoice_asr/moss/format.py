@@ -50,7 +50,9 @@ def parse_moss(text: str, *, offset: float = 0.0, speaker_prefix: str = "") -> l
         cleaned = clean_text(seg.text)
         if not cleaned:
             continue
-        out.append(Segment(round(seg.start + offset, 3), round(seg.end + offset, 3), f"{speaker_prefix}{seg.speaker}", cleaned))
+        out.append(
+            Segment(round(seg.start + offset, 3), round(seg.end + offset, 3), f"{speaker_prefix}{seg.speaker}", cleaned)
+        )
     return out
 
 
@@ -94,11 +96,18 @@ def has_loop(text: str) -> bool:
     return False
 
 
-def window_plan(duration: float, window_s: float) -> list[tuple[float, float]]:
-    """Non-overlapping ``(offset, length)`` windows covering ``[0, duration)``."""
+def window_plan(duration: float, window_s: float, min_tail_s: float = 0.0) -> list[tuple[float, float]]:
+    """Non-overlapping ``(offset, length)`` windows covering ``[0, duration)``.
+
+    A last window shorter than ``min_tail_s`` is merged into the previous one (which then
+    lasts up to ``window_s + min_tail_s``); a recording shorter than that is one window.
+    """
     plan, offset = [], 0.0
     while offset < duration - 1e-6:
         length = min(window_s, duration - offset)
         plan.append((round(offset, 6), round(length, 6)))
         offset += window_s
+    if len(plan) > 1 and plan[-1][1] < min_tail_s:
+        tail = plan.pop()
+        plan[-1] = (plan[-1][0], round(tail[0] + tail[1] - plan[-1][0], 6))
     return plan

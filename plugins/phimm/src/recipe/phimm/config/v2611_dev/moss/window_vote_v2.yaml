@@ -1,0 +1,38 @@
+# @package _global_
+# 600 s RL v2 = window_vote (r1) + four changes, judged together against seed 600 s M2:
+# 1. token-mean loss: PG and KL are divided by the global count of kept response tokens (r1 summed
+#    each 5-6k-token response, so the gradient was clipped almost every step);
+# 2. valid-group advantages (vibevoice_asr.moss.rl_adv): A = (score - mean_valid) / max(std_valid, 0.005)
+#    over the parsed samples of a prompt; unparsed/bad_time/truncated samples are fully masked (no PG,
+#    KL or denominator tokens); groups with an invalid greedy, < 2 valid samples or zero std are skipped;
+# 3. token-level truncated IS (TIS, threshold 2) between the vLLM rollout and the training forward;
+# 4. unchanged sampling: temperature 1.0, n = 8, concurrent greedy (adv_estimator stays remax so the
+#    greedy that the vote reward needs is still decoded; its ReMax advantage is replaced).
+# Reward, data, LoRA, optimizer, KL type/coefficient, lengths and save frequency are r1's.
+defaults:
+- window_vote
+- _self_
+actor_rollout_ref:
+  actor:
+    loss_agg_mode: token-mean
+  rollout:
+    calculate_log_probs: true
+algorithm:
+  rollout_correction:
+    rollout_is: token
+    rollout_is_threshold: 2.0
+    rollout_is_batch_normalize: false
+    rollout_rs: null
+    bypass_mode: false
+asr:
+  moss:
+    advantage:
+      mode: valid_group
+      std_floor: 0.005
+      min_valid: 2
+      # Smoke diagnostics: per-row mask/advantage/IS-weight alignment records.
+      debug_dump_dir: null
+      # Smoke-only fault injection per step (see rl_adv.AdvantageConfig); 0 in training.
+      debug_invalid_groups: 0
+      debug_zero_std_groups: 0
+      debug_invalid_samples: 0

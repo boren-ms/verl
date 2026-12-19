@@ -27,8 +27,10 @@ from verl.experimental.agent_loop.agent_loop import AgentLoopOutput
 from verl.utils.profiler import simple_timer
 
 from .memory import MemoryConfig, SessionMemory
+from .rl_adv import AdvantageConfig, inject_faults, valid_group_advantages
 from .rl_score import RewardConfig, WindowOutput, score_trajectory
 from .rl_traj import local_window_segments, window_validity
+from .rl_vote import field_configs, reward_config, vote_reward, window_accuracies
 
 SR = 16000
 DEFAULT_PROMPT = (
@@ -141,6 +143,7 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
                     "prompt_len": len(prompt_ids),
                     "invalid": why,
                     "raw": raw,
+                    "gen_s": metrics.get("generate_sequences"),
                 }
             )
             outputs.append(
@@ -160,10 +163,12 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
     def _prompt_text(self):
         return moss_processor(self.config.actor_rollout_ref.model.path)[1]
 
-    def score(self, traj, windows, wav):
+    def score(self, traj, windows, wav, baseline=None):
         cfg = self._moss()
+        if cfg.reward_mode == "vote":
+            return self._score_vote(traj, windows, baseline)
         if cfg.reward_mode != "win":
-            raise ValueError("Data format v2 supports R-win only; R_linked is unavailable without CAM++")
+            raise ValueError("Data format v2 supports R-win or vote only; R_linked is unavailable without CAM++")
         config = RewardConfig(**dict(cfg.get("reward", {})))
         effective = {
             **config.effective(traj["source"]),
@@ -171,12 +176,46 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
             "language": traj["language"],
             "r_linked": "unavailable",
         }
+        self._log_effective(effective)
+        return score_trajectory(traj, windows, config=config)
+
+    def _log_effective(self, effective):
         serialized = json.dumps(effective, sort_keys=True)
         logged = getattr(self, "_logged_reward_configs", set())
         if serialized not in logged:
             logging.getLogger(__name__).warning("MOSS effective reward config: %s", serialized)
             self._logged_reward_configs = logged | {serialized}
-        return score_trajectory(traj, windows, config=config)
+
+    def _score_vote(self, traj, windows, baseline):
+        """Single-window field votes against the greedy window (``rl_vote``)."""
+        if len(windows) != 1:
+            raise ValueError(f"The window vote reward needs single-window rows, got {len(windows)} windows")
+        from omegaconf import OmegaConf
+
+        cfg = self._moss()
+        plain = lambda node: OmegaConf.to_container(node, resolve=True) if OmegaConf.is_config(node) else node  # noqa: E731
+        config = reward_config(plain(cfg.get("reward")))
+        vote = plain(cfg.get("vote")) or {}
+        fields = field_configs(vote.get("fields"))
+        reduce = vote.get("reduce", "average")
+        self._log_effective(
+            {
+                **config.effective(traj["source"]),
+                "source": traj["source"],
+                "language": traj["language"],
+                "reward_mode": "vote",
+                "fields": fields,
+                "reduce": reduce,
+            }
+        )
+        window = windows[0]
+        accs = window_accuracies(traj, window.lo, window.hi, window.segments, valid=window.valid, config=config)
+        result = vote_reward(accs, baseline, fields=fields, reduce=reduce)
+        result.update({k: float(accs[k]) for k in ("ref_s", "miss_s", "fa_s", "conf_s")})
+        result.update({k: float(accs[k]) for k in ("word_err", "word_len", "char_err", "char_len")})
+        result["invalid"] = int(not window.valid)
+        result["n_windows"] = 1
+        return result
 
     @staticmethod
     def _traj(row):
@@ -197,27 +236,72 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
         outputs, windows, records, wav = await self.rollout(
             traj, sampling_params, greedy=False, segments=kwargs["asr_segments"]
         )
-        result = await asyncio.to_thread(self.score, traj, windows, wav)
+        resolve_greedy = kwargs.pop("asr_resolve_greedy", None)
+        if resolve_greedy is not None:
+            # Concurrent ReMax: wait for the greedy baseline only now, before scoring reads it.
+            kwargs.update(await resolve_greedy())
         greedy = (kwargs.get("extra_info") or {}).get("greedy_reward") or {}
+        baseline = None
+        if self._moss().reward_mode == "vote":
+            if not greedy:
+                raise ValueError("The window vote reward needs the concurrent greedy baseline (adv_estimator=remax)")
+            baseline = {k.removeprefix("acc_"): v for k, v in greedy.items() if k.startswith("acc_")}
+        result = await asyncio.to_thread(self.score, traj, windows, wav, baseline)
         info = {
             **{k: v for k, v in result.items() if isinstance(v, int | float)},
             "greedy_score": float(greedy.get("score", float("nan"))),
             "greedy_r_win": float(greedy.get("r_win", float("nan"))),
+            # 1 when the greedy window did not parse; NaN without a greedy baseline.
+            "greedy_invalid": float(greedy.get("invalid", float("nan"))),
             "adv_raw": float(result["score"]) - float(greedy.get("score", float("nan"))),
             "n_exemplars": float(np.mean([r["n_exemplars"] for r in records])),
             "prefix_s": float(np.mean([r["prefix_len"] for r in records])),
             "resp_tokens": float(np.mean([r["tokens"] for r in records])),
+            "gen_s": float(np.mean([r["gen_s"] or 0.0 for r in records])),
+            # Share of the window covered by the output; early stop = last end < 80% of the window.
+            "last_end_frac": float(np.mean([_last_end_frac(w) for w in windows])),
+            "early_stop": float(np.mean([_last_end_frac(w) < 0.8 for w in windows])),
             "truncated": float(np.mean([r["invalid"] == "truncated" for r in records])),
             "asr_data_source": kwargs["data_source"],
             "traj_uid": str(kwargs["uid"]),
             "traj_sample": f"{kwargs['uid']}_{kwargs.get('session_id', 0)}",
         }
+        dump_dir = self._moss().get("sample_dump_dir")
+        if dump_dir:
+            # Smoke diagnostics: one JSON line per sample with its and the greedy raw outputs.
+            record = {
+                "id": traj["id"],
+                "uid": str(kwargs["uid"]),
+                "sample": info["traj_sample"],
+                "raw": [r["raw"] for r in records],
+                "greedy_raw": (kwargs.get("extra_info") or {}).get("greedy_hyp"),
+                "result": result,
+                "greedy": greedy,
+                "tokens": [r["tokens"] for r in records],
+                "invalid": [r["invalid"] for r in records],
+                "generate_s": [r["gen_s"] for r in records],
+            }
+            await asyncio.to_thread(_append_jsonl, dump_dir, record)
         for index, output in enumerate(outputs):
             output.reward_score = float(result["score"])
             output.extra_fields["reward_extra_info"] = info
             output.extra_fields["asr_segment_index"] = index
             output.extra_fields["asr_num_segments"] = len(outputs)
         return outputs
+
+
+def _last_end_frac(window) -> float:
+    last = max((segment.end for segment in window.segments), default=window.lo)
+    return (last - window.lo) / max(window.hi - window.lo, 1e-9)
+
+
+def _append_jsonl(directory, record):
+    import os
+
+    os.makedirs(directory, exist_ok=True)
+    line = json.dumps(record, ensure_ascii=False, default=float) + "\n"
+    with open(os.path.join(directory, f"samples.{os.getpid()}.jsonl"), "a", encoding="utf-8") as stream:
+        stream.write(line)
 
 
 class MossTrajectoryDataset(ASRDataset):
@@ -287,17 +371,187 @@ def group_metrics(records: list[tuple[str, str, float]]) -> dict:
     }
 
 
+def vote_metrics(infos: list[dict]) -> dict:
+    """Per-source means of the window vote fields and the share of samples whose delta is nonzero.
+
+    ``infos``: one ``reward_extra_info`` per actor row. Keys ``acc_/g_/d_/v_<field>``; NaN
+    (fields undefined for a window) is skipped.
+    """
+    by_source = {}
+    for info in infos:
+        for source in ("all", info.get("asr_data_source", "unknown")):
+            bucket = by_source.setdefault(source, {})
+            for key, value in info.items():
+                if key.startswith(("acc_", "g_", "d_", "v_")) and isinstance(value, int | float):
+                    bucket.setdefault(key, []).append(float(value))
+    metrics = {}
+    for source, bucket in by_source.items():
+        for key, values in bucket.items():
+            values = np.asarray(values, dtype=np.float64)
+            values = values[np.isfinite(values)]
+            if not values.size:
+                continue
+            metrics[f"moss_vote/{source}/{key}/mean"] = float(values.mean())
+            if key.startswith("d_"):
+                metrics[f"moss_vote/{source}/{key}/nonzero_frac"] = float(np.mean(np.abs(values) > 1e-12))
+                metrics[f"moss_vote/{source}/{key}/std"] = float(values.std())
+    return metrics
+
+
 class MossTrainerSync(ASRTrainerSync):
+    def _compute_advantage(self, batch, metrics):
+        """``asr.moss.advantage.mode=valid_group``: replace the ReMax advantage (``rl_adv``).
+
+        Before the base step, invalid samples and skipped groups get an all-zero ``response_mask``
+        and ``loss_mask``, so rollout-correction weights, PG, KL and the token-mean denominator see
+        only kept tokens. After it, advantages become the per-sample valid-group value on kept tokens.
+        When no token is kept, the base step is not run and the actor update is skipped.
+        The ReMax greedy decode still runs (adv_estimator stays remax); its score is unused here.
+        """
+        config = advantage_config(self.config)
+        if config.mode is None:
+            return super()._compute_advantage(batch, metrics)
+        import transfer_queue as tq
+        from tensordict import TensorDict
+
+        data = tq.kv_batch_get(
+            keys=batch.keys, partition_id=batch.partition_id, select_fields=["extra_fields", "response_mask"]
+        )
+        rows, uids, scores, valid, greedy_valid = [], [], [], [], []
+        for i, (tag, record) in enumerate(zip(batch.tags, list(data["extra_fields"]), strict=True)):
+            if tag.get("is_padding", False):
+                continue
+            info = record.get("reward_extra_info", {})
+            if "traj_uid" not in info or not np.isfinite(info.get("greedy_invalid", float("nan"))):
+                raise ValueError("valid_group advantages need the vote reward with its concurrent greedy")
+            rows.append(i)
+            uids.append(info["traj_uid"])
+            scores.append(float(info["score"]))
+            valid.append(not info["invalid"])
+            greedy_valid.append(not info["greedy_invalid"])
+        injected = set()
+        if config.debug_invalid_groups or config.debug_zero_std_groups or config.debug_invalid_samples:
+            scores, valid, injected = inject_faults(uids, scores, valid, config)
+        adv_rows, keep_rows, stats = valid_group_advantages(uids, scores, valid, greedy_valid, config)
+        stats["moss_v2/debug_injected_rows"] = float(len(injected))
+        adv = np.zeros(len(batch), dtype=np.float64)
+        keep = np.ones(len(batch), dtype=bool)  # padding rows keep their (no-op) masks
+        adv[rows], keep[rows] = adv_rows, keep_rows
+        all_skipped = not keep_rows.any()
+        stats["moss_v2/all_skipped"] = float(all_skipped)
+        masks = list(data["response_mask"].unbind())
+        masked = [m * int(k) for m, k in zip(masks, keep, strict=True)]
+        stats["moss_v2/kept_token_frac"] = float(sum(int(m.sum()) for m in masked)) / max(
+            sum(int(m.sum()) for m in masks), 1
+        )
+        nested = lambda xs: torch.nested.as_nested_tensor(xs, layout=torch.jagged)  # noqa: E731
+        tq.kv_batch_put(
+            keys=batch.keys,
+            partition_id=batch.partition_id,
+            fields=TensorDict(
+                {"response_mask": nested(masked), "loss_mask": nested([m.clone() for m in masked])},
+                batch_size=len(batch),
+            ),
+        )
+        if all_skipped:
+            # No kept token: the base step would divide by zero (rollout correction asserts on an
+            # all-zero mask, token-mean gets 0/0), so write zero advantages and skip the actor update.
+            self._moss_skip_update = True
+        else:
+            batch = super()._compute_advantage(batch, metrics)
+        values = nested([m.to(torch.float32) * float(a) for m, a in zip(masked, adv, strict=True)])
+        tq.kv_batch_put(
+            keys=batch.keys,
+            partition_id=batch.partition_id,
+            fields=TensorDict({"advantages": values, "returns": values.clone()}, batch_size=len(batch)),
+        )
+        metrics.update(stats)
+        if config.debug_dump_dir and not all_skipped:
+            threshold = float(self.config.algorithm.rollout_correction.rollout_is_threshold)
+            _dump_advantage_check(
+                batch,
+                config.debug_dump_dir,
+                self.global_steps,
+                uids,
+                rows,
+                valid,
+                keep,
+                adv,
+                threshold,
+                scores,
+                injected,
+            )
+        return batch
+
+    def _update_actor(self, batch, metrics):
+        if getattr(self, "_moss_skip_update", False):
+            self._moss_skip_update = False
+            metrics["moss_v2/update_skipped"] = 1.0
+            return batch
+        metrics["moss_v2/update_skipped"] = 0.0
+        return super()._update_actor(batch, metrics)
+
     def _compute_metrics(self, batch, metrics, timing_raw, global_steps, epoch):
         super()._compute_metrics(batch, metrics, timing_raw, global_steps, epoch)
         import transfer_queue as tq
 
         data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=["extra_fields"])
-        records = []
+        records, infos = [], []
         for tag, record in zip(batch.tags, list(data["extra_fields"]), strict=True):
             if tag.get("is_padding", False):
                 continue
             info = record.get("reward_extra_info", {})
             if "traj_uid" in info:
                 records.append((info["traj_uid"], info["traj_sample"], float(info["score"])))
+                infos.append(info)
         metrics.update(group_metrics(records))
+        metrics.update(vote_metrics(infos))
+        # Generated length of every non-padding sample (as response_length/*, which uses the response
+        # offsets, not the v2 masks), averaged over rows that carry the vote info.
+        tokens = [float(info["resp_tokens"]) for info in infos if "resp_tokens" in info]
+        if tokens:
+            metrics["moss/resp_tokens/mean"] = float(np.mean(tokens))
+            metrics["moss/resp_tokens/max"] = float(np.max(tokens))
+
+
+def advantage_config(config) -> AdvantageConfig:
+    from omegaconf import OmegaConf
+
+    node = config.asr.moss.get("advantage")
+    if node is None:
+        return AdvantageConfig()
+    return AdvantageConfig(**(OmegaConf.to_container(node, resolve=True) if OmegaConf.is_config(node) else node))
+
+
+def _dump_advantage_check(batch, directory, step, uids, rows, valid, keep, adv, threshold, scores, injected):
+    """Smoke diagnostics: per-row mask/advantage/IS alignment as one JSON line per row."""
+    import transfer_queue as tq
+
+    fields = ["response_mask", "loss_mask", "advantages", "old_log_probs", "rollout_log_probs", "rollout_is_weights"]
+    fields.append("responses")
+    data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=fields)
+    columns = {k: list(data[k].unbind()) for k in fields}
+    for j, i in enumerate(rows):
+        row = {k: columns[k][i] for k in fields}
+        mask = row["response_mask"].bool()
+        expect = torch.exp(row["old_log_probs"].float() - row["rollout_log_probs"].float()).clamp(max=threshold)
+        weights = row["rollout_is_weights"].float()
+        record = {
+            "step": int(step),
+            "uid": uids[j],
+            "valid": bool(valid[j]),
+            "score": float(scores[j]),
+            "injected": j in injected,
+            "keep": bool(keep[i]),
+            "adv": float(adv[i]),
+            "lengths": {k: int(v.numel()) for k, v in row.items()},
+            "mask_sum": int(mask.sum()),
+            "loss_mask_sum": int(row["loss_mask"].sum()),
+            "adv_nonzero_outside_mask": int((row["advantages"][~mask] != 0).sum()),
+            "adv_unique_on_mask": sorted({round(float(x), 6) for x in row["advantages"][mask].tolist()}),
+            "is_weight_max_abs_err": float((weights - expect)[mask].abs().max()) if mask.any() else 0.0,
+            "is_weight_nonzero_outside_mask": int((weights[~mask] != 0).sum()),
+            "is_weight_mean": float(weights[mask].mean()) if mask.any() else float("nan"),
+            "is_trunc_frac": float((expect[mask] >= threshold).float().mean()) if mask.any() else float("nan"),
+        }
+        _append_jsonl(directory, record)
