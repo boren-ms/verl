@@ -28,9 +28,9 @@ P3A_ENV = ("VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES", "VERL_FUSE_OLD_LOG_PROB_REF",
 
 
 def assert_p3a_speed_defaults(config):
-    """The P3-A (v2deff_p3a_20261217) speed settings from opt_base."""
+    """The P3-A speed settings with LoRA merging disabled after the ablation."""
     rollout = config.actor_rollout_ref.rollout
-    assert config.actor_rollout_ref.model.lora.merge is True
+    assert config.actor_rollout_ref.model.lora.merge is False
     assert config.actor_rollout_ref.actor.fsdp_config.param_offload is False
     assert config.actor_rollout_ref.actor.fsdp_config.optimizer_offload is False
     assert config.actor_rollout_ref.ref.fsdp_config.param_offload is False
@@ -52,9 +52,9 @@ def assert_p3a_speed_defaults(config):
         "remax_2611s3a_org_sc23_v4",
     ],
 )
-def test_gspo_base_recipes_keep_original_speed_settings(compose_recipe, name):
+def test_gspo_base_recipes_inherit_optimized_speed_settings(compose_recipe, name):
     config = compose_recipe(kind="earnings/prompt_ctx", name=name)
-    assert_original_speed_defaults(config)
+    assert_p3a_speed_defaults(config)
     assert config.actor_rollout_ref.model.lora_rank == 320
 
 
@@ -89,21 +89,10 @@ def test_eurs_fast_recipe_preserves_p3a_settings(compose_recipe):
     normalized = OmegaConf.create(OmegaConf.to_container(fast))
     expected = OmegaConf.create(OmegaConf.to_container(baseline))
     for key in (
-        "actor_rollout_ref.model.lora.merge",
-        "actor_rollout_ref.actor.fsdp_config.param_offload",
-        "actor_rollout_ref.actor.fsdp_config.optimizer_offload",
-        "actor_rollout_ref.ref.fsdp_config.param_offload",
-        "actor_rollout_ref.rollout.max_num_seqs",
-        "actor_rollout_ref.rollout.max_num_batched_tokens",
-        "actor_rollout_ref.rollout.engine_kwargs.vllm.compilation_config.mode",
-        "data.val_batch_size",
         "trainer.experiment_name",
         "trainer.test_freq",
     ):
         OmegaConf.update(normalized, key, OmegaConf.select(expected, key))
-    with open_dict(normalized):
-        for key in P3A_ENV:
-            normalized.ray_kwargs.ray_init.runtime_env.env_vars.pop(key)
     assert OmegaConf.to_container(normalized, resolve=True) == OmegaConf.to_container(expected, resolve=True)
 
 

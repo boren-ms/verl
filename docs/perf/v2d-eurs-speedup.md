@@ -1,33 +1,35 @@
 # v2d_eurs 无损提速
 
-Last updated: 12/18/2026
+Last updated: 12/19/2026
 
 归属：研究线 `v2d-eurs-efficiency`。本文时间均为西雅图时间（PST），收益口径为 `1 − B/A`。
 
-## 当前默认配置（2026-12-18 回退）
+## 当前默认配置（2026-12-19 收尾）
 
-12-18 主人决定先撤销 PR #36 对共用父配置的提速默认值：换 seed 复跑第 1200 步 OpenLong 8.586% → 9.314%（收益 −8.48%），尚不能区分 seed 波动与提速配置影响。`earnings/prompt_ctx/gspo_base.yaml` 改回继承 `base`，`remax_2611s3a_org_sc23_v2d_eurs.yaml` 及其他普通后代恢复原提速相关设置。`opt_base.yaml` 保留；`remax_2611s3a_org_sc23_v2d_eurs_fast.yaml` 显式保留全部 P3-A 提速 key，不再依赖共用父配置间接提供。
+主人于 2026-12-19 14:36 PST 批准：`opt_base.yaml` 和 `remax_2611s3a_org_sc23_v2d_eurs_fast.yaml` 均设置 `actor_rollout_ref.model.lora.merge=false`，其他 P3-A 设置不变；`earnings/prompt_ctx/gspo_base.yaml` 恢复继承 `opt_base`，让普通 `v2d_eurs` 及同族配置默认提速。本次基于 `origin/boren/main_2611_dev` 的 `d7562143840bb6a095a4aa114326139e558b777e`，直接提交并非 force-push，不开 PR。
 
-以下表格记录显式选择 `opt_base` 或 `v2d_eurs_fast` 的设置，不是共用默认值：
+推荐关闭 merge：`merge=true` 在 seed42 / seed1000 / seed2000 下的终点 OpenLong 收益（`1 − B/A`）分别为 −0.61% / −3.64% / −0.79%；关闭 merge 的消融为 +0.22%。该单项消融基本消除了 seed1000 的退化，而其他提速项仍保留。消融普通训练步约 28.5 s，原配置为 49.22 s，速度收益 `1 − 28.5/49.22 ≈ 42.1%`，不沿用 merge=true 的约 25 s 作为当前推荐值。数据来源为研究线报告 `/home/boren/code/asr-exp-results/v2d-eurs-efficiency/report.md` 的 Phase 3–5；这些是已完成实验的结果，不是本次重新开训测量。
 
-| key | 共用默认值 | 显式提速值 |
+以下表格是新的共用默认值；显式 fast 配方保留同样的提速 key：
+
+| key | 12-18 回退后 | 12-19 推荐默认值 |
 |---|---|---|
 | `actor_rollout_ref.rollout.engine_kwargs.vllm.compilation_config.mode` | 0 | 3 |
 | `actor_rollout_ref.rollout.max_num_seqs` | 32 | 128 |
 | `actor_rollout_ref.rollout.max_num_batched_tokens` | `max_num_seqs × max_model_length` | `32 × max_model_length`（4864 时为 155648，数值不变） |
-| `actor_rollout_ref.model.lora.merge` | false | true |
+| `actor_rollout_ref.model.lora.merge` | false | false（不启用 merge） |
 | `actor_rollout_ref.actor.fsdp_config.param_offload` / `optimizer_offload` | true / true | false / false |
 | `actor_rollout_ref.ref.fsdp_config.param_offload` | true | false |
 | `data.val_batch_size` | 256 | 512 |
 | `ray_kwargs.ray_init.runtime_env.env_vars.VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES` / `VERL_FUSE_OLD_LOG_PROB_REF` / `ASR_PREPROCESS_CACHE` | 未设置 | `'1'` |
 
-PR #36 曾影响 `gspo_base.yaml` 的 54 个可解析训练后代（全部为 Qwen3.5-9B LoRA r320、`max_model_length=4864`、sync；含父配置计 2×8 共 45 个，4×8 共 6 个，1×8 共 4 个）。此次除显式提速的 `v2d_eurs_fast` 外撤销这部分影响；不改变 `base.yaml`、`opt_base.yaml`，也不改变任何在跑 job 或 pool。直接继承 `opt_base` 的其他研究线仍保留提速设置，是否回退由主人决定。
+恢复 `gspo_base → opt_base → base` 会影响更新代码后新启动的后代配方；直接继承 `opt_base` 的配方也默认关闭 merge。未修改 `base.yaml`，未修改、停止、重启任何训练 job 或 pool，也未向运行节点同步代码。普通 `v2d_eurs` 的 `trainer.test_freq=200` 保持不变，fast 仍为 400；`max_num_batched_tokens` 仍为 155648。12-18 回退是归因实验期间的临时决定，现由上述 no-merge 结论替代，历史见 [12-18 回退审计](v2d-eurs-opt-base-rollback-20261218.md)。
 
-完整逐 key 核对和只读实验清单见 [12-18 回退审计](v2d-eurs-opt-base-rollback-20261218.md)。注意 PR #33 在主线新增了 actor/critic 的 `model.freeze_modules=null`，因此当前完整配置与 PR #36 之前仍有两条独立于本次回退的 schema 差异，不能声称全配置逐 key 完全相同。
+完整逐 key 核对、启动覆盖的处理方式和只读运行清单见 [12-19 收尾审计](v2d-eurs-nomerge-finalization-20261219.md)。这次直接对同一 base 和真实 no-merge effective config 核对，不删除 schema 字段来伪造一致。
 
 单独关闭某项时在命令行覆盖，例如 `actor_rollout_ref.actor.fsdp_config.param_offload=true` 或 `"ray_kwargs.ray_init.runtime_env.env_vars.ASR_PREPROCESS_CACHE='0'"`。
 
-下文为 PR #23 合入时的记录。
+下文为 PR #23 合入时的历史记录；其中 merge=true 和约 25 s 的测量不代表当前推荐配置。
 
 ## 来源与边界
 

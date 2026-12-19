@@ -1,6 +1,6 @@
 # @package _global_
-# base.yaml plus the P3-A speed settings (run v2deff_p3a_20261217: 49.22 s -> 24.73 s per
-# step, OpenLong within the non-inferiority margin; docs/perf/v2d-eurs-speedup.md).
+# base.yaml plus the P3-A speed settings without LoRA merging (49.22 s -> about
+# 28.5 s per step; docs/perf/v2d-eurs-speedup.md).
 # Inherit this file for new experiments that should use the optimized defaults.
 defaults:
   - /v2611_dev/base@_global_
@@ -9,7 +9,7 @@ defaults:
 actor_rollout_ref:
   model:
     lora:
-      merge: true  # C: merge LoRA into the base weights before syncing them to vLLM
+      merge: false
   actor:
     fsdp_config:
       param_offload: false  # E: keep actor parameters on GPU

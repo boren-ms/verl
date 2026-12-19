@@ -1,5 +1,5 @@
 # @package _global_
-# P3-A v2deff_p3a_20261217: explicit opt_base speed settings, without changing gspo_base.
+# P3-A speed settings with LoRA merging disabled, matching the no-merge ablation.
 defaults:
   - remax_2611s3a_org_sc23_v2d_eurs@_global_
   - _self_
@@ -7,7 +7,7 @@ defaults:
 actor_rollout_ref:
   model:
     lora:
-      merge: true
+      merge: false
   actor:
     fsdp_config:
       param_offload: false
