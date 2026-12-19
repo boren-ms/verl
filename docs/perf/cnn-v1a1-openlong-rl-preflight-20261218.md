@@ -135,6 +135,21 @@ CPU补全已完成440行，全部 parent 参考及 `n_ref/n_err` 与原生保存
 
 本地证据为 `/tmp/cnn-v1a1-rl-prep-20261218/seed-step0-dis-receipt.json`、`seed-self-pair-qa.json` 和 `seed-dis-qa-summary.json`；原始输出保持不变，终评实际候选须以相同步骤逐条核验再配对，不能用seed自配对替代候选CI。
 
+### 23:26 PST step200 中期验证
+
+step200完整440行、精确完成marker及同step console均已确认，覆盖及参考 identity SHA256 与seed一致；原始候选 artifact SHA256 为 `d27b0ad7b2c73987c26a5286e6dc7a7317a7423725e4e9b83d9f3e4bf6cc2bd1`，本地下载已核验一致。此为同一 run 的中期端点，不是最终823步结果。
+
+| 口径 | WER seed → step200 | 收益 `1-B/A` |
+| --- | --- | --- |
+| E21 | 8.84485% → 8.91578% | -0.8019% |
+| E22 | 9.69355% → 9.74901% | -0.5721% |
+| CORAAL 八子集宏 | 13.27824% → 13.18828% | +0.6775% |
+| OpenLong 三集宏 | 10.60555% → 10.61769% | -0.1145% |
+
+macro绝对差约+0.01214个百分点，不以这个未附CI的微小差异宣称显著改善或退化。验证对应entropy为0.13121；平均输出8189.18→7947.40 tokens，缩短2.952%，条内5-gram重复率3.35688%。低熵单独出现，没有超过10%的长度缩短、5%重复率或10% macro WER退化，因此未触发保护组合或连续退化兜底，继续同一训练。23:26 PST附近已观察step203/823，累计43.92、投影172.59 GPU·h，ETA约2026-12-19 15:31 PST；滚动预算仍受300上限约束。
+
+已按要求向协调者回报三集及宏收益，候选 D/I/S 同链逐行复算与10,000次配对CI正在本机CPU进行，完成前不报告候选CI。中期报告只比较已指定的seed/candidate端点；未取得旧v2d_eurs的运行history，不捏造第二个训练对照或跨run reward-core差。默认 Obsidian vault `/mnt/c/Users/boren/code/ASR-Research` 在本机不可用，未写入。
+
 ## 测试与评审状态
 
 行数护栏修复后361项 CPU 测试通过，最终复测耗时70.93 s，日志为 `/tmp/cnn-v1a1-rl-prep-20261218/cpu-tests-row-guard-final.log`；新增测试已整理入现有 `test_native_recipe.py`，该文件本来就在 ASR speedup CPU workflow 内，不另改 CI。新增配方测试还覆盖 env 必填、单数据源、OpenLong 集合、预算公式、实际来源行数错配拒绝，以及除授权的数据/预算/实验元数据差异外与 fast 配方完全相同的配置。
