@@ -190,6 +190,25 @@ step600 entropy0.0998891145，平均输出7830.381818 tokens（比seed短4.38136
 
 四页中文PDF、Excel、图、CSV、完整证据及CI已推至 `boren-ms/asr-exp-results` 的 `longform-asr/runs/cnn-v1a1-openlong-rl-20261218/step600/`，commit `09fee2b79619285746be6a6f42a4fea1c80433ce`，远端main SHA已核实且临时sparse clone已删除。报告源为 `/tmp/cnn-v1a1-rl-prep-20261218/reports/step600-20261219-0956/`；四页PDF已渲染并视觉核验，复制源产物hash一致（Markdown表头格式修正除外），Excel/CSV/JSON数值同源。
 
+### 2026-12-19 step800 中期归档与823步训练完成
+
+step800报告已推至 `boren-ms/asr-exp-results` 的 `longform-asr/runs/cnn-v1a1-openlong-rl-20261218/step800/`，commit `0cf09d648ec133c478aa2913a0c2492d80a01f8a`，已通过远端main SHA核实并删除临时sparse clone。10000次分层parent配对bootstrap的收益95% CI：E21 [-0.965558%, +3.305523%]，E22 [-3.771860%, +1.061174%]，CORAAL [-3.258428%, -0.935150%]，OpenLong三集宏 [-1.969850%, +0.149808%]；只有CORAAL完全位于退化侧，其余跨0。宏分项：S 4.112956415% → 3.803295030%（收益+7.528925%），D 4.637961763% → 5.503022967%（收益-18.651754%），I 1.854628790% → 1.393786178%（收益+24.848240%）。本节仍为在线LoRA中期证据，不是HF终评。
+
+2026-12-19 14:50:33 PST前台监控确认原Ray job `SUCCEEDED`、823/823且 `target_reached=true`；当时从pool分配开始累计167.2181363 GPU·h，未触发watchdog。final823的8个actor shard本机及blob尺寸逐一匹配，每片5204025141 bytes，latest checkpoint为823。step823原始验证440行，SHA256 `eade0709017ba85caa972deb95b2c5b9478019e4451a80c09902ad0f2da1954e`，coverage及参考identity与step0一致。
+
+| 口径 | 在线LoRA WER seed → step823 | 收益 `1-B/A` |
+| --- | --- | ---: |
+| E21 | 8.844848687% → 8.755006676% | +1.015755% |
+| E22 | 9.693547337% → 9.849348302% | -1.607265% |
+| CORAAL八subset宏 | 13.278244879% → 13.831317884% | -4.165257% |
+| OpenLong三集宏 | 10.605546968% → 10.811890954% | -1.945623% |
+
+step823 entropy为0.1055493653，平均输出7796.938636 tokens，条内5-gram重复率3.257144507%；低熵单独出现未停训，另外三项联合保护及独立连续WER兜底均未触发。严格按主人决定跑满823步，没有在step400按效果提前停止。
+
+终评正在另行执行，不用本表替代：已在CPU合并176对LoRA adapters（rank320、alpha640、scaling2），得到781个推理tensor，再包装为HF；check-load的missing/unexpected/mismatched/error均为0。HF模型SHA256为 `2877d736dfa81fdbf4170f9d44372376b6708c1345ac199741b8dbbafa48460b`，上传目标为原run的 `global_step_823/qwen_hf`。原seed模板额外的48个 `mtp.*` 权重不在训练checkpoint中；781个推理key的shape/dtype与模板一致，当前HF类忽略MTP、vLLM loader显式跳过MTP，且本配方MTP enable/train/rollout均为false，不启用新的推理路径。
+
+已CPU解析并白名单检查两个HF `val_only`配置：仅变动model path、LoRA rank=0及派生alpha=0、val_only及实验/输出identity，不改解码、OpenLong、generated context或评分链。2026-12-19 15:01 PST先提交原seed HF复评 `cnn-v1a1-openlong-p3a-n1-20261218-1802-seedhf-openlong`，与候选HF顺序使用同一自有1×8 pool，继续以前台阻塞watchdog和原分配时刻执行300 GPU·h上限。HF上传全文件回读核验、候选HF复评、配对CI/D/I/S及最终pool暂停仍待完成；不宣称终评或资源回收已经完成。
+
 ## 测试与评审状态
 
 行数护栏修复后361项 CPU 测试通过，最终复测耗时70.93 s，日志为 `/tmp/cnn-v1a1-rl-prep-20261218/cpu-tests-row-guard-final.log`；新增测试已整理入现有 `test_native_recipe.py`，该文件本来就在 ASR speedup CPU workflow 内，不另改 CI。新增配方测试还覆盖 env 必填、单数据源、OpenLong 集合、预算公式、实际来源行数错配拒绝，以及除授权的数据/预算/实验元数据差异外与 fast 配方完全相同的配置。
