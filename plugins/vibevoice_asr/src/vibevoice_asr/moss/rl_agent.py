@@ -142,6 +142,7 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
                     "prompt_len": len(prompt_ids),
                     "invalid": why,
                     "raw": raw,
+                    "gen_s": metrics.get("generate_sequences"),
                 }
             )
             outputs.append(
@@ -253,17 +254,51 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
             "n_exemplars": float(np.mean([r["n_exemplars"] for r in records])),
             "prefix_s": float(np.mean([r["prefix_len"] for r in records])),
             "resp_tokens": float(np.mean([r["tokens"] for r in records])),
+            "gen_s": float(np.mean([r["gen_s"] or 0.0 for r in records])),
+            # Share of the window covered by the output; early stop = last end < 80% of the window.
+            "last_end_frac": float(np.mean([_last_end_frac(w) for w in windows])),
+            "early_stop": float(np.mean([_last_end_frac(w) < 0.8 for w in windows])),
             "truncated": float(np.mean([r["invalid"] == "truncated" for r in records])),
             "asr_data_source": kwargs["data_source"],
             "traj_uid": str(kwargs["uid"]),
             "traj_sample": f"{kwargs['uid']}_{kwargs.get('session_id', 0)}",
         }
+        dump_dir = self._moss().get("sample_dump_dir")
+        if dump_dir:
+            # Smoke diagnostics: one JSON line per sample with its and the greedy raw outputs.
+            record = {
+                "id": traj["id"],
+                "uid": str(kwargs["uid"]),
+                "sample": info["traj_sample"],
+                "raw": [r["raw"] for r in records],
+                "greedy_raw": (kwargs.get("extra_info") or {}).get("greedy_hyp"),
+                "result": result,
+                "greedy": greedy,
+                "tokens": [r["tokens"] for r in records],
+                "invalid": [r["invalid"] for r in records],
+                "generate_s": [r["gen_s"] for r in records],
+            }
+            await asyncio.to_thread(_append_jsonl, dump_dir, record)
         for index, output in enumerate(outputs):
             output.reward_score = float(result["score"])
             output.extra_fields["reward_extra_info"] = info
             output.extra_fields["asr_segment_index"] = index
             output.extra_fields["asr_num_segments"] = len(outputs)
         return outputs
+
+
+def _last_end_frac(window) -> float:
+    last = max((segment.end for segment in window.segments), default=window.lo)
+    return (last - window.lo) / max(window.hi - window.lo, 1e-9)
+
+
+def _append_jsonl(directory, record):
+    import os
+
+    os.makedirs(directory, exist_ok=True)
+    line = json.dumps(record, ensure_ascii=False, default=float) + "\n"
+    with open(os.path.join(directory, f"samples.{os.getpid()}.jsonl"), "a", encoding="utf-8") as stream:
+        stream.write(line)
 
 
 class MossTrajectoryDataset(ASRDataset):

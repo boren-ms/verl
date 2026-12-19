@@ -263,7 +263,9 @@ def test_window_vote_recipe(monkeypatch):
     assert (reward.der_collar, reward.der_include_overlap) == (0.0, True)
     assert reward.effective("ami_train")["ref_merge_gap_s"] == 1.0
     assert reward.effective("aishell4_train")["ref_merge_gap_s"] == 0.0
-    assert config.data.train_batch_size == 36 and config.trainer.nnodes == 1 and config.trainer.save_freq == 50
+    assert config.data.train_batch_size == 8 and config.trainer.nnodes == 1 and config.trainer.save_freq == 50
+    assert config.data.max_prompt_length >= 11856 and config.data.max_response_length >= 1.3 * 15611
+    assert config.actor_rollout_ref.rollout.max_model_len >= 11856 + 20480
     assert config.algorithm.adv_estimator == "remax" and config.actor_rollout_ref.rollout.n == 8
 
     # Everything but data, prefix, reward, batch (one update per step) and the 1x8 layout equals R-win.
@@ -288,6 +290,19 @@ def test_window_vote_recipe(monkeypatch):
         ".asr.moss.enable_prefix",
         ".asr.moss.reward.der_collar",
         ".asr.moss.reward.der_include_overlap",
+        ".actor_rollout_ref.actor.ppo_max_token_len_per_gpu",
+        ".actor_rollout_ref.ref.log_prob_max_token_len_per_gpu",
+        ".actor_rollout_ref.rollout.log_prob_max_token_len_per_gpu",
+        ".actor_rollout_ref.rollout.max_model_len",
+        # Unused distillation teacher defaults interpolate the data lengths.
+        ".distillation.teacher_models.teacher_model.inference.prompt_length",
+        ".distillation.teacher_models.teacher_model.inference.response_length",
+        ".actor_rollout_ref.rollout.prompt_length",
+        ".actor_rollout_ref.rollout.response_length",
+        ".data.max_prompt_length",
+        ".data.max_response_length",
+        ".data.max_model_length",
+        ".ray_kwargs.ray_init.runtime_env.env_vars.MOSS_TD_MAX_AUDIO_S",
     }
     assert RewardConfig(**OmegaConf.to_container(reference.asr.moss.reward)).der_collar == 0.25
 
