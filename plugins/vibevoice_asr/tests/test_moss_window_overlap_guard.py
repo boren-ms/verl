@@ -163,3 +163,38 @@ def test_fill_gaps_merges_same_speaker_only():
         Segment(4.2, 5.0, "B", "y"),
     ]
     assert fill_gaps(segs, 1.01)[0] == Segment(0.0, 4.0, "A", "a b c")
+
+
+def test_convert_counts_loop_guard_tokens():
+    from vibevoice_asr.moss.convert import convert_row
+
+    row = {
+        "id": "s",
+        "window_seconds": 600.0,
+        "mode": "m1",
+        "duration": 600.0,
+        "generate_s": 1.0,
+        "windows": [
+            {
+                "index": 1,
+                "offset": 0.0,
+                "length": 300.0,
+                "raw": "[1.0][S01] a[2.0]",
+                "generated_tokens": 7,
+                "truncated": False,
+                "parent_index": 0,
+            },
+            {
+                "index": 2,
+                "offset": 300.0,
+                "length": 300.0,
+                "raw": "[1.0][S01] b[2.0]",
+                "generated_tokens": 5,
+                "truncated": False,
+                "parent_index": 0,
+            },
+        ],
+        "loop_guard": {"replaced": [{"index": 0, "generated_tokens": 100}]},
+    }
+    out = convert_row(row, {"w001_S01": "spk00", "w002_S01": "spk00"})
+    assert out["generated_tokens"] == 112 and out["n_windows"] == 2

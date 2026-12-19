@@ -264,6 +264,12 @@ def main(argv=None):
                             config=guard,
                         )
                         s["gen_s"] += guard_record["generate_s"]
+                        stats["wall_s"] += guard_record["generate_s"]
+                        stats["requests"] += 2 * len(guard_record["replaced"])
+                        stats["generated_tokens"] += sum(
+                            w["generated_tokens"] for w in windows if "parent_index" in w
+                        ) + sum(w["generated_tokens"] for w in guard_record["replaced"] if "parent_index" in w)
+                        stats["input_audio_s"] += sum(float(w["length"]) for w in guard_record["replaced"])
                     s["wav"] = None
                     detail = {
                         "id": sid,

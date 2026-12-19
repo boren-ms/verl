@@ -65,7 +65,9 @@ def convert_row(raw_row: dict, speaker_map: dict[str, str] | None = None, fill_g
         "n_segments": len(segments),
         "n_speakers": len({s.speaker for s in segments}),
         "generated_tokens": sum(w["generated_tokens"] for w in windows)
-        + sum(w["generated_tokens"] for parent in windows for w in parent.get("format_fallback", [])),
+        + sum(w["generated_tokens"] for parent in windows for w in parent.get("format_fallback", []))
+        # loop guard: the replaced (re-decoded) windows were generated too
+        + sum(w["generated_tokens"] for w in (raw_row.get("loop_guard") or {}).get("replaced", [])),
         "generate_s": raw_row["generate_s"],
         "duration": raw_row["duration"],
     }
