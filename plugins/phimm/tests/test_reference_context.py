@@ -103,6 +103,7 @@ def test_materialized_data_roundtrips_through_real_loader_without_changing_paren
     train = ASRDataset("train", None, loaded.data)
     assert len(train) == 1
     sample = train[0]
+    assert sample["text"] == row["text"]
     assert sample["reward_model"]["ground_truth"] == row["text"]
     assert sample["extra_info"]["keywords"] == ["producer"]
     segments = sample["asr_segments"]

@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Reference rows (luffy_reference) train with the same policy loss as sampled rows; the field only adds metrics."""
+"""Reference rows (luffy_reference) train with exactly the same policy loss as sampled rows."""
 
 import pytest
 import torch
@@ -80,7 +80,7 @@ def _loss(config, data, log_prob):
 
 
 def test_reference_field_changes_neither_loss_nor_gradient_bitwise():
-    # Without the field the code path is the unchanged dev ppo_loss; with it, only metrics are added.
+    # Without the field the code path is the unchanged dev ppo_loss; with it, the loss stays unchanged.
     plain, plain_log_prob = _inputs(reference=False)
     marked, marked_log_prob = _inputs(reference=True)
     loss, grad, metrics = _loss(_config(), plain, plain_log_prob)
@@ -117,24 +117,3 @@ def test_reference_row_gradient_is_length_normalized_sft_scaled_by_advantage():
         # d/d log pi(y_t) of -A * s, s = exp(mean_t log pi - sg) -> -A / |y| per token, averaged over the global batch.
         expected = torch.where(mask[row], torch.tensor(-advantage / tokens / GLOBAL_BATCH), torch.tensor(0.0))
         torch.testing.assert_close(grad[row], expected, rtol=1e-6, atol=1e-9)
-
-
-def test_reference_metrics_split_the_policy_loss():
-    data, log_prob = _inputs()
-    _, _, metrics = _loss(_config(), data, log_prob)
-    total = metrics["actor/pg_loss"].aggregate()
-    parts = metrics["luffy/ref_pg_loss"].aggregate() + metrics["luffy/onpolicy_pg_loss"].aggregate()
-    assert parts == pytest.approx(total, rel=1e-6)
-    mask = data["response_mask"].bool()
-    reference_rows = REFERENCE.bool()
-    advantages = data["advantages"][:, 0].abs()
-    assert metrics["luffy/ref_abs_adv_mass"].aggregate() == pytest.approx(
-        float(advantages[reference_rows].sum()) / GLOBAL_BATCH
-    )
-    assert metrics["luffy/onpolicy_abs_adv_mass"].aggregate() == pytest.approx(
-        float(advantages[~reference_rows].sum()) / GLOBAL_BATCH
-    )
-    assert metrics["luffy/ref_tokens"].aggregate() == float(mask[reference_rows].sum())
-    assert 0.0 <= metrics["ref_clipfrac"].aggregate() <= 1.0
-    assert "luffy/ref_clipfrac" not in metrics and "luffy/onpolicy_clipfrac" in metrics
-    assert metrics["luffy/ref_clipped_tokens"].aggregate() <= metrics["luffy/ref_tokens"].aggregate()

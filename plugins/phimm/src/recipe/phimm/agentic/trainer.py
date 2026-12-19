@@ -15,7 +15,6 @@ from recipe.phimm.agentic.reference_traj import (
     luffy_reward_metrics,
     reference_options,
     reference_row_mask,
-    reference_token_metrics,
     split_reward_infos,
 )
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
@@ -61,15 +60,9 @@ class ASRTrainerMixin:
                 if not tag.get("is_padding", False)
             ]
             records = [record for _, record in rows]
-            # Reference rows and per-prompt injection fields stay out of the on-policy reward metrics.
-            reward_infos, prompt_infos, reference_infos = split_reward_infos(records)
+            reward_infos, reference_infos = split_reward_infos(records)
             metrics.update(_compute_reward_metrics(reward_infos))
-            metrics.update(
-                luffy_reward_metrics(prompt_infos, reference_infos, self.config.actor_rollout_ref.rollout.n - 1)
-            )
-            lengths = [tag["response_len"] for tag, record in rows if not record.get("luffy_reference")]
-            if lengths:
-                metrics["luffy/onpolicy_response_length_mean"] = float(np.mean(lengths))
+            metrics.update(luffy_reward_metrics(reference_infos))
             return
         reward_infos = defaultdict(list)
         # TransferQueue may return a tensordict LinkedList, which has no tolist().
@@ -99,14 +92,6 @@ class ASRTrainerMixin:
             keys=batch.keys,
             partition_id=batch.partition_id,
             fields=TensorDict({"rollout_log_probs": response_to_nested(rollout, response_mask)}, batch_size=len(batch)),
-        )
-        metrics.update(
-            reference_token_metrics(
-                padded.batch["old_log_probs"],
-                padded.batch["entropy"],
-                padded.batch["response_mask"],
-                is_reference,
-            )
         )
         if self.config.actor_rollout_ref.rollout.calculate_log_probs:
             # The generic debug metrics compared reference rows against their placeholder; recompute on-policy only.

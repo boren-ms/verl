@@ -14,6 +14,42 @@ def nested(rows):
     return torch.nested.as_nested_tensor(rows, layout=torch.jagged)
 
 
+def test_reference_metrics_count_trajectories_not_segments(monkeypatch):
+    reference = {"luffy_reference": 1.0}
+    records = [
+        {"score": 0.1},
+        {**reference, "luffy_ref_adv": 0.5, "luffy_ref_truncated": 1.0},
+        reference,
+        reference,
+        {**reference, "luffy_ref_adv": 0.1, "luffy_ref_truncated": 0.0},
+        reference,
+    ]
+    monkeypatch.setattr(
+        trainer_module,
+        "tq",
+        SimpleNamespace(
+            kv_batch_get=lambda **kwargs: {"extra_fields": [{"reward_extra_info": record} for record in records]}
+        ),
+    )
+
+    class Base:
+        def _compute_metrics(self, *args):
+            pass
+
+    class Trainer(trainer_module.ASRTrainerMixin, Base):
+        config = OmegaConf.create({"asr": {"reference_trajectory": {"enable": True}}})
+
+    batch = SimpleNamespace(keys=list(range(len(records))), partition_id="train", tags=[{}] * len(records))
+    metrics = {}
+    Trainer()._compute_metrics(batch, metrics, {}, 1, 0)
+    assert {key: value for key, value in metrics.items() if key.startswith("luffy/")} == {
+        "luffy/ref_count": 2.0,
+        "luffy/ref_adv_mean": 0.3,
+        "luffy/ref_truncated_frac": 0.5,
+    }
+    assert metrics["reward-core/score/mean"] == 0.1
+
+
 @pytest.mark.parametrize("enabled", [True, False])
 def test_reference_rows_get_old_log_probs_as_rollout_log_probs(monkeypatch, enabled):
     lengths = [3, 2, 4, 1]  # sampled, reference, sampled, padding row copying a reference flag (empty mask)
@@ -72,6 +108,6 @@ def test_reference_rows_get_old_log_probs_as_rollout_log_probs(monkeypatch, enab
     assert torch.equal(written.unbind()[1], old[1])
     for index in (0, 2, 3):
         assert torch.equal(written.unbind()[index], rollout[index])
-    assert metrics["luffy/ref_rows"] == 1.0
+    assert not any(key.startswith("luffy/") for key in metrics)
     # Rollout-vs-actor debug metrics only over the two real sampled rows.
     assert debug_rows == [2]

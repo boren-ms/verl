@@ -19,14 +19,10 @@ from recipe.phimm.agentic.context_prompt import (
 )
 from recipe.phimm.agentic.details import expand_segments, validation_detail
 from recipe.phimm.agentic.reference_traj import (
-    EXCLUSION_REASONS,
     PLAN_FIELD,
     REFERENCE_FIELD,
-    clip_advantage,
-    exclusion_reasons,
-    load_exclusion_list,
+    format_reference,
     reference_options,
-    reference_response,
 )
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
@@ -172,10 +168,13 @@ class ASRAgentLoop(AgentLoopBase):
             extra_fields={**output.extra_fields, "asr_previous_context": previous_context},
         )
 
-    async def generate_segments(self, rows, sampling_params, *, validate, training_context=None, global_steps=None):
+    async def generate_segments(
+        self, rows, sampling_params, *, validate, training_context=None, global_steps=None, generate_row=None
+    ):
         """Decode with no context, fixed reference context, or generated history."""
         if not rows:
             raise ValueError("ASR requires at least one segment")
+        generate_row = generate_row or self.generate_row
         # Greedy baselines use validation decoding limits but remain training trajectories.
         training = not validate if training_context is None else training_context
         config = context_options(getattr(self.config, "asr", {}))
@@ -190,7 +189,7 @@ class ASRAgentLoop(AgentLoopBase):
                 outputs, texts = [], []
                 context = self._context_prompt(config)
                 for row in chain:
-                    output = await self.generate_row(
+                    output = await generate_row(
                         row, sampling_params, validate=validate, previous_context=context.prompt
                     )
                     text = self.tokenizer.decode(output.response_ids, skip_special_tokens=True)
@@ -223,7 +222,7 @@ class ASRAgentLoop(AgentLoopBase):
             prompts = [""] * len(rows)
         outputs = await asyncio.gather(
             *[
-                self.generate_row(row, sampling_params, validate=validate, previous_context=prompt)
+                generate_row(row, sampling_params, validate=validate, previous_context=prompt)
                 for row, prompt in zip(rows, prompts, strict=True)
             ]
         )
@@ -270,7 +269,6 @@ class ASRAgentLoop(AgentLoopBase):
         outputs, texts = await self.generate_segments(
             rows, params, validate=True, training_context=True, global_steps=row.get("global_steps")
         )
-        # Reference trajectories reuse the greedy response's header and ending.
         self.greedy_outputs, self.greedy_texts = outputs, texts
         text = "\n".join(texts)
         info = copy.deepcopy(row.get("extra_info") or {})
@@ -281,41 +279,35 @@ class ASRAgentLoop(AgentLoopBase):
             result["segcf_greedy_texts"] = texts
         return text, result
 
-    async def reference_output(self, rows, plan, global_steps=None):
-        """Teacher-force the prepared reference response on the training prompt."""
-        if len(rows) != 1:
-            raise ValueError("Reference trajectories require single-segment rows")
-        config = context_options(getattr(self.config, "asr", {}))
-        source = context_source(config, training=True, global_steps=global_steps)
-        if source == "generated":
-            previous_context = self._context_prompt(config).prompt
-        elif source == "reference":
-            previous_context = self._reference_prompts(config, rows)[0]
-        else:
-            previous_context = ""
-        _, prompt_ids, _, inputs = await self.prepare_row(rows[0], previous_context=previous_context)
-        response_ids = list(plan["response_ids"])
-        return AgentLoopOutput(
-            prompt_ids=prompt_ids,
-            response_ids=response_ids,
-            response_mask=[1] * len(response_ids),
-            # Placeholder log pi_phi = 0. The trainer replaces it with the actor's own
-            # old log-probability before rollout correction, so the row's rollout
-            # importance weight is 1 under the shared policy loss.
-            response_logprobs=[0.0] * len(response_ids),
-            multi_modal_data={"multi_modal_inputs": dict(inputs)},
-            reward_score=float(plan["reward"]),
-            metrics={},
-            num_turns=2,
-            extra_fields={
-                **plan["greedy_extra_fields"],
-                "asr_previous_context": previous_context,
-                "reward_extra_info": plan["reward_extra_info"],
-                REFERENCE_FIELD: True,
-                "asr_segment_index": 0,
-                "asr_num_segments": 1,
-            },
+    async def reference_output(self, rows, plan, *, global_steps=None):
+        """Teacher-force reference segments with the sampled trajectory context policy."""
+        segments = {id(row): segment for row, segment in zip(rows, plan["segments"], strict=True)}
+
+        async def generate_reference(row, sampling_params, *, validate, previous_context=""):
+            segment = segments[id(row)]
+            _, prompt_ids, _, inputs = await self.prepare_row(row, previous_context=previous_context)
+            response_ids = segment["response_ids"]
+            return AgentLoopOutput(
+                prompt_ids=prompt_ids,
+                response_ids=response_ids,
+                response_mask=[1] * len(response_ids),
+                response_logprobs=[0.0] * len(response_ids),
+                multi_modal_data={"multi_modal_inputs": dict(inputs)},
+                reward_score=segment["reward"],
+                metrics={},
+                num_turns=2,
+                extra_fields={
+                    **segment["extra_fields"],
+                    "asr_previous_context": previous_context,
+                    "reward_extra_info": segment["reward_extra_info"],
+                    REFERENCE_FIELD: True,
+                },
+            )
+
+        outputs, _ = await self.generate_segments(
+            rows, {}, validate=False, global_steps=global_steps, generate_row=generate_reference
         )
+        return outputs if len(outputs) > 1 else outputs[0]
 
     async def run(self, sampling_params, **kwargs):
         beta = cf_beta(self.config)
@@ -333,8 +325,6 @@ class ASRAgentLoop(AgentLoopBase):
             # Concurrent ReMax: the greedy baseline decoded alongside these samples;
             # wait for it only now, before scoring reads its extra_info.
             kwargs.update(await resolve_greedy())
-        # On-policy samples receive the plan with the greedy fields, after their own decoding.
-        plan = json.loads(kwargs[PLAN_FIELD]) if not validate and PLAN_FIELD in kwargs else None
         output = outputs[0]
         if validate:
             info = copy.deepcopy(rows[0].get("extra_info") or {})
@@ -359,9 +349,6 @@ class ASRAgentLoop(AgentLoopBase):
                 ensure_ascii=False,
             ),
         }
-        if plan is not None:
-            reward_info.update(plan["prompt_info"])
-            reward_info["luffy_onpolicy_adv"] = float(result["score"]) - float(kwargs["reward_baselines"])
         if validate:
             # Aggregate text is only for validation display, after raw scoring.
             response = get_hyp_text(texts, version=self.config.data.version)
@@ -467,21 +454,18 @@ class ASRWorker(AgentLoopWorkerTQBase):
         if cf_beta(self.config) is not None and len(expand_segments(prompt)) > 1:
             baseline *= cf_alpha(self.config)
         fields = {"extra_info": extra_info, "reward_baselines": torch.tensor(baseline, dtype=torch.float32)}
-        options = reference_options(self.config)
-        if options and len(expand_segments(prompt)) == 1:
-            # The reference plan needs the greedy response and its score, so it is part of the baseline task.
-            plan = await self._reference_plan(agent, {**prompt, **fields}, result, options)
+        if reference_options(self.config):
+            plan = await self._reference_plan(agent, {**prompt, **fields})
             fields[PLAN_FIELD] = json.dumps(plan, ensure_ascii=False)
         return fields
 
     def _reference_slot(self, validate, session_id, prompt):
-        """Reserve the last session for a reference only on enabled, single-segment training rows."""
+        """Reserve the last session for a reference on every enabled training row."""
         return (
             not validate
             and self.config.algorithm.adv_estimator == "remax"
             and reference_options(self.config) is not None
             and session_id == self.config.actor_rollout_ref.rollout.n - 1
-            and len(expand_segments(prompt)) == 1
         )
 
     async def _run_agent_loop(self, sampling_params, trajectory, *, agent_name, trace=True, **kwargs):
@@ -489,12 +473,8 @@ class ASRWorker(AgentLoopWorkerTQBase):
             return await super()._run_agent_loop(
                 sampling_params, trajectory, agent_name=agent_name, trace=trace, **kwargs
             )
-        # Reference slot: wait for the greedy baseline and its plan, then teacher-force the reference
-        # or, when the prompt is excluded, settle without output so the group keeps its n - 1 samples.
+        # Reference slot: wait for the greedy baseline and teacher-force the reference.
         fields = await asyncio.shield(self._greedy_tasks[kwargs["uid"]])
-        plan = json.loads(fields[PLAN_FIELD])
-        if plan["session_id"] != kwargs["session_id"]:
-            return None
         return await super()._run_agent_loop(
             sampling_params, trajectory, agent_name=agent_name, trace=trace, **{**kwargs, **fields}
         )
@@ -522,7 +502,7 @@ class ASRWorker(AgentLoopWorkerTQBase):
             prompt = {**prompt, "asr_resolve_greedy": resolve_greedy}
         if reference_options(self.config):
             # n - 1 on-policy samples decode alongside the greedy baseline; the last session is the
-            # reference slot, which writes a row only when the plan injects the reference.
+            # reference slot, which always writes the reference trajectory.
             prompt = {**prompt, "__rollout_n__": self.config.actor_rollout_ref.rollout.n}
         # Preserve the registry and trace context in the framework agent loop.
         samples = asyncio.create_task(super()._run_prompt(prompt, sampling_params, trajectory, trace))
@@ -550,85 +530,54 @@ class ASRWorker(AgentLoopWorkerTQBase):
 
                 await tq.async_kv_put(key=uid, partition_id="train", tag={"status": "failure"})
 
-    async def _reference_plan(self, agent, prompt, greedy, options):
-        """Score the reference against the greedy baseline and decide whether to inject it."""
+    async def _reference_plan(self, agent, prompt):
+        """Format and score every reference segment against the same training baseline."""
         rollout = self.config.actor_rollout_ref.rollout
-        n_on_policy = rollout.n - 1
-        if n_on_policy < 1:
-            raise ValueError("Reference trajectories require actor_rollout_ref.rollout.n >= 2")
-        if cf_beta(self.config) is not None:
-            raise ValueError("Reference trajectories do not support segment counterfactual credit")
-        if getattr(self, "reference_exclusions", None) is None:
-            self.reference_exclusions = load_exclusion_list(
-                options.get("exclude_list"), options.get("exclude_list_sha256"), options.get("exclude_list_rows")
-            )
         rows = expand_segments(prompt)
-        if len(rows) != 1 or len(agent.greedy_texts) != 1:
-            raise ValueError("Reference trajectories require single-segment rows")
-        score_row = dict(rows[0])
-        score_row["reward_model"] = prompt["reward_model"]
-        reference = score_row["reward_model"]["ground_truth"]
+        segment_references = [prompt["text"]] if len(rows) == 1 else prompt["extra_info"]["segment_reference_texts"]
+        stop_id = rollout.custom.stop_token_ids[0]
+        segments, texts, truncated = [], [], []
+        for index, (row, reference) in enumerate(zip(rows, segment_references, strict=True)):
+            response = format_reference(reference, row, self.config)
+            response_ids = self.tokenizer.encode(response, add_special_tokens=False) + [stop_id]
+            truncated.append(len(response_ids) > rollout.response_length)
+            response_ids = response_ids[: rollout.response_length]
+            texts.append(self.tokenizer.decode(response_ids, skip_special_tokens=True) if truncated[-1] else response)
+            segments.append(
+                {
+                    "response_ids": response_ids,
+                    "extra_fields": {
+                        **_json_safe(agent.greedy_outputs[index].extra_fields),
+                        "asr_segment_index": index,
+                        "asr_num_segments": len(rows),
+                    },
+                }
+            )
+        score_row = {**rows[0], "reward_model": prompt["reward_model"]}
         info = prompt["extra_info"]
-        language = (rows[0].get("extra_info") or {}).get("language", "English")
-        response, _, header_issues = reference_response(agent.greedy_texts[0], reference, language)
-        # Score exactly as sampled responses are scored: same row, same greedy-bearing extra_info.
-        scores = await asyncio.to_thread(score_response, self.config, score_row, [response], extra_info=info)
-        greedy_cleaned = get_hyp_text(agent.greedy_texts, version=self.config.data.version)
-        reasons = exclusion_reasons(reference, greedy, greedy_cleaned, header_issues, scores)
-        row_id = str((rows[0].get("extra_info") or {}).get("id"))
-        offline = (rows[0]["data_source"], row_id) in self.reference_exclusions
-        response_ids = self.tokenizer.encode(response, add_special_tokens=False)
-        greedy_output = agent.greedy_outputs[0]
-        # Always end the reference with a stop token: the one the greedy response stopped on, or the first
-        # configured stop token when the greedy response ran out of length (it then has no stop token).
-        stop_ids = list(rollout.custom.get("stop_token_ids", []) or [])
-        if not stop_ids:
-            raise ValueError("Reference trajectories require actor_rollout_ref.rollout.custom.stop_token_ids")
-        greedy_stopped = bool(greedy_output.response_ids) and greedy_output.response_ids[-1] in stop_ids
-        response_ids.append(greedy_output.response_ids[-1] if greedy_stopped else stop_ids[0])
-        too_long = len(response_ids) > rollout.response_length
-        inject = not reasons and not offline and not too_long
-
+        scores = await asyncio.to_thread(score_response, self.config, score_row, texts, extra_info=info)
+        rewards = [float(scores["score"])] * len(rows)
+        beta = cf_beta(self.config)
+        if beta is not None and len(rows) > 1:
+            counterfactual = await asyncio.to_thread(
+                counterfactual_scores,
+                lambda responses: score_response(self.config, score_row, responses, extra_info=info)["score"],
+                texts,
+                info["greedy_reward"]["segcf_greedy_texts"],
+                reward=scores["score"],
+                timeout_seconds=float(self.config.asr.segment_cf.get("timeout_seconds", 60.0)),
+                uid=prompt.get("uid"),
+            )
+            rewards = [cf_alpha(self.config) * rewards[0] + beta * delta for delta in counterfactual["d"]]
         baseline = float(prompt["reward_baselines"])
-        raw_advantage = float(scores["score"]) - baseline
-        advantage, capped, zeroed = clip_advantage(
-            raw_advantage, options.get("adv_cap"), options.get("clamp_negative", True)
+        advantages = [max(0.0, min(reward - baseline, 0.5)) for reward in rewards]
+        for segment, advantage in zip(segments, advantages, strict=True):
+            segment["reward"] = baseline + advantage
+            segment["reward_extra_info"] = {"luffy_reference": 1.0}
+        segments[0]["reward_extra_info"].update(
+            luffy_ref_adv=sum(advantages) / len(advantages), luffy_ref_truncated=float(any(truncated))
         )
-        online = bool(reasons)
-        prompt_info = {
-            "luffy_inject": float(inject),
-            "luffy_excluded_offline": float(offline),
-            "luffy_excluded_online": float(online),
-            "luffy_excluded_both": float(offline and online),
-            "luffy_too_long": float(too_long),
-            # Greedy response hit the length limit without a stop token; the reference gets stop_ids[0].
-            "luffy_greedy_truncated": float(not greedy_stopped),
-            "luffy_ref_stop_appended": float(inject and not greedy_stopped),
-            **{f"luffy_excl_{reason}": float(reason in reasons) for reason in EXCLUSION_REASONS},
-        }
-        reference_info = {
-            **{key: value for key, value in scores.items() if isinstance(value, bool | int | float)},
-            "asr_data_source": rows[0]["data_source"],
-            "luffy_reference": 1.0,
-            "luffy_ref_adv_raw": raw_advantage,
-            "luffy_ref_adv": advantage,
-            "luffy_ref_capped": float(capped),
-            "luffy_ref_zeroed": float(zeroed),
-            "luffy_ref_response_length": float(len(response_ids)),
-            "luffy_ref_header_issues": ",".join(header_issues),
-        }
-        return {
-            "session_id": n_on_policy if inject else -1,
-            "n_on_policy": n_on_policy,
-            "response_ids": response_ids if inject else [],
-            # ReMax advantage = reward - baseline, so this places the capped advantage on the row.
-            "reward": baseline + advantage,
-            "reward_extra_info": reference_info,
-            "prompt_info": prompt_info,
-            "greedy_extra_fields": _json_safe(
-                {k: v for k, v in greedy_output.extra_fields.items() if k != "asr_previous_context"}
-            ),
-        }
+        return {"session_id": rollout.n - 1, "segments": segments}
 
     async def _agent_loop_postprocess(self, output, validate, **kwargs):
         kwargs.pop("asr_resolve_greedy", None)
@@ -637,7 +586,6 @@ class ASRWorker(AgentLoopWorkerTQBase):
             # Generic registered agents score here; ASR also resolves before its internal scoring.
             kwargs.update(await asyncio.shield(task))
         if not validate and reference_options(self.config) is not None:
-            # Per-row marker for the trainer and the actor loss's reference-row metrics.
             final = output[-1] if isinstance(output, list) else output
             flag = int(bool(final.extra_fields.pop(REFERENCE_FIELD, False)))
             kwargs[REFERENCE_FIELD] = torch.tensor(flag, dtype=torch.int64)
