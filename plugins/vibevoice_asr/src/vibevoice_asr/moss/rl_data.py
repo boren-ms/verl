@@ -127,8 +127,9 @@ def silence_cuts(words, duration, *, window_s=600.0, search_s=30.0, min_tail_s=3
     Speech is marked on 10 ms frames from ``floor(start)`` to ``ceil(end)`` inclusive (so float
     noise in the annotation times never leaves a sliver of a segment on the far side). Within
     ``search_s`` of each target the nearest silent frame wins (earlier on ties); without one, the
-    frame with the fewest active speakers, then the nearest. A remainder shorter than ``min_tail_s``
-    joins the previous window. Returns ``(cuts, fallbacks)``, cuts from 0 to ``duration``.
+    frame with the fewest active speakers, then the nearest. A target leaving less than
+    ``min_tail_s`` to the end is dropped, so that remainder joins the previous window. Returns
+    ``(cuts, fallbacks)``, cuts from 0 to ``duration``.
     Uses the reference, so it is for training data only (evaluation cuts at fixed multiples).
     """
     import numpy as np
@@ -145,7 +146,7 @@ def silence_cuts(words, duration, *, window_s=600.0, search_s=30.0, min_tail_s=3
             mask[max(0, int(math.floor(a * 100))) : min(frames, int(math.ceil(b * 100)) + 1)] = True
         active += mask
     cuts, fallbacks, target = [0.0], 0, window_s
-    while target < duration - 1e-6:
+    while target < duration - 1e-6 and duration - target >= min_tail_s:
         center = int(round(target * 100))
         lo = max(int(round(cuts[-1] * 100)) + 1, center - int(round(search_s * 100)), 1)
         hi = min(center + int(round(search_s * 100)), int(math.floor(duration * 100)) - 1)
@@ -155,8 +156,6 @@ def silence_cuts(words, duration, *, window_s=600.0, search_s=30.0, min_tail_s=3
         cuts.append(best / 100)
         target += window_s
     cuts.append(float(duration))
-    if len(cuts) > 2 and cuts[-1] - cuts[-2] < min_tail_s:
-        del cuts[-2]
     return cuts, fallbacks
 
 
