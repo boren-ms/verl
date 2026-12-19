@@ -453,6 +453,72 @@ def _sync_empty_cache_kwargs() -> dict:
     return {"max_retries": int(os.environ.get("VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES", "3"))}
 
 
+def colocated_teacher_training_config(
+    actor_rollout_ref: DictConfig, distillation: DictConfig
+) -> "TrainingWorkerConfig":
+    """Engine config of a colocated distillation teacher.
+
+    The teacher is configured like a non-LoRA reference model (``actor_rollout_ref.ref``: FSDP
+    forward-only, parameters offloaded to CPU between forwards), with the teacher's weights in
+    bf16 and the actor's model settings except the path, LoRA and MTP.
+    """
+    teacher_model = deepcopy(actor_rollout_ref.model)
+    with open_dict(teacher_model):
+        teacher_model.path = distillation.teacher_models.teacher_model.model_path
+        teacher_model.lora_rank = 0
+        teacher_model.lora_adapter_path = None
+        if teacher_model.get("lora") is not None:
+            teacher_model.lora.rank = 0
+            teacher_model.lora.adapter_path = None
+        if teacher_model.get("mtp") is not None:
+            teacher_model.mtp.enable = False
+    teacher_model_config: HFModelConfig = omega_conf_to_dataclass(teacher_model)
+
+    ref = deepcopy(actor_rollout_ref.ref)
+    with open_dict(ref):
+        ref.ppo_mini_batch_size = actor_rollout_ref.actor.ppo_mini_batch_size
+        ref.ppo_micro_batch_size = ref.pop("log_prob_micro_batch_size", None)
+        ref.ppo_micro_batch_size_per_gpu = ref.pop("log_prob_micro_batch_size_per_gpu", None)
+        ref.use_dynamic_bsz = ref.pop("log_prob_use_dynamic_bsz", False)
+        ref.ppo_max_token_len_per_gpu = ref.pop("log_prob_max_token_len_per_gpu", None)
+        for engine_key in ("fsdp_config", "engine"):
+            if ref.get(engine_key) is not None and "model_dtype" in ref[engine_key]:
+                ref[engine_key].model_dtype = "bfloat16"
+    teacher_config: ActorConfig = omega_conf_to_dataclass(ref)
+    teacher_config.model_config = teacher_model_config
+
+    training_config = TrainingWorkerConfig(
+        model_type="language_model",
+        model_config=teacher_model_config,
+        engine_config=teacher_config.engine,
+        optimizer_config=teacher_config.optim,
+        checkpoint_config=teacher_config.checkpoint,
+        profiler_config=None,
+    )
+    engine_config = training_config.engine_config
+    engine_config.use_dynamic_bsz = ref.use_dynamic_bsz
+    engine_config.infer_max_token_len_per_gpu = (
+        distillation.get("colocated_log_prob_max_token_len_per_gpu", None) or ref.ppo_max_token_len_per_gpu
+    )
+    engine_config.infer_micro_batch_size_per_gpu = ref.ppo_micro_batch_size_per_gpu
+    engine_config.use_remove_padding = teacher_model_config.get("use_remove_padding", False)
+    return training_config
+
+
+def teacher_token_budget(layout, budget: int, group=None, device="cpu") -> int:
+    """Micro-batch token budget of the colocated teacher, identical on every DP rank.
+
+    A teacher sequence can be a few tokens longer than the student's (native header), so the
+    budget grows to the longest teacher sequence. The maximum is taken over the DP group:
+    micro-batching syncs the number of micro-batches across ranks, so ranks must agree.
+    """
+    longest = max((prompt_len + teacher_len for prompt_len, _, teacher_len, _ in layout), default=0)
+    longest = torch.tensor(longest, device=device)
+    if torch.distributed.is_initialized():
+        torch.distributed.all_reduce(longest, op=torch.distributed.ReduceOp.MAX, group=group)
+    return max(budget, int(longest.item()))
+
+
 class ActorRolloutRefWorker(Worker, DistProfilerExtension):
     """Hybrid worker that includes actor model, rollout and optional ref model.
     For standalone actor or rollout, use ActorWorker or BaseRollout respectively.
@@ -473,6 +539,7 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
         self.role = role
         self.actor: TrainingWorker | None = None
         self.ref: TrainingWorker | None = None
+        self.teacher: TrainingWorker | None = None
         self.rollout: BaseRollout = None
         assert self.role in ["actor", "rollout", "ref", "actor_rollout", "actor_rollout_ref"]
         self._is_actor = self.role in ["actor", "actor_rollout", "actor_rollout_ref"]
@@ -539,9 +606,28 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
         """Manual control of load/offload"""
         self.actor.to(device=device, model=model, optimizer=optimizer, grad=grad)
 
+    def _colocated_teacher_enabled(self) -> bool:
+        return (
+            self.distillation_enabled
+            and "actor" in self.role
+            and self.distillation_config.get("teacher_placement", "pool") == "colocated"
+        )
+
+    def _build_colocated_teacher(self) -> None:
+        """Build the distillation teacher as a forward-only engine on this worker's GPUs."""
+        self.teacher = self.ref_worker_cls(
+            config=colocated_teacher_training_config(self.config, self.distillation_config)
+        )
+        self.teacher.reset()
+        self.set_dispatch_collect(mesh_name="teacher", **self.teacher.get_dispatch_collect())
+
     @register(dispatch_mode=Dispatch.ONE_TO_ALL)
     def init_model(self):
         model_config: HFModelConfig = omega_conf_to_dataclass(self.config.model)
+
+        # 0. build the colocated distillation teacher (reads config.ref before step 1 rewrites it)
+        if self._colocated_teacher_enabled():
+            self._build_colocated_teacher()
 
         # 1. build reference model
         if "ref" in self.role:
@@ -700,6 +786,26 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
     def compute_ref_log_prob(self, data: TensorDict) -> TensorDict:
         output = self.ref.infer_batch(data=data)
         return output.cpu() if output is not None else None
+
+    @register(dispatch_mode=make_nd_compute_dataproto_dispatch_fn(mesh_name="teacher"))
+    @DistProfiler.annotate(color="purple", role="teacher_compute_log_prob")
+    @_with_routing_replay_flag(enabled=False)
+    def compute_teacher_log_prob(self, data: TensorDict) -> TensorDict:
+        """Score ``teacher_responses`` with the colocated teacher; return student-aligned rows."""
+        from verl.trainer.distillation.colocated import build_teacher_batch, teacher_rows_to_student
+
+        teacher_data, layout = build_teacher_batch(data)
+        # A teacher sequence can be a few tokens longer than the student's (native header).
+        budget = self.teacher.engine_config.infer_max_token_len_per_gpu
+        if budget is not None:
+            budget = teacher_token_budget(
+                layout, budget, self.teacher.engine.get_data_parallel_group(), device=get_device_name()
+            )
+            tu.assign_non_tensor(teacher_data, max_token_len_per_gpu=budget)
+        output = self.teacher.infer_batch(teacher_data)
+        if output is None:
+            return None
+        return teacher_rows_to_student(output["log_probs"], data, layout)
 
     @register(dispatch_mode=make_nd_compute_dataproto_dispatch_fn(mesh_name="actor"))
     @DistProfiler.annotate(color="blue", role="actor_compute_log_prob")

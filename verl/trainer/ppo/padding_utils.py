@@ -115,6 +115,16 @@ def construct_minimal_padding_template(
     )
     if "multi_modal_inputs" in template_sample:
         template_sample["multi_modal_inputs"] = {}
+    # Distillation fields follow the minimal sequence (masked out by response_mask=0).
+    if "teacher_responses" in template_sample:
+        template_sample["teacher_responses"] = prompts.clone()
+        template_sample["teacher_response_skip"] = torch.zeros_like(
+            torch.as_tensor(template_sample.get("teacher_response_skip", 0), dtype=torch.int64)
+        )
+    for key in ("teacher_logprobs", "teacher_ids"):
+        value = template_sample.get(key)
+        if isinstance(value, torch.Tensor) and value.dim() >= 1:
+            template_sample[key] = value.new_zeros((input_ids.size(0), *value.shape[1:]))
     if routed_experts is not None:
         template_sample["routed_experts"] = routed_experts
     else:
