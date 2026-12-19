@@ -1,0 +1,54 @@
+# @package _global_
+# opd2b_opd_x4_v1: opd2b_opd_v3 (opd_coloc.yaml, colocated teacher) with 4x the training volume.
+# Same student, teacher, loss, batch (112 x n 16), lr and schedule type; only the step count,
+# the data budget and two speed-only settings change.
+#
+# Steps 426 -> 1704. lr: cosine from 2.4e-6 to 0.1x over trainer.total_training_steps (common.yaml),
+# so the schedule stretches with the step count: at step 426 this run's lr is still ~0.96x peak,
+# while v3 ended at 0.1x there.
+#
+# Data: v3's source ratio x4 (1704 x 112 = 190,848 rows; 190,912 drawn, last partial batch dropped).
+#   earnings_org 78,736 = 4 full passes over its 19,684 rows;
+#   quartr_b2_1st74_org 29,872 = 3 full passes over its 8,438 rows + 4,558 rows (3.54 passes);
+#   fisher_org 82,304 of its 528,822 rows (264,411 recordings-segments x {clean, SNR}), no row repeated.
+# Each source keeps v3's shuffle seed, so the first rows of every source are v3's rows.
+#
+# Speed (no change to the math): larger dynamic-batch token budgets for the forward-only passes
+# (old log-prob, ref, colocated teacher) and the actor update. Losses are normalized by the global
+# batch (dp_size, batch_num_tokens, global_batch_size), so micro-batch boundaries only change the
+# floating-point summation order.
+defaults:
+  - opd_coloc@_global_
+  - _self_
+
+_x4_token_budget: 9728
+
+actor_rollout_ref:
+  actor:
+    ppo_max_token_len_per_gpu: ${_x4_token_budget}
+  ref:
+    log_prob_max_token_len_per_gpu: ${_x4_token_budget}
+  rollout:
+    log_prob_max_token_len_per_gpu: ${_x4_token_budget}
+
+distillation:
+  colocated_log_prob_max_token_len_per_gpu: ${_x4_token_budget}
+
+data:
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: earnings_org, sample: 78736, shuffle: true}
+        - {name: fisher_org, sample: 82304, shuffle: true}
+        - {name: quartr_b2_1st74_org, sample: 29872, shuffle: true}
+
+asr:
+  expected_training_rows: 190912
+  expected_training_steps: 1704
+
+trainer:
+  experiment_name: opd2b_opd_x4_v1
+  total_training_steps: 1704
+  test_freq: 100
+  # 142 divides 426, 852, 1278 and 1704 (the v3-aligned comparison points); every checkpoint is kept.
+  save_freq: 142
