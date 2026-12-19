@@ -65,20 +65,65 @@ def window_prefix(index: int) -> str:
     return f"w{index:03d}_"
 
 
+def window_segments(window: dict) -> list[Segment]:
+    """Parsed segments of one window (absolute times, ``w{index}_`` labels).
+
+    A window with a ``keep`` range ``[lo, hi)`` (overlapping windows, see ``window_plan_overlap``)
+    keeps only the segments whose midpoint lies in that range; other windows keep everything.
+    """
+    segments = parse_moss(window["raw"], offset=window["offset"], speaker_prefix=window_prefix(window["index"]))
+    if window.get("keep") is None:
+        return segments
+    lo, hi = window["keep"]
+    return [s for s in segments if lo <= (s.start + s.end) / 2 < hi]
+
+
 def merge_windows(windows: list[dict], speaker_map: dict[str, str] | None = None) -> list[Segment]:
     """Merge per-window outputs. ``windows`` items need ``index``, ``offset`` and ``raw``.
 
     Without ``speaker_map`` every window keeps its own speakers (M1). With it,
     each ``w{index}_{Sxx}`` label is replaced by ``speaker_map[label]`` (M2); a
-    label missing from the map is an error.
+    label missing from the map is an error. Windows with a ``keep`` range are stitched
+    by segment midpoint (``window_segments``).
     """
     segments = []
     for window in sorted(windows, key=lambda w: w["offset"]):
-        for seg in parse_moss(window["raw"], offset=window["offset"], speaker_prefix=window_prefix(window["index"])):
+        for seg in window_segments(window):
             if speaker_map is not None:
                 seg = Segment(seg.start, seg.end, speaker_map[seg.speaker], seg.text)
             segments.append(seg)
     return segments
+
+
+def window_plan_overlap(
+    duration: float, window_s: float, overlap_s: float, min_tail_s: float = 0.0
+) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
+    """Overlapping windows of ``window_s`` with stride ``window_s - overlap_s`` and their keep ranges.
+
+    The last window ends at ``duration``; if it adds less than ``min_tail_s`` of new audio beyond the
+    previous window it is merged into that one. Each window keeps the segments whose midpoint lies
+    between the midpoints of its overlaps with the neighbours (first window from 0, last to
+    ``duration``), so every instant is owned by exactly one window. ``overlap_s = 0`` gives the
+    ``window_plan`` windows.
+    """
+    if not 0 <= overlap_s < window_s:
+        raise ValueError(f"overlap {overlap_s} must be in [0, {window_s})")
+    stride = window_s - overlap_s
+    plan, offset = [], 0.0
+    while True:
+        plan.append((round(offset, 6), round(min(window_s, duration - offset), 6)))
+        if offset + window_s >= duration - 1e-6:
+            break
+        offset += stride
+    if len(plan) > 1 and duration - (plan[-2][0] + plan[-2][1]) < min_tail_s:
+        plan.pop()
+        plan[-1] = (plan[-1][0], round(duration - plan[-1][0], 6))
+    keep = []
+    for k, (offset, length) in enumerate(plan):
+        lo = 0.0 if k == 0 else (offset + plan[k - 1][0] + plan[k - 1][1]) / 2
+        hi = duration if k == len(plan) - 1 else (offset + length + plan[k + 1][0]) / 2
+        keep.append((round(lo, 6), round(hi, 6)))
+    return plan, keep
 
 
 def has_loop(text: str) -> bool:

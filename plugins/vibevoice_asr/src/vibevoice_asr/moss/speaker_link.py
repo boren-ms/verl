@@ -27,7 +27,7 @@ from pathlib import Path
 import numpy as np
 
 from .convert import read_raw
-from .format import parse_moss, window_prefix
+from .format import window_segments
 
 SR = 16000
 MIN_CLEAN_S = 1.0
@@ -36,13 +36,7 @@ MIN_CLEAN_S = 1.0
 def speaker_intervals(windows):
     """{label: (window_index, [(start, end), ...])} with overlap-free intervals when long enough."""
     return speaker_intervals_from_segments(
-        (
-            w["index"],
-            w["offset"],
-            w["offset"] + w["length"],
-            parse_moss(w["raw"], offset=w["offset"], speaker_prefix=window_prefix(w["index"])),
-        )
-        for w in windows
+        (w["index"], *(w.get("keep") or (w["offset"], w["offset"] + w["length"])), window_segments(w)) for w in windows
     )
 
 

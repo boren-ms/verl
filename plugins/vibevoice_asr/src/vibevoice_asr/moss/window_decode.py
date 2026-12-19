@@ -26,7 +26,8 @@ import os
 import time
 from pathlib import Path
 
-from .format import window_plan
+from .format import window_plan, window_plan_overlap
+from .loop_guard import GuardConfig, guard_windows
 from .memory import MemoryConfig, SessionMemory
 from .prefix_control import CONTROL_MODES, ControlSession
 
@@ -81,12 +82,42 @@ def main(argv=None):
     p.add_argument(
         "--min-tail-seconds", type=float, default=0.0, help="merge a shorter last window into the previous one"
     )
+    p.add_argument(
+        "--overlap-seconds",
+        type=float,
+        default=0.0,
+        help="M1 only: overlapping windows (stride window - overlap), stitched by segment midpoint",
+    )
+    p.add_argument(
+        "--loop-guard", action="store_true", help="M1 only: re-decode looping/stalled/overlong windows in halves"
+    )
+    p.add_argument("--loop-guard-max-tokens-per-s", type=float, default=GuardConfig.max_tokens_per_s)
+    p.add_argument("--loop-guard-stall-chars", type=int, default=GuardConfig.stall_chars)
+    p.add_argument("--loop-guard-min-seconds", type=float, default=GuardConfig.min_seconds)
+    p.add_argument("--loop-guard-max-depth", type=int, default=GuardConfig.max_depth)
     p.add_argument("--max-new-tokens", type=int, default=65536)
     p.add_argument("--max-model-len", type=int, default=69632)
     p.add_argument("--gpu-memory-utilization", type=float, default=0.85)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--limit", type=int, default=0, help="only the first N sessions (smoke tests)")
     args = p.parse_args(argv)
+    if (args.overlap_seconds or args.loop_guard) and args.mode != "m1":
+        raise ValueError("--overlap-seconds / --loop-guard are M1-only")
+    guard = (
+        GuardConfig(
+            max_tokens_per_s=args.loop_guard_max_tokens_per_s,
+            stall_chars=args.loop_guard_stall_chars,
+            min_seconds=args.loop_guard_min_seconds,
+            max_depth=args.loop_guard_max_depth,
+        )
+        if args.loop_guard
+        else None
+    )
+
+    def plan_for(duration):
+        if args.overlap_seconds:
+            return window_plan_overlap(duration, args.window_seconds, args.overlap_seconds, args.min_tail_seconds)
+        return window_plan(duration, args.window_seconds, args.min_tail_seconds), None
 
     import moss_transcribe_diarize.inference_utils as iu
     import torch
@@ -160,13 +191,14 @@ def main(argv=None):
     for row in rows:
         wav = iu.load_audio_item(row["audio_path"], sampling_rate=sr)
         duration = len(wav) / sr
+        plan, keep = plan_for(duration)
         sessions[row["id"]] = {
             "row": row,
             "duration": duration,
             "mem": ControlSession(
                 wav,
                 sr,
-                window_plan(duration, args.window_seconds, args.min_tail_seconds),
+                plan,
                 control_plan[row["id"]],
                 args.mode,
                 load_donor,
@@ -175,11 +207,13 @@ def main(argv=None):
             else SessionMemory(
                 wav,
                 sr,
-                window_plan(duration, args.window_seconds, args.min_tail_seconds),
+                plan,
                 use_memory=args.mode != "m1",
                 config=memory_config,
                 embed=embed,
             ),
+            "keep": keep,
+            "wav": wav,
             "t0": time.monotonic(),
             "gen_s": 0.0,
         }
@@ -215,6 +249,22 @@ def main(argv=None):
                     elapsed_s=round(share, 3),
                 )
                 if s["mem"].done():
+                    windows = s["mem"].windows
+                    if s["keep"] is not None:
+                        windows = [{**w, "keep": list(k)} for w, k in zip(windows, s["keep"], strict=True)]
+                    guard_record = None
+                    if guard is not None:
+                        windows, guard_record = guard_windows(
+                            windows,
+                            s["wav"],
+                            sr,
+                            backend.generate,
+                            prompt_text=prompt_text,
+                            max_new_tokens=args.max_new_tokens,
+                            config=guard,
+                        )
+                        s["gen_s"] += guard_record["generate_s"]
+                    s["wav"] = None
                     detail = {
                         "id": sid,
                         "audio_path": s["row"]["audio_path"],
@@ -224,7 +274,9 @@ def main(argv=None):
                         "mode": args.mode,
                         "memory_config": config["memory_config"],
                         "seed": args.seed,
-                        "windows": s["mem"].windows,
+                        "overlap_seconds": args.overlap_seconds,
+                        "windows": windows,
+                        **({"loop_guard": guard_record} if guard is not None else {}),
                         "elapsed_s": round(time.monotonic() - s["t0"], 2),
                         "generate_s": round(s["gen_s"], 2),
                     }
@@ -233,8 +285,8 @@ def main(argv=None):
                     print(
                         "DONE",
                         sid,
-                        len(s["mem"].windows),
-                        sum(w["generated_tokens"] for w in s["mem"].windows),
+                        len(windows),
+                        sum(w["generated_tokens"] for w in windows),
                         flush=True,
                     )
             print("STEP", stats["steps"], len(active), total_tok, round(elapsed, 1), flush=True)
