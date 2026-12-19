@@ -50,7 +50,9 @@ def parse_moss(text: str, *, offset: float = 0.0, speaker_prefix: str = "") -> l
         cleaned = clean_text(seg.text)
         if not cleaned:
             continue
-        out.append(Segment(round(seg.start + offset, 3), round(seg.end + offset, 3), f"{speaker_prefix}{seg.speaker}", cleaned))
+        out.append(
+            Segment(round(seg.start + offset, 3), round(seg.end + offset, 3), f"{speaker_prefix}{seg.speaker}", cleaned)
+        )
     return out
 
 
@@ -63,20 +65,85 @@ def window_prefix(index: int) -> str:
     return f"w{index:03d}_"
 
 
+def window_segments(window: dict) -> list[Segment]:
+    """Parsed segments of one window (absolute times, ``w{index}_`` labels).
+
+    A window with a ``keep`` range ``[lo, hi)`` (overlapping windows, see ``window_plan_overlap``)
+    keeps only the segments whose midpoint lies in that range; other windows keep everything.
+    """
+    segments = parse_moss(window["raw"], offset=window["offset"], speaker_prefix=window_prefix(window["index"]))
+    if window.get("keep") is None:
+        return segments
+    lo, hi = window["keep"]
+    return [s for s in segments if lo <= (s.start + s.end) / 2 < hi]
+
+
 def merge_windows(windows: list[dict], speaker_map: dict[str, str] | None = None) -> list[Segment]:
     """Merge per-window outputs. ``windows`` items need ``index``, ``offset`` and ``raw``.
 
     Without ``speaker_map`` every window keeps its own speakers (M1). With it,
     each ``w{index}_{Sxx}`` label is replaced by ``speaker_map[label]`` (M2); a
-    label missing from the map is an error.
+    label missing from the map is an error. Windows with a ``keep`` range are stitched
+    by segment midpoint (``window_segments``).
     """
     segments = []
     for window in sorted(windows, key=lambda w: w["offset"]):
-        for seg in parse_moss(window["raw"], offset=window["offset"], speaker_prefix=window_prefix(window["index"])):
+        for seg in window_segments(window):
             if speaker_map is not None:
                 seg = Segment(seg.start, seg.end, speaker_map[seg.speaker], seg.text)
             segments.append(seg)
     return segments
+
+
+def window_plan_overlap(
+    duration: float, window_s: float, overlap_s: float, min_tail_s: float = 0.0
+) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
+    """Overlapping windows of ``window_s`` with stride ``window_s - overlap_s`` and their keep ranges.
+
+    The last window ends at ``duration``; if it adds less than ``min_tail_s`` of new audio beyond the
+    previous window it is merged into that one. Each window keeps the segments whose midpoint lies
+    between the midpoints of its overlaps with the neighbours (first window from 0, last to
+    ``duration``), so every instant is owned by exactly one window. ``overlap_s = 0`` gives the
+    ``window_plan`` windows.
+    """
+    if not 0 <= overlap_s < window_s:
+        raise ValueError(f"overlap {overlap_s} must be in [0, {window_s})")
+    stride = window_s - overlap_s
+    plan, offset = [], 0.0
+    while True:
+        plan.append((round(offset, 6), round(min(window_s, duration - offset), 6)))
+        if offset + window_s >= duration - 1e-6:
+            break
+        offset += stride
+    if len(plan) > 1 and duration - (plan[-2][0] + plan[-2][1]) < min_tail_s:
+        plan.pop()
+        plan[-1] = (plan[-1][0], round(duration - plan[-1][0], 6))
+    keep = []
+    for k, (offset, length) in enumerate(plan):
+        lo = 0.0 if k == 0 else (offset + plan[k - 1][0] + plan[k - 1][1]) / 2
+        hi = duration if k == len(plan) - 1 else (offset + length + plan[k + 1][0]) / 2
+        keep.append((round(lo, 6), round(hi, 6)))
+    return plan, keep
+
+
+def fill_gaps(segments: list[Segment], max_gap_s: float) -> list[Segment]:
+    """Merge consecutive segments of the same speaker separated by less than ``max_gap_s`` seconds.
+
+    Segments of one speaker are taken in start order; a segment starting less than ``max_gap_s``
+    after the current one ends (or overlapping it) is merged into it (text joined with a space).
+    ``max_gap_s <= 0`` returns the segments unchanged. Output is in start order.
+    """
+    if max_gap_s <= 0:
+        return segments
+    by_speaker: dict[str, list[Segment]] = {}
+    for seg in sorted(segments, key=lambda s: (s.start, s.end)):
+        run = by_speaker.setdefault(seg.speaker, [])
+        if run and seg.start - run[-1].end < max_gap_s:
+            last = run[-1]
+            run[-1] = Segment(last.start, max(last.end, seg.end), last.speaker, f"{last.text} {seg.text}")
+        else:
+            run.append(seg)
+    return sorted((s for run in by_speaker.values() for s in run), key=lambda s: (s.start, s.end))
 
 
 def has_loop(text: str) -> bool:
@@ -94,11 +161,18 @@ def has_loop(text: str) -> bool:
     return False
 
 
-def window_plan(duration: float, window_s: float) -> list[tuple[float, float]]:
-    """Non-overlapping ``(offset, length)`` windows covering ``[0, duration)``."""
+def window_plan(duration: float, window_s: float, min_tail_s: float = 0.0) -> list[tuple[float, float]]:
+    """Non-overlapping ``(offset, length)`` windows covering ``[0, duration)``.
+
+    A last window shorter than ``min_tail_s`` is merged into the previous one (which then
+    lasts up to ``window_s + min_tail_s``); a recording shorter than that is one window.
+    """
     plan, offset = [], 0.0
     while offset < duration - 1e-6:
         length = min(window_s, duration - offset)
         plan.append((round(offset, 6), round(length, 6)))
         offset += window_s
+    if len(plan) > 1 and plan[-1][1] < min_tail_s:
+        tail = plan.pop()
+        plan[-1] = (plan[-1][0], round(tail[0] + tail[1] - plan[-1][0], 6))
     return plan

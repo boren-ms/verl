@@ -9,14 +9,8 @@ from vibevoice_asr.moss.rl_data import export, open_text, read_jsonl
 from vibevoice_asr.moss.rl_prep import TAG_RE
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", required=True)
-    parser.add_argument("--output", required=True)
-    args = parser.parse_args()
-    root = args.root.rstrip("/")
-    output = Path(args.output)
-    output.mkdir(parents=True, exist_ok=True)
+def load_sessions(root):
+    """Session audio, duration, language and fine-grained words of the three training sources."""
     sessions = {}
     for source in ("ami_train", "alimeeting_train", "aishell4_train"):
         directory = root + "/data/" + source.replace("_", "-")
@@ -37,6 +31,18 @@ def main():
                 "language": "English" if source == "ami_train" else "Chinese",
                 "words": words[session],
             }
+    return sessions
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", required=True)
+    parser.add_argument("--output", required=True)
+    args = parser.parse_args()
+    root = args.root.rstrip("/")
+    output = Path(args.output)
+    output.mkdir(parents=True, exist_ok=True)
+    sessions = load_sessions(root)
     with open_text(output / "sessions.jsonl", "w") as stream:
         for session in sessions.values():
             stream.write(json.dumps(session, ensure_ascii=False) + "\n")
