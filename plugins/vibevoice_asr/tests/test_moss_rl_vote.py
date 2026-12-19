@@ -336,14 +336,14 @@ def test_agent_scores_single_window_against_greedy():
     greedy = agent.score(row, [greedy_window], None)
     assert greedy["score"] == 0.0 and greedy["acc_miss"] == pytest.approx(0.75)
     baseline = {k.removeprefix("acc_"): v for k, v in greedy.items() if k.startswith("acc_")}
-    better = agent.score(row, [WindowOutput(0, 0.0, 90.0, [Segment(1.0, 5.0, "S01", "hello there")])], baseline)
+    better = agent.score(row, [WindowOutput(0, 0.0, 90.0, [Segment(1.0, 5.0, "S01", "hello there")])], None, baseline)
     assert better["d_miss"] == pytest.approx(0.25) and better["d_word"] == pytest.approx(0.5)
     assert better["d_char"] == pytest.approx(0.5)
     assert better["score"] == pytest.approx((0.5 + 0.5 + 0.25 + 0.0 + 0.0 + 0.05) / 6)
-    invalid = agent.score(row, [WindowOutput(0, 0.0, 90.0, [], False)], baseline)
+    invalid = agent.score(row, [WindowOutput(0, 0.0, 90.0, [], False)], None, baseline)
     assert invalid["acc_fmt"] == 0.0 and invalid["invalid"] == 1 and invalid["score"] < 0
     with pytest.raises(ValueError):
-        agent.score(row, [greedy_window, greedy_window], baseline)
+        agent.score(row, [greedy_window, greedy_window], None, baseline)
     metrics = rl_agent.vote_metrics(
         [{**better, "asr_data_source": "ami_train"}, {**invalid, "asr_data_source": "ami_train"}]
     )
