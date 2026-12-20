@@ -48,6 +48,9 @@ def opd_fused_old_log_prob(config) -> bool:
             OmegaConf.select(config, f"trainer.v1.{config.trainer.v1.trainer_mode}.parameter_sync_step") in (None, 1)
         ),
         "rollout.calculate_log_probs": bool(rollout.calculate_log_probs),
+        # actor/entropy comes from the update forward instead of the old log-prob forward.
+        "actor.calculate_entropy with entropy_coeff 0": bool(actor.get("calculate_entropy", False))
+        and actor.get("entropy_coeff", 0) == 0,
         "rollout_correction without bypass, rejection sampling or batch normalization": not (
             correction.get("bypass_mode", False)
             or correction.get("rollout_rs", None) is not None

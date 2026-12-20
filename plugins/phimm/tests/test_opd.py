@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
 import torch
 from tensordict import NonTensorData, TensorDict
 
@@ -160,3 +161,29 @@ def test_fused_loss_without_the_flag_is_ppo_loss():
     loss, _ = opd.opd_ppo_loss(_actor_config(), output, data)
     loss_ref, _ = ppo_loss(_actor_config(), output, data)
     torch.testing.assert_close(loss, loss_ref, rtol=0, atol=0)
+
+
+def test_fused_loss_reports_the_old_log_prob_stage_metrics_without_entropy_gradient():
+    from verl.trainer.ppo.rollout_corr_helper import compute_offpolicy_metrics
+    from verl.workers.utils.padding import no_padding_2_padding
+
+    values, output, data = _fused_inputs()
+    entropy_values = torch.rand(values.shape[0]).requires_grad_(True)
+    output["entropy"] = torch.nested.nested_tensor_from_jagged(entropy_values, offsets=output["log_probs"].offsets())
+    data[opd.FUSED_KEY] = NonTensorData(True)
+    data[opd.IS_LEVEL_KEY] = NonTensorData("token")
+    data[opd.IS_THRESHOLD_KEY] = NonTensorData(5.0)
+    loss, metrics = opd.opd_ppo_loss(_actor_config(), output, data)
+    loss.backward()
+    assert entropy_values.grad is None and values.grad is not None
+    assert "actor/entropy_loss" in metrics
+
+    old = no_padding_2_padding(output["log_probs"], data).detach()
+    padded = data.select("response_mask", "rollout_log_probs").to_padded_tensor()
+    mask = padded["response_mask"].bool()
+    diff = (old.exp() - padded["rollout_log_probs"].exp()).abs()[mask]
+    assert metrics["training/rollout_probs_diff_mean"].values == [pytest.approx(diff.mean().item())]
+    assert metrics["training/rollout_probs_diff_max"].values == [pytest.approx(diff.max().item())]
+    expected = compute_offpolicy_metrics(old, padded["rollout_log_probs"], mask.float())
+    assert metrics["rollout_corr/log_ppl_diff"].values == [pytest.approx(expected["log_ppl_diff"])]
+    assert "rollout_corr/rollout_is_ratio_fraction_low" in metrics
