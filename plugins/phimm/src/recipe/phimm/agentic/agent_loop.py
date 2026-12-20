@@ -18,6 +18,7 @@ from recipe.phimm.agentic.context_prompt import (
     context_source,
 )
 from recipe.phimm.agentic.details import expand_segments, validation_detail
+from recipe.phimm.agentic.format_mask import training_response_mask
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
 from recipe.phimm.agentic.segment_cf import cf_alpha, cf_beta, counterfactual_scores
@@ -146,15 +147,18 @@ class ASRAgentLoop(AgentLoopBase):
             output.log_probs is None or len(output.log_probs) != len(output.token_ids)
         ):
             raise ValueError("ASR generation must return one rollout logprob per sampled token")
+        response_mask, format_fields = training_response_mask(
+            self.config, self.tokenizer, output.token_ids, validate=validate
+        )
         return AgentLoopOutput(
             prompt_ids=prompt_ids,
             response_ids=output.token_ids,
-            response_mask=[1] * len(output.token_ids),
+            response_mask=response_mask,
             response_logprobs=output.log_probs,
             multi_modal_data={"multi_modal_inputs": dict(inputs)},
             metrics=metrics,
             num_turns=2,
-            extra_fields={**output.extra_fields, "asr_previous_context": previous_context},
+            extra_fields={**output.extra_fields, **format_fields, "asr_previous_context": previous_context},
         )
 
     async def generate_segments(self, rows, sampling_params, *, validate, training_context=None, global_steps=None):

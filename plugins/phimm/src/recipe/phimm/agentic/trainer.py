@@ -64,6 +64,12 @@ class ASRTrainerMixin:
     def _load_checkpoint(self):
         remote = self.config.trainer.default_hdfs_dir
         mode = self.config.trainer.resume_mode
+        reset_dataloader = self.config.asr.get("reset_dataloader_on_resume", False)
+        if reset_dataloader and mode != "disable":
+            if mode != "resume_path" or not str(self.config.trainer.resume_from_path).startswith("az://"):
+                raise ValueError("asr.reset_dataloader_on_resume requires an explicit az:// resume_path")
+            if not remote or not remote.startswith("az://") or self.trainer_mode != "sync":
+                raise ValueError("asr.reset_dataloader_on_resume requires a synchronous ASR Azure run")
         if mode == "disable" or not remote or not remote.startswith("az://"):
             return super()._load_checkpoint()
         marker = f"{remote}/latest_checkpointed_iteration.txt"
@@ -83,15 +89,17 @@ class ASRTrainerMixin:
         self.actor_rollout_wg.load_checkpoint(local_path=f"{checkpoint}/actor", del_local_after_load=False)
         if self.use_critic:
             raise ValueError("This ReMax ASR adapter does not use a critic")
-        state = torch.load(copy_to_local(f"{checkpoint}/data.pt"), weights_only=False)
-        self.train_dataloader.load_state_dict(state)
+        state = {}
+        if not reset_dataloader:
+            state = torch.load(copy_to_local(f"{checkpoint}/data.pt"), weights_only=False)
+            self.train_dataloader.load_state_dict(state)
         print(
             "ASR_RESUME_STATE="
             + json.dumps(
                 {
                     "step": self.global_steps,
                     "checkpoint": checkpoint,
-                    "dataloader_state_restored": True,
+                    "dataloader_state_restored": not reset_dataloader,
                     "snapshot_step": state.get("_snapshot", {}).get("_snapshot_step"),
                 }
             ),
