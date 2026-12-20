@@ -11,11 +11,6 @@ defaults:
   - /data/val_data/openasr/openlong_all_2parents_error_2609r2b_u2@_u2_val
   - _self_
 
-# Dynamic-batch token budget per GPU (as in opd2b_opd_x4_v1) for the actor update and the
-# old/ref/teacher forwards. Losses are normalized by the global batch, so this only changes
-# micro-batch boundaries (floating-point summation order), not the math.
-_token_budget: 9728
-
 actor_rollout_ref:
   model:
     path: az://orngwus2cresco/data/boren/outputs/opd_2b/student_2b_142000/qwen_hf/
@@ -24,22 +19,19 @@ actor_rollout_ref:
       lr: 2.4e-06
       lr_scheduler_type: cosine
       min_lr_ratio: 0.1
-      num_cycles: 0.5
-      lr_warmup_steps: 0
-      lr_warmup_steps_ratio: 0.0
       total_training_steps: ${trainer.total_training_steps}
-      zero_indexed_step: true
-    ppo_max_token_len_per_gpu: ${_token_budget}
+    # Dynamic-batch token budgets per GPU as in opd2b_opd_x4_v1 (actor update; old/teacher forwards).
+    ppo_max_token_len_per_gpu: 9728
     clip_ratio_low: 0.0003
     clip_ratio_high: 0.0004
     policy_loss:
       loss_mode: gspo
     loss_agg_mode: seq-mean-token-mean
   ref:
-    # Also the colocated teacher's scoring budget (OPD).
-    log_prob_max_token_len_per_gpu: ${_token_budget}
+    # Also the OPD teacher's (recipe.phimm.agentic.opd).
+    log_prob_max_token_len_per_gpu: 9728
   rollout:
-    log_prob_max_token_len_per_gpu: ${_token_budget}
+    log_prob_max_token_len_per_gpu: 9728
     n: 16
     # eos: the student ends turns with <|im_end|> (248046); base.yaml already stops on
     # <|im_end|> and keeps 248044 as a stop token.
@@ -69,7 +61,6 @@ data:
 asr:
   context_aware:
     enable: true
-    mode: text
     max_history: 2
     training_source: generated
     validation_source: generated
@@ -86,13 +77,11 @@ trainer:
   total_epochs: 1
   total_training_steps: 426
   nnodes: 1
-  n_gpus_per_node: 8
   test_freq: 100
   save_freq: 100
   max_actor_ckpt_to_keep: null
   # Step-0 validation is the B0 online measurement (zero-init LoRA on the merged export).
   val_before_train: true
-  resume_mode: auto
   default_hdfs_dir: az://orngwus2cresco/data/boren/outputs/opd_2b/runs/${trainer.experiment_name}
 
 rewards:
