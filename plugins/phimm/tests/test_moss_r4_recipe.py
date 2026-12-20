@@ -1,6 +1,7 @@
 """Resolved-key audit for R4 against v2 and the production mixed algorithm."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -92,6 +93,10 @@ def test_prod_algorithm_and_owner_deviations(monkeypatch, arm):
     production = load_recipe("v2611_dev/v2_release/remax_v2s3a_v4a_mixed", monkeypatch)
     candidate = load_recipe(f"v2611_dev/moss/window_vote_r4_{arm}", monkeypatch)
     assert candidate["algorithm"] == production["algorithm"]
+    model = candidate["actor_rollout_ref"]["model"]
+    assert model["lora_rank"] == (320 if arm == "g1" else 0)
+    assert model["lora_alpha"] == (640 if arm == "g1" else 0)
+    assert model["lora"]["merge"] is True
     actor = candidate["actor_rollout_ref"]["actor"]
     prod_actor = production["actor_rollout_ref"]["actor"]
     for key in (
@@ -124,3 +129,52 @@ def test_prod_algorithm_and_owner_deviations(monkeypatch, arm):
     assert candidate["actor_rollout_ref"]["rollout"]["n"] == 8
     assert candidate["asr"]["moss"]["advantage"]["mode"] is None
     assert actor["use_dynamic_bsz"] is False
+
+
+def test_g4_freezes_only_moss_non_decoder_modules(monkeypatch):
+    from torch import nn
+    from transformers import Qwen3Config, Qwen3Model
+
+    from verl.workers.engine.fsdp.transformer_impl import freeze_parameters
+
+    candidate = load_recipe("v2611_dev/moss/window_vote_r4_g4", monkeypatch)
+    patterns = candidate["actor_rollout_ref"]["model"]["freeze_modules"]
+    assert patterns == [
+        r"(?:model\.language_model\.embed_tokens|lm_head)(?:\.|$)",
+        r"model\.whisper_encoder(?:\.|$)",
+        r"model\.vq_adaptor(?:\.|$)",
+    ]
+    module = nn.Module()
+    module.model = nn.Module()
+    module.model.language_model = Qwen3Model(
+        Qwen3Config(
+            vocab_size=32,
+            hidden_size=16,
+            intermediate_size=32,
+            num_hidden_layers=2,
+            num_attention_heads=2,
+            num_key_value_heads=2,
+            head_dim=8,
+        )
+    )
+    module.model.whisper_encoder = nn.Sequential(nn.Linear(16, 16))
+    module.model.vq_adaptor = nn.Sequential(nn.Linear(16, 16))
+    module.lm_head = nn.Linear(16, 32, bias=False)
+    module.lm_head.weight = module.model.language_model.embed_tokens.weight
+    names = dict(module.named_parameters())
+    expected_trainable = {
+        name for name in names if name.startswith(("model.language_model.layers.", "model.language_model.norm."))
+    }
+    assert expected_trainable
+    counts = freeze_parameters(module, patterns)
+    assert {name for name, parameter in module.named_parameters() if parameter.requires_grad} == expected_trainable
+    assert counts["trainable"] == sum(names[name].numel() for name in expected_trainable)
+    assert module.lm_head.weight is module.model.language_model.embed_tokens.weight
+    assert not module.lm_head.weight.requires_grad
+    for name in (
+        "model.language_model.embed_tokens.weight",
+        "lm_head.weight",
+        "model.whisper_encoder.0.weight",
+        "model.vq_adaptor.0.weight",
+    ):
+        assert any(re.match(pattern, name) for pattern in patterns), name
