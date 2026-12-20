@@ -1,0 +1,12 @@
+# @package _global_
+defaults:
+  - rl_sc23@_global_
+  - _self_
+
+actor_rollout_ref:
+  model:
+    lora:
+      merge: false
+
+trainer:
+  experiment_name: opd2b_rl_sc23_m1
