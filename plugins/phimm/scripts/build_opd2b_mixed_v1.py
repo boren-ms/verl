@@ -73,7 +73,14 @@ def main(write=False):
         if write:
             dst = OUT + f"{name}.jsonl"
             data = b"".join(out)
-            bf.write_bytes(dst, data)
+            digest = hashlib.sha256(data).hexdigest()
+            if bf.exists(dst):
+                old = hashlib.sha256(bf.read_bytes(dst)).hexdigest()
+                if old != digest:
+                    raise SystemExit(f"{dst} exists with different content ({old} != {digest}); not overwriting")
+                print(f"  {name}: existing file identical, kept", flush=True)
+            else:
+                bf.write_bytes(dst, data)
             report["sources"][name].update(out=dst, sha256=hashlib.sha256(data).hexdigest())
         print(name, report["sources"][name]["rows_in"], "->", len(out), dict(segs), dict(langs), flush=True)
     for name, path in OTHER.items():
@@ -87,6 +94,12 @@ def main(write=False):
     open("/tmp/opdmix/build/build_report.json", "w").write(js)
     if write:
         bf.write_bytes(OUT + "build_report.json", js.encode())
+        for name, info in report["sources"].items():
+            if "out" in info:  # read back: rows and hash of what is stored
+                stored = bf.read_bytes(info["out"])
+                rows_stored = sum(1 for l in stored.split(b"\n") if l.strip())
+                ok = rows_stored == info["rows_kept"] and hashlib.sha256(stored).hexdigest() == info["sha256"]
+                print(f"VERIFY {name} rows={rows_stored} sha256={info['sha256']} ok={ok}", flush=True)
 
 if __name__ == "__main__":
     main(write="--write" in sys.argv)
