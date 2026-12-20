@@ -860,6 +860,36 @@ def test_mixed_ft_opt_arms_change_only_parameter_scope(compose_recipe, suffix, r
     assert differing <= allowed, sorted(differing - allowed)
 
 
+QKVFIX_KEYS = {
+    "actor_rollout_ref.model.lora.vllm_allow_rank_above_limit",
+    "ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT",
+}
+
+
+@pytest.mark.parametrize("rank", [320, 640])
+def test_mixed_ft_opt_qkvfix_arms_differ_from_the_control_only_in_rank_and_serving(compose_recipe, rank):
+    """Confirmation rerun (#57): both arms merge=false; r640 differs from r320 only in the rank."""
+    control = compose_recipe(kind="v2_release", name=MIXED_FT_OPT)
+    arm = compose_recipe(kind="v2_release", name=f"{MIXED_FT_OPT}_r{rank}_qkvfix")
+    model = arm.actor_rollout_ref.model
+    assert model.lora_rank == rank and model.lora_alpha == 2 * rank
+    assert model.lora.merge is False and model.lora.vllm_allow_rank_above_limit is True
+    assert model.path == MIXED_1200 and arm.trainer.resume_from_path is None
+    assert arm.ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT == "/tmp/vllm-cache-qkvfix"
+    expected = _flatten(OmegaConf.to_container(control, resolve=True))
+    actual = _flatten(OmegaConf.to_container(arm, resolve=True))
+    name = arm.trainer.experiment_name
+    differing = {
+        key
+        for key in expected.keys() | actual.keys()
+        if expected.get(key) != actual.get(key) and name not in str(actual.get(key))
+    }
+    allowed = QKVFIX_KEYS | (
+        {"actor_rollout_ref.model.lora_rank", "actor_rollout_ref.model.lora_alpha"} if rank != 320 else set()
+    )
+    assert differing == allowed, sorted(differing ^ allowed)
+
+
 def _flatten(node, prefix=""):
     if isinstance(node, dict):
         items = {}

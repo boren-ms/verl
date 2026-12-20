@@ -1,0 +1,14 @@
+# @package _global_
+# Confirmation rerun, r640 arm (owner, 2026-12-20): LoRA rank 640 (alpha 1280, scale 2.0) served
+# as a vLLM adapter (merge=false) with #57. vLLM 0.24's MaxLoRARanks stops at 512, so
+# vllm_allow_rank_above_limit lets verl set max_lora_rank=640 on the engine config after vLLM's
+# argument validation (the LoRA buffers and punica kernels take any rank). Differs from the
+# r320_qkvfix arm only in the rank.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_ft_opt_r320_qkvfix@_global_
+- _self_
+actor_rollout_ref:
+  model:
+    lora_rank: 640
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_ft_opt_r640_qkvfix

@@ -1,0 +1,24 @@
+# @package _global_
+# Confirmation rerun (owner, 2026-12-20) of the r640_merge > r320_merge signal with both known
+# rollout confounders removed: LoRA served as an adapter (merge=false, no bf16 merge rounding of
+# the LoRA delta) and the linear-attention in_proj_qkv LoRA applied in vLLM (boren-ms/verl #57;
+# without it merge=false rollouts silently drop 18 of 132 modules' deltas). Needs code with #57.
+# r320 arm: identical to the r320 control apart from the run name and the vLLM cache directory.
+# vllm_allow_rank_above_limit is a no-op at rank 320; it is set so the two arms differ only in rank.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_ft_opt@_global_
+- _self_
+actor_rollout_ref:
+  model:
+    lora:
+      merge: false
+      vllm_allow_rank_above_limit: true
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        # vLLM's AOT compile cache key ignores which layers are LoRA-wrapped (#57): never reuse a
+        # cache compiled by code without #57 (KeyError 'base_layer' or a wrong graph).
+        VLLM_CACHE_ROOT: /tmp/vllm-cache-qkvfix
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_ft_opt_r320_qkvfix
