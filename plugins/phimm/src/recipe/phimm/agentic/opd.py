@@ -239,6 +239,42 @@ def validate_fused_model(module, hf_config):
 
     if getattr(hf_config, "model_type", None) != "qwen3_5_audio":
         raise ValueError("opd.fused_old_log_prob requires audited qwen3_5_audio model")
+    audio_config = getattr(hf_config, "audio_processor", None) or {}
+    embedding = getattr(hf_config, "embd_layer", None)
+    encoder_config = audio_config.get("config", {})
+    if not (
+        audio_config.get("name") == "flash"
+        and encoder_config.get("frontend_type", "lightpatch") == "lightpatch"
+        and encoder_config.get("causal", False) is False
+        and encoder_config.get("ffn_activation", "swiglu") == "swiglu"
+        and isinstance(embedding, dict)
+        and embedding.get("embedding_cls") == "audio"
+        and embedding.get("projection_cls", "linear") in ("linear", "mlp")
+        and embedding.get("downsample_rate", 1) == 1
+        and not embedding.get("use_conv_downsample", False)
+        and not embedding.get("use_qformer", False)
+        and embedding.get("ctc_weight", 0) == 0
+    ):
+        raise ValueError(
+            "opd.fused_old_log_prob requires audited flash/lightpatch audio backend "
+            "without CTC or post-encoder subsampling"
+        )
+    from hf_qwen35_audio.audio_embedding import AudioEmbedding
+    from hf_qwen35_audio.flash_encoder import FlashEncoder, LightPatchEncoder
+
+    audio_modules = [child for child in module.modules() if isinstance(child, AudioEmbedding)]
+    if not audio_modules or any(
+        not isinstance(child.encoder, FlashEncoder)
+        or not isinstance(child.encoder.frontend, LightPatchEncoder)
+        or child.encoder.causal
+        or child.encoder.ffn_activation != "swiglu"
+        or child.qformer is not None
+        or child.conv_ds is not None
+        or child.ctc_weight != 0
+        or child.linear_downsample_rate != 1
+        for child in audio_modules
+    ):
+        raise ValueError("opd.fused_old_log_prob requires actual audited FlashEncoder/AudioEmbedding modules")
     failures = nonzero_training_randomness(hf_config)
     for name, child in module.named_modules():
         if isinstance(child, torch.nn.modules.dropout._DropoutNd) and child.p != 0:
