@@ -10,9 +10,7 @@ from contextlib import nullcontext
 from typing import Any
 
 ARCHITECTURE = "Qwen3_5AudioForCausalLM"
-OFFICIAL_MODEL_CLASS = (
-    "vllm.model_executor.models.qwen3_5_audio:Qwen3_5AudioForCausalLM"
-)
+OFFICIAL_MODEL_CLASS = "vllm.model_executor.models.qwen3_5_audio:Qwen3_5AudioForCausalLM"
 
 
 def _maybe_register_qwen35_config() -> None:
@@ -62,6 +60,7 @@ def register() -> None:
     _maybe_register_qwen35_config()
     _maybe_register_hf_audio_model()
     _patch_lora_supported_modules()
+    _patch_packed_lora_missing_groups()
     ModelRegistry.register_model(ARCHITECTURE, _resolve_model_class())
 
 
@@ -83,33 +82,128 @@ def _maybe_register_hf_audio_model() -> None:
         pass
 
 
-# Modules that exist on Qwen3.5's GatedDeltaNet (linear-attention) blocks but
-# whose `packed_modules_mapping` in upstream vLLM does not match the actual
-# `output_sizes` (n_slices) of the underlying MergedColumnParallelLinear. When
-# vLLM v1 captures CUDA graphs with LoRA enabled it builds dummy LoRAs for
-# every wrapped Linear and then calls `set_lora` which iterates `range(n_slices)`
-# and indexes `lora_a[i]` — for these layers `n_slices` (e.g. 4 for
-# in_proj_qkvz) is larger than `len(packed_modules_mapping[name])` (=2),
-# producing `IndexError: list index out of range` in
-# column_parallel_linear.set_lora.
+# GatedDeltaNet (linear-attention) modules kept out of LoRA wrapping.
 #
-# Our training target_modules only covers transformer linears
-# (qkv_proj / o_proj / gate_up_proj / down_proj), so excluding these
-# GatedDeltaNet layers from LoRA wrapping is safe and matches the training
-# configuration.
+# ``in_proj_qkvz`` is NOT excluded: the student trains LoRA on the HF
+# ``linear_attn.in_proj_qkv`` (Q+K+V), which vLLM packs with ``in_proj_z`` into
+# one 4-slice MergedColumnParallelLinear (output_sizes [k, k, v, v]) via
+# ``packed_modules_mapping["in_proj_qkvz"] = ["in_proj_qkv", "in_proj_z"]``.
+# vLLM 0.24 handles the 2-name / 4-slice mismatch itself
+# (``MergedColumnParallelLinearWithLoRA.expand_packed_lora`` splits the QKV
+# lora_b by output_sizes and replicates lora_a; ``create_dummy_lora`` builds one
+# dummy per slice for CUDA-graph warmup). The one gap is an adapter with no
+# ``in_proj_z`` LoRA, patched by ``_patch_packed_lora_missing_groups`` below.
+# Excluding it used to drop the trained in_proj_qkv deltas silently.
+#
+# ``in_proj_ba`` / ``conv1d`` stay excluded: they are not training targets, and
+# conv1d holds a reshaped conv kernel rather than a plain linear weight. An
+# adapter that targets them now fails loudly in verl's tensor-LoRA loader
+# (``unwrapped_lora_modules``) instead of being ignored.
 _LORA_EXCLUDED_MODULE_SUFFIXES = (
-    "in_proj_qkvz",
     "in_proj_ba",
     "conv1d",
 )
 
 
+def expand_packed_lora_groups(
+    output_sizes: list[int],
+    lora_a: list[Any],
+    lora_b: list[Any],
+) -> tuple[list[Any], list[Any]]:
+    """Expand packed LoRA groups onto ``output_sizes`` slices, allowing one absent group.
+
+    Same contract as vLLM's ``MergedColumnParallelLinearWithLoRA.expand_packed_lora``
+    (a present group's lora_b rows equal the sum of the consecutive slices it covers;
+    its lora_a is replicated per slice), except that one group may be ``None`` (no
+    LoRA on that sub-module, e.g. ``in_proj_z``): it covers whatever slices the
+    present groups leave, and those slices get ``None`` (zero delta after
+    ``reset_lora``). Raises if the layout is not uniquely determined.
+    """
+    n = len(output_sizes)
+    missing = [i for i, b in enumerate(lora_b) if b is None]
+    if len(missing) == len(lora_b):
+        return [None] * n, [None] * n
+    if len(missing) > 1:
+        raise ValueError(
+            f"Cannot place {len(missing)} absent LoRA groups onto slices {output_sizes}; at most one is supported."
+        )
+
+    def expand(missing_cover: int):
+        out_a: list[Any] = []
+        out_b: list[Any] = []
+        start = 0
+        for a_i, b_i in zip(lora_a, lora_b, strict=True):
+            if b_i is None:
+                if start + missing_cover > n:
+                    return None
+                out_a += [None] * missing_cover
+                out_b += [None] * missing_cover
+                start += missing_cover
+                continue
+            rows, cu, covered = b_i.shape[0], 0, 0
+            for j in range(start, n):
+                cu += output_sizes[j]
+                if cu == rows:
+                    covered = j - start + 1
+                    break
+                if cu > rows:
+                    return None
+            if covered == 0:
+                return None
+            row = 0
+            for j in range(start, start + covered):
+                out_b.append(b_i[row : row + output_sizes[j], :])
+                out_a.append(a_i)
+                row += output_sizes[j]
+            start += covered
+        return (out_a, out_b) if start == n else None
+
+    covers = range(1, n + 1) if missing else (0,)
+    layouts = [r for c in covers if (r := expand(c)) is not None]
+    if len(layouts) != 1:
+        raise ValueError(
+            f"Cannot uniquely split packed LoRA groups (rows "
+            f"{[None if b is None else b.shape[0] for b in lora_b]}) into slices {output_sizes}."
+        )
+    return layouts[0]
+
+
+def _patch_packed_lora_missing_groups() -> None:
+    """Let vLLM's packed-LoRA expansion accept a sub-module without LoRA.
+
+    vLLM 0.24 ``expand_packed_lora`` reads ``b_i.shape`` for every group, so an
+    adapter with ``in_proj_qkv`` LoRA but no ``in_proj_z`` LoRA (``[B_qkv, None]``
+    for the 4-slice ``in_proj_qkvz``) would crash in ``set_lora``. Fully present
+    groups keep the original vLLM path.
+    """
+    try:
+        from vllm.lora.layers.column_parallel_linear import MergedColumnParallelLinearWithLoRA
+    except Exception:
+        return
+
+    original = getattr(MergedColumnParallelLinearWithLoRA, "expand_packed_lora", None)
+    if original is None or getattr(original, "_qwen35_audio_patched", False):
+        return
+
+    def expand_packed_lora(self, lora_a, lora_b):  # type: ignore[no-untyped-def]
+        if all(b is not None for b in lora_b):
+            return original(self, lora_a, lora_b)
+        return expand_packed_lora_groups(list(self.output_sizes), list(lora_a), list(lora_b))
+
+    expand_packed_lora._qwen35_audio_patched = True  # type: ignore[attr-defined]
+    MergedColumnParallelLinearWithLoRA.expand_packed_lora = expand_packed_lora
+
+
+def filter_supported_lora_modules(modules: list[str]) -> list[str]:
+    """Drop `_LORA_EXCLUDED_MODULE_SUFFIXES` from vLLM's supported LoRA module suffixes."""
+    return [m for m in modules if m not in _LORA_EXCLUDED_MODULE_SUFFIXES]
+
+
 def _patch_lora_supported_modules() -> None:
     """Filter vLLM's auto-discovered LoRA-supported modules.
 
-    Wraps `vllm.lora.utils.get_supported_lora_modules` to drop module suffixes
-    that have a broken `packed_modules_mapping` in upstream vLLM (see comment
-    on `_LORA_EXCLUDED_MODULE_SUFFIXES`). This must run before `LLM(...)` is
+    Wraps `vllm.lora.utils.get_supported_lora_modules` to drop the module
+    suffixes in `_LORA_EXCLUDED_MODULE_SUFFIXES` (see the comment there). This must run before `LLM(...)` is
     constructed so the LoRA model manager never wraps these layers.
     """
     try:
@@ -124,8 +218,7 @@ def _patch_lora_supported_modules() -> None:
     original = _lora_utils.get_supported_lora_modules
 
     def get_supported_lora_modules(model):  # type: ignore[no-untyped-def]
-        modules = original(model)
-        return [m for m in modules if m not in _LORA_EXCLUDED_MODULE_SUFFIXES]
+        return filter_supported_lora_modules(original(model))
 
     get_supported_lora_modules._qwen35_audio_patched = True  # type: ignore[attr-defined]
     _lora_utils.get_supported_lora_modules = get_supported_lora_modules
@@ -206,6 +299,7 @@ def _install_multimodal_inputs_compat() -> None:
 
 def _install_multimodal_processing_compat() -> None:
     import vllm.multimodal.processing as processing
+
     try:
         from vllm.multimodal.processing import processor
     except ImportError:
