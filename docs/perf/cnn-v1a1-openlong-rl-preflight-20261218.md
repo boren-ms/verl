@@ -209,6 +209,38 @@ step823 entropy为0.1055493653，平均输出7796.938636 tokens，条内5-gram�
 
 已CPU解析并白名单检查两个HF `val_only`配置：仅变动model path、LoRA rank=0及派生alpha=0、val_only及实验/输出identity，不改解码、OpenLong、generated context或评分链。2026-12-19 15:01 PST先提交原seed HF复评 `cnn-v1a1-openlong-p3a-n1-20261218-1802-seedhf-openlong`，与候选HF顺序使用同一自有1×8 pool，继续以前台阻塞watchdog和原分配时刻执行300 GPU·h上限。HF上传全文件回读核验、候选HF复评、配对CI/D/I/S及最终pool暂停仍待完成；不宣称终评或资源回收已经完成。
 
+### 2026-12-19 HF终评与资源回收
+
+原seed HF复评 `cnn-v1a1-openlong-p3a-n1-20261218-1802-seedhf-openlong` 和先合并LoRA再评的候选 `cnn-v1a1-openlong-p3a-n1-20261218-1802-hf823-openlong` 均已 `SUCCEEDED`；W&B分别为 `tolp9x6a` 与 `auv0h1gr`。两次独立 `val_only` 的step0只是评测计数，不是新增训练或未达到823的训练失败。运行时选定配置逐项相同，仅模型路径与输出目录不同；两份明细均为440行、三集覆盖与参考identity一致。最终收益A改用同一HF推理口径的原初始checkpoint，不用旧v2d_eurs checkpoint，也不把在线LoRA的step0与独立HF混比。
+
+| 口径 | HF终评 WER A → B | 收益 `1-B/A` |
+| --- | --- | ---: |
+| E21 | 8.847630174% → 8.751668892% | +1.084599% |
+| E22 | 9.715630165% → 9.848025368% | -1.362703% |
+| CORAAL八subset宏 | 13.290594345% → 13.830350062% | -4.061186% |
+| OpenLong三集宏 | 10.617951561% → 10.810014774% | -1.808854% |
+
+seed HF原始明细SHA256为 `388abf3f4d02236dc5d28781c55a0e7ad99e69cc37568fda1a068bcb6ace3108`，候选HF为 `d2ae181b3f781199e4306a90e4f60eca84425a67b2713c4854a4706e1d66b687`，已从blob回读并与节点完整artifact hash匹配。HF导出的16个文件逐一通过blob全量回读SHA256；8个源actor shard记录本机hash，LoRA合并PT的SHA256为 `7f83ecf5d2cc3a11420e7668a49b744c90cd5cfa8a5bb9c6484effd846cf6071`。外部先merge为PT再包装HF，因此包装阶段provenance里的 `lora_merge=null` 不代表未合并。
+
+局部seed bridge：训练在线step0 → 独立seed HF，OpenLong宏绝对差为+0.012404594 pp，10000次分层parent配对95% CI为[-0.007162040, +0.035112118] pp。本次局部bridge不等于完整历史评测链校准；跨seed噪声、冲突mask/净收益、预注册门槛/MDE、完整历史bridge仍“未满足，探索性”。
+
+候选HF平均输出7797.027273 tokens，比seed HF短4.792310%，条内5-gram重复率3.257020%；两个HF评测均无OOM/NaN/Inf。2026-12-19 15:48:16 PST，在核实全部GPU job终态、8GPU释放、HF与原生明细持久化后，只对原UID的自有pool `cnn-v1a1-rl-n1-critical` 设置 `spec.suspend=true`；kubectl确认pod已删除、CR仍为原UID且暂停，bls也确认不再占节点。按分配至确认pod删除计算，总计174.913354 GPU·h（包括CPU导出及两次HF评测的分配开销），低于300上限；未操作EUR或其他pool。
+
+2026-12-19 16:23 PST已完成440行候选HF的逐条D/I/S复算，所有行的原生n_ref/n_err精确匹配；补全输出SHA256为 `1bfdab8c2ca7586f478ad6859c8f14f3145e9835a74805ef7b1a338b0cd39516`。10000次分层parent行内配对bootstrap得到下表；完整CI记录两份输入SHA，collector重新确定性复算全部D/I/S、WER和区间，并将完整快照绑定到报告，防止仅WER点估计相同的错误分项或区间混入。
+
+| 口径 | HF终评相对seed收益95% CI | 替换率 A → B | 删除率 A → B | 插入率 A → B |
+| --- | ---: | ---: | ---: | ---: |
+| E21 | [-1.11055%, +3.00464%] | 3.288830% → 3.053794% | 4.158600% → 4.582221% | 1.400200% → 1.115654% |
+| E22 | [-3.92117%, +1.24791%] | 4.415039% → 4.242854% | 2.489355% → 3.747059% | 2.811236% → 1.858112% |
+| CORAAL八subset宏 | [-5.34266%, -2.85651%] | 4.625048% → 4.057665% | 7.285695% → 8.647805% | 1.379851% → 1.124881% |
+| OpenLong三集宏 | [-2.91705%, -0.69565%] | 4.109639% → 3.784771% | 4.644550% → 5.659028% | 1.863762% → 1.366216% |
+
+宏平均WER 10.617951561% → 10.810014774%（收益-1.808854%）；宏删除率收益为-21.842324%，替换率收益+7.905027%，插入率收益+26.695812%。即三集都呈现替换/插入下降但删除增加；本表只描述现象，不据此声称CNN参考风格或截断的因果机理。行级CI不覆盖节目/说话人相关性、跨seed方差或多次查看验证，四项科学缺口仍“未满足，探索性”。
+
+正式结果已推送至 `boren-ms/asr-exp-results`，commit `e31761800691d5bc15e76a33f889c42e88c3e257`，目录 `longform-asr/runs/cnn-v1a1-openlong-rl-20261218/final-hf823/`；远端main SHA已核实。包含5页中文PDF、3张Excel表（含公式的实验行视图）、完整表图/轨迹/reward-core、CSV、输入SHA及CI、HF导出和pool回收receipt、复现脚本。全部5页已渲染并检查contact sheet，密集D/I/S页全分辨率可读，Excel 5/17/3行及全部分项与CI/公式求值核对通过。临时sparse clone推送核实后删除。
+
+seed HF首个监控包装因临时路径不存在而失败，随即以内存执行已审脚本恢复，job未重启；后续监控读取完整Ray日志。最终辅助脚本29项CPU回归通过（主worker1.336秒，独立Codex1.355秒），独立复审关闭CI绑定、receipt复制、敏感发布顺序/路径和原子不覆盖发布问题，无新增可复现缺陷；未做线上真实故障注入，不能宣称验证了全部真实停止路径。Actions仍禁用、人类逐行review和亲自测试仍待主人安排，Draft PR不合并。
+
 ## 测试与评审状态
 
 行数护栏修复后361项 CPU 测试通过，最终复测耗时70.93 s，日志为 `/tmp/cnn-v1a1-rl-prep-20261218/cpu-tests-row-guard-final.log`；新增测试已整理入现有 `test_native_recipe.py`，该文件本来就在 ASR speedup CPU workflow 内，不另改 CI。新增配方测试还覆盖 env 必填、单数据源、OpenLong 集合、预算公式、实际来源行数错配拒绝，以及除授权的数据/预算/实验元数据差异外与 fast 配方完全相同的配置。
