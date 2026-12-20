@@ -1792,10 +1792,14 @@ class PPOTrainer(ABC):
 
         return batch
 
+    def _get_actor_mini_batch_size(self, batch: KVBatchMeta) -> int:
+        """Return the global actor mini-batch size, including rollout samples."""
+        ppo_mini_batch_size = self.config.actor_rollout_ref.actor.ppo_mini_batch_size
+        return ppo_mini_batch_size * self.config.actor_rollout_ref.rollout.n
+
     def _update_actor(self, batch: KVBatchMeta, metrics: dict) -> KVBatchMeta:
         """Update the actor network."""
-        ppo_mini_batch_size = self.config.actor_rollout_ref.actor.ppo_mini_batch_size
-        ppo_mini_batch_size = ppo_mini_batch_size * self.config.actor_rollout_ref.rollout.n
+        ppo_mini_batch_size = self._get_actor_mini_batch_size(batch)
         calculate_entropy = self.config.actor_rollout_ref.actor.calculate_entropy or (
             self.config.actor_rollout_ref.actor.entropy_coeff != 0.0
         )

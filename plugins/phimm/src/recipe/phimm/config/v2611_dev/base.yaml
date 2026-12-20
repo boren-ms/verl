@@ -253,6 +253,7 @@ reward_map:
 
 asr:
   reset_dataloader_on_resume: false
+  full_batch_actor_update: false
   segment_cf:
     enable: false
     alpha: 1.0
