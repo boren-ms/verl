@@ -82,27 +82,58 @@ def _maybe_register_hf_audio_model() -> None:
         pass
 
 
-# GatedDeltaNet (linear-attention) modules kept out of LoRA wrapping.
-#
-# ``in_proj_qkvz`` is NOT excluded: the student trains LoRA on the HF
-# ``linear_attn.in_proj_qkv`` (Q+K+V), which vLLM packs with ``in_proj_z`` into
-# one 4-slice MergedColumnParallelLinear (output_sizes [k, k, v, v]) via
-# ``packed_modules_mapping["in_proj_qkvz"] = ["in_proj_qkv", "in_proj_z"]``.
-# vLLM 0.24 handles the 2-name / 4-slice mismatch itself
-# (``MergedColumnParallelLinearWithLoRA.expand_packed_lora`` splits the QKV
-# lora_b by output_sizes and replicates lora_a; ``create_dummy_lora`` builds one
-# dummy per slice for CUDA-graph warmup). The one gap is an adapter with no
-# ``in_proj_z`` LoRA, patched by ``_patch_packed_lora_missing_groups`` below.
-# Excluding it used to drop the trained in_proj_qkv deltas silently.
-#
-# ``in_proj_ba`` / ``conv1d`` stay excluded: they are not training targets, and
-# conv1d holds a reshaped conv kernel rather than a plain linear weight. An
-# adapter that targets them now fails loudly in verl's tensor-LoRA loader
-# (``unwrapped_lora_modules``) instead of being ignored.
+# GatedDeltaNet (linear-attention) modules kept out of LoRA wrapping for every
+# model this plugin is loaded with (the plugin patches vLLM globally).
 _LORA_EXCLUDED_MODULE_SUFFIXES = (
+    "in_proj_qkvz",
     "in_proj_ba",
     "conv1d",
 )
+
+# Exception, Qwen3.5-Audio only: its ``in_proj_qkvz`` is a 4-slice
+# MergedColumnParallelLinear (output_sizes [k, k, v, v]) packed from the HF
+# ``linear_attn.in_proj_qkv`` (Q+K+V) and ``in_proj_z``
+# (``packed_modules_mapping["in_proj_qkvz"] = ["in_proj_qkv", "in_proj_z"]``).
+# The student trains LoRA on ``in_proj_qkv``; excluding the layer dropped those
+# deltas silently on the merge=false adapter path. vLLM 0.24 maps the 2 packed
+# groups onto the 4 slices itself (``MergedColumnParallelLinearWithLoRA.
+# expand_packed_lora`` splits the QKV lora_b by output_sizes and replicates
+# lora_a; ``create_dummy_lora`` builds one dummy per slice for CUDA-graph
+# warmup). The one gap, an adapter without ``in_proj_z`` LoRA, is handled by
+# ``_patch_packed_lora_missing_groups`` for the layers marked here only.
+#
+# Other layouts keep the exclusion. E.g. Qwen3-Next also names a layer
+# ``in_proj_qkvz`` but packs it as one interleaved slice (mapping
+# ``["in_proj_qkvz"]``), whose TP>1 LoRA split vLLM 0.24 gets wrong.
+# ``in_proj_ba`` / ``conv1d`` stay excluded everywhere: not training targets,
+# and conv1d holds a reshaped conv kernel. An adapter that targets an excluded
+# module now fails loudly in verl's tensor-LoRA loader instead of being ignored.
+_QKVZ = "in_proj_qkvz"
+_QKVZ_PACKED = ["in_proj_qkv", "in_proj_z"]
+_QKVZ_SLICES = 4
+_SPLIT_QKVZ_ATTR = "_qwen35_audio_split_qkvz_lora"
+
+
+def _is_qwen35_audio_model(model: Any) -> bool:
+    return any(cls.__name__ == ARCHITECTURE for cls in type(model).__mro__)
+
+
+def enable_split_qkvz_lora(model: Any) -> bool:
+    """Mark Qwen3.5-Audio's 4-slice ``in_proj_qkvz`` layers for LoRA; True if LoRA may wrap them.
+
+    Only for a Qwen3.5-Audio model whose mapping is ``in_proj_qkvz -> [in_proj_qkv, in_proj_z]``
+    and whose every ``in_proj_qkvz`` layer has 4 output slices; anything else stays excluded.
+    """
+    if not _is_qwen35_audio_model(model):
+        return False
+    if list(getattr(model, "packed_modules_mapping", {}).get(_QKVZ, [])) != _QKVZ_PACKED:
+        return False
+    layers = [m for name, m in model.named_modules() if name.rpartition(".")[2] == _QKVZ]
+    if not layers or any(len(getattr(m, "output_sizes", ())) != _QKVZ_SLICES for m in layers):
+        return False
+    for m in layers:
+        setattr(m, _SPLIT_QKVZ_ATTR, True)
+    return True
 
 
 def expand_packed_lora_groups(
@@ -173,8 +204,10 @@ def _patch_packed_lora_missing_groups() -> None:
 
     vLLM 0.24 ``expand_packed_lora`` reads ``b_i.shape`` for every group, so an
     adapter with ``in_proj_qkv`` LoRA but no ``in_proj_z`` LoRA (``[B_qkv, None]``
-    for the 4-slice ``in_proj_qkvz``) would crash in ``set_lora``. Fully present
-    groups keep the original vLLM path.
+    for the 4-slice ``in_proj_qkvz``) would crash in ``set_lora``. The class
+    method is replaced globally, but only layers marked by
+    ``enable_split_qkvz_lora`` with an absent group take the new branch; every
+    other call keeps the original vLLM path.
     """
     try:
         from vllm.lora.layers.column_parallel_linear import MergedColumnParallelLinearWithLoRA
@@ -186,24 +219,29 @@ def _patch_packed_lora_missing_groups() -> None:
         return
 
     def expand_packed_lora(self, lora_a, lora_b):  # type: ignore[no-untyped-def]
-        if all(b is not None for b in lora_b):
-            return original(self, lora_a, lora_b)
-        return expand_packed_lora_groups(list(self.output_sizes), list(lora_a), list(lora_b))
+        if getattr(self.base_layer, _SPLIT_QKVZ_ATTR, False) and any(b is None for b in lora_b):
+            return expand_packed_lora_groups(list(self.output_sizes), list(lora_a), list(lora_b))
+        return original(self, lora_a, lora_b)
 
     expand_packed_lora._qwen35_audio_patched = True  # type: ignore[attr-defined]
     MergedColumnParallelLinearWithLoRA.expand_packed_lora = expand_packed_lora
 
 
-def filter_supported_lora_modules(modules: list[str]) -> list[str]:
-    """Drop `_LORA_EXCLUDED_MODULE_SUFFIXES` from vLLM's supported LoRA module suffixes."""
-    return [m for m in modules if m not in _LORA_EXCLUDED_MODULE_SUFFIXES]
+def filter_supported_lora_modules(modules: list[str], model: Any = None) -> list[str]:
+    """Drop `_LORA_EXCLUDED_MODULE_SUFFIXES` from vLLM's supported LoRA module suffixes.
+
+    ``in_proj_qkvz`` is kept only when ``enable_split_qkvz_lora(model)`` accepts the model.
+    """
+    keep_qkvz = model is not None and enable_split_qkvz_lora(model)
+    return [m for m in modules if m not in _LORA_EXCLUDED_MODULE_SUFFIXES or (keep_qkvz and m == _QKVZ)]
 
 
 def _patch_lora_supported_modules() -> None:
     """Filter vLLM's auto-discovered LoRA-supported modules.
 
     Wraps `vllm.lora.utils.get_supported_lora_modules` to drop the module
-    suffixes in `_LORA_EXCLUDED_MODULE_SUFFIXES` (see the comment there). This must run before `LLM(...)` is
+    suffixes in `_LORA_EXCLUDED_MODULE_SUFFIXES`, except Qwen3.5-Audio's 4-slice
+    `in_proj_qkvz` (see the comments there). This must run before `LLM(...)` is
     constructed so the LoRA model manager never wraps these layers.
     """
     try:
@@ -218,7 +256,7 @@ def _patch_lora_supported_modules() -> None:
     original = _lora_utils.get_supported_lora_modules
 
     def get_supported_lora_modules(model):  # type: ignore[no-untyped-def]
-        return filter_supported_lora_modules(original(model))
+        return filter_supported_lora_modules(original(model), model)
 
     get_supported_lora_modules._qwen35_audio_patched = True  # type: ignore[attr-defined]
     _lora_utils.get_supported_lora_modules = get_supported_lora_modules
