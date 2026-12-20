@@ -60,3 +60,11 @@ def test_module_coverage_mismatch_exits_non_zero(tmp_path, kwargs):
     write(tmp_path, [-0.1, -0.2, -0.3], [-0.11, -0.2, -0.32], **kwargs)
     with pytest.raises(SystemExit):
         run(tmp_path)
+
+
+def test_adapter_vs_merged_only_without_fsdp(tmp_path):
+    write(tmp_path, [-0.1, -0.2, -0.3], [-0.11, -0.2, -0.32])
+    (tmp_path / "hf_fsdp.json").unlink()
+    report = run(tmp_path)
+    assert report["gate_adapter_not_worse"] is None and report["lora_module_check"]["ok"]
+    assert set(report["tf_logprob_absdiff"]) == {"i_adapter~ii_merged"}
