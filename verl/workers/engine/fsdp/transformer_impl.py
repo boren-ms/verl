@@ -1093,26 +1093,49 @@ class FSDPEngine(BaseEngine):
         has exited would silently send base weights without the adapters.
         """
         device = get_device_id()
-        # Experimental (v2de merge-mechanism E4): ``lora.merge_rounding=stochastic``
-        # replaces round-to-nearest in the fp32 -> bf16 cast of the merged weights
-        # with unbiased stochastic rounding. Default "nearest" is bit-identical to
-        # the plain cast. Rounding is applied to the gathered full tensor with an
-        # RNG keyed on (seed, sync index, name), so all ranks agree per parameter
-        # and each sync uses fresh random bits.
+        # Experimental (v2de merge-mechanism E4 / merge-parity V2-V4), all default off:
+        # - lora.merge_rounding: "nearest" (default, bit-identical to the plain cast),
+        #   "stochastic" (V2: unbiased stochastic rounding of the gathered full tensor,
+        #   RNG keyed on (seed, sync index, name) so all ranks agree, fresh bits per sync),
+        #   "error_feedback" (V3: each rank rounds its own fp32 shard after adding the
+        #   residual kept from the previous sync, then the rounded shards are gathered).
+        # - lora.merge_dtype: "bfloat16" (default) or "float16" (V4; pair with
+        #   rollout.dtype=float16 so vLLM keeps the fp16 weights).
         rounding = str(self.model_config.lora.get("merge_rounding", "nearest")).lower()
-        if rounding not in ("nearest", "stochastic"):
-            raise ValueError(f"lora.merge_rounding must be 'nearest' or 'stochastic', got {rounding!r}")
-        stochastic = rounding == "stochastic"
-        if stochastic:
-            sync_index = getattr(self, "_merge_sync_index", 0)
-            self._merge_sync_index = sync_index + 1
-            rounding_seed = int(self.model_config.lora.get("merge_rounding_seed", 0))
+        if rounding not in ("nearest", "stochastic", "error_feedback"):
+            raise ValueError(
+                f"lora.merge_rounding must be 'nearest', 'stochastic' or 'error_feedback', got {rounding!r}"
+            )
+        merge_dtype_name = str(self.model_config.lora.get("merge_dtype", "bfloat16")).lower()
+        merge_dtype = {
+            "bfloat16": torch.bfloat16,
+            "bf16": torch.bfloat16,
+            "float16": torch.float16,
+            "fp16": torch.float16,
+        }.get(merge_dtype_name)
+        if merge_dtype is None:
+            raise ValueError(f"lora.merge_dtype must be 'bfloat16' or 'float16', got {merge_dtype_name!r}")
+        if rounding != "nearest" and merge_dtype != torch.bfloat16:
+            raise ValueError("lora.merge_rounding other than 'nearest' is only implemented for bfloat16")
+        sync_index = getattr(self, "_merge_sync_index", 0)
+        self._merge_sync_index = sync_index + 1
+        rounding_seed = int(self.model_config.lora.get("merge_rounding_seed", 0))
+        if rounding == "error_feedback" and not hasattr(self, "_merge_residuals"):
+            self._merge_residuals = {}
         try:
             with merged_lora_context(self.module, backup_adapters=True):
                 params = normalize_peft_param_name(self.module.state_dict())
                 params = convert_weight_keys(params, getattr(self.module, "_fsdp_wrapped_module", self.module))
                 for name, param in params.items():
-                    if isinstance(param, DTensor) and stochastic:
+                    if not isinstance(param, DTensor):
+                        # clone: plain tensors also alias module storage, and bucketed
+                        # senders may flush after the restore has already run
+                        yield name, param.detach().clone()
+                        continue
+                    if rounding == "nearest":
+                        yield name, param.to(device, non_blocking=True).full_tensor().to(merge_dtype, non_blocking=True)
+                        continue
+                    if rounding == "stochastic":
                         full = param.to(device, non_blocking=True).full_tensor()
                         if full.dtype == torch.float32:
                             gen = torch.Generator(device=full.device)
@@ -1123,19 +1146,34 @@ class FSDPEngine(BaseEngine):
                         del full
                         yield name, tensor
                         continue
-                    yield (
-                        name,
-                        param.to(device, non_blocking=True).full_tensor().to(torch.bfloat16, non_blocking=True)
-                        if isinstance(param, DTensor)
-                        # clone: plain tensors also alias module storage, and bucketed
-                        # senders may flush after the restore has already run
-                        else param.detach().clone(),
-                    )
+                    # error_feedback
+                    yield name, self._error_feedback_full_tensor(name, param.to(device, non_blocking=True))
         finally:
             log_gpu_memory_usage("Before offload_fsdp_model_to_cpu", logger=logger)
             if self._is_offload_param:
                 offload_fsdp_model_to_cpu(self.module)
             log_gpu_memory_usage("After offload_fsdp_model_to_cpu", logger=logger)
+
+    def _error_feedback_full_tensor(self, name: str, param: DTensor) -> torch.Tensor:
+        """V3 (experimental): bf16 round-to-nearest with per-rank error feedback on the local shard.
+
+        x = local_fp32 + residual; send RTN(x); keep residual = x - RTN(x) (fp32, on CPU) for the next
+        sync. Each rank only rounds its own shard and the rounded shards are gathered, so every rank
+        sends the same full tensor. Shards already on the bf16 grid with no residual are skipped.
+        """
+        local = param.to_local()
+        if local.dtype != torch.float32:
+            return param.full_tensor().to(torch.bfloat16)
+        res = self._merge_residuals.get(name)
+        if res is None and not bool((local.contiguous().view(torch.int32) & 0xFFFF).any()):
+            rounded = local.to(torch.bfloat16)
+        else:
+            x = local.float() if res is None else local.float() + res.to(local.device, non_blocking=True)
+            rounded = x.to(torch.bfloat16)
+            self._merge_residuals[name] = (x - rounded.float()).to("cpu")
+        return DTensor.from_local(
+            rounded, param.device_mesh, param.placements, run_check=False, shape=param.shape, stride=param.stride()
+        ).full_tensor()
 
     def disable_adapter(self) -> ContextManager:
         return self.module.disable_adapter()

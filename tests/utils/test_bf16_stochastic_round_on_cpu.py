@@ -15,6 +15,7 @@
 
 import os
 import tempfile
+import types
 from contextlib import contextmanager
 from types import SimpleNamespace
 
@@ -148,6 +149,7 @@ def _sync_once(monkeypatch, lora_cfg, state, engine_state=None):
     fake.module = module
     fake.model_config = SimpleNamespace(lora=lora_cfg)
     fake._is_offload_param = False
+    fake._error_feedback_full_tensor = types.MethodType(ti.FSDPEngine._error_feedback_full_tensor, fake)
     return {k: v.clone() for k, v in ti.FSDPEngine._merged_lora_per_tensor_param(fake)}
 
 
@@ -195,3 +197,70 @@ def test_switch_on_rounds_stochastically_and_consistently(gloo_group, monkeypatc
 def test_invalid_mode_raises(gloo_group, monkeypatch):
     with pytest.raises(ValueError):
         _sync_once(monkeypatch, {"merge": True, "merge_rounding": "floor"}, _state())
+
+
+def test_merge_dtype_float16_is_plain_fp16_cast(gloo_group, monkeypatch):
+    state = _state()
+    out = _sync_once(monkeypatch, {"merge": True, "merge_dtype": "float16"}, state)
+    ref = state["merged.weight"].full_tensor().to(torch.float16)
+    assert out["merged.weight"].dtype == torch.float16
+    assert torch.equal(out["merged.weight"], ref)
+    with pytest.raises(ValueError):
+        _sync_once(monkeypatch, {"merge": True, "merge_dtype": "float16", "merge_rounding": "stochastic"}, state)
+
+
+def test_error_feedback_first_sync_is_nearest_and_average_is_unbiased(gloo_group, monkeypatch):
+    state = _state()
+    cfg = {"merge": True, "merge_rounding": "error_feedback"}
+    eng = SimpleNamespace()
+    x = state["merged.weight"].full_tensor()
+    nearest = x.to(torch.bfloat16)
+    first = _sync_once(monkeypatch, cfg, state, eng)
+    assert torch.equal(first["merged.weight"], nearest)
+    assert torch.equal(first["grid.weight"], state["grid.weight"].full_tensor().to(torch.bfloat16))
+    assert torch.equal(first["plain.buffer"], state["plain.buffer"])
+    sent = [first["merged.weight"].float()]
+    for _ in range(63):
+        sent.append(_sync_once(monkeypatch, cfg, state, eng)["merged.weight"].float())
+    avg = torch.stack(sent).mean(0)
+    ulp = x.abs() * 2.0**-7
+    # time average converges to x (|avg - x| <= max residual / T), nearest keeps its error
+    assert float(((avg - x).abs() / ulp.clamp_min(1e-30)).max()) <= 1.0 / 64 + 1e-3
+    assert float((avg - x).norm()) < 0.1 * float((nearest.float() - x).norm())
+    # residual stays within half a bf16 ulp of the accumulated value
+    res = eng._merge_residuals["merged.weight"]
+    assert float((res.abs() / ulp.clamp_min(1e-30)).max()) <= 0.5 + 1e-3
+    assert "grid.weight" not in eng._merge_residuals
+
+
+def _two_rank_worker(rank, world, init_file, out_dir):
+    import torch.distributed as dist_
+    from torch.distributed.device_mesh import init_device_mesh
+    from torch.distributed.tensor import Shard, distribute_tensor
+
+    import verl.workers.engine.fsdp.transformer_impl as ti
+
+    dist_.init_process_group("gloo", init_method=f"file://{init_file}", rank=rank, world_size=world)
+    try:
+        mesh = init_device_mesh("cpu", (world,))
+        w, dw = _merged_like(numel=7 * 33, seed=5)  # 7 rows over 2 ranks: uneven shards
+        full = (w + dw).view(7, 33)
+        dt = distribute_tensor(full, mesh, [Shard(0)])
+        eng = SimpleNamespace(_merge_residuals={})
+        a = ti.FSDPEngine._error_feedback_full_tensor(eng, "p", dt)
+        b = ti.FSDPEngine._error_feedback_full_tensor(eng, "p", dt)
+        torch.save({"a": a, "b": b, "full": full}, os.path.join(out_dir, f"r{rank}.pt"))
+    finally:
+        dist_.destroy_process_group()
+
+
+def test_error_feedback_uneven_shards_two_ranks():
+    import torch.multiprocessing as mp
+
+    with tempfile.TemporaryDirectory() as d:
+        mp.spawn(_two_rank_worker, args=(2, os.path.join(d, "pg"), d), nprocs=2, join=True)
+        r0, r1 = (torch.load(os.path.join(d, f"r{i}.pt")) for i in range(2))
+    nearest = r0["full"].to(torch.bfloat16)
+    assert torch.equal(r0["a"], nearest) and torch.equal(r1["a"], nearest)  # first sync == RTN, full shape
+    assert torch.equal(r0["b"], r1["b"])  # ranks agree on later syncs
+    assert not torch.equal(r0["b"], nearest)

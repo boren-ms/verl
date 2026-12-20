@@ -116,13 +116,17 @@ def _tq_supports_checkpoint() -> bool:
     )
 
 
-def _v2de_probe_dump(data, metrics):
+def _v2de_probe_dump(data, metrics, step=None):
     """Experiment-only (V2DE_PROBE_DUMP=az://... or a local dir): dump per-token rollout vs actor log probs, then stop.
 
     Used by the v2d-eurs merge-mechanism check E1: one probe step from a fixed checkpoint, no actor update.
+    V2DE_PROBE_DUMP_STEP=<n> dumps only at global step n; V2DE_PROBE_CONTINUE=1 keeps training after the dump.
     """
     target = os.environ.get("V2DE_PROBE_DUMP")
     if not target:
+        return
+    want = os.environ.get("V2DE_PROBE_DUMP_STEP")
+    if want and step is not None and int(want) != int(step):
         return
     import subprocess
 
@@ -136,7 +140,9 @@ def _v2de_probe_dump(data, metrics):
     else:
         os.makedirs(target, exist_ok=True)
         torch.save(dump, os.path.join(target, "probe_dump.pt"))
-    print(f"V2DE_PROBE_DONE {target} {json.dumps(dump['metrics'])}", flush=True)
+    print(f"V2DE_PROBE_DONE step={step} {target} {json.dumps(dump['metrics'])}", flush=True)
+    if os.environ.get("V2DE_PROBE_CONTINUE") == "1":
+        return
     raise SystemExit("V2DE probe dump finished; stopping before the actor update")
 
 
@@ -1626,7 +1632,7 @@ class PPOTrainer(ABC):
         # 4. calculate rollout vs actor logprobs diff
         if self.config.actor_rollout_ref.rollout.calculate_log_probs:
             metrics.update(calculate_debug_metrics(data))
-            _v2de_probe_dump(data, metrics)
+            _v2de_probe_dump(data, metrics, getattr(self, "global_steps", None))
 
         return batch
 
@@ -1681,7 +1687,7 @@ class PPOTrainer(ABC):
         metrics["actor/entropy"] = entropy_agg.detach().item()
         if self.config.actor_rollout_ref.rollout.calculate_log_probs:
             metrics.update(calculate_debug_metrics(data))
-            _v2de_probe_dump(data, metrics)
+            _v2de_probe_dump(data, metrics, getattr(self, "global_steps", None))
         return batch
 
     def _compute_ref_log_prob(self, batch: KVBatchMeta, metrics: dict) -> KVBatchMeta:
