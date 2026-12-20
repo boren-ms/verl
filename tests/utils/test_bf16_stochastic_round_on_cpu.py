@@ -274,3 +274,25 @@ def test_error_feedback_warmup_matches_replayed_syncs(gloo_group, monkeypatch):
         monkeypatch, {"merge": True, "merge_rounding": "error_feedback", "merge_ef_warmup_syncs": 5}, state
     )
     assert torch.equal(warm["merged.weight"], outs[-1]["merged.weight"])
+
+
+def test_merge_skip_pattern_leaves_matching_lora_layers_unmerged():
+    peft = pytest.importorskip("peft")
+    from verl.utils.fsdp_utils import _merge_or_unmerge_lora_
+
+    class Block(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.in_proj_qkv = torch.nn.Linear(8, 8, bias=False)
+            self.out_proj = torch.nn.Linear(8, 8, bias=False)
+
+    torch.manual_seed(0)
+    base = torch.nn.Sequential(Block())
+    model = peft.get_peft_model(
+        base, peft.LoraConfig(r=2, target_modules=["in_proj_qkv", "out_proj"], init_lora_weights=False)
+    )
+    w_qkv = model.base_model.model[0].in_proj_qkv.base_layer.weight.clone()
+    w_out = model.base_model.model[0].out_proj.base_layer.weight.clone()
+    _merge_or_unmerge_lora_(model, merge=True, skip_pattern=r"in_proj_qkv$")
+    assert torch.equal(model.base_model.model[0].in_proj_qkv.base_layer.weight, w_qkv)
+    assert not torch.equal(model.base_model.model[0].out_proj.base_layer.weight, w_out)

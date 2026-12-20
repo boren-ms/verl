@@ -871,18 +871,23 @@ def normalize_peft_param_name(params: dict) -> dict:
     return params
 
 
-def _merge_or_unmerge_lora_(module, merge: bool):
+def _merge_or_unmerge_lora_(module, merge: bool, skip_pattern: Optional[str] = None):
     """Merge or unmerge LoRA adapters in a module.
 
     Args:
         module: The module containing LoRA layers
         merge: If True, merge LoRA into base model; if False, unmerge LoRA
+        skip_pattern: experimental; LoRA layers whose (relative) module name matches this regex are left unmerged
     """
+    import re
+
     from peft.tuners.lora import LoraLayer
 
     with torch.no_grad():
-        for m in module.modules():
+        for name, m in module.named_modules():
             if isinstance(m, LoraLayer):
+                if skip_pattern and re.search(skip_pattern, name):
+                    continue
                 is_merged = getattr(m, "merged", False)
                 if merge and not is_merged:
                     m.merge()
@@ -903,7 +908,7 @@ def _clean_merged_lora_(module):
                     m.merged_adapters = []
 
 
-def fsdp_merge_unmerge(module: nn.Module, do_merge: bool):
+def fsdp_merge_unmerge(module: nn.Module, do_merge: bool, skip_pattern: Optional[str] = None):
     """Merge or unmerge LoRA adapters in FSDP module.
 
     For FSDP (v1), it gathers all model parameters to each device, which may cause OOM.
@@ -919,13 +924,13 @@ def fsdp_merge_unmerge(module: nn.Module, do_merge: bool):
     if version == 1:
         # Unshard → merge → Reshard
         with FSDP.summon_full_params(module, writeback=True, with_grads=False):
-            _merge_or_unmerge_lora_(module, merge=do_merge)
+            _merge_or_unmerge_lora_(module, merge=do_merge, skip_pattern=skip_pattern)
     else:
         # FSDP2: Unshard → merge → Reshard layer-by-layer
         for name, submodule in module.named_modules():
             if isinstance(submodule, FSDPModule) and name != "":  # skip root model
                 with FSDP.summon_full_params(submodule, writeback=True, with_grads=False):
-                    _merge_or_unmerge_lora_(submodule, merge=do_merge)
+                    _merge_or_unmerge_lora_(submodule, merge=do_merge, skip_pattern=skip_pattern)
 
 
 def collect_merged_lora_params(module: nn.Module) -> OrderedDict:
@@ -1109,7 +1114,7 @@ def stochastic_round_to_bf16(x: torch.Tensor, generator: torch.Generator) -> tor
 
 
 @contextmanager
-def merged_lora_context(actor, backup_adapters=False):
+def merged_lora_context(actor, backup_adapters=False, skip_pattern: Optional[str] = None):
     """Context manager to temporarily merge LoRA adapters.
 
     This context manager merges LoRA adapters into the base model weights,
@@ -1130,7 +1135,7 @@ def merged_lora_context(actor, backup_adapters=False):
         base_weights_backup = backup_base_model_weights(actor)
 
     # Merge LoRA adapters into base model
-    fsdp_merge_unmerge(actor, do_merge=True)
+    fsdp_merge_unmerge(actor, do_merge=True, skip_pattern=skip_pattern)
     try:
         # Do work while merged (sync_to_vllm / generate / etc.)
         yield

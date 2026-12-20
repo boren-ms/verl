@@ -1123,7 +1123,10 @@ class FSDPEngine(BaseEngine):
         if rounding == "error_feedback" and not hasattr(self, "_merge_residuals"):
             self._merge_residuals = {}
         try:
-            with merged_lora_context(self.module, backup_adapters=True):
+            # Experimental (v2de D1-c): lora.merge_skip_pattern=<regex> leaves matching LoRA layers
+            # unmerged, so vLLM receives their base weights only.
+            skip_pattern = self.model_config.lora.get("merge_skip_pattern", None) or None
+            with merged_lora_context(self.module, backup_adapters=True, skip_pattern=skip_pattern):
                 params = normalize_peft_param_name(self.module.state_dict())
                 params = convert_weight_keys(params, getattr(self.module, "_fsdp_wrapped_module", self.module))
                 for name, param in params.items():
