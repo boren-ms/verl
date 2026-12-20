@@ -43,7 +43,7 @@ def nonzero_training_randomness(config, prefix="") -> list[str]:
         elif isinstance(value, list | tuple):
             for i, item in enumerate(value):
                 failures.extend(nonzero_training_randomness(item, f"{path}.{i}"))
-        elif any(term in key.lower() for term in ("dropout", "drop_path", "layerdrop", "pdrop")):
+        elif any(term in str(key).lower() for term in ("dropout", "drop_path", "layerdrop", "pdrop")):
             if isinstance(value, int | float) and value != 0:
                 failures.append(path)
     return failures

@@ -292,7 +292,9 @@ def test_batch_diagnostics_across_two_cpu_dp_ranks(tmp_path):
 @pytest.mark.parametrize("kind", ["attention", "embedding", "lora", "batchnorm", "unknown"])
 def test_loaded_model_rejects_train_eval_differences(kind):
     module = torch.nn.Sequential(torch.nn.Linear(3, 3), torch.nn.Dropout(0.0))
-    config = SimpleNamespace(model_type="qwen3_5_audio", to_dict=lambda: {"attention_dropout": 0.0})
+    config = SimpleNamespace(
+        model_type="qwen3_5_audio", to_dict=lambda: {"attention_dropout": 0.0, "id2label": {0: "LABEL_0"}}
+    )
     opd.validate_fused_model(module, config)
     if kind == "attention":
         config.to_dict = lambda: {"nested": {"attention_dropout": 0.1}}
