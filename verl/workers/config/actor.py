@@ -121,6 +121,8 @@ class ActorConfig(BaseConfig):
         policy_loss (PolicyLossConfig): Configuration for policy loss computation.
         clip_ratio_c (float): Clipping ratio for critic loss.
         loss_agg_mode (str): Loss aggregation mode, including 'token-mean', 'token-sum', and sequence modes.
+        gspo_respect_loss_agg_mode (bool): Honor loss_agg_mode for GSPO instead of its legacy sequence mean.
+        regularization_loss_agg_mode (Optional[str]): Independent KL/entropy aggregation; None follows loss_agg_mode.
         loss_scale_factor (Optional[int]): Scale factor for 'seq-mean-token-sum-norm' loss aggregation mode.
             If None, uses response_length. Set to a constant to ensure consistent normalization.
         entropy_coeff (float): Entropy coefficient for regularization.
@@ -162,6 +164,8 @@ class ActorConfig(BaseConfig):
     policy_loss: PolicyLossConfig = field(default_factory=PolicyLossConfig)
     clip_ratio_c: float = 3.0
     loss_agg_mode: str = "token-mean"
+    gspo_respect_loss_agg_mode: bool = False
+    regularization_loss_agg_mode: Optional[str] = None
     loss_scale_factor: Optional[int] = None
     entropy_coeff: float = 0
     tau_pos: float = 1.0
@@ -218,6 +222,11 @@ class ActorConfig(BaseConfig):
         ]
         if self.loss_agg_mode not in valid_loss_agg_modes:
             raise ValueError(f"Invalid loss_agg_mode: {self.loss_agg_mode}")
+        if (
+            self.regularization_loss_agg_mode is not None
+            and self.regularization_loss_agg_mode not in valid_loss_agg_modes
+        ):
+            raise ValueError(f"Invalid regularization_loss_agg_mode: {self.regularization_loss_agg_mode}")
 
     def validate(self, n_gpus: int, train_batch_size: int, model_config: dict = None):
         """Validate actor configuration with runtime parameters."""

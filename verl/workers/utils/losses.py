@@ -118,11 +118,15 @@ def ppo_loss(config: ActorConfig, model_output, data: TensorDict, dp_group=None)
     metrics.update(pg_metrics)
     metrics["actor/pg_loss"] = Metric(value=pg_loss, aggregation=metric_aggregation)
     policy_loss = pg_loss
+    regularization_loss_agg_mode = config.regularization_loss_agg_mode or loss_agg_mode
 
     # add entropy loss
     if entropy is not None:
         entropy_loss = agg_loss(
-            loss_mat=entropy, loss_mask=response_mask, loss_agg_mode=loss_agg_mode, **config.global_batch_info
+            loss_mat=entropy,
+            loss_mask=response_mask,
+            loss_agg_mode=regularization_loss_agg_mode,
+            **config.global_batch_info,
         )
         entropy_coeff = config.entropy_coeff
         policy_loss -= entropy_coeff * entropy_loss
@@ -134,7 +138,10 @@ def ppo_loss(config: ActorConfig, model_output, data: TensorDict, dp_group=None)
         # compute kl loss
         kld = kl_penalty(logprob=log_prob, ref_logprob=ref_log_prob, kl_penalty=config.kl_loss_type)
         kl_loss = agg_loss(
-            loss_mat=kld, loss_mask=response_mask, loss_agg_mode=config.loss_agg_mode, **config.global_batch_info
+            loss_mat=kld,
+            loss_mask=response_mask,
+            loss_agg_mode=regularization_loss_agg_mode,
+            **config.global_batch_info,
         )
 
         policy_loss += kl_loss * config.kl_loss_coef

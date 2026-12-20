@@ -84,6 +84,8 @@ clip_ratio_c: 3.0
 
 # Loss aggregation mode: "token-mean", "token-sum", "seq-mean-token-sum", "seq-mean-token-mean", or "seq-mean-token-sum-norm"
 loss_agg_mode: token-mean
+gspo_respect_loss_agg_mode: false
+regularization_loss_agg_mode: null
 
 # Scale factor for "seq-mean-token-sum-norm" loss aggregation mode.
 # If null, uses response_length. Set to a constant to ensure consistent normalization.

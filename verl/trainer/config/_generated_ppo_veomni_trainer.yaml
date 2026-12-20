@@ -90,6 +90,8 @@ actor_rollout_ref:
       dro_beta: null
     clip_ratio_c: 3.0
     loss_agg_mode: token-mean
+    gspo_respect_loss_agg_mode: false
+    regularization_loss_agg_mode: null
     loss_scale_factor: null
     entropy_coeff: 0
     calculate_entropy: false
