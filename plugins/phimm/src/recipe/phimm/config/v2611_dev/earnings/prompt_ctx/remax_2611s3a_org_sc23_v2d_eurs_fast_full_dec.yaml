@@ -41,4 +41,6 @@ ray_kwargs:
   ray_init:
     runtime_env:
       env_vars:
+        ASR_GEN_TRACE_DIR: /root/v2deff_trace/${trainer.experiment_name}
         V2DE_FULLDEC_SYNC_TIMING: '1'
+        V2DE_FULLDEC_BF16_SYNC: '1'

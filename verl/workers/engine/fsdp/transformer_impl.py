@@ -1045,13 +1045,17 @@ class FSDPEngine(BaseEngine):
             per_tensor_param = params.items()
         else:
             device = get_device_id()  # used when fsdp2 set cpu_offload_policy
-            per_tensor_param = (
-                (
-                    name,
-                    param.to(device, non_blocking=True).full_tensor() if isinstance(param, DTensor) else param,
-                )
-                for name, param in params.items()
-            )
+            bf16_full_sync = not self._is_lora and os.environ.get("V2DE_FULLDEC_BF16_SYNC") == "1"
+
+            def materialize_sync_param(param):
+                # The experiment keeps fp32 master weights, but uses the same bf16
+                # rollout payload as merged LoRA. Cast shards before all-gather.
+                dtype = torch.bfloat16 if bf16_full_sync and param.is_floating_point() else param.dtype
+                if isinstance(param, DTensor):
+                    return param.to(device, dtype=dtype, non_blocking=True).full_tensor()
+                return param.to(dtype=dtype)
+
+            per_tensor_param = ((name, materialize_sync_param(param)) for name, param in params.items())
             per_tensor_param = unfuse_moe_params(per_tensor_param, self.model_config.hf_config.model_type)
 
         if self._qat_enabled:
