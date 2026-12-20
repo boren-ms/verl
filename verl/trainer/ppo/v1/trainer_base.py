@@ -16,9 +16,11 @@ import json
 import logging
 import math
 import os
+import threading
+import time
 import uuid
 from abc import ABC, abstractmethod
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pprint import pprint
@@ -991,7 +993,24 @@ class PPOTrainer(ABC):
         dump_all_keys: list[str] = []
         session_to_sample_idx: dict[str, int] = {}
 
-        for batch_dict in self.val_dataloader:
+        # Diagnosis-only progress log, per-batch watchdog and incremental dump (all off by default).
+        val_batch_timeout_s = float(self.config.trainer.get("val_batch_timeout_s", 0) or 0)
+        val_partial_dir = self.config.trainer.get("validation_data_dir", None) if val_batch_timeout_s > 0 else None
+        for val_batch_idx, batch_dict in enumerate(self.val_dataloader):
+            val_batch_t0 = time.time()
+            val_watchdog = None
+            if val_batch_timeout_s > 0:
+                val_sources = batch_dict.get("data_source")
+                val_desc = dict(Counter(val_sources.tolist())) if val_sources is not None else {}
+                print(f"[val-progress] batch {val_batch_idx} start rows={len(batch_dict['raw_prompt'])} {val_desc}", flush=True)
+
+                def _val_expire(idx=val_batch_idx, desc=val_desc):
+                    print(f"[val-progress] batch {idx} {desc} exceeded {val_batch_timeout_s:.0f}s; aborting", flush=True)
+                    os._exit(17)
+
+                val_watchdog = threading.Timer(val_batch_timeout_s, _val_expire)
+                val_watchdog.daemon = True
+                val_watchdog.start()
             # 1. put batch to agent loop manager
             batch_dict["uid"] = np.array(
                 [str(uuid.uuid4()) for _ in range(len(batch_dict["raw_prompt"]))], dtype=object
@@ -1089,6 +1108,20 @@ class PPOTrainer(ABC):
             dump_all_inputs.extend(all_inputs)
             dump_all_outputs.extend(all_outputs)
             dump_all_keys.extend(batch.keys)
+
+            if val_watchdog is not None:
+                val_watchdog.cancel()
+                n_new = len(final_indices)
+                print(f"[val-progress] batch {val_batch_idx} done in {time.time() - val_batch_t0:.1f}s, "
+                      f"{len(sample_outputs)} rows so far", flush=True)
+                if val_partial_dir:
+                    os.makedirs(val_partial_dir, exist_ok=True)
+                    with open(os.path.join(val_partial_dir, "partial.jsonl"), "a") as stream:
+                        for j in range(len(sample_outputs) - n_new, len(sample_outputs)):
+                            row = {"input": sample_inputs[j], "output": sample_outputs[j], "gts": sample_gts[j],
+                                   "data_source": data_sources[j]}
+                            row.update({k: v[j] for k, v in reward_extra_infos_dict.items() if len(v) > j})
+                            stream.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
 
             # 5. cleanup transfer queue
             tq.kv_clear(keys=batch.keys, partition_id=batch.partition_id)

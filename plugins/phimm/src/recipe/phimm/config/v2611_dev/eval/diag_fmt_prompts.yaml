@@ -1,10 +1,13 @@
 # @package _global_
-# OPD 2b format diagnosis (research line): the 2b B0 on the B0 eval chain under four prompts.
+# OPD 2b format diagnosis (research line): the 2b B0 under four prompts, greedy, context off.
 # cv = current verl verbatim prompt (style verb + "The language is English."), the B0 eval default;
 # sv = stage-1 native verbatim (MoE asr-verbatim, instruction_first, no language line);
 # sd = stage-1 native default (MoE asr: "Transcribe the audio clip into text.<audio>");
 # cd = current verl display prompt (no style instruction, with the language line).
-# Sets: E21_U2 (2 OpenLong earnings21 parents) and three EN-LB7 sets. Greedy, context off.
+# Sets: urgent2024, E21_U2 (2 OpenLong earnings21 parents), monsoon_en_in; set-major order so a
+# hard stop still leaves complete four-prompt results for the earlier sets. VoxPopuli is left out
+# (the first attempt stalled on its first batch). trainer.val_batch_timeout_s enables per-batch
+# progress logs, a watchdog and partial.jsonl.
 defaults:
 - eval_base
 - _self_
@@ -14,307 +17,173 @@ actor_rollout_ref:
     lora_rank: 0
 data:
   dataloader_num_workers: 0
+  val_batch_size: 1000
   val_data:
-  - - dataset_name: jsonl
-      val_batch_size: -1
-      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/ArtificialAnalysis_full/VoxPopuli-Cleaned-AA/voxpopuli_cleaned_aa_v1_full_zip.jsonl
-      pre_process:
-        rename_fields:
-          mappings:
-            audio_path: url
-            text: transcript
-      add_task_info:
-        style: verb
-        language: English
-        lang_hint: true
-      post_process:
-        add_field:
-          fields:
-            data_source: cv__voxpopuli-cleaned-aa
-        verl_format:
-          prompt_key: prompt
-          extra_keys:
-          - id
-          - language
-          - audio_path
-          - parent_audio_path
-          - seg_index
-          - n_segments
-          - seg_start
-          - seg_end
-  - - dataset_name: jsonl
-      jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/monsoon-en-in/data_zip.jsonl
-      add_task_info:
-        style: verb
-        language: English
-        lang_hint: true
-      post_process:
-        add_field:
-          fields:
-            data_source: cv__monsoon_en_in
-        verl_format:
-          prompt_key: prompt
-  - - dataset_name: jsonl
-      jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/urgent2024/data_zip.jsonl
-      add_task_info:
-        style: verb
-        language: English
-        lang_hint: true
-      post_process:
-        add_field:
-          fields:
-            data_source: cv__urgent2024
-        verl_format:
-          prompt_key: prompt
-  - - dataset_name: jsonl
-      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenLong_all_segments_2parents_fullref_2609r2b_step400_v1/earnings21.jsonl.gz
-      add_task_info:
-        style: verb
-        language: English
-        lang_hint: true
-      post_process:
-        add_field:
-          fields:
-            data_source: cv__earnings21_u2
-        verl_format:
-          prompt_key: prompt
-          extra_keys:
-          - parent_audio_path
-          - seg_index
-          - seg_start
-          - seg_end
-          - n_segments
-          - reference_scope
-  - - dataset_name: jsonl
-      val_batch_size: -1
-      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/ArtificialAnalysis_full/VoxPopuli-Cleaned-AA/voxpopuli_cleaned_aa_v1_full_zip.jsonl
-      pre_process:
-        rename_fields:
-          mappings:
-            audio_path: url
-            text: transcript
-      add_task_info:
-        style: verb
-        language: English
-        lang_hint: none
-      post_process:
-        add_field:
-          fields:
-            data_source: sv__voxpopuli-cleaned-aa
-        verl_format:
-          prompt_key: prompt
-          extra_keys:
-          - id
-          - language
-          - audio_path
-          - parent_audio_path
-          - seg_index
-          - n_segments
-          - seg_start
-          - seg_end
-  - - dataset_name: jsonl
-      jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/monsoon-en-in/data_zip.jsonl
-      add_task_info:
-        style: verb
-        language: English
-        lang_hint: none
-      post_process:
-        add_field:
-          fields:
-            data_source: sv__monsoon_en_in
-        verl_format:
-          prompt_key: prompt
-  - - dataset_name: jsonl
-      jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/urgent2024/data_zip.jsonl
-      add_task_info:
-        style: verb
-        language: English
-        lang_hint: none
-      post_process:
-        add_field:
-          fields:
-            data_source: sv__urgent2024
-        verl_format:
-          prompt_key: prompt
-  - - dataset_name: jsonl
-      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenLong_all_segments_2parents_fullref_2609r2b_step400_v1/earnings21.jsonl.gz
-      add_task_info:
-        style: verb
-        language: English
-        lang_hint: none
-      post_process:
-        add_field:
-          fields:
-            data_source: sv__earnings21_u2
-        verl_format:
-          prompt_key: prompt
-          extra_keys:
-          - parent_audio_path
-          - seg_index
-          - seg_start
-          - seg_end
-          - n_segments
-          - reference_scope
-  - - dataset_name: jsonl
-      val_batch_size: -1
-      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/ArtificialAnalysis_full/VoxPopuli-Cleaned-AA/voxpopuli_cleaned_aa_v1_full_zip.jsonl
-      pre_process:
-        rename_fields:
-          mappings:
-            audio_path: url
-            text: transcript
-      add_task_info:
-        style: display
-        language: English
-        lang_hint: none
-      post_process:
-        add_field:
-          fields:
-            data_source: sd__voxpopuli-cleaned-aa
-        verl_format:
-          prompt_key: prompt
-          extra_keys:
-          - id
-          - language
-          - audio_path
-          - parent_audio_path
-          - seg_index
-          - n_segments
-          - seg_start
-          - seg_end
-  - - dataset_name: jsonl
-      jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/monsoon-en-in/data_zip.jsonl
-      add_task_info:
-        style: display
-        language: English
-        lang_hint: none
-      post_process:
-        add_field:
-          fields:
-            data_source: sd__monsoon_en_in
-        verl_format:
-          prompt_key: prompt
-  - - dataset_name: jsonl
-      jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/urgent2024/data_zip.jsonl
-      add_task_info:
-        style: display
-        language: English
-        lang_hint: none
-      post_process:
-        add_field:
-          fields:
-            data_source: sd__urgent2024
-        verl_format:
-          prompt_key: prompt
-  - - dataset_name: jsonl
-      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenLong_all_segments_2parents_fullref_2609r2b_step400_v1/earnings21.jsonl.gz
-      add_task_info:
-        style: display
-        language: English
-        lang_hint: none
-      post_process:
-        add_field:
-          fields:
-            data_source: sd__earnings21_u2
-        verl_format:
-          prompt_key: prompt
-          extra_keys:
-          - parent_audio_path
-          - seg_index
-          - seg_start
-          - seg_end
-          - n_segments
-          - reference_scope
-  - - dataset_name: jsonl
-      val_batch_size: -1
-      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/ArtificialAnalysis_full/VoxPopuli-Cleaned-AA/voxpopuli_cleaned_aa_v1_full_zip.jsonl
-      pre_process:
-        rename_fields:
-          mappings:
-            audio_path: url
-            text: transcript
-      add_task_info:
-        style: display
-        language: English
-        lang_hint: true
-      post_process:
-        add_field:
-          fields:
-            data_source: cd__voxpopuli-cleaned-aa
-        verl_format:
-          prompt_key: prompt
-          extra_keys:
-          - id
-          - language
-          - audio_path
-          - parent_audio_path
-          - seg_index
-          - n_segments
-          - seg_start
-          - seg_end
-  - - dataset_name: jsonl
-      jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/monsoon-en-in/data_zip.jsonl
-      add_task_info:
-        style: display
-        language: English
-        lang_hint: true
-      post_process:
-        add_field:
-          fields:
-            data_source: cd__monsoon_en_in
-        verl_format:
-          prompt_key: prompt
-  - - dataset_name: jsonl
-      jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/urgent2024/data_zip.jsonl
-      add_task_info:
-        style: display
-        language: English
-        lang_hint: true
-      post_process:
-        add_field:
-          fields:
-            data_source: cd__urgent2024
-        verl_format:
-          prompt_key: prompt
-  - - dataset_name: jsonl
-      jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenLong_all_segments_2parents_fullref_2609r2b_step400_v1/earnings21.jsonl.gz
-      add_task_info:
-        style: display
-        language: English
-        lang_hint: true
-      post_process:
-        add_field:
-          fields:
-            data_source: cd__earnings21_u2
-        verl_format:
-          prompt_key: prompt
-          extra_keys:
-          - parent_audio_path
-          - seg_index
-          - seg_start
-          - seg_end
-          - n_segments
-          - reference_scope
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/urgent2024/data_zip.jsonl
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: cv__urgent2024
+      verl_format:
+        prompt_key: prompt
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/urgent2024/data_zip.jsonl
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: none
+    post_process:
+      add_field:
+        fields:
+          data_source: sv__urgent2024
+      verl_format:
+        prompt_key: prompt
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/urgent2024/data_zip.jsonl
+    add_task_info:
+      style: display
+      language: English
+      lang_hint: none
+    post_process:
+      add_field:
+        fields:
+          data_source: sd__urgent2024
+      verl_format:
+        prompt_key: prompt
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/urgent2024/data_zip.jsonl
+    add_task_info:
+      style: display
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: cd__urgent2024
+      verl_format:
+        prompt_key: prompt
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenLong_all_segments_2parents_fullref_2609r2b_step400_v1/earnings21.jsonl.gz
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: cv__earnings21_u2
+      verl_format:
+        prompt_key: prompt
+        extra_keys: [parent_audio_path, seg_index, seg_start, seg_end, n_segments, reference_scope]
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenLong_all_segments_2parents_fullref_2609r2b_step400_v1/earnings21.jsonl.gz
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: none
+    post_process:
+      add_field:
+        fields:
+          data_source: sv__earnings21_u2
+      verl_format:
+        prompt_key: prompt
+        extra_keys: [parent_audio_path, seg_index, seg_start, seg_end, n_segments, reference_scope]
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenLong_all_segments_2parents_fullref_2609r2b_step400_v1/earnings21.jsonl.gz
+    add_task_info:
+      style: display
+      language: English
+      lang_hint: none
+    post_process:
+      add_field:
+        fields:
+          data_source: sd__earnings21_u2
+      verl_format:
+        prompt_key: prompt
+        extra_keys: [parent_audio_path, seg_index, seg_start, seg_end, n_segments, reference_scope]
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/OpenLong_all_segments_2parents_fullref_2609r2b_step400_v1/earnings21.jsonl.gz
+    add_task_info:
+      style: display
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: cd__earnings21_u2
+      verl_format:
+        prompt_key: prompt
+        extra_keys: [parent_audio_path, seg_index, seg_start, seg_end, n_segments, reference_scope]
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/monsoon-en-in/data_zip.jsonl
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: cv__monsoon_en_in
+      verl_format:
+        prompt_key: prompt
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/monsoon-en-in/data_zip.jsonl
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: none
+    post_process:
+      add_field:
+        fields:
+          data_source: sv__monsoon_en_in
+      verl_format:
+        prompt_key: prompt
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/monsoon-en-in/data_zip.jsonl
+    add_task_info:
+      style: display
+      language: English
+      lang_hint: none
+    post_process:
+      add_field:
+        fields:
+          data_source: sd__monsoon_en_in
+      verl_format:
+        prompt_key: prompt
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/data/openasr_jsonl/monsoon-en-in/data_zip.jsonl
+    add_task_info:
+      style: display
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: cd__monsoon_en_in
+      verl_format:
+        prompt_key: prompt
 reward_map:
-  cv__voxpopuli-cleaned-aa: val_openasr_en
-  cv__monsoon_en_in: val_openasr_en
   cv__urgent2024: val_openasr_en
-  cv__earnings21_u2: val_openasr_en
-  sv__voxpopuli-cleaned-aa: val_openasr_en
-  sv__monsoon_en_in: val_openasr_en
   sv__urgent2024: val_openasr_en
-  sv__earnings21_u2: val_openasr_en
-  sd__voxpopuli-cleaned-aa: val_openasr_en
-  sd__monsoon_en_in: val_openasr_en
   sd__urgent2024: val_openasr_en
-  sd__earnings21_u2: val_openasr_en
-  cd__voxpopuli-cleaned-aa: val_openasr_en
-  cd__monsoon_en_in: val_openasr_en
   cd__urgent2024: val_openasr_en
+  cv__earnings21_u2: val_openasr_en
+  sv__earnings21_u2: val_openasr_en
+  sd__earnings21_u2: val_openasr_en
   cd__earnings21_u2: val_openasr_en
+  cv__monsoon_en_in: val_openasr_en
+  sv__monsoon_en_in: val_openasr_en
+  sd__monsoon_en_in: val_openasr_en
+  cd__monsoon_en_in: val_openasr_en
 trainer:
   experiment_name: ???
   project_name: opd_2b
   nnodes: 1
   n_gpus_per_node: 8
   resume_mode: disable
+  val_batch_timeout_s: 150
