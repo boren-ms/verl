@@ -163,6 +163,88 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
     def _prompt_text(self):
         return moss_processor(self.config.actor_rollout_ref.model.path)[1]
 
+    async def inval_decode(self, row: dict):
+        """In-training M2 validation of one recording (``inval``): ``moss.window_decode`` M1 windows.
+
+        The recording is loaded with the official loader and cut by ``window_plan``; all windows are
+        decoded greedily and concurrently. Returns one placeholder output (the first window's tokens)
+        whose ``reward_extra_info["moss_inval_record"]`` is the ``details.raw.jsonl`` row.
+        """
+        import moss_transcribe_diarize.inference_utils as iu
+
+        from .inval import inval_config, session_record, window_entry, window_slices
+
+        cfg = inval_config(self.config)
+        processor, _, vllm_prompt_ids = await asyncio.to_thread(
+            moss_processor, self.config.actor_rollout_ref.model.path
+        )
+        sr = processor.feature_extractor.sampling_rate
+        wav = await asyncio.to_thread(iu.load_audio_item, row["audio_path"], sampling_rate=sr)
+        max_tokens = int(cfg.max_tokens or self.rollout_config.response_length)
+        eos = processor.tokenizer.eos_token_id
+        params = {
+            "temperature": 0.0,
+            "top_p": 1.0,
+            "top_k": -1,
+            "logprobs": False,
+            "max_tokens": max_tokens,
+            "stop_token_ids": list(self._moss().get("stop_token_ids", [eos])),
+        }
+        t0 = asyncio.get_running_loop().time()
+
+        async def decode(index, offset, start, stop):
+            audio = wav[start:stop].astype(np.float32)
+            metrics = {}
+            with simple_timer("generate_sequences", metrics):
+                out = await self.server_manager.generate(
+                    request_id=uuid.uuid4().hex,
+                    prompt_ids=vllm_prompt_ids,
+                    sampling_params=params,
+                    audio_data=[(audio, sr)],
+                )
+            ids = list(out.token_ids)
+            raw = processor.tokenizer.decode(ids, skip_special_tokens=True).strip()
+            entry = window_entry(
+                index,
+                offset,
+                len(audio),
+                sr,
+                raw,
+                prompt_len=None,
+                generated_tokens=len(ids),
+                eos_stop=bool(ids) and ids[-1] == eos,
+                max_tokens=max_tokens,
+                gen_s=metrics.get("generate_sequences", 0.0),
+            )
+            return entry, audio, ids, metrics
+
+        slices = window_slices(len(wav), sr, cfg.window_seconds, cfg.min_tail_seconds)
+        results = await asyncio.gather(*(decode(i, *s) for i, s in enumerate(slices)))
+        windows = [r[0] for r in results]
+        record = session_record(row, len(wav), sr, cfg, windows, asyncio.get_running_loop().time() - t0)
+        _, audio, ids, metrics = results[0]
+        inputs = await asyncio.to_thread(processor, text=self._prompt_text(), audio=[audio], return_tensors="pt")
+        info = {
+            "moss_inval_record": json.dumps(record, ensure_ascii=False),
+            "asr_data_source": row["dataset"],
+            "inval_windows": float(len(windows)),
+        }
+        return AgentLoopOutput(
+            prompt_ids=inputs["input_ids"][0].tolist(),
+            response_ids=ids or [eos],
+            response_mask=[1] * max(len(ids), 1),
+            multi_modal_data={
+                "multi_modal_inputs": {
+                    "input_features": inputs["input_features"].to(torch.bfloat16),
+                    "audio_feature_lengths": inputs["audio_feature_lengths"],
+                }
+            },
+            reward_score=0.0,
+            metrics=metrics,
+            num_turns=2,
+            extra_fields={"reward_extra_info": info, "asr_previous_context": ""},
+        )
+
     def score(self, traj, windows, wav, baseline=None):
         cfg = self._moss()
         if cfg.reward_mode == "vote":
@@ -231,7 +313,12 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
 
     async def run(self, sampling_params, **kwargs):
         if kwargs["asr_validate"]:
-            raise NotImplementedError("P3v3 evaluates checkpoints offline with the PX pipeline (test_freq=-1)")
+            if "moss_inval_json" not in kwargs:
+                raise NotImplementedError(
+                    "MOSS RL validation is the in-training M2 validation (asr.moss.inval.enable=true) "
+                    "or the offline PX/M2 pipeline (test_freq=-1)"
+                )
+            return await self.inval_decode(json.loads(kwargs["moss_inval_json"]))
         traj = self._traj(kwargs)
         outputs, windows, records, wav = await self.rollout(
             traj, sampling_params, greedy=False, segments=kwargs["asr_segments"]
@@ -309,18 +396,26 @@ class MossTrajectoryDataset(ASRDataset):
 
     def __init__(self, data_files, tokenizer, config, processor=None, max_samples=-1):
         files = [data_files] if isinstance(data_files, str) else list(data_files)
-        self.rows = []
-        for path in files:
-            from verl.utils.fs import copy_to_local
-
-            with open(copy_to_local(path)) as f:
-                self.rows.extend(json.loads(line) for line in f if line.strip())
-        if max_samples > 0:
-            self.rows = self.rows[:max_samples]
         # Same rule as phimm's ASR dataset: the training set is the one built from train_files.
         # (P3v3 sets val_files == train_files with test_freq=-1; validation is the offline PX pipeline.)
         train = config.get("train_files")
         self.validate = files != ([train] if isinstance(train, str) else list(train or []))
+        # In-training M2 validation (asr.moss.inval, data.moss_inval): val_files are the recording
+        # manifests, one validation row per recording (vibevoice_asr.moss.inval).
+        self.inval = bool(self.validate and config.get("moss_inval", False))
+        self.rows = []
+        if self.inval:
+            from .inval import manifest_rows
+
+            self.rows = manifest_rows(files)
+        else:
+            for path in files:
+                from verl.utils.fs import copy_to_local
+
+                with open(copy_to_local(path)) as f:
+                    self.rows.extend(json.loads(line) for line in f if line.strip())
+        if max_samples > 0:
+            self.rows = self.rows[:max_samples]
         set_chunk_load_mode(config.get("chunk_load_mode") or "indexed")
         self.prompt_key = "prompt"
         self.groups = None
@@ -334,6 +429,20 @@ class MossTrajectoryDataset(ASRDataset):
 
     def _asr_row(self, index):
         r = self.rows[index]
+        if self.inval:
+            prompt = [{"role": "user", "content": DEFAULT_PROMPT}]
+            return {
+                "data_source": r["dataset"],
+                "prompt": prompt,
+                "raw_prompt": prompt,
+                "reward_model": {"ground_truth": "", "style": "rule"},
+                "extra_info": {"inval_id": r["id"], "index": index},
+                "moss_inval_json": json.dumps(r, ensure_ascii=False),
+                "audio_path": r["audio_path"],
+                "index": index,
+                "asr_validate": True,
+                "agent_name": "asr",
+            }
         from .rl_data import validate_row
 
         validate_row(r)
@@ -482,6 +591,63 @@ class MossTrainerSync(ASRTrainerSync):
                 injected,
             )
         return batch
+
+    def _validate(self):
+        """``asr.moss.inval.enable``: in-training M2 validation (``vibevoice_asr.moss.inval``).
+
+        Decodes every validation recording on the rollout servers (``MossTrajectoryAgentLoop.inval_decode``),
+        then links with CAM++ and scores with the frozen protocol scorer. Returns ``val/<set>/*`` metrics.
+        Disabled: the base validation (unchanged).
+        """
+        from .inval import evaluate, inval_config
+
+        cfg = inval_config(self.config)
+        if not cfg.enable:
+            return super()._validate()
+        if not self.config.data.get("moss_inval", False):
+            raise ValueError("asr.moss.inval.enable needs data.moss_inval=true and data.val_files = the manifests")
+        import time
+        import uuid as uuid_lib
+        from pathlib import Path
+
+        import transfer_queue as tq
+
+        from verl.utils import tensordict_utils as tu
+
+        if cfg.run_prefix is None:
+            cfg.run_prefix = f"inval-{self.config.trainer.experiment_name}"
+        t0 = time.monotonic()
+        records = []
+        for batch_dict in self.val_dataloader:
+            batch_dict["uid"] = np.array(
+                [str(uuid_lib.uuid4()) for _ in range(len(batch_dict["raw_prompt"]))], dtype=object
+            )
+            batch = tu.get_tensordict(batch_dict)
+            tu.assign_non_tensor_data(batch, "global_steps", self.global_steps)
+            tu.assign_non_tensor_data(batch, "validate", True)
+            tags = [
+                {"is_prompt": True, "status": "pending", "global_steps": self.global_steps} for _ in range(len(batch))
+            ]
+            tq.kv_batch_put(keys=list(batch["uid"]), partition_id="val", tags=tags)
+            self.agent_loop_manager.generate_sequences(batch)
+            batch, _ = self.replay_buffer.sample(
+                global_steps=self.global_steps, partition_id="val", batch_size=len(batch)
+            )
+            data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=["extra_fields"])
+            for tag, record in zip(batch.tags, list(data["extra_fields"]), strict=True):
+                info = (record or {}).get("reward_extra_info", {})
+                if tag.get("is_padding", False) or "moss_inval_record" not in info:
+                    continue
+                records.append(json.loads(info["moss_inval_record"]))
+            tq.kv_clear(keys=batch.keys, partition_id=batch.partition_id)
+        decode_s = time.monotonic() - t0
+        expected = {}
+        for row in self.val_dataset.rows:
+            expected.setdefault(row["dataset"], set()).add(row["id"])
+        code_dir = Path(cfg.code_dir) if cfg.code_dir else Path(__file__).resolve().parents[5]
+        metrics = evaluate(cfg, self.global_steps, records, expected, code_dir, decode_s)
+        logging.getLogger(__name__).warning("MOSS in-training validation step %d: %s", self.global_steps, metrics)
+        return metrics
 
     def _update_actor(self, batch, metrics):
         if getattr(self, "_moss_skip_update", False):

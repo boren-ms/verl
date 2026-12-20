@@ -1,0 +1,29 @@
+# @package _global_
+# In-training M2 validation overlay (vibevoice_asr.moss.inval), same pipeline as the seed 600 s M2
+# inference baseline: 600 s windows (last < 300 s merged), greedy on the rollout servers with the
+# training response length (no truncation of the seed outputs), CAM++ linking (AHC 0.4, same-window
+# cannot-link), the line-1 score_m2.py with the frozen _protocol/rescore-c0-overlap-20261217 scorer
+# (collar 0, overlap scored). Loop guard off. Sets: AMI dev (18 recordings, not AMI test) and DavidAI
+# (DAIS-2, 45 recordings; monitoring only, the final step stays fixed). Validation at step 0, every
+# test_freq steps and the last step. W&B: val/ami_dev/{der,miss,fa,conf,cpwer}, val/davidai/...
+# Needs on the node: the manifests, the CAM++ checkpoint and /root/data/wvote/score (line-1 setup.sh).
+data:
+  moss_inval: true
+  val_files:
+  - /root/data/bmc/manifests/ami-dev.jsonl
+  - /root/data/bmc/manifests/davidai-test.jsonl
+  # All 63 recordings in one validation batch (windows of all recordings decode concurrently).
+  val_batch_size: 64
+actor_rollout_ref:
+  rollout:
+    custom:
+      validation_response_length: ${data.max_response_length}
+asr:
+  moss:
+    inval:
+      enable: true
+      manifests: ${data.val_files}
+      max_tokens: ${data.max_response_length}
+trainer:
+  val_before_train: true
+  test_freq: 100

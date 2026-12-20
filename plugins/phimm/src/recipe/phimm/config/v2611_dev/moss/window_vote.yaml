@@ -27,10 +27,33 @@ data:
   max_prompt_length: 12288
   max_response_length: 20480
   max_model_length: 32768
+  # In-training M2 validation (asr.moss.inval; overlay inval_m2.yaml): val_files are recording manifests.
+  moss_inval: false
 asr:
   expected_training_rows: 1768
   expected_training_steps: 221
   moss:
+    # In-training M2 validation (vibevoice_asr.moss.inval): off; enabled by the inval_m2.yaml overlay.
+    # Off = training and validation unchanged (validation stays offline, test_freq -1).
+    inval:
+      enable: false
+      manifests: []
+      window_seconds: 600.0
+      min_tail_seconds: 300.0
+      max_tokens: null
+      run_prefix: null
+      results_root: /root/data/mwin/results
+      link_root: /root/data/lrl/link-m2
+      campplus: /root/data/bmc/models/campplus-zh-en/campplus_cn_en_common.pt
+      threshold: 0.4
+      link_device: cuda
+      link_gpu: '0'
+      scorer_script: /root/data/wvote/score/score_m2.py
+      scorer_python: /root/data/wvote/score/venv/bin/python
+      scorer_out: /root/data/wvote/score/out-inval
+      scorer_workers: 2
+      code_dir: null
+      remote_dir: null
     reward_mode: vote
     # Smoke diagnostics: directory for per-sample raw outputs (sample and greedy) and field scores.
     sample_dump_dir: null
