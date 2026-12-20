@@ -58,12 +58,6 @@ class DistillationLossConfig(BaseConfig):
         Lower bound for PPO clipping ratio.
     clip_ratio_high (float):
         Upper bound for PPO clipping ratio.
-    policy_loss_from_actor (bool):
-        With use_policy_gradient=True and use_task_rewards=False, use the negative per-token
-        distillation loss as the advantage of the actor's own policy loss (``actor.policy_loss``,
-        actor clip ratios, rollout correction, entropy and KL-to-reference terms) instead of the
-        separate policy_loss_mode/clip_ratio above. The distillation run then differs from a
-        task-reward run with the same actor config only in its advantage.
     loss_settings (DistillationLossSettings, optional):
         Runtime-populated settings based on loss_mode. Not set by user.
     """
@@ -92,7 +86,6 @@ class DistillationLossConfig(BaseConfig):
     clip_ratio: float = 0.2
     clip_ratio_low: float = 0.2
     clip_ratio_high: float = 0.2
-    policy_loss_from_actor: bool = False
 
     # Store global batch info for loss aggregation:
     # dp_size: data parallel size
@@ -115,9 +108,6 @@ class DistillationLossConfig(BaseConfig):
                 f"Only vanilla policy loss is currently supported when use_policy_gradient is True, "
                 f"but got {self.policy_loss_mode}."
             )
-
-        if self.policy_loss_from_actor and (not self.use_policy_gradient or self.use_task_rewards):
-            raise ValueError("policy_loss_from_actor requires use_policy_gradient=True and use_task_rewards=False.")
 
         if self.use_policy_gradient and self.loss_mode == "forward_kl_topk":
             print(
@@ -243,11 +233,6 @@ class DistillationConfig(BaseConfig):
     teacher_key (str):
         Key to route examples to the appropriate teacher model in multi-teacher setups. Should correspond to a field in
         the data proto, e.g., data_source.
-    teacher_placement (str):
-        ``pool``: the teacher runs as vLLM servers on its own resource pool and scores each sample
-        during rollout. ``colocated``: the teacher is a forward-only FSDP engine inside the actor
-        worker, sharded over the actor's GPUs like a non-LoRA reference model, and scores the whole
-        batch after the old/ref log-prob stage. Colocated needs a single teacher and no teacher pool.
     distillation_loss (DistillationLossConfig):
     Configuration for distillation loss settings.
 
@@ -279,17 +264,10 @@ class DistillationConfig(BaseConfig):
     nnodes: int = 0
     teacher_models: dict[str, DistillationTeacherModelConfig] = field(default_factory=dict)
     teacher_key: str = "data_source"
-    teacher_placement: str = "pool"
     distillation_loss: DistillationLossConfig = field(default_factory=DistillationLossConfig)
 
     def __post_init__(self):
-        if self.teacher_placement not in ("pool", "colocated"):
-            raise ValueError(f"teacher_placement must be 'pool' or 'colocated'; got {self.teacher_placement!r}")
         if not self.enabled:
-            return
-
-        if self.teacher_placement == "colocated":
-            self._check_colocated()
             return
 
         self.teacher_models = self._resolve_teacher_models()
@@ -307,21 +285,6 @@ class DistillationConfig(BaseConfig):
                 f"the distillation resource pool size "
                 f"({self.n_gpus_per_node=} * {self.nnodes=} = {total_pool_size})."
             )
-
-    def _check_colocated(self) -> None:
-        if self.n_gpus_per_node * self.nnodes != 0:
-            raise ValueError(
-                "distillation.teacher_placement=colocated runs the teacher on the actor's GPUs; set "
-                f"distillation.n_gpus_per_node * nnodes to 0 (got {self.n_gpus_per_node} * {self.nnodes})."
-            )
-        if set(self.teacher_models) != {"teacher_model"}:
-            raise ValueError("distillation.teacher_placement=colocated supports a single teacher_model entry only.")
-        if self.distillation_loss.loss_settings.use_topk:
-            raise NotImplementedError(
-                "A colocated teacher scores sampled tokens only; use an estimator loss (e.g. k1)."
-            )
-        if not self.teacher_models["teacher_model"].get("model_path"):
-            raise ValueError("distillation.teacher_models.teacher_model.model_path is required.")
 
     def _resolve_teacher_models(self) -> dict[str, DistillationTeacherModelConfig]:
         assert "teacher_model" in self.teacher_models

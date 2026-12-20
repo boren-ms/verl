@@ -2,14 +2,16 @@
 
 With ``opd.mask_format_tokens=true`` the student's leading output format header (e.g.
 ``<src=English><tgt=English>\\n<VERBATIM>\\n``) is masked from ``response_mask``, so neither
-the OPD nor the RL loss trains on format tokens. With distillation enabled, the colocated
-teacher then scores its own native header followed by the student's body tokens (option d):
-only body tokens get teacher rows.
+the OPD nor the RL loss trains on format tokens. With an OPD teacher (``opd_teacher_path``), it then
+scores its own native header followed by the student's body tokens (option d): only body tokens
+get teacher log-probs (``recipe.phimm.agentic.opd``).
 """
 
 from __future__ import annotations
 
 import re
+
+from omegaconf import OmegaConf
 
 # Teacher-native format header of the 2609 ASR output (see recipe.phimm.data.prompts).
 NATIVE_TEACHER_PREFIX = "<src=English><tgt=English>\n<VERBATIM>\n"
@@ -18,9 +20,13 @@ FORMAT_HEADER_REGEX = re.compile(r"(?:<src=[^>\n]+><tgt=[^>\n]+>[^\S\n]*\n)?<(?:
 _MAX_FORMAT_TOKENS = 64
 
 
-def distillation_enabled(config) -> bool:
-    """Whether ``distillation.enabled`` is set (works for DictConfig and plain namespaces)."""
-    return bool(getattr(getattr(config, "distillation", None), "enabled", False))
+def opd_teacher_path(config):
+    """The OPD teacher (``distillation.teacher_models.teacher_model.model_path``), or None for RL.
+
+    verl's own distillation stays disabled (``distillation.enabled=false``): no teacher servers
+    and no distillation loss; ``recipe.phimm.agentic.opd`` scores and trains instead.
+    """
+    return OmegaConf.select(config, "distillation.teacher_models.teacher_model.model_path")
 
 
 def mask_format_tokens(config) -> bool:
@@ -56,15 +62,11 @@ def format_header_split(tokenizer, response_ids) -> tuple[int, str]:
     return best[0], best[1]
 
 
-def native_teacher_response(tokenizer, extra_fields, response_ids) -> tuple[list[int], int]:
-    """The response the teacher scores under option (d), and how many student tokens it replaces.
+def teacher_prefix_ids(tokenizer, leftover: str) -> list[int]:
+    """Option (d): the tokens the teacher sees in place of the student's format header.
 
-    The teacher sees its native header, the body text of a header/body token (re-encoded), then
-    exactly the student's remaining body tokens ``response_ids[format_len:]``; those are scored and
-    aligned from the end (``verl.trainer.distillation.colocated``).
+    Its native header, then the body text inside the last header token (e.g. "In" of '>In'),
+    re-encoded; the student's body tokens follow.
     """
-    format_len = extra_fields["asr_format_len"]
-    leftover = extra_fields.get("asr_format_leftover") or ""
     prefix = tokenizer.encode(NATIVE_TEACHER_PREFIX, add_special_tokens=False)
-    leftover_ids = tokenizer.encode(leftover, add_special_tokens=False) if leftover else []
-    return prefix + leftover_ids + list(response_ids[format_len:]), format_len
+    return prefix + (tokenizer.encode(leftover, add_special_tokens=False) if leftover else [])

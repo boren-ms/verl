@@ -43,11 +43,6 @@ def is_distillation_enabled(config: Optional[DistillationConfig]) -> bool:
     return config.enabled
 
 
-def is_colocated_teacher(config: Optional[DistillationConfig]) -> bool:
-    """Whether the distillation teacher runs colocated with the actor (``teacher_placement=colocated``)."""
-    return is_distillation_enabled(config) and config.get("teacher_placement", "pool") == "colocated"
-
-
 @dataclass
 class DistillationLossSettings(BaseConfig):
     """
@@ -119,14 +114,6 @@ def compute_distillation_loss_range(
         distillation_losses_response = distillation_losses[response_mask.bool().to_padded_tensor(False)]
     else:
         distillation_losses_response = distillation_losses[response_mask.bool()]
-    if distillation_losses_response.numel() == 0:
-        # A fully masked micro-batch (e.g. format-header-only responses) still reports both keys,
-        # with the MIN/MAX identities, so every rank logs the same number of values for dp
-        # aggregation and the reduced min/max ignore this micro-batch.
-        return {
-            "distillation/loss_min": Metric(AggregationType.MIN, distillation_losses.new_tensor(float("inf"))),
-            "distillation/loss_max": Metric(AggregationType.MAX, distillation_losses.new_tensor(float("-inf"))),
-        }
     return {
         "distillation/loss_min": Metric(AggregationType.MIN, distillation_losses_response.min()),
         "distillation/loss_max": Metric(AggregationType.MAX, distillation_losses_response.max()),
@@ -219,8 +206,6 @@ def distillation_ppo_loss(
 
     # Called as final policy loss
     distillation_loss_config = distillation_config.distillation_loss
-    if distillation_loss_config.policy_loss_from_actor:
-        return distillation_actor_policy_loss(config, distillation_config, model_output, data, dp_group)
     distill_loss, distill_metrics = distillation_loss(config, distillation_config, model_output, data)
     if not distillation_loss_config.use_task_rewards and not distillation_loss_config.use_policy_gradient:
         # no need to compute policy loss
@@ -257,11 +242,22 @@ def distillation_loss(
     """
     assert distillation_config is not None
     loss_config: DistillationLossConfig = distillation_config.distillation_loss
-    distillation_losses, distillation_metrics = _distillation_token_losses(
-        config, distillation_config, model_output, data
+    distillation_loss_fn = get_distillation_loss_fn(loss_config.loss_mode)
+    distillation_losses, distillation_metrics = distillation_loss_fn(
+        config=config,
+        distillation_config=distillation_config,
+        model_output=model_output,
+        data=data,
     )
     response_mask = data["response_mask"]
     loss_agg_mode = config.loss_agg_mode
+
+    distillation_metrics.update(
+        compute_distillation_loss_range(distillation_losses=distillation_losses, response_mask=response_mask)
+    )
+    if loss_config.loss_max_clamp is not None:
+        # clamping min is for k1 loss which can be negative
+        distillation_losses = distillation_losses.clamp(min=-loss_config.loss_max_clamp, max=loss_config.loss_max_clamp)
 
     # global batch info for loss aggregation
     config.global_batch_info["dp_size"] = data["dp_size"]
@@ -304,60 +300,6 @@ def distillation_loss(
         )
 
     return distillation_loss, distillation_metrics
-
-
-def distillation_actor_policy_loss(
-    config: ActorConfig,
-    distillation_config: DistillationConfig,
-    model_output: dict,
-    data: TensorDict,
-    dp_group=None,
-):
-    """On-policy distillation through the actor's own policy loss.
-
-    The per-token advantage is the negative (clamped) distillation loss, e.g. for k1
-    ``-(log p_student(y_t) - log p_teacher(y_t))``; ``ppo_loss`` then applies the actor's
-    policy loss mode, clip ratios, rollout correction, entropy and KL-to-reference terms,
-    exactly as for task-reward training.
-    """
-    distillation_losses, metrics = _distillation_token_losses(config, distillation_config, model_output, data)
-    response_mask = data["response_mask"]
-    if response_mask.is_nested:
-        response_mask = response_mask.to_padded_tensor(False)
-    response_mask = response_mask.to(distillation_losses.dtype)
-    advantages = -distillation_losses.detach() * response_mask
-    policy_loss, policy_metrics = ppo_loss(config, model_output, data, dp_group, advantages=advantages)
-    policy_metrics.update(metrics)
-    count = response_mask.sum()
-    policy_metrics["distillation/loss"] = Metric(
-        AggregationType.MEAN, (distillation_losses.detach() * response_mask).sum() / count.clamp(min=1)
-    )
-    policy_metrics["distillation/valid_tokens"] = Metric(AggregationType.SUM, count)
-    return policy_loss, policy_metrics
-
-
-def _distillation_token_losses(
-    config: ActorConfig,
-    distillation_config: DistillationConfig,
-    model_output: dict,
-    data: TensorDict,
-) -> tuple[torch.Tensor, dict[str, Any]]:
-    """Per-token distillation losses (clamped by ``loss_max_clamp``) and their metrics."""
-    loss_config: DistillationLossConfig = distillation_config.distillation_loss
-    distillation_loss_fn = get_distillation_loss_fn(loss_config.loss_mode)
-    distillation_losses, distillation_metrics = distillation_loss_fn(
-        config=config,
-        distillation_config=distillation_config,
-        model_output=model_output,
-        data=data,
-    )
-    distillation_metrics.update(
-        compute_distillation_loss_range(distillation_losses=distillation_losses, response_mask=data["response_mask"])
-    )
-    if loss_config.loss_max_clamp is not None:
-        # clamping min is for k1 loss which can be negative
-        distillation_losses = distillation_losses.clamp(min=-loss_config.loss_max_clamp, max=loss_config.loss_max_clamp)
-    return distillation_losses, distillation_metrics
 
 
 @register_distillation_loss(DistillationLossSettings(names=["forward_kl_topk"], use_topk=True))  # type: ignore[arg-type]
@@ -458,9 +400,6 @@ def compute_distillation_loss_reverse_kl_estimator(
     )
     # Since k1 can be negative, log the mean absolute loss.
     metrics = {
-        "distillation/abs_loss": Metric(
-            AggregationType.MEAN,
-            distillation_losses[response_mask_bool].abs().sum() / response_mask_bool.sum().clamp(min=1),
-        ),
+        "distillation/abs_loss": Metric(AggregationType.MEAN, distillation_losses[response_mask_bool].abs().mean()),
     }
     return distillation_losses, metrics

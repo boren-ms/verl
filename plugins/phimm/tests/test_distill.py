@@ -1,4 +1,4 @@
-"""ASR OPD format-header helpers: header split, BPE header/body tokens and the native teacher prefix."""
+"""ASR OPD format-header helpers: header split, BPE header/body tokens and the teacher prefix."""
 
 import pytest
 from omegaconf import OmegaConf
@@ -7,7 +7,7 @@ from recipe.phimm.agentic.distill import (
     NATIVE_TEACHER_PREFIX,
     format_header_split,
     mask_format_tokens,
-    native_teacher_response,
+    teacher_prefix_ids,
 )
 
 
@@ -75,11 +75,7 @@ def test_mask_format_tokens_defaults_to_pre_opd_behavior(config, expected):
     assert mask_format_tokens(OmegaConf.create(config)) is expected
 
 
-@pytest.mark.parametrize("format_len,leftover", [(0, ""), (2, ""), (2, "In")])
-def test_native_teacher_response_replaces_student_header(format_len, leftover):
+@pytest.mark.parametrize("leftover", ["", "In"])
+def test_teacher_prefix_is_native_header_and_reencoded_leftover(leftover):
     tok = _CharTokenizer()
-    response = [60, 61, 40, 41]
-    extra_fields = {"asr_format_len": format_len, "asr_format_leftover": leftover}
-    teacher_response, skip = native_teacher_response(tok, extra_fields, response)
-    assert skip == format_len
-    assert teacher_response == tok.encode(NATIVE_TEACHER_PREFIX) + tok.encode(leftover) + response[format_len:]
+    assert teacher_prefix_ids(tok, leftover) == tok.encode(NATIVE_TEACHER_PREFIX) + tok.encode(leftover)

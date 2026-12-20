@@ -47,7 +47,7 @@ from verl.single_controller.ray import (
     ResourcePoolManager,
     create_colocated_worker_cls,
 )
-from verl.trainer.distillation import is_colocated_teacher, is_distillation_enabled
+from verl.trainer.distillation import is_distillation_enabled
 from verl.trainer.ppo import core_algos
 from verl.trainer.ppo.checkpoint_callback import build_checkpoint_callback
 from verl.trainer.ppo.core_algos import agg_loss
@@ -129,8 +129,6 @@ class PPOTrainer(ABC):
         self.use_critic = need_critic(self.config)
         self.use_reference_policy = need_reference_policy(self.config)
         self.use_teacher_policy = need_teacher_policy(self.config)
-        # A colocated teacher is an FSDP engine inside the actor worker; there are no teacher servers.
-        self.use_colocated_teacher = is_colocated_teacher(self.config.get("distillation"))
         if self.config.algorithm.use_kl_in_reward:
             self.kl_ctrl_in_reward = core_algos.get_kl_controller(self.config.algorithm.kl_ctrl)
 
@@ -340,10 +338,7 @@ class PPOTrainer(ABC):
         logger.info("reward loop manager initialized")
 
         # 8. initialize teacher loop manager
-        if self.use_colocated_teacher:
-            self.teacher_model_manager = None
-            self.distillation_config: DistillationConfig = omega_conf_to_dataclass(self.config.distillation)
-        elif self.use_teacher_policy:
+        if self.use_teacher_policy:
             teacher_resource_pool = self.resource_pool_manager.get_resource_pool(Role.TeacherModel)
             self.teacher_model_manager = MultiTeacherModelManager(
                 config=self.config,
@@ -385,7 +380,7 @@ class PPOTrainer(ABC):
         Returns:
             dict[str, LLMServerClient]: The teacher server clients.
         """
-        return self.teacher_model_manager.get_client() if self.teacher_model_manager is not None else None
+        return self.teacher_model_manager.get_client() if self.use_teacher_policy else None
 
     def get_reward_handles(self) -> list[ray.actor.ActorHandle]:
         """Get the handles of reward loop workers."""
@@ -578,11 +573,6 @@ class PPOTrainer(ABC):
             if self.use_reference_policy:
                 with marked_timer("ref", timing_raw, color="olive"):
                     batch = self._compute_ref_log_prob(batch, metrics=metrics)
-
-        # 5b. [OPTIONAL] colocated distillation teacher: score the batch on the actor's GPUs
-        if self.use_colocated_teacher:
-            with marked_timer("teacher_log_prob", timing_raw, color="purple"):
-                batch = self._compute_teacher_log_prob(batch, metrics=metrics)
 
         # 6. [OPTIONAL] compute critic values
         if self.use_critic:
@@ -794,7 +784,7 @@ class PPOTrainer(ABC):
             self.mapping[Role.RewardModel] = "global_pool"
 
         distillation_config = config.get("distillation")
-        if is_distillation_enabled(distillation_config) and not is_colocated_teacher(distillation_config):
+        if is_distillation_enabled(distillation_config):
             if distillation_config.n_gpus_per_node <= 0:
                 raise ValueError("config.distillation.n_gpus_per_node must be greater than 0")
             if distillation_config.nnodes <= 0:
@@ -1692,31 +1682,6 @@ class PPOTrainer(ABC):
         data["ref_log_prob"] = response_from_nested(data.pop("log_probs"), data["response_mask"])
         tq.kv_batch_put(keys=batch.keys, partition_id=batch.partition_id, fields=data.select("ref_log_prob"))
 
-        return batch
-
-    def _compute_teacher_log_prob(self, batch: KVBatchMeta, metrics: dict) -> KVBatchMeta:
-        """Score the batch with the colocated teacher; writes ``teacher_logprobs``/``teacher_ids``."""
-        keys = ("calculate_entropy", "compute_loss", "no_lora_adapter", "temperature")
-        previous = {key: batch.extra_info[key] for key in keys if key in batch.extra_info}
-        # Teacher log-probs are taken at temperature 1, as vLLM prompt_logprobs in the pool teacher.
-        batch.extra_info.update(
-            {"calculate_entropy": False, "compute_loss": False, "no_lora_adapter": False, "temperature": 1.0}
-        )
-        from verl.trainer.distillation.colocated import TEACHER_INPUT_FIELDS
-
-        # Fetch only the fields the teacher batch is built from.
-        request = KVBatchMeta(
-            keys=batch.keys,
-            tags=batch.tags,
-            partition_id=batch.partition_id,
-            fields=TEACHER_INPUT_FIELDS,
-            extra_info=batch.extra_info,
-        )
-        output = self.actor_rollout_wg.compute_teacher_log_prob(request)
-        assert len(output) == len(batch)
-        for key in keys:
-            batch.extra_info.pop(key, None)
-        batch.extra_info.update(previous)
         return batch
 
     def _compute_values(self, batch: KVBatchMeta, metrics: dict) -> KVBatchMeta:
