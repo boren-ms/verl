@@ -10,7 +10,7 @@ import ray
 import torch
 import transfer_queue as tq
 
-from recipe.phimm.agentic.distill import opd_teacher_path
+from recipe.phimm.agentic.distill import opd_fused_old_log_prob, opd_teacher_path
 from recipe.phimm.agentic.opd import OPDActorRolloutRefWorker, compute_advantage
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
@@ -60,7 +60,17 @@ class ASRTrainerMixin:
         if opd_teacher_path(self.config):
             self.role_worker_mapping[Role.ActorRollout] = ray.remote(OPDActorRolloutRefWorker)
 
+    def _compute_old_log_prob(self, batch, metrics):
+        if opd_fused_old_log_prob(self.config):
+            return batch  # the actor update computes it (recipe.phimm.agentic.opd.opd_ppo_loss)
+        return super()._compute_old_log_prob(batch, metrics)
+
     def _compute_advantage(self, batch, metrics):
+        if opd_fused_old_log_prob(self.config):
+            # The actor update computes the advantage and the token IS weights.
+            correction = self.config.algorithm.get("rollout_correction", None) or {}
+            compute_advantage(self.actor_rollout_wg, batch, rollout_correction=correction)
+            return batch
         # Keeps the rollout-correction (token IS) weights; OPD then replaces the advantages.
         batch = super()._compute_advantage(batch, metrics)
         if opd_teacher_path(self.config):

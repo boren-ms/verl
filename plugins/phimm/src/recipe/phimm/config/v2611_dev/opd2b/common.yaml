@@ -71,6 +71,9 @@ asr:
 # Option (d): train on body tokens only; OPD's teacher scores its native header + the body.
 opd:
   mask_format_tokens: true
+  # OPD only: skip the old log-prob forward; the actor update computes it (pi_old = pi_theta with
+  # one update per step), see recipe.phimm.agentic.opd.opd_ppo_loss.
+  fused_old_log_prob: false
 
 trainer:
   project_name: opd_2b
