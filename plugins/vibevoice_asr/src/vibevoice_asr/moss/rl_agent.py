@@ -402,11 +402,12 @@ class MossTrainerSync(ASRTrainerSync):
     def _compute_advantage(self, batch, metrics):
         """``asr.moss.advantage.mode=valid_group``: replace the ReMax advantage (``rl_adv``).
 
-        Before the base step, invalid samples and skipped groups get an all-zero ``response_mask``
-        and ``loss_mask``, so rollout-correction weights, PG, KL and the token-mean denominator see
-        only kept tokens. After it, advantages become the per-sample valid-group value on kept tokens.
+        Before the base step, skipped groups and optionally invalid samples get an all-zero
+        ``response_mask`` and ``loss_mask``, so rollout-correction weights, PG, KL and the token-mean
+        denominator see only kept tokens. After it, advantages become normalized group scores or
+        score minus greedy score, according to the independent normalization switch.
         When no token is kept, the base step is not run and the actor update is skipped.
-        The ReMax greedy decode still runs (adv_estimator stays remax); its score is unused here.
+        The ReMax greedy decode still runs for vote rewards and unnormalized ReMax advantages.
         """
         config = advantage_config(self.config)
         if config.mode is None:

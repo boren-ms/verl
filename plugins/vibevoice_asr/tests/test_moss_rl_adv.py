@@ -92,12 +92,13 @@ def test_independent_normalization_and_invalid_mask(normalize, mask_invalid):
 
 
 def test_default_switches_preserve_v2_arrays_and_statistics_bitwise():
-    arguments = (["group"] * 4, [0.1, 0.2, 0.3, -1.5], [True, True, True, False], [True] * 4)
-    default = valid_group_advantages(*arguments, CONFIG)
-    explicit = valid_group_advantages(*arguments, replace(CONFIG, normalize=True, mask_invalid=True))
-    assert default[0].tobytes() == explicit[0].tobytes()
-    assert default[1].tobytes() == explicit[1].tobytes()
-    assert default[2] == explicit[2]
+    fixture = json.loads((Path(__file__).parent / "fixtures/moss_rl_adv_ccc95aac5.json").read_text())
+    assert fixture["base_commit"] == "ccc95aac5c3573dcaf2c35b1cfda8adcaaad55a0"
+    for case in fixture["cases"]:
+        advantages, keep, statistics = valid_group_advantages(**case["inputs"], config=CONFIG)
+        assert [float(value).hex() for value in advantages] == case["advantages_hex"]
+        assert keep.tolist() == case["keep"]
+        assert {key: float(value).hex() for key, value in statistics.items()} == case["statistics_hex"]
 
 
 @pytest.mark.parametrize(
@@ -149,6 +150,22 @@ def test_remax_does_not_apply_the_std_floor():
     assert keep.all() and stats["moss_v2/floor_hit_frac"] == 0
 
 
+@pytest.mark.parametrize("gap", [0.009, 0.01, 0.011])
+def test_unmasked_std_floor_boundary_includes_invalid_rewards(gap):
+    advantages, keep, statistics = valid_group_advantages(
+        ["group"] * 2,
+        [0.0, gap],
+        [True, False],
+        [False] * 2,
+        replace(CONFIG, mask_invalid=False),
+    )
+    expected_std = gap / 2
+    assert keep.all()
+    np.testing.assert_array_equal(advantages, np.array([-expected_std, expected_std]) / max(expected_std, 0.005))
+    assert statistics["moss_v2/valid_std/mean"] == expected_std
+    assert statistics["moss_v2/floor_hit_frac"] == float(expected_std < 0.005)
+
+
 @pytest.mark.parametrize("mask_invalid", [True, False])
 def test_invalid_gradient_follows_the_mask_switch(mask_invalid):
     advantages, keep, _ = valid_group_advantages(
@@ -179,13 +196,22 @@ def test_remax_rejects_missing_or_inconsistent_greedy_scores(greedy_scores):
         )
 
 
-def test_masked_rows_get_zero_pg_and_kl_gradient_and_leave_the_denominator():
+@pytest.mark.parametrize("normalize,mask_invalid", [(True, True), (False, True), (True, False)])
+def test_masked_rows_get_zero_pg_and_kl_gradient_and_leave_the_denominator(normalize, mask_invalid):
     """Token-mean PG (with TIS weights) + low_var_kl as verl's ppo_loss combines them."""
     from verl.trainer.ppo.core_algos import agg_loss, get_policy_loss_fn, kl_penalty
     from verl.workers.config import ActorConfig
 
     torch.manual_seed(0)
-    lengths, keep = [5, 3, 4], [True, False, True]
+    lengths = [5, 3, 4]
+    advantages, keep, _ = valid_group_advantages(
+        ["group"] * 3,
+        [0.1, -1.5, 0.3],
+        [True, False, True],
+        [True] * 3,
+        replace(CONFIG, normalize=normalize, mask_invalid=mask_invalid),
+        greedy_scores=[0.05] * 3,
+    )
     width = max(lengths)
     mask = torch.zeros(3, width)
     for i, (n, k) in enumerate(zip(lengths, keep, strict=True)):
@@ -195,7 +221,7 @@ def test_masked_rows_get_zero_pg_and_kl_gradient_and_leave_the_denominator():
     ref = log_prob.detach() + 0.05 * torch.randn(3, width)
     rollout = old + 0.3 * torch.randn(3, width)
     weights = torch.exp(old - rollout).clamp(max=2.0) * mask
-    adv = torch.tensor([[0.7], [-3.0], [-0.4]]).expand(3, width) * mask
+    adv = torch.tensor(advantages, dtype=log_prob.dtype).unsqueeze(1).expand(3, width) * mask
     config = ActorConfig(strategy="fsdp", rollout_n=1, ppo_micro_batch_size_per_gpu=1, loss_agg_mode="token-mean")
     tokens = int(mask.sum())
     config.global_batch_info.update(dp_size=1, batch_num_tokens=tokens, global_batch_size=None, loss_scale_factor=None)
@@ -212,12 +238,13 @@ def test_masked_rows_get_zero_pg_and_kl_gradient_and_leave_the_denominator():
         kl_penalty(log_prob, ref, "low_var_kl"), mask.bool(), "token-mean", dp_size=1, batch_num_tokens=tokens
     )
     (pg + 0.001 * kl).backward()
-    assert torch.count_nonzero(log_prob.grad[1]) == 0
+    assert bool(torch.count_nonzero(log_prob.grad[1])) is not mask_invalid
     assert torch.count_nonzero(log_prob.grad[0, :5]) == 5 and torch.count_nonzero(log_prob.grad[0, 5:]) == 0
-    # Denominator = kept tokens only: scaling the masked row's tokens away leaves the KL a mean over 9 tokens.
-    assert tokens == 9
-    expected = (kl_penalty(log_prob, ref, "low_var_kl") * mask).sum() / 9
+    assert tokens == (9 if mask_invalid else 12)
+    expected = (kl_penalty(log_prob, ref, "low_var_kl") * mask).sum() / tokens
     assert kl.item() == pytest.approx(expected.item())
+    expected_pg = -(torch.exp(log_prob - old) * adv * weights * mask).sum() / tokens
+    assert pg.item() == pytest.approx(expected_pg.item())
 
 
 def test_v2_recipe_differs_from_r1_only_in_the_four_changes(monkeypatch):
