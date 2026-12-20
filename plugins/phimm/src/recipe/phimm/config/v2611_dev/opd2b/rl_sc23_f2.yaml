@@ -1,0 +1,11 @@
+# @package _global_
+defaults:
+  - rl_sc23@_global_
+  - _self_
+
+asr:
+  loopguard:
+    enable: true
+
+trainer:
+  experiment_name: opd2b_rl_sc23_f2

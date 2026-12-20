@@ -9,7 +9,7 @@ import numpy as np
 import torch
 import transfer_queue as tq
 
-from recipe.phimm.agentic.loopguard import loopguard_rewards
+from recipe.phimm.agentic.loopguard import loopguard_rewards, response_loop_metrics
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
 from verl.trainer.ppo.v1.trainer_base import _tq_supports_checkpoint
@@ -79,6 +79,44 @@ class ASRTrainerMixin:
             for key, value in record.get("reward_extra_info", {}).items():
                 reward_infos[key].append(value)
         metrics.update(_compute_reward_metrics(reward_infos))
+        self._monitor_training_responses(batch, metrics, timing_raw, global_steps)
+
+    def _monitor_training_responses(self, batch, metrics, timing_raw, global_steps):
+        options = self.config.asr.get("rollout_monitor", {})
+        if not options.get("enable", False):
+            return
+        data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=["responses"])
+        checks = [
+            response_loop_metrics(response.tolist())
+            for tag, response in zip(batch.tags, data["responses"].unbind(), strict=True)
+            if not tag.get("is_padding", False)
+        ]
+        capped = sum(check["hit_token_cap"] for check in checks)
+        previous_streak = getattr(self, "_cap768_streak", options.get("initial_cap_streak", 0))
+        streak = previous_streak + 1 if capped > options.get("max_capped_segments", 10) else 0
+        self._cap768_streak = streak
+        metrics.update(
+            {
+                "asr_rollout/segments": len(checks),
+                "asr_rollout/cap768": capped,
+                "asr_rollout/cap768_streak": streak,
+                "asr_rollout/rep5_mean": sum(check["token_rep5"] for check in checks) / max(len(checks), 1),
+                "asr_rollout/rep5_max": max((check["token_rep5"] for check in checks), default=0.0),
+                "asr_rollout/high_rep5": sum(check["high_repetition"] for check in checks),
+            }
+        )
+        if streak >= options.get("patience", 10):
+            metrics["asr_rollout/watchdog_stop"] = 1
+            self.logger.log(data=metrics, step=global_steps)
+            rollout_dir = self.config.trainer.get("rollout_data_dir")
+            if rollout_dir:
+                self._log_rollout_data(batch, timing_raw, rollout_dir)
+            if self.config.trainer.save_freq <= 0 or (
+                global_steps % self.config.trainer.save_freq != 0 and global_steps != self.total_training_steps
+            ):
+                self._save_checkpoint()
+            self._shutdown_dump_executor()
+            raise RuntimeError(f"ASR rollout watchdog stopped after {streak} consecutive cap768 violations")
 
     def _init_dataloader(self):
         super()._init_dataloader()
@@ -93,6 +131,16 @@ class ASRTrainerMixin:
                 self._validate_reset_schedule()
             if self.config.asr.get("full_batch_actor_update", False):
                 self._validate_full_batch_actor_update()
+            monitor = self.config.asr.get("rollout_monitor", {})
+            if monitor.get("enable", False) and (
+                self.trainer_mode != "sync"
+                or monitor.get("patience", 10) < 1
+                or monitor.get("max_capped_segments", 10) < 0
+                or not 0 <= monitor.get("initial_cap_streak", 0) < monitor.get("patience", 10)
+            ):
+                raise ValueError(
+                    "ASR rollout monitor requires sync, positive patience, nonnegative threshold and valid streak"
+                )
 
     def _validate_reset_schedule(self):
         """Reject reset runs whose epoch limit prevents reaching the absolute target."""
@@ -217,6 +265,12 @@ class ASRTrainerMixin:
 
     def _write_generations(self, inputs, outputs, gts, scores, reward_extra_infos_dict, dump_path, global_steps):
         super()._write_generations(inputs, outputs, gts, scores, reward_extra_infos_dict, dump_path, global_steps)
+        validation_dir = self.config.trainer.get("validation_data_dir")
+        if not validation_dir or Path(dump_path).resolve() != Path(validation_dir).resolve():
+            rollout_remote = self.config.asr.get("rollout_remote_dir")
+            if rollout_remote:
+                upload_path(Path(dump_path) / f"{global_steps}.jsonl", f"{rollout_remote}/{global_steps}.jsonl")
+            return
         remote = self.config.asr.validation_remote_dir
         if remote:
             upload_path(Path(dump_path) / f"{global_steps}.jsonl", f"{remote}/{global_steps}.jsonl")

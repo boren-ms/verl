@@ -254,6 +254,12 @@ reward_map:
 asr:
   reset_dataloader_on_resume: false
   full_batch_actor_update: false
+  rollout_remote_dir: null
+  rollout_monitor:
+    enable: false
+    max_capped_segments: 10
+    patience: 10
+    initial_cap_streak: 0
   loopguard:
     enable: false
   segment_cf:

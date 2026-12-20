@@ -1,0 +1,13 @@
+# @package _global_
+defaults:
+  - rl_sc23@_global_
+  - _self_
+
+asr:
+  reset_dataloader_on_resume: true
+
+trainer:
+  experiment_name: opd2b_rl_sc23_f3
+  resume_mode: resume_path
+  resume_from_path: az://orngwus2cresco/data/boren/outputs/opd_2b/runs/opd2b_rl_v2/global_step_200
+  total_training_steps: 426
