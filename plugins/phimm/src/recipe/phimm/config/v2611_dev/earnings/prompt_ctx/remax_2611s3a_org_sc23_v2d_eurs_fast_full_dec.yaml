@@ -1,6 +1,6 @@
 # @package _global_
-# Research control F: all LLM parameters, including embeddings and lm_head.
-# The extended audio embedding contains the audio encoder and projector.
+# Research control F: decoder layers and final norm, matching PROD full_dec.
+# model.embed_tokens also matches the extended audio encoder/projector embedding.
 defaults:
   - remax_2611s3a_org_sc23_v2d_eurs_fast@_global_
   - _self_
@@ -11,7 +11,8 @@ actor_rollout_ref:
     lora:
       merge: true
     freeze_modules:
-      - model\.embed_tokens_extend
+      - model\.embed_tokens
+      - lm_head
   actor:
     optim:
       # Existing PROD full_dec RL recipe at d51d8dcdb4fd.
