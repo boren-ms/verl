@@ -9,6 +9,7 @@ import numpy as np
 import ray
 import torch
 import transfer_queue as tq
+from omegaconf import OmegaConf
 
 from recipe.phimm.agentic.distill import opd_fused_old_log_prob, opd_teacher_path
 from recipe.phimm.agentic.opd import OPDActorRolloutRefWorker, compute_advantage
@@ -54,6 +55,15 @@ class ASRTrainerMixin:
             for key, value in record.get("reward_extra_info", {}).items():
                 reward_infos[key].append(value)
         metrics.update(_compute_reward_metrics(reward_infos))
+
+    def _build_replay_buffer(self):
+        buffer = super()._build_replay_buffer()
+        # How often the sync trainer polls TransferQueue for a finished batch (verl default 2 s, so a
+        # step waits about 1 s past the end of generation on average). Scheduling only.
+        interval = OmegaConf.select(self.config, "asr.replay_buffer_poll_interval", default=None)
+        if interval is not None:
+            buffer.poll_interval = float(interval)
+        return buffer
 
     def _init_resource_pool_mgr(self):
         super()._init_resource_pool_mgr()

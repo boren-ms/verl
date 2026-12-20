@@ -187,3 +187,22 @@ def test_fused_loss_reports_the_old_log_prob_stage_metrics_without_entropy_gradi
     expected = compute_offpolicy_metrics(old, padded["rollout_log_probs"], mask.float())
     assert metrics["rollout_corr/log_ppl_diff"].values == [pytest.approx(expected["log_ppl_diff"])]
     assert "rollout_corr/rollout_is_ratio_fraction_low" in metrics
+
+
+def test_replay_buffer_poll_interval_override():
+    from omegaconf import OmegaConf
+
+    from recipe.phimm.agentic.trainer import ASRTrainerMixin
+
+    class Base:
+        def _build_replay_buffer(self):
+            return SimpleNamespace(poll_interval=2.0)
+
+    class Trainer(ASRTrainerMixin, Base):
+        pass
+
+    trainer = Trainer()
+    trainer.config = OmegaConf.create({"asr": {}})
+    assert trainer._build_replay_buffer().poll_interval == 2.0
+    trainer.config = OmegaConf.create({"asr": {"replay_buffer_poll_interval": 0.2}})
+    assert trainer._build_replay_buffer().poll_interval == 0.2
