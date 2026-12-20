@@ -246,7 +246,7 @@ def _two_rank_worker(rank, world, init_file, out_dir):
         w, dw = _merged_like(numel=7 * 33, seed=5)  # 7 rows over 2 ranks: uneven shards
         full = (w + dw).view(7, 33)
         dt = distribute_tensor(full, mesh, [Shard(0)])
-        eng = SimpleNamespace(_merge_residuals={})
+        eng = SimpleNamespace(_merge_residuals={}, model_config=SimpleNamespace(lora={}))
         a = ti.FSDPEngine._error_feedback_full_tensor(eng, "p", dt)
         b = ti.FSDPEngine._error_feedback_full_tensor(eng, "p", dt)
         torch.save({"a": a, "b": b, "full": full}, os.path.join(out_dir, f"r{rank}.pt"))
@@ -264,3 +264,13 @@ def test_error_feedback_uneven_shards_two_ranks():
     assert torch.equal(r0["a"], nearest) and torch.equal(r1["a"], nearest)  # first sync == RTN, full shape
     assert torch.equal(r0["b"], r1["b"])  # ranks agree on later syncs
     assert not torch.equal(r0["b"], nearest)
+
+
+def test_error_feedback_warmup_matches_replayed_syncs(gloo_group, monkeypatch):
+    state = _state()
+    cold = SimpleNamespace()
+    outs = [_sync_once(monkeypatch, {"merge": True, "merge_rounding": "error_feedback"}, state, cold) for _ in range(5)]
+    warm = _sync_once(
+        monkeypatch, {"merge": True, "merge_rounding": "error_feedback", "merge_ef_warmup_syncs": 5}, state
+    )
+    assert torch.equal(warm["merged.weight"], outs[-1]["merged.weight"])

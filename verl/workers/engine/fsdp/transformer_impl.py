@@ -1168,6 +1168,15 @@ class FSDPEngine(BaseEngine):
         if res is None and not bool((local.contiguous().view(torch.int32) & 0xFFFF).any()):
             rounded = local.to(torch.bfloat16)
         else:
+            if res is None:
+                # Optional warm-up (lora.merge_ef_warmup_syncs=K): replay K-1 syncs of the current
+                # weights so a fresh process (val_only / probe) starts from a steady-state residual.
+                warm = int(self.model_config.lora.get("merge_ef_warmup_syncs", 0))
+                if warm > 1:
+                    res = torch.zeros_like(local, dtype=torch.float32)
+                    for _ in range(warm - 1):
+                        x = local.float() + res
+                        res = x - x.to(torch.bfloat16).float()
             x = local.float() if res is None else local.float() + res.to(local.device, non_blocking=True)
             rounded = x.to(torch.bfloat16)
             self._merge_residuals[name] = (x - rounded.float()).to("cpu")
