@@ -61,6 +61,7 @@ def eos_id():
 
 
 def llm(model, enable_lora, rank):
+    os.environ.setdefault("VLLM_ENABLE_V1_MULTIPROCESSING", "0")  # apply_model with a local function
     from vllm import LLM
 
     kw = dict(
@@ -82,6 +83,33 @@ def llm(model, enable_lora, rank):
 
         kw.update(enable_lora=True, max_loras=1, max_lora_rank=get_vllm_max_lora_rank(rank))
     return LLM(**kw)
+
+
+def active_lora_modules(model):
+    """HF-style names (layers.N.self_attn.q_proj ...) whose vLLM LoRA slot holds a non-zero A and B.
+
+    Expands packed layers per output slice (qkv_proj -> q/k/v, gate_up_proj -> gate/up), so an
+    adapter module that vLLM silently drops (not wrapped, or a packed slice left empty) is missing.
+    Also returns wrapped LoRA modules outside the decoder (must be none).
+    """
+    mgr = model.lora_manager
+    packed = mgr.packed_modules_mapping
+    active, outside = [], []
+    for name, mod in mgr.modules.items():
+        if not name.startswith("language_model."):
+            outside.append(name)
+        a, b = getattr(mod, "lora_a_stacked", None), getattr(mod, "lora_b_stacked", None)
+        if a is None or b is None:
+            continue
+        leaf = name.rsplit(".", 1)[-1]
+        subs = packed.get(leaf, [leaf]) if len(a) > 1 else [leaf]
+        assert len(subs) == len(a) == len(b), (name, subs, len(a))
+        prefix = name[name.find("layers.") :] if "layers." in name else name
+        prefix = prefix.rsplit(".", 1)[0]
+        for sub, sa, sb in zip(subs, a, b, strict=True):
+            if bool(sa.abs().sum() > 0) and bool(sb.abs().sum() > 0):
+                active.append(f"{prefix}.{sub}")
+    return {"active": sorted(active), "outside_decoder": sorted(outside)}
 
 
 def vllm_run(args, path):
@@ -115,6 +143,8 @@ def vllm_run(args, path):
     reqs = [{"prompt_token_ids": list(prompt_ids), "multi_modal_data": {"audio": (a, SR)}} for _, a in wins]
     gen = engine.generate(reqs, greedy, lora_request=lora_request)
     result = {"greedy": {wid: list(o.outputs[0].token_ids) for (wid, _), o in zip(wins, gen, strict=True)}}
+    if path == "adapter":  # after generate the adapter is loaded and active in slot 0
+        result["lora_modules"] = engine.apply_model(active_lora_modules)[0]
     if path != "base":
         teacher = json.loads((out / "teacher.json").read_text())
         tf = SamplingParams(temperature=0.0, max_tokens=1, prompt_logprobs=1)
@@ -198,7 +228,7 @@ def lora_run(args):
     (out / "adapter" / "peft_config.json").write_text(json.dumps(pc, default=str))
 
     # merged path: peft merge() on the bf16 base (what merged_lora_context does), then HF names
-    stats = {"layers": 0, "delta_rel_norm": [], "merge_lost_frac": [], "merge_rel_err": []}
+    stats = {"layers": 0, "delta_rel_norm": [], "merge_lost_frac": [], "merge_rel_err": [], "zero_delta": []}
     base_backup = {}
     with torch.no_grad():
         for name, m in model.named_modules():
@@ -211,6 +241,8 @@ def lora_run(args):
                 m.merge()
                 got = w.float() - base_backup[name].float()
                 stats["layers"] += 1
+                if not bool(exact32.abs().sum() > 0):
+                    stats["zero_delta"].append(name)
                 stats["delta_rel_norm"].append((exact32.norm() / base_backup[name].float().norm()).item())
                 stats["merge_rel_err"].append(((got - exact32).norm() / exact32.norm()).item())
                 stats["merge_lost_frac"].append(((got == 0) & (exact32 != 0)).float().mean().item())
@@ -225,10 +257,12 @@ def lora_run(args):
                 m.merged_adapters = []
     save_merged(merged, out / "merged_model")
     del merged, base_backup
+    assert not stats["zero_delta"], stats["zero_delta"]
     stats = {
-        k: (v if not isinstance(v, list) else {"mean": float(np.mean(v)), "max": float(np.max(v))})
+        k: (v if not isinstance(v, list) or k == "zero_delta" else {"mean": float(np.mean(v)), "max": float(np.max(v))})
         for k, v in stats.items()
     }
+    stats["targets"] = sorted(t[t.index("layers.") :] for t in targets)
     (out / "merge_stats.json").write_text(json.dumps(stats, indent=2))
     print("merge", stats, flush=True)
 
@@ -357,6 +391,22 @@ def compare(args):
     }
     rep["greedy_agree"]["seed~iii_fsdp"] = greedy_agree(teacher, paths["iii_fsdp"]["greedy"])
     rep["merge_stats"] = json.loads((out / "merge_stats.json").read_text())
+    train_targets = set(rep["merge_stats"].pop("targets"))
+    vl = paths["i_adapter"]["lora_modules"]
+    rep["lora_module_check"] = {
+        "train_targets": len(train_targets),
+        "vllm_active": len(vl["active"]),
+        "missing_in_vllm": sorted(train_targets - set(vl["active"])),
+        "extra_in_vllm": sorted(set(vl["active"]) - train_targets),
+        "lora_wrapped_outside_decoder": vl["outside_decoder"],
+        "train_zero_delta": rep["merge_stats"]["zero_delta"],
+    }
+    rep["lora_module_check"]["ok"] = bool(
+        train_targets
+        and set(vl["active"]) == train_targets
+        and not vl["outside_decoder"]
+        and not rep["merge_stats"]["zero_delta"]
+    )
     ia = rep["tf_logprob_absdiff"]["i_adapter~iii_fsdp"]
     ib = rep["tf_logprob_absdiff"]["ii_merged~iii_fsdp"]
     rep["gate_adapter_not_worse"] = bool(ia["mean"] <= ib["mean"] and ia["p99"] <= ib["p99"])
