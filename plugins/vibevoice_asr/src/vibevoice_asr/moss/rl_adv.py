@@ -1,4 +1,4 @@
-"""Valid-only group advantages for the single-window vote reward (600 s RL v2).
+"""Group advantages with independent normalization and invalid-output masking (600 s RL v2).
 
 Each prompt (``traj_uid``) has n sampled windows scored against one concurrent greedy window.
 Only samples whose window parsed (no ``unparsed``/``bad_time``/``truncated``) count:
@@ -10,6 +10,10 @@ Only samples whose window parsed (no ``unparsed``/``bad_time``/``truncated``) co
 probe the floor was set from. A group is skipped -- every sample masked, so it adds no PG, KL or
 token to the loss denominator -- when its greedy window is invalid, it has fewer than ``min_valid``
 valid samples, or its valid scores are all equal (std <= ``zero_std``).
+
+``normalize=False`` replaces the kept advantages with score minus greedy score without changing
+the group gates. ``mask_invalid=False`` instead uses all sampled scores for group statistics and
+gradients, skipping only zero-variance groups, including when the greedy window is invalid.
 """
 
 from __future__ import annotations
@@ -32,6 +36,8 @@ class AdvantageConfig:
     debug_invalid_groups: int = 0
     debug_zero_std_groups: int = 0
     debug_invalid_samples: int = 0
+    normalize: bool = True
+    mask_invalid: bool = True
 
     def __post_init__(self):
         if self.mode not in (None, "valid_group"):
@@ -48,11 +54,15 @@ def valid_group_advantages(
     valid: list[bool],
     greedy_valid: list[bool],
     config: AdvantageConfig,
+    *,
+    greedy_scores: list[float] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, dict]:
     """Per-sample advantage and keep flag (False = mask the whole response), plus step statistics."""
     n = len(uids)
     if not (len(scores) == len(valid) == len(greedy_valid) == n):
         raise ValueError("uids, scores, valid and greedy_valid must have the same length")
+    if not config.normalize and (greedy_scores is None or len(greedy_scores) != n):
+        raise ValueError("Unnormalized ReMax advantages need one greedy score per sample")
     scores = np.asarray(scores, dtype=np.float64)
     valid = np.asarray(valid, dtype=bool)
     adv = np.zeros(n, dtype=np.float64)
@@ -67,24 +77,30 @@ def valid_group_advantages(
         rows, std = np.asarray(rows), None
         if len({bool(greedy_valid[i]) for i in rows}) != 1:
             raise ValueError("Samples of one group disagree on the greedy validity")
-        good = rows[valid[rows]]
-        if len(good) >= 2:
+        good = rows[valid[rows]] if config.mask_invalid else rows
+        if len(good) >= (2 if config.mask_invalid else 1):
             if not np.all(np.isfinite(scores[good])):
                 raise ValueError(f"Non-finite score among valid samples: {scores[good].tolist()}")
             std = float(scores[good].std())
             stds.append(std)
-        if not greedy_valid[rows[0]]:
+        if config.mask_invalid and not greedy_valid[rows[0]]:
             reasons["greedy_invalid"] += 1
             continue
-        if len(good) < config.min_valid:
+        if config.mask_invalid and len(good) < config.min_valid:
             reasons["too_few_valid"] += 1
             continue
         if std <= config.zero_std:
             reasons["zero_std"] += 1
             continue
         used += 1
-        floor_hit += std < config.std_floor
-        adv[good] = (scores[good] - scores[good].mean()) / max(std, config.std_floor)
+        floor_hit += config.normalize and std < config.std_floor
+        if config.normalize:
+            adv[good] = (scores[good] - scores[good].mean()) / max(std, config.std_floor)
+        else:
+            baseline = np.asarray([greedy_scores[index] for index in good], dtype=np.float64)
+            if not np.all(np.isfinite(baseline)) or not np.all(baseline == baseline[0]):
+                raise ValueError("Samples of one group need the same finite greedy score")
+            adv[good] = scores[good] - baseline
         keep[good] = True
 
     n_groups = len(groups)

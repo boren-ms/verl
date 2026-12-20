@@ -1,6 +1,7 @@
 """600 s RL v2: valid-only group advantages, masking of invalid samples, TIS and the v2 recipe."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -62,6 +63,120 @@ def test_rejects_unknown_mode_and_bad_floor():
         AdvantageConfig(mode="grpo")
     with pytest.raises(ValueError):
         AdvantageConfig(mode="valid_group", std_floor=0)
+
+
+@pytest.mark.parametrize("normalize", [True, False])
+@pytest.mark.parametrize("mask_invalid", [True, False])
+def test_independent_normalization_and_invalid_mask(normalize, mask_invalid):
+    scores = np.array([0.1, 0.2, 0.3, -1.5])
+    selected = np.array([True, True, True, not mask_invalid])
+    config = replace(CONFIG, normalize=normalize, mask_invalid=mask_invalid)
+    advantages, keep, stats = valid_group_advantages(
+        ["group"] * 4,
+        scores.tolist(),
+        [True, True, True, False],
+        [True] * 4,
+        config,
+        greedy_scores=[0.05] * 4,
+    )
+    expected = np.zeros(4)
+    expected[selected] = (
+        (scores[selected] - scores[selected].mean()) / max(scores[selected].std(), config.std_floor)
+        if normalize
+        else scores[selected] - 0.05
+    )
+    np.testing.assert_array_equal(advantages, expected)
+    np.testing.assert_array_equal(keep, selected)
+    assert stats["moss_v2/invalid_frac"] == 0.25
+    assert stats["moss_v2/adv_abs/mean"] == np.abs(expected[selected]).mean()
+
+
+def test_default_switches_preserve_v2_arrays_and_statistics_bitwise():
+    arguments = (["group"] * 4, [0.1, 0.2, 0.3, -1.5], [True, True, True, False], [True] * 4)
+    default = valid_group_advantages(*arguments, CONFIG)
+    explicit = valid_group_advantages(*arguments, replace(CONFIG, normalize=True, mask_invalid=True))
+    assert default[0].tobytes() == explicit[0].tobytes()
+    assert default[1].tobytes() == explicit[1].tobytes()
+    assert default[2] == explicit[2]
+
+
+@pytest.mark.parametrize(
+    ("scores", "valid", "greedy_valid", "reason"),
+    [
+        ([0.1, -1.5], [True, False], [True, True], "too_few_valid"),
+        ([0.2, 0.2, -1.5], [True, True, False], [True] * 3, "zero_std"),
+        ([0.1, 0.2], [True, True], [False, False], "greedy_invalid"),
+    ],
+)
+def test_remax_retains_v2_group_gates(scores, valid, greedy_valid, reason):
+    advantages, keep, stats = valid_group_advantages(
+        ["group"] * len(scores),
+        scores,
+        valid,
+        greedy_valid,
+        replace(CONFIG, normalize=False),
+        greedy_scores=[0.05] * len(scores),
+    )
+    assert not keep.any() and not advantages.any()
+    assert stats[f"moss_v2/skipped_{reason}_frac"] == 1
+
+
+@pytest.mark.parametrize("valid", [[True, False], [False, False]])
+def test_unmasked_groups_use_invalid_rewards_and_ignore_greedy_validity(valid):
+    config = replace(CONFIG, mask_invalid=False)
+    advantages, keep, stats = valid_group_advantages(["group"] * 2, [0.1, -1.5], valid, [False] * 2, config)
+    np.testing.assert_allclose(advantages, [1.0, -1.0])
+    assert keep.all() and stats["moss_v2/skipped_group_frac"] == 0
+    assert stats["moss_v2/valid_std/mean"] == pytest.approx(0.8)
+
+
+def test_unmasked_zero_variance_groups_still_skip():
+    config = replace(CONFIG, mask_invalid=False)
+    advantages, keep, stats = valid_group_advantages(
+        ["group", "group", "singleton"], [0.1, 0.1, -1.5], [False] * 3, [False] * 3, config
+    )
+    assert not keep.any() and not advantages.any()
+    assert stats["moss_v2/skipped_zero_std_frac"] == 1
+    assert stats["moss_v2/skipped_too_few_valid_frac"] == 0
+
+
+def test_remax_does_not_apply_the_std_floor():
+    config = replace(CONFIG, normalize=False)
+    advantages, keep, stats = valid_group_advantages(
+        ["group"] * 2, [0.0, 0.005], [True] * 2, [True] * 2, config, greedy_scores=[0.001] * 2
+    )
+    np.testing.assert_array_equal(advantages, [-0.001, 0.004])
+    assert keep.all() and stats["moss_v2/floor_hit_frac"] == 0
+
+
+@pytest.mark.parametrize("mask_invalid", [True, False])
+def test_invalid_gradient_follows_the_mask_switch(mask_invalid):
+    advantages, keep, _ = valid_group_advantages(
+        ["group"] * 3,
+        [0.1, 0.3, -1.5],
+        [True, True, False],
+        [True] * 3,
+        replace(CONFIG, mask_invalid=mask_invalid),
+    )
+    log_probabilities = torch.zeros((3, 4), dtype=torch.float64, requires_grad=True)
+    token_mask = torch.tensor(keep).unsqueeze(1).expand(3, 4)
+    token_advantages = torch.tensor(advantages).unsqueeze(1)
+    loss = -(log_probabilities * token_advantages * token_mask).sum() / token_mask.sum()
+    loss.backward()
+    assert bool(log_probabilities.grad[2].any()) is not mask_invalid
+
+
+@pytest.mark.parametrize("greedy_scores", [None, [0.1], [float("nan"), 0.1], [0.1, 0.2]])
+def test_remax_rejects_missing_or_inconsistent_greedy_scores(greedy_scores):
+    with pytest.raises(ValueError):
+        valid_group_advantages(
+            ["group"] * 2,
+            [0.1, 0.2],
+            [True] * 2,
+            [True] * 2,
+            replace(CONFIG, normalize=False),
+            greedy_scores=greedy_scores,
+        )
 
 
 def test_masked_rows_get_zero_pg_and_kl_gradient_and_leave_the_denominator():
@@ -189,7 +304,8 @@ def _trainer_env(monkeypatch, tmp_path, rows, lengths):
     n = len(rows) + 1
     store["response_mask"] = [torch.ones(k, dtype=torch.int64) for k in lengths] + [torch.zeros(1, dtype=torch.int64)]
     store["extra_fields"] = [
-        {"reward_extra_info": {"traj_uid": u, "score": s, "invalid": bad, "greedy_invalid": 0.0}} for u, s, bad in rows
+        {"reward_extra_info": {"traj_uid": u, "score": s, "invalid": bad, "greedy_invalid": 0.0, "greedy_score": 0.05}}
+        for u, s, bad in rows
     ] + [{}]
 
     class Batch:
@@ -251,6 +367,26 @@ def test_trainer_skips_the_update_when_every_group_is_skipped(monkeypatch, tmp_p
     # The skip flag is consumed: the next step updates again.
     trainer._update_actor(batch, metrics)
     assert seen["actor_calls"] == 1 and metrics["moss_v2/update_skipped"] == 0
+
+
+@pytest.mark.parametrize("normalize", [True, False])
+@pytest.mark.parametrize("mask_invalid", [True, False])
+def test_trainer_propagates_independent_switches(monkeypatch, tmp_path, normalize, mask_invalid):
+    rows = [("group", 0.1, 0), ("group", 0.3, 0), ("group", -1.5, 1)]
+    trainer, store, seen, batch = _trainer_env(monkeypatch, tmp_path, rows, [3, 4, 5])
+    trainer.config.asr.moss.advantage.normalize = normalize
+    trainer.config.asr.moss.advantage.mask_invalid = mask_invalid
+    metrics = {}
+    trainer._compute_advantage(batch, metrics)
+    trainer._update_actor(batch, metrics)
+    assert seen["mask"] == [3, 4, 0 if mask_invalid else 5, 0]
+    assert seen["mask"] == seen["loss_mask"]
+    assert seen["base_calls"] == 1 and seen["actor_calls"] == 1
+    scores = np.array([0.1, 0.3] if mask_invalid else [0.1, 0.3, -1.5])
+    expected = (scores - scores.mean()) / scores.std() if normalize else scores - 0.05
+    for index, value in enumerate(expected):
+        assert torch.allclose(store["advantages"][index], torch.full_like(store["advantages"][index], float(value)))
+    assert metrics["moss_v2/kept_token_frac"] == (7 / 12 if mask_invalid else 1)
 
 
 def test_smoke_fault_injection_produces_each_skip_reason():

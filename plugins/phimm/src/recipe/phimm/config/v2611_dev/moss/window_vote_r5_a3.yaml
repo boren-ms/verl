@@ -1,0 +1,11 @@
+# @package _global_
+defaults:
+- window_vote_v2
+- _self_
+actor_rollout_ref:
+  actor:
+    policy_loss:
+      loss_mode: gspo
+    clip_ratio_low: 0.0003
+    clip_ratio_high: 0.0004
+    loss_agg_mode: seq-mean-token-mean

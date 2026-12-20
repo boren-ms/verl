@@ -417,7 +417,7 @@ class MossTrainerSync(ASRTrainerSync):
         data = tq.kv_batch_get(
             keys=batch.keys, partition_id=batch.partition_id, select_fields=["extra_fields", "response_mask"]
         )
-        rows, uids, scores, valid, greedy_valid = [], [], [], [], []
+        rows, uids, scores, valid, greedy_valid, greedy_scores = [], [], [], [], [], []
         for i, (tag, record) in enumerate(zip(batch.tags, list(data["extra_fields"]), strict=True)):
             if tag.get("is_padding", False):
                 continue
@@ -429,10 +429,13 @@ class MossTrainerSync(ASRTrainerSync):
             scores.append(float(info["score"]))
             valid.append(not info["invalid"])
             greedy_valid.append(not info["greedy_invalid"])
+            greedy_scores.append(float(info.get("greedy_score", float("nan"))))
         injected = set()
         if config.debug_invalid_groups or config.debug_zero_std_groups or config.debug_invalid_samples:
             scores, valid, injected = inject_faults(uids, scores, valid, config)
-        adv_rows, keep_rows, stats = valid_group_advantages(uids, scores, valid, greedy_valid, config)
+        adv_rows, keep_rows, stats = valid_group_advantages(
+            uids, scores, valid, greedy_valid, config, greedy_scores=greedy_scores
+        )
         stats["moss_v2/debug_injected_rows"] = float(len(injected))
         adv = np.zeros(len(batch), dtype=np.float64)
         keep = np.ones(len(batch), dtype=bool)  # padding rows keep their (no-op) masks
