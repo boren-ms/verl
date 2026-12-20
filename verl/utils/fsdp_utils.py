@@ -1063,6 +1063,51 @@ def restore_base_model_weights(module, backup):
                 param.data.copy_(backup[name].to(param.device))
 
 
+_BF16_LOW_MASK = 0xFFFF
+_SR_CHUNK_NUMEL = 1 << 26
+
+
+def stochastic_round_seed(base_seed: int, sync_index: int, name: str) -> int:
+    """Deterministic per-(seed, sync, parameter) RNG seed for stochastic rounding.
+
+    Every rank derives the same seed for the same parameter in the same weight
+    sync, so ranks that each push a (TP) shard of the same full tensor to vLLM
+    round it identically, while every sync draws fresh random bits.
+    """
+    import hashlib
+
+    digest = hashlib.blake2b(f"{int(base_seed)}:{int(sync_index)}:{name}".encode(), digest_size=8).digest()
+    return int.from_bytes(digest, "little") & ((1 << 63) - 1)
+
+
+def stochastic_round_to_bf16(x: torch.Tensor, generator: torch.Generator) -> torch.Tensor:
+    """Unbiased stochastic rounding of an fp32 tensor to bf16.
+
+    bf16 is the upper 16 bits of fp32. Adding uniform random bits in [0, 2^16)
+    to the low 16 bits and truncating rounds the magnitude up with probability
+    equal to the discarded fraction, so E[result] == x (sign-magnitude carries
+    act on the magnitude for both signs). Values already on the bf16 grid have
+    zero low bits and are returned exactly, matching round-to-nearest. Non-finite
+    values use the regular cast.
+    """
+    assert x.dtype == torch.float32, x.dtype
+    x = x.contiguous()
+    bits = x.view(torch.int32)
+    if not bool((bits & _BF16_LOW_MASK).any()):
+        return x.to(torch.bfloat16)
+    out = torch.empty_like(bits)
+    flat_bits, flat_out = bits.view(-1), out.view(-1)
+    for start in range(0, flat_bits.numel(), _SR_CHUNK_NUMEL):
+        chunk = flat_bits[start : start + _SR_CHUNK_NUMEL]
+        noise = torch.randint(0, 1 << 16, chunk.shape, dtype=torch.int32, device=chunk.device, generator=generator)
+        torch.bitwise_and(chunk + noise, ~_BF16_LOW_MASK, out=flat_out[start : start + _SR_CHUNK_NUMEL])
+    result = out.view(torch.float32).to(torch.bfloat16)
+    nonfinite = ~torch.isfinite(x)
+    if bool(nonfinite.any()):
+        result = torch.where(nonfinite, x.to(torch.bfloat16), result)
+    return result
+
+
 @contextmanager
 def merged_lora_context(actor, backup_adapters=False):
     """Context manager to temporarily merge LoRA adapters.

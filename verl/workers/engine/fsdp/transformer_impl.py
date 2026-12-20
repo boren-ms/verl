@@ -59,6 +59,8 @@ from verl.utils.fsdp_utils import (
     offload_fsdp_model_to_cpu,
     offload_fsdp_optimizer,
     replace_lora_wrapper,
+    stochastic_round_seed,
+    stochastic_round_to_bf16,
 )
 from verl.utils.model import convert_weight_keys, extract_multi_modal_inputs
 from verl.utils.py_functional import convert_to_regular_types
@@ -1091,11 +1093,36 @@ class FSDPEngine(BaseEngine):
         has exited would silently send base weights without the adapters.
         """
         device = get_device_id()
+        # Experimental (v2de merge-mechanism E4): ``lora.merge_rounding=stochastic``
+        # replaces round-to-nearest in the fp32 -> bf16 cast of the merged weights
+        # with unbiased stochastic rounding. Default "nearest" is bit-identical to
+        # the plain cast. Rounding is applied to the gathered full tensor with an
+        # RNG keyed on (seed, sync index, name), so all ranks agree per parameter
+        # and each sync uses fresh random bits.
+        rounding = str(self.model_config.lora.get("merge_rounding", "nearest")).lower()
+        if rounding not in ("nearest", "stochastic"):
+            raise ValueError(f"lora.merge_rounding must be 'nearest' or 'stochastic', got {rounding!r}")
+        stochastic = rounding == "stochastic"
+        if stochastic:
+            sync_index = getattr(self, "_merge_sync_index", 0)
+            self._merge_sync_index = sync_index + 1
+            rounding_seed = int(self.model_config.lora.get("merge_rounding_seed", 0))
         try:
             with merged_lora_context(self.module, backup_adapters=True):
                 params = normalize_peft_param_name(self.module.state_dict())
                 params = convert_weight_keys(params, getattr(self.module, "_fsdp_wrapped_module", self.module))
                 for name, param in params.items():
+                    if isinstance(param, DTensor) and stochastic:
+                        full = param.to(device, non_blocking=True).full_tensor()
+                        if full.dtype == torch.float32:
+                            gen = torch.Generator(device=full.device)
+                            gen.manual_seed(stochastic_round_seed(rounding_seed, sync_index, name))
+                            tensor = stochastic_round_to_bf16(full, gen)
+                        else:
+                            tensor = full.to(torch.bfloat16, non_blocking=True)
+                        del full
+                        yield name, tensor
+                        continue
                     yield (
                         name,
                         param.to(device, non_blocking=True).full_tensor().to(torch.bfloat16, non_blocking=True)
