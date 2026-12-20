@@ -18,12 +18,7 @@ from recipe.phimm.agentic.context_prompt import (
     context_source,
 )
 from recipe.phimm.agentic.details import expand_segments, validation_detail
-from recipe.phimm.agentic.distill import (
-    distillation_enabled,
-    format_header_split,
-    mask_format_tokens,
-    native_teacher_response,
-)
+from recipe.phimm.agentic.distill import format_header_split, mask_format_tokens, opd_teacher_path, teacher_prefix_ids
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
 from recipe.phimm.agentic.segment_cf import cf_alpha, cf_beta, counterfactual_scores
@@ -159,8 +154,8 @@ class ASRAgentLoop(AgentLoopBase):
             format_len, leftover = format_header_split(self.tokenizer, output.token_ids)
             response_mask[:format_len] = [0] * format_len
             extra_fields["asr_format_len"] = format_len
-            # Body text inside the last header token (e.g. "In" of '>In'); the teacher sees it re-encoded.
-            extra_fields["asr_format_leftover"] = leftover
+            if opd_teacher_path(self.config):
+                extra_fields["opd_teacher_prefix"] = teacher_prefix_ids(self.tokenizer, leftover)
         return AgentLoopOutput(
             prompt_ids=prompt_ids,
             response_ids=output.token_ids,
@@ -291,8 +286,6 @@ class ASRAgentLoop(AgentLoopBase):
             # Concurrent ReMax: the greedy baseline decoded alongside these samples;
             # wait for it only now, before scoring reads its extra_info.
             kwargs.update(await resolve_greedy())
-        if not validate and len(outputs) != 1 and distillation_enabled(self.config):
-            raise ValueError("ASR distillation scores one teacher sequence per row; use single-segment rows")
         output = outputs[0]
         if validate:
             info = copy.deepcopy(rows[0].get("extra_info") or {})
@@ -317,9 +310,6 @@ class ASRAgentLoop(AgentLoopBase):
                 ensure_ascii=False,
             ),
         }
-        if not validate and "asr_format_len" in output.extra_fields:
-            # Logged per sample: 0 means the response started without a format header.
-            reward_info["asr_format_len"] = output.extra_fields["asr_format_len"]
         if validate:
             # Aggregate text is only for validation display, after raw scoring.
             response = get_hyp_text(texts, version=self.config.data.version)
@@ -392,24 +382,6 @@ class ASRAgentLoop(AgentLoopBase):
 class ASRWorker(AgentLoopWorkerTQBase):
     def _compute_multi_modal_inputs(self, output, input_ids):
         return (output.multi_modal_data or {}).get("multi_modal_inputs")
-
-    async def _compute_teacher_logprobs(self, output, prompt_ids, response_ids, validate, sample_kwargs=None):
-        """Record the response the colocated teacher scores (option d with format masking).
-
-        The teacher sees the HF-expanded prompt (same IDs and audio features as the student), its
-        native format header, the re-encoded body text of the last header token and then the
-        student's remaining body tokens; only the latter get teacher rows.
-        """
-        if not self.distillation_enabled or validate:
-            return
-        if not self.colocated_teacher:
-            raise NotImplementedError("ASR distillation requires distillation.teacher_placement=colocated")
-        if mask_format_tokens(self.config):
-            teacher_response, skip = native_teacher_response(self.tokenizer, output.extra_fields, response_ids)
-        else:
-            teacher_response, skip = list(response_ids), 0
-        output.extra_fields["teacher_responses"] = teacher_response
-        output.extra_fields["teacher_response_skip"] = skip
 
     def make_agent(self):
         return ASRAgentLoop(
