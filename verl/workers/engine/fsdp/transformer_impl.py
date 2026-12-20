@@ -716,7 +716,8 @@ class FSDPEngine(BaseEngine):
         micro-batch to a single round, at the cost of temporarily retaining
         unsharded gradients until the final backward.
         """
-        if is_last_micro_batch:
+        engine_config = getattr(self, "engine_config", None)
+        if is_last_micro_batch or not getattr(engine_config, "defer_grad_sync", True):
             yield
             return
 

@@ -1,0 +1,34 @@
+# @package _global_
+defaults:
+- window_vote_v2
+- _self_
+actor_rollout_ref:
+  model:
+    lora_rank: 320
+    lora_alpha: 640
+    lora:
+      merge: true
+  actor:
+    policy_loss:
+      loss_mode: gspo
+    clip_ratio_low: 0.0003
+    clip_ratio_high: 0.0004
+    loss_agg_mode: seq-mean-token-mean
+    optim:
+      lr: 2.4e-06
+      lr_scheduler_type: constant
+      lr_warmup_steps: 0
+      lr_warmup_steps_ratio: 0.0
+      min_lr_ratio: 0.1
+      num_cycles: 0.5
+      total_training_steps: ${trainer.total_training_steps}
+algorithm:
+  rollout_correction:
+    rollout_is_threshold: 5.0
+asr:
+  moss:
+    advantage:
+      mode: null
+trainer:
+  experiment_name: r4-g1-prod-mixed-constant-s221-seed0
+  total_training_steps: 221

@@ -1,0 +1,22 @@
+# @package _global_
+defaults:
+- window_vote_r4_g1
+- _self_
+actor_rollout_ref:
+  model:
+    lora_rank: 0
+    lora_alpha: 0
+    freeze_modules:
+    - (?:model\.language_model\.embed_tokens|lm_head)(?:\.|$)
+    - model\.whisper_encoder(?:\.|$)
+    - model\.vq_adaptor(?:\.|$)
+  actor:
+    optim:
+      lr: 2.4e-07
+    fsdp_config:
+      defer_grad_sync: false
+  rollout:
+    gpu_memory_utilization: 0.5
+trainer:
+  experiment_name: r4-g4-full-dec-constant-s221-seed0
+  max_actor_ckpt_to_keep: 2
