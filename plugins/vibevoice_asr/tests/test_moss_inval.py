@@ -374,3 +374,169 @@ def test_dataset_inval_rows(tmp_path):
     off = OmegaConf.create({"train_files": str(tmp_path / "train.jsonl"), "moss_inval": False})
     with pytest.raises(Exception):  # noqa: B017 - manifests are not trajectory rows
         rl_agent.MossTrajectoryDataset([str(ami)], None, off)
+
+
+def test_inval_decode_cancels_sibling_windows_on_failure(monkeypatch):
+    """A failing window cancels and drains the other windows of the recording before raising."""
+    import asyncio
+    import sys
+    import types
+    from types import SimpleNamespace
+
+    rl_agent = pytest.importorskip("vibevoice_asr.moss.rl_agent")
+    from omegaconf import OmegaConf
+
+    n = 1800 * SR
+    iu = types.ModuleType("moss_transcribe_diarize.inference_utils")
+    iu.load_audio_item = lambda path, sampling_rate: np.zeros(n, np.float32)
+    pkg = types.ModuleType("moss_transcribe_diarize")
+    pkg.inference_utils = iu
+    monkeypatch.setitem(sys.modules, "moss_transcribe_diarize", pkg)
+    monkeypatch.setitem(sys.modules, "moss_transcribe_diarize.inference_utils", iu)
+    monkeypatch.setattr(rl_agent, "moss_processor", lambda path: (_Proc(), "PROMPT", [7, 8]))
+    state = {"started": 0, "finished": 0, "cancelled": 0}
+
+    class Server:
+        async def generate(self, request_id, prompt_ids, sampling_params, audio_data):
+            state["started"] += 1
+            k = state["started"]
+            if k == 1:
+                await asyncio.sleep(0.01)
+                raise RuntimeError("window 0 failed")
+            try:
+                await asyncio.sleep(0.2)
+            except asyncio.CancelledError:
+                state["cancelled"] += 1
+                raise
+            state["finished"] += 1
+            return SimpleNamespace(token_ids=[1, _Tok.eos_token_id], log_probs=None, extra_fields={})
+
+    agent = rl_agent.MossTrajectoryAgentLoop.__new__(rl_agent.MossTrajectoryAgentLoop)
+    agent.config = OmegaConf.create(
+        {
+            "actor_rollout_ref": {"model": {"path": "/m"}},
+            "asr": {"moss": {"inval": {"enable": True, "manifests": ["/x/ami-dev.jsonl"]}}},
+        }
+    )
+    agent.rollout_config = SimpleNamespace(response_length=20480)
+    agent.server_manager = Server()
+    row = {"dataset": "ami-dev", "id": "X", "audio_path": "/x.wav"}
+
+    async def main():
+        with pytest.raises(RuntimeError, match="window 0 failed"):
+            await agent.run({}, asr_validate=True, moss_inval_json=json.dumps(row))
+        pending = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
+        assert pending == []  # nothing of this recording is left running
+        await asyncio.sleep(0.3)
+
+    asyncio.run(main())
+    assert state == {"started": 3, "finished": 0, "cancelled": 2}
+
+
+def _fake_pipeline(monkeypatch, tmp_path, *, gpu_fails=False, score_fails=False):
+    """Stub inval._run (the subprocess boundary): speaker_link writes a map, score_m2 writes summaries."""
+    import subprocess
+
+    from vibevoice_asr.moss import inval
+
+    calls = []
+
+    def run(cmd, log, env):
+        calls.append((list(cmd), dict(env)))
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("log\n")
+        if "vibevoice_asr.moss.speaker_link" in cmd:
+            device = cmd[cmd.index("--device") + 1]
+            if gpu_fails and device == "cuda":
+                raise subprocess.CalledProcessError(1, cmd)
+            out = Path(cmd[4])
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "speaker_map.thr0.4.json").write_text("{}")
+            return
+        if score_fails:
+            raise subprocess.CalledProcessError(2, cmd)
+        run_id, datasets = cmd[5], cmd[6].split(",")
+        out = Path(cmd[cmd.index("--out") + 1]) / run_id
+        out.mkdir(parents=True, exist_ok=True)
+        for ds in datasets:
+            summary = {
+                "DER": {"collar0_all": {"DER": 18.5, "miss": 13.8, "FA": 3.06, "conf": 1.64}},
+                "cpWER": 14.85,
+                "WER": 16.0,
+                "n_sessions": 1,
+                "per_session": {"der": {"collar0_all": {"A": {"miss": 1.0}}}, "text": {"A": {"length": 3}}},
+            }
+            (out / f"{ds}.json").write_text(json.dumps(summary))
+
+    monkeypatch.setattr(inval, "_run", run)
+    return calls
+
+
+def _eval_setup(tmp_path):
+    cfg = InvalConfig(
+        enable=True,
+        manifests=[str(tmp_path / "ami-dev.jsonl")],
+        run_prefix="inval-g1",
+        results_root=str(tmp_path / "results"),
+        link_root=str(tmp_path / "link"),
+        scorer_out=str(tmp_path / "out"),
+    )
+    rec = _rebuild(_offline_row())
+    rec.update(id="A")
+    return cfg, [rec], {"ami-dev": {"A"}}
+
+
+def test_evaluate_end_to_end_with_stubbed_subprocesses(monkeypatch, tmp_path):
+    from vibevoice_asr.moss.inval import evaluate
+
+    calls = _fake_pipeline(monkeypatch, tmp_path)
+    cfg, records, expected = _eval_setup(tmp_path)
+    metrics = evaluate(cfg, 100, records, expected, tmp_path / "code", decode_s=12.0)
+    assert metrics["val/ami_dev/der"] == 18.5 and metrics["val/ami_dev/cpwer"] == 14.85
+    assert metrics["val/inval/decode_s"] == 12.0 and metrics["val/inval/link_cpu_fallback"] == 0.0
+    run = "inval-g1-s100"
+    assert (tmp_path / "results" / run / "ami-dev/w0/details.raw.jsonl").is_file()
+    lines = [json.loads(x) for x in (tmp_path / "out" / run / "per_session.jsonl").read_text().splitlines()]
+    assert lines == [
+        {
+            "step": 100,
+            "run": run,
+            "dataset": "ami-dev",
+            "session": "A",
+            "der_c0_all": {"miss": 1.0},
+            "der_c025_nooverlap": None,
+            "text": {"length": 3},
+        }
+    ]
+    assert json.loads((tmp_path / "out" / run / "metrics.json").read_text())["step"] == 100
+    (link_cmd, link_env), (score_cmd, score_env) = calls
+    assert link_cmd[link_cmd.index("--campplus") + 1] == cfg.campplus and "--thresholds" in link_cmd
+    assert link_cmd[link_cmd.index("--thresholds") + 1] == "0.4" and link_env["CUDA_VISIBLE_DEVICES"] == "0"
+    assert score_cmd[:3] == ["nice", "-n", "19"] and score_cmd[3:5] == [cfg.scorer_python, cfg.scorer_script]
+    assert score_cmd[5:7] == [run, "ami-dev"] and score_cmd[score_cmd.index("--threshold") + 1] == "0.4"
+    assert score_env["CUDA_VISIBLE_DEVICES"] == "" and score_env["L1_CODE"] == str(tmp_path / "code")
+    assert all(score_env[k] == "1" for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"))
+    assert score_env["PYTHONPATH"].startswith(f"{tmp_path / 'code'}/plugins/vibevoice_asr/src")
+
+
+def test_evaluate_link_falls_back_to_cpu(monkeypatch, tmp_path):
+    from vibevoice_asr.moss.inval import evaluate
+
+    calls = _fake_pipeline(monkeypatch, tmp_path, gpu_fails=True)
+    cfg, records, expected = _eval_setup(tmp_path)
+    metrics = evaluate(cfg, 0, records, expected, tmp_path, decode_s=1.0)
+    assert metrics["val/inval/link_cpu_fallback"] == 1.0
+    devices = [c[c.index("--device") + 1] for c, _ in calls if "--device" in c]
+    assert devices == ["cuda", "cpu"] and calls[1][1]["CUDA_VISIBLE_DEVICES"] == ""
+
+
+def test_evaluate_scorer_failure_propagates(monkeypatch, tmp_path):
+    import subprocess
+
+    from vibevoice_asr.moss.inval import evaluate
+
+    _fake_pipeline(monkeypatch, tmp_path, score_fails=True)
+    cfg, records, expected = _eval_setup(tmp_path)
+    with pytest.raises(subprocess.CalledProcessError):
+        evaluate(cfg, 0, records, expected, tmp_path, decode_s=1.0)
+    assert not (tmp_path / "out" / "inval-g1-s000" / "metrics.json").exists()

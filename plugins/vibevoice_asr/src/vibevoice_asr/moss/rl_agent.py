@@ -219,7 +219,16 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
             return entry, audio, ids, metrics
 
         slices = window_slices(len(wav), sr, cfg.window_seconds, cfg.min_tail_seconds)
-        results = await asyncio.gather(*(decode(i, *s) for i, s in enumerate(slices)))
+        tasks = [asyncio.create_task(decode(i, *s)) for i, s in enumerate(slices)]
+        try:
+            results = await asyncio.gather(*tasks)
+        except BaseException:
+            # One window failed: cancel and drain the sibling windows before the failure propagates, so
+            # no request of this recording is still running when the validation call is marked failed.
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
         windows = [r[0] for r in results]
         record = session_record(row, len(wav), sr, cfg, windows, asyncio.get_running_loop().time() - t0)
         _, audio, ids, metrics = results[0]
