@@ -1,0 +1,44 @@
+# @package _global_
+# Research control F: all LLM parameters, including embeddings and lm_head.
+# The extended audio embedding contains the audio encoder and projector.
+defaults:
+  - remax_2611s3a_org_sc23_v2d_eurs_fast@_global_
+  - _self_
+
+actor_rollout_ref:
+  model:
+    lora_rank: 0
+    lora:
+      merge: true
+    freeze_modules:
+      - model\.embed_tokens_extend
+  actor:
+    optim:
+      # Existing PROD full_dec RL recipe at d51d8dcdb4fd.
+      lr: 2.4e-7
+    fsdp_config:
+      defer_grad_sync: false
+  rollout:
+    gpu_memory_utilization: 0.80
+    seed: 1000
+    disable_log_stats: false
+
+data:
+  seed: 1000
+
+trainer:
+  experiment_name: v2deff_full_dec_seed1000_20261219
+  nnodes: 1
+  total_training_steps: 800
+  test_freq: -1
+  save_freq: 400
+  resume_mode: disable
+
+asr:
+  expected_training_steps: 800
+
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        V2DE_FULLDEC_SYNC_TIMING: '1'

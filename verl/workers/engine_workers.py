@@ -12,8 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import functools
+import json
 import logging
 import os
+import time
 from contextlib import nullcontext
 from copy import deepcopy
 from functools import partial
@@ -787,8 +789,20 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
             metrics = await self.checkpoint_engine.send_weights(per_tensor_param, global_steps=global_steps)
             return metrics or {}
 
+        sync_profile = os.environ.get("V2DE_FULLDEC_SYNC_TIMING") == "1"
+        sync_times = {}
+        sync_started = sync_mark = time.perf_counter() if sync_profile else 0.0
+
+        def mark_sync_phase(name):
+            nonlocal sync_mark
+            if sync_profile:
+                now = time.perf_counter()
+                sync_times[name] = now - sync_mark
+                sync_mark = now
+
         set_expandable_segments(False)
         aggressive_empty_cache(force_sync=True, **_sync_empty_cache_kwargs())
+        mark_sync_phase("empty_cache_before")
         log_gpu_memory_usage("Before resume weights", logger=logger)
 
         # 1. resume rollout memory (weights were released during sleep)
@@ -803,6 +817,7 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
         if resume_weights:
             await self.rollout.resume(tags=["weights"])
         log_gpu_memory_usage("After resume weights", logger=logger)
+        mark_sync_phase("resume_weights")
 
         # 2. determine if we need a base weight sync (adapter path only)
         per_tensor_param, peft_config = self.actor.engine.get_per_tensor_param(
@@ -813,6 +828,7 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
         if not self.peft_merge and peft_config is not None:
             self.rollout.sleep_level = 1
             do_lora_base_sync = not self.base_sync_done
+        mark_sync_phase("prepare_weight_iterator")
 
         # 3. sync weights: For SGLang, we need base first (when needed), then adapter/merged
         if do_lora_base_sync:
@@ -828,11 +844,13 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
         )
 
         log_gpu_memory_usage("After update_weights", logger=logger)
+        mark_sync_phase("materialize_transfer_load")
 
         # 3. offload model to cpu
         if self.actor.engine.is_param_offload_enabled:
             self.actor.engine.to("cpu", model=True, optimizer=False, grad=False)
         aggressive_empty_cache(force_sync=True, **_sync_empty_cache_kwargs())
+        mark_sync_phase("offload_empty_cache_after")
 
         # 4. resume kv_cache
         if self.config.rollout.free_cache_engine:
@@ -841,6 +859,20 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
 
         self.base_sync_done = True
         set_expandable_segments(True)
+        mark_sync_phase("resume_kv_cache")
+        if sync_profile:
+            print(
+                "V2DE_FULLDEC_SYNC_TIMING "
+                + json.dumps(
+                    {
+                        "step": global_steps,
+                        "rank": torch.distributed.get_rank(),
+                        "total": time.perf_counter() - sync_started,
+                        **sync_times,
+                    }
+                ),
+                flush=True,
+            )
 
     @register(dispatch_mode=Dispatch.DP_COMPUTE, blocking=False)
     def execute_checkpoint_engine(self, method: str, *args, **kwargs):
