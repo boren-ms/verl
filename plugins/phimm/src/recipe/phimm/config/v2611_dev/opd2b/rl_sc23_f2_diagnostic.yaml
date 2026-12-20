@@ -1,0 +1,17 @@
+# @package _global_
+defaults:
+  - rl_sc23_f2@_global_
+  - _self_
+
+asr:
+  detailed_rollout_dump: true
+  diagnostic_steps: 3
+
+trainer:
+  experiment_name: opd2b_rl_sc23_f2_diagnostic
+  resume_mode: resume_path
+  resume_from_path: /root/checkpoints/v2611/opd2b_rl_sc23_f2_20261219_2034/global_step_26
+  total_training_steps: 426
+  save_freq: -1
+  test_freq: -1
+  val_before_train: false

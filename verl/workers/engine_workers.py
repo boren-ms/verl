@@ -256,6 +256,7 @@ class TrainingWorker(Worker, DistProfilerExtension):
         epochs = tu.pop(data, key="epochs", default=1)
         seed = tu.pop(data, key="seed", default=42)
         dataloader_kwargs = tu.pop(data, key="dataloader_kwargs", default={})
+        dump_actor_log_probs = tu.pop(data, key="dump_actor_log_probs", default=False)
 
         assert mini_batch_size is not None or num_mini_batch is not None
 
@@ -267,6 +268,13 @@ class TrainingWorker(Worker, DistProfilerExtension):
                 f"Got {mini_batch_size=} and {self.engine.get_data_parallel_size()=}"
             )
             mini_batch_size_per_gpu = mini_batch_size // self.engine.get_data_parallel_size()
+
+        if dump_actor_log_probs and (
+            epochs != 1 or mini_batch_size_per_gpu != batch_size_per_dp or dataloader_kwargs.get("shuffle", False)
+        ):
+            raise ValueError("Actor logprob dumps require one full-batch update, one epoch and shuffle=False")
+        if dump_actor_log_probs:
+            tu.assign_non_tensor(data, dump_actor_log_probs=True, return_model_output=True)
 
         # make iterator
         dataloader = tu.make_iterator(
@@ -333,7 +341,10 @@ class TrainingWorker(Worker, DistProfilerExtension):
                     append_to_dict(metrics, output)
 
                 metrics["mini_batch_updates"] = [len(output_lst)]
-                output = tu.get_tensordict(tensor_dict={}, non_tensor_dict={"metrics": metrics}).cpu()
+                tensors = {}
+                if dump_actor_log_probs:
+                    tensors["actor_update_log_probs"] = output_lst[0]["actor_update_log_probs"]
+                output = tu.get_tensordict(tensor_dict=tensors, non_tensor_dict={"metrics": metrics}).cpu()
             else:
                 output = None
         return output
@@ -379,7 +390,9 @@ class TrainingWorker(Worker, DistProfilerExtension):
 
         if self.engine.is_mp_src_rank_with_outputs():
             # we don't need model_output in training. Maybe we change out mind later
-            output.pop("model_output")
+            model_output = output.pop("model_output")
+            if tu.get(data, key="dump_actor_log_probs", default=False):
+                output["model_output"] = {"actor_update_log_probs": model_output["log_probs"]}
             if lr is not None:
                 output["metrics"]["lr"] = lr
             final_output = self._postprocess_output(

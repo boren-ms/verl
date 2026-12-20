@@ -499,7 +499,7 @@ class PPOTrainer(ABC):
             self.global_steps += 1
             SkipManager.set_step(self.global_steps)
             current_epoch = (self.global_steps - 1) // self.steps_per_epoch
-            if is_last_step:
+            if is_last_step or self._should_stop_training():
                 self._shutdown_dump_executor()
                 pprint(f"Final validation metrics: {last_val_metrics}")
                 progress_bar.close()
@@ -604,6 +604,9 @@ class PPOTrainer(ABC):
     def on_train_begin(self):
         """Called before the training loop starts."""
         return
+
+    def _should_stop_training(self):
+        return False
 
     def on_train_end(self):
         """Called after the training loop ends."""
@@ -1834,6 +1837,9 @@ class PPOTrainer(ABC):
         batch.extra_info.update(extra_info)
 
         output: TensorDict = self.actor_rollout_wg.update_actor(batch)
+        if isinstance(output, KVBatchMeta):
+            worker_metrics = output.extra_info["metrics"]
+            output = {"metrics": worker_metrics[0] if isinstance(worker_metrics, list) else worker_metrics}
         output = rename_dict(output["metrics"], "actor/")
         output["perf/mfu/actor"] = output.pop("actor/mfu")
         actor_metrics = reduce_metrics(output)
