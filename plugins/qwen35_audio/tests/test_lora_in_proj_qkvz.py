@@ -6,7 +6,12 @@ is covered by ``test_lora_manager_wiring.py``.
 
 import pytest
 import torch
-from vllm_qwen35_audio.plugin import expand_packed_lora_groups
+from torch import nn
+from vllm_qwen35_audio.plugin import (
+    enable_split_qkvz_lora,
+    expand_packed_lora_groups,
+    filter_supported_lora_modules,
+)
 
 K, V, R, H = 4, 6, 3, 5  # key_dim, value_dim, rank, hidden (tiny stand-ins for 2048/2048/320/2048)
 SIZES = [K, K, V, V]  # in_proj_qkvz output_sizes: q, k, v, z
@@ -57,3 +62,65 @@ def test_more_than_one_absent_group_among_present_ones_raises():
     a, b = torch.randn(R, H), torch.randn(K, R)
     with pytest.raises(ValueError):
         expand_packed_lora_groups([K, K, K], [None, a, None], [None, b, None])
+
+
+# ------------------------------------------------------------------ in_proj_qkvz gate (one negative per condition)
+
+GOOD_MAPPING = {"in_proj_qkvz": ["in_proj_qkv", "in_proj_z"], "in_proj_ba": ["in_proj_b", "in_proj_a"]}
+SUPPORTED = ["in_proj_qkvz", "in_proj_ba", "conv1d", "out_proj", "qkv_proj"]
+
+
+class _Linear(nn.Module):
+    def __init__(self, n_slices):
+        super().__init__()
+        self.output_sizes = [K] * n_slices
+
+
+def _model(cls_name="Qwen3_5AudioForCausalLM", mapping=None, slices=(4, 4)):
+    cls = type(cls_name, (nn.Module,), {"packed_modules_mapping": GOOD_MAPPING if mapping is None else mapping})
+    model = cls()
+    model.layers = nn.ModuleList()
+    for n in slices:
+        layer = nn.Module()
+        layer.in_proj_qkvz = _Linear(n)
+        model.layers.append(layer)
+    return model
+
+
+def _marked(model):
+    return [getattr(layer.in_proj_qkvz, "_qwen35_audio_split_qkvz_lora", False) for layer in model.layers]
+
+
+def test_gate_accepts_qwen35_audio_and_subclass_and_marks_every_layer():
+    model = _model()
+    assert enable_split_qkvz_lora(model) and _marked(model) == [True, True]
+    sub = type("Tiny", (type(_model()),), {})()
+    sub.layers = nn.ModuleList([nn.Module()])
+    sub.layers[0].in_proj_qkvz = _Linear(4)
+    assert enable_split_qkvz_lora(sub)
+    assert "in_proj_qkvz" in filter_supported_lora_modules(SUPPORTED, _model())
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"cls_name": "Qwen3NextForCausalLM"},  # other model
+        {"mapping": {"in_proj_qkvz": ["in_proj_z", "in_proj_qkv"]}},  # reversed mapping
+        {"mapping": {"in_proj_qkvz": ["in_proj_qkvz"]}},  # Qwen3-Next style single name
+        {"mapping": {}},  # no mapping
+        {"slices": (1, 1)},  # interleaved single slice
+        {"slices": (3, 3)},
+        {"slices": (4, 1)},  # mixed legal / illegal layers: reject all, mark none
+        {"slices": ()},  # no in_proj_qkvz layer
+    ],
+)
+def test_gate_rejects_and_leaves_no_marks(kwargs):
+    model = _model(**kwargs)
+    assert not enable_split_qkvz_lora(model)
+    assert not any(_marked(model))
+    kept = filter_supported_lora_modules(SUPPORTED, _model(**kwargs))
+    assert kept == ["out_proj", "qkv_proj"]
+
+
+def test_default_filter_without_model_excludes_all_gdn_projections():
+    assert filter_supported_lora_modules(SUPPORTED) == ["out_proj", "qkv_proj"]
