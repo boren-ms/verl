@@ -13,7 +13,7 @@ from omegaconf import OmegaConf
 from test_agent_loop import agent_loop, multi_turn_loop  # noqa: F401
 
 from recipe.phimm.agentic.scoring import _compute_reward_metrics
-from recipe.phimm.agentic.segment_cf import cf_beta, counterfactual_scores
+from recipe.phimm.agentic.segment_cf import cf_applies, cf_beta, counterfactual_scores
 from recipe.phimm.reward.asr_vote import compute_score
 
 REWARD = {
@@ -197,12 +197,33 @@ def test_both_weights_zero_rejected_only_when_enabled():
 def test_mode_validation_and_legacy_conflict():
     assert cf_beta({}) is None
     assert cf_beta({"asr": {"segment_cf": {"enable": False, "beta": -1}}}) is None
-    with pytest.raises(ValueError, match="K=1 must"):
+    with pytest.raises(ValueError, match="use apply_to_single_segment"):
         cf_beta({"asr": {"segment_cf": {"enable": True, "single_segment": True}}})
     with pytest.raises(ValueError, match="mutually exclusive"):
         cf_beta({"asr": {"segment_cf": {"enable": True}, "segment_credit": {"enable": True}}})
     with pytest.raises(ValueError, match="requires algorithm"):
         cf_beta({"asr": options(), "algorithm": {"adv_estimator": "grpo"}})
+
+
+@pytest.mark.parametrize("apply_single", [False, True])
+@pytest.mark.parametrize("enabled", [False, True])
+def test_single_segment_opt_in_keeps_disabled_mode_unchanged(apply_single, enabled):
+    config = {
+        "asr": {"segment_cf": {"enable": enabled, "apply_to_single_segment": apply_single}},
+        "algorithm": {"adv_estimator": "remax"},
+    }
+    assert cf_applies(config, 1) == (enabled and apply_single)
+    assert cf_applies(config, 6) == enabled
+
+
+@pytest.mark.parametrize("value", ["false", "true", 1, None])
+def test_single_segment_switch_requires_boolean(value):
+    config = {
+        "asr": {"segment_cf": {"enable": True, "apply_to_single_segment": value}},
+        "algorithm": {"adv_estimator": "remax"},
+    }
+    with pytest.raises(ValueError, match="must be a boolean"):
+        cf_beta(config)
 
 
 @pytest.fixture
@@ -300,12 +321,37 @@ def test_missing_or_mismatched_greedy_segments(cf_loop, greedy_texts):
         )
 
 
-def test_validation_never_applies_counterfactual_credit(cf_loop):
+@pytest.mark.parametrize("count", [1, 2])
+@pytest.mark.parametrize("apply_single", [False, True])
+def test_validation_never_applies_counterfactual_credit(cf_loop, count, apply_single):
     loop, rows = cf_loop
     loop.config.asr = options()
-    output = asyncio.run(loop.run({}, asr_validate=True, asr_segments=rows))
+    loop.config.asr.segment_cf.apply_to_single_segment = apply_single
+    output = asyncio.run(loop.run({}, asr_validate=True, asr_segments=rows[:count]))
     assert output.reward_score == output.extra_fields["reward_extra_info"]["score"]
     assert not any(key.startswith("segcf") for key in output.extra_fields["reward_extra_info"])
+
+
+def test_single_segment_greedy_rescore_failure_has_context(cf_loop):
+    loop, rows = cf_loop
+    loop.config.asr = {"segment_cf": {"enable": True, "apply_to_single_segment": True}}
+    cause = ValueError("bad transcript")
+    loop.run.__globals__["score_response"] = Mock(side_effect=[{"score": 0}, cause])
+    with pytest.raises(RuntimeError, match="uid=.parent. K=1 candidate=greedy.*bad transcript") as error:
+        asyncio.run(loop.greedy_baseline({**rows[0], "uid": "parent", "asr_segments": rows[:1]}))
+    assert error.value.__cause__ is cause
+
+
+def test_single_segment_greedy_rescore_cooperative_deadline(cf_loop, monkeypatch):
+    loop, rows = cf_loop
+    loop.config.asr = {"segment_cf": {"enable": True, "apply_to_single_segment": True, "timeout_seconds": 1}}
+    loop.run.__globals__["score_response"] = Mock(return_value={"score": 0})
+    # Replace the module binding, leaving other asyncio/profiler clocks intact.
+    from types import SimpleNamespace
+
+    monkeypatch.setitem(loop.run.__globals__, "time", SimpleNamespace(perf_counter=Mock(side_effect=[0, 2])))
+    with pytest.raises(TimeoutError, match="uid=.parent. K=1 candidate=greedy.*deadline exceeded"):
+        asyncio.run(loop.greedy_baseline({**rows[0], "uid": "parent", "asr_segments": rows[:1]}))
 
 
 def test_metrics_record_population_variance_and_step_cost():

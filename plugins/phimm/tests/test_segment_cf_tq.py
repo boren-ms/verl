@@ -14,6 +14,7 @@ import torch
 from pydantic import BaseModel
 from tensordict import TensorDict
 from test_agent_loop import agent_loop, multi_turn_loop  # noqa: F401
+from test_concurrent_greedy import make_worker, parent
 from test_segment_cf import cf_loop, options, run_training  # noqa: F401
 
 from recipe.phimm.agentic.scoring import _compute_reward_metrics
@@ -89,21 +90,66 @@ def run_worker_training(loop, rows, asr, baseline_score=0.375):
         return text, result
 
     loop.greedy_baseline = baseline
-    worker = loop.run.__globals__["ASRWorker"]()
-    worker.config = loop.config
-    worker.make_agent = lambda: loop
-    parent = {
-        **rows[0],
-        "asr_segments": rows,
-        "reward_model": {"ground_truth": "the cat sat on the mat"},
-        "uid": "parent",
-    }
     try:
-        forwarded = asyncio.run(worker._run_prompt(parent, {}, {"validate": False}))
+        # Current production _run_prompt settles sessions instead of returning
+        # a prompt. Exercise that real concurrent dispatch with one sample.
+        with pytest.MonkeyPatch.context() as monkeypatch:
+            worker, records, _ = make_worker(loop, monkeypatch)
+            worker.config.actor_rollout_ref.rollout.n = 1
+            sample = {**parent(rows), "reward_model": {"ground_truth": "the cat sat on the mat"}}
+            asyncio.run(worker._run_prompt(sample, {"logprobs": True}, {"validate": False}))
+            assert len(records) == 1
+            result, forwarded = records[0]
     finally:
         loop.greedy_baseline = original
-    result = asyncio.run(loop.run({"logprobs": True}, asr_validate=False, **forwarded))
     return forwarded, result if isinstance(result, list) else [result]
+
+
+@pytest.mark.parametrize("apply_single", [False, True])
+@pytest.mark.parametrize("alpha,beta", [(0.0, 1.0), (0.5, 1.0), (1.0, 2.0), (1.0, 0.0)])
+def test_single_segment_switch_reward_and_advantage_through_tq(cf_loop, tq_runtime, apply_single, alpha, beta):  # noqa: F811
+    loop, rows = cf_loop
+    # First score is the baseline collector's sentinel, second the true fixed
+    # greedy score (opt-in only), and last the sampled whole-chain score.
+    values = [0.0, 0.3, 0.8] if apply_single else [0.0, 0.8]
+    score = Mock(side_effect=[{"score": value} for value in values])
+    loop.run.__globals__["score_response"] = score
+    forwarded, results = run_worker_training(
+        loop,
+        rows[:1],
+        {
+            "segment_cf": {
+                "enable": True,
+                "alpha": alpha,
+                "beta": beta,
+                "apply_to_single_segment": apply_single,
+            }
+        },
+        baseline_score=0.0,
+    )
+    output_class = tq_runtime[0]["AgentLoopOutput"]
+    outputs = [output_class(**{**vars(output), "metrics": vars(output.metrics)}) for output in results]
+    fields = postprocess(tq_runtime, outputs, reward_baselines=forwarded["reward_baselines"])
+    expected_reward = alpha * 0.8 + beta * (0.8 - 0.3) if apply_single else 0.8
+    expected_baseline = alpha * 0.3 if apply_single else 0.0
+    expected_advantage = (alpha + beta) * (0.8 - 0.3) if apply_single else 0.8
+    assert outputs[0].reward_score == pytest.approx(expected_reward)
+    assert fields["rm_scores"][0][-1].item() == pytest.approx(expected_reward)
+    assert fields["reward_baselines"][0].item() == pytest.approx(expected_baseline)
+    mask = fields["response_mask"][0].unsqueeze(0)
+    advantages, _ = compute_remax_outcome_advantage(
+        fields["rm_scores"][0].unsqueeze(0), fields["reward_baselines"][0].unsqueeze(0), mask
+    )
+    assert torch.allclose(advantages, expected_advantage * mask, atol=1e-7, rtol=1e-6)
+    extra = fields["extra_fields"][0]["reward_extra_info"]
+    if apply_single:
+        assert extra["segcf_d"] == pytest.approx(0.5)
+        assert extra["segcf_K"] == 1
+        assert extra["segcf_extra_score_calls"] == 1
+        assert extra["segcf_adv_global"] + extra["segcf_adv_segment"] == pytest.approx(expected_advantage)
+    else:
+        assert not any(key.startswith("segcf") for key in extra)
+    assert score.call_count == len(values)
 
 
 @pytest.fixture
@@ -127,6 +173,52 @@ def advantage_pipeline():
         )
         exec(compile(ast.fix_missing_locations(module), str(path), "exec"), namespace)
     return namespace["compute_advantage_for_multi_trajectories"]
+
+
+def test_n4_n5_scale_mixed_k1_k6_through_production_dispatch(cf_loop, tq_runtime, advantage_pipeline):  # noqa: F811
+    loop, rows = cf_loop
+    receipts = []
+    for alpha, beta in [(0.5, 1.0), (1.0, 2.0)]:
+        rewards, baselines, masks, expected, keys, uids = [], [], [], [], [], []
+        for count in [1, 6]:
+            forwarded, results = run_worker_training(
+                loop,
+                (rows * 3)[:count],
+                {"segment_cf": {"enable": True, "alpha": alpha, "beta": beta, "apply_to_single_segment": True}},
+            )
+            output_class = tq_runtime[0]["AgentLoopOutput"]
+            outputs = [output_class(**{**vars(output), "metrics": vars(output.metrics)}) for output in results]
+            tq_runtime[1].reset_mock()
+            fields = postprocess(tq_runtime, outputs, reward_baselines=forwarded["reward_baselines"])
+            greedy = forwarded["extra_info"]["greedy_reward"]
+            baseline = greedy["segcf_single_R_greedy"] if count == 1 else greedy["score"]
+            for index in range(count):
+                extra = fields["extra_fields"][index]["reward_extra_info"]
+                assert fields["rm_scores"][index][-1] == pytest.approx(alpha * extra["score"] + beta * extra["segcf_d"])
+                assert fields["reward_baselines"][index] == pytest.approx(alpha * baseline)
+                rewards.append(torch.nn.functional.pad(fields["rm_scores"][index], (0, 2)))
+                masks.append(torch.nn.functional.pad(fields["response_mask"][index], (0, 2)))
+                baselines.append(fields["reward_baselines"][index])
+                expected.append(alpha * (extra["score"] - baseline) + beta * extra["segcf_d"])
+                keys.append(f"parent{count}_3_{index}")
+                uids.append(f"parent{count}")
+        mask = torch.nn.utils.rnn.pad_sequence(masks, batch_first=True)
+        data = DataProto(
+            batch=TensorDict(
+                {
+                    "token_level_rewards": torch.nn.utils.rnn.pad_sequence(rewards, batch_first=True),
+                    "reward_baselines": torch.stack(baselines),
+                    "response_mask": mask,
+                },
+                batch_size=[7],
+            ),
+            non_tensor_batch={"uid": np.array(uids, dtype=object)},
+        )
+        result = advantage_pipeline(data, keys, core_algos.AdvantageEstimator.REMAX)
+        assert torch.allclose(result.batch["advantages"], torch.tensor(expected).unsqueeze(-1) * mask, atol=1e-7)
+        receipts.append(result.batch)
+    for key in ["token_level_rewards", "reward_baselines", "advantages"]:
+        assert torch.allclose(receipts[1][key], 2 * receipts[0][key], atol=1e-7)
 
 
 @pytest.mark.parametrize("alpha", [0.0, 0.5, 1.0, 2.0])
