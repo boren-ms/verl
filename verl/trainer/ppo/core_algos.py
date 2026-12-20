@@ -1583,6 +1583,12 @@ def compute_policy_loss_gspo(
     seq_lengths = torch.sum(response_mask, dim=-1).clamp(min=1)
     negative_approx_kl_seq = torch.sum(negative_approx_kl * response_mask, dim=-1) / seq_lengths
 
+    from verl.trainer.ppo.gspo_diagnostics import dump_gspo_diagnostics
+
+    dump_gspo_diagnostics(
+        negative_approx_kl_seq, advantages, response_mask, clip_ratio_low, clip_ratio_high, rollout_is_weights
+    )
+
     # Combined ratio at token level:
     # s_i,t(θ) = sg[s_i(θ)] · π_θ(y_i,t|x, y_i,<t) / sg[π_θ(y_i,t|x, y_i,<t)]
     # In log space: log(s_i,t(θ)) = sg[log(s_i(θ))] + log_prob - sg[log_prob]

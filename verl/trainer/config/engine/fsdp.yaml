@@ -105,6 +105,8 @@ qat:
   # Path to vLLM quantization config JSON file
   quantization_config_path: null
 
+defer_grad_sync: true
+
 turbo_config:
   distributed:
     fully_shard_parallel_size: 16
