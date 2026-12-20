@@ -1,0 +1,244 @@
+# @package _global_
+# OPD 2b diagnosis (research line): why the mixed RL recipe failed on the 2b student. The 2b B0
+# decodes the same audio under the three training prompt types of the mixed recipe: org (one clip,
+# verbatim prompt), sc23 (the clip split into 2-3 pieces decoded serially, each piece prompted with
+# the previous two generated pieces as text context, as in v2s3a_base) and display (one clip,
+# display prompt). Rollout limits match training: 768 response tokens, no-repeat 15-gram window 512.
+# Sampled (n=16, temperature 1.0) and greedy runs differ only in rollout.val_kwargs overrides.
+
+defaults:
+  - eval_base
+  - _self_
+
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/boren/outputs/opd_2b/student_2b_142000/qwen_hf/
+    lora_rank: 0
+  rollout:
+    custom:
+      validation_response_length: ${data.max_response_length}
+
+asr:
+  context_aware:
+    enable: true
+    mode: text
+    max_history: 2
+    training_source: generated
+    validation_source: generated
+
+data:
+  max_prompt_length: 4096
+  dataloader_num_workers: 0
+  val_data:
+    - - dataset_name: jsonl
+        jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/diag_mixed/data/earnings_org.jsonl
+        add_task_info:
+          style: verb
+          language: English
+          lang_hint: true
+        post_process:
+          add_field:
+            fields:
+              data_source: diag_earnings_org
+          verl_format:
+            prompt_key: prompt
+            extra_keys:
+              - audio_length
+              - random_segment_count
+    - - dataset_name: jsonl
+        jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/diag_mixed/data/earnings_sc23.jsonl
+        add_task_info:
+          style: verb
+          language: English
+          lang_hint: true
+        post_process:
+          add_field:
+            fields:
+              data_source: diag_earnings_sc23
+          verl_format:
+            prompt_key: prompt
+            extra_keys:
+              - audio_length
+              - random_segment_count
+    - - dataset_name: jsonl
+        jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/diag_mixed/data/earnings_display.jsonl
+        add_task_info:
+          style: display
+          language: English
+          lang_hint: true
+        post_process:
+          add_field:
+            fields:
+              data_source: diag_earnings_display
+          verl_format:
+            prompt_key: prompt
+            extra_keys:
+              - audio_length
+              - random_segment_count
+    - - dataset_name: jsonl
+        jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/diag_mixed/data/fisher_org.jsonl
+        add_task_info:
+          style: verb
+          language: English
+          lang_hint: true
+        post_process:
+          add_field:
+            fields:
+              data_source: diag_fisher_org
+          verl_format:
+            prompt_key: prompt
+            extra_keys:
+              - audio_length
+              - random_segment_count
+    - - dataset_name: jsonl
+        jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/diag_mixed/data/fisher_sc23.jsonl
+        add_task_info:
+          style: verb
+          language: English
+          lang_hint: true
+        post_process:
+          add_field:
+            fields:
+              data_source: diag_fisher_sc23
+          verl_format:
+            prompt_key: prompt
+            extra_keys:
+              - audio_length
+              - random_segment_count
+    - - dataset_name: jsonl
+        jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/diag_mixed/data/fisher_display.jsonl
+        add_task_info:
+          style: display
+          language: English
+          lang_hint: true
+        post_process:
+          add_field:
+            fields:
+              data_source: diag_fisher_display
+          verl_format:
+            prompt_key: prompt
+            extra_keys:
+              - audio_length
+              - random_segment_count
+    - - dataset_name: jsonl
+        jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/diag_mixed/data/quartr_org.jsonl
+        add_task_info:
+          style: verb
+          language: English
+          lang_hint: true
+        post_process:
+          add_field:
+            fields:
+              data_source: diag_quartr_org
+          verl_format:
+            prompt_key: prompt
+            extra_keys:
+              - audio_length
+              - random_segment_count
+    - - dataset_name: jsonl
+        jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/diag_mixed/data/quartr_sc23.jsonl
+        add_task_info:
+          style: verb
+          language: English
+          lang_hint: true
+        post_process:
+          add_field:
+            fields:
+              data_source: diag_quartr_sc23
+          verl_format:
+            prompt_key: prompt
+            extra_keys:
+              - audio_length
+              - random_segment_count
+    - - dataset_name: jsonl
+        jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/diag_mixed/data/quartr_display.jsonl
+        add_task_info:
+          style: display
+          language: English
+          lang_hint: true
+        post_process:
+          add_field:
+            fields:
+              data_source: diag_quartr_display
+          verl_format:
+            prompt_key: prompt
+            extra_keys:
+              - audio_length
+              - random_segment_count
+    - - dataset_name: jsonl
+        jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/diag_mixed/data/ml1k_org.jsonl
+        add_task_info:
+          style: verb
+          lang_hint: true
+        post_process:
+          add_field:
+            fields:
+              data_source: diag_ml1k_org
+          verl_format:
+            prompt_key: prompt
+    - - dataset_name: jsonl
+        jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/diag_mixed/data/ml1k_sc23.jsonl
+        add_task_info:
+          style: verb
+          lang_hint: true
+        post_process:
+          add_field:
+            fields:
+              data_source: diag_ml1k_sc23
+          verl_format:
+            prompt_key: prompt
+    - - dataset_name: jsonl
+        jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/diag_mixed/data/fl_org.jsonl
+        add_task_info:
+          style: verb
+          language: English
+          lang_hint: true
+          target_only: false
+        post_process:
+          add_field:
+            fields:
+              data_source: diag_fl_org
+          verl_format:
+            prompt_key: prompt
+            extra_keys:
+              - audio_length
+              - random_segment_count
+    - - dataset_name: jsonl
+        jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/diag_mixed/data/fl_sc23.jsonl
+        add_task_info:
+          style: verb
+          language: English
+          lang_hint: true
+          target_only: false
+        post_process:
+          add_field:
+            fields:
+              data_source: diag_fl_sc23
+          verl_format:
+            prompt_key: prompt
+            extra_keys:
+              - audio_length
+              - random_segment_count
+
+reward_map:
+  diag_earnings_org: train_librispeech
+  diag_earnings_sc23: train_librispeech
+  diag_earnings_display: train_librispeech
+  diag_fisher_org: train_librispeech
+  diag_fisher_sc23: train_librispeech
+  diag_fisher_display: train_librispeech
+  diag_quartr_org: train_librispeech
+  diag_quartr_sc23: train_librispeech
+  diag_quartr_display: train_librispeech
+  diag_ml1k_org: train_librispeech
+  diag_ml1k_sc23: train_librispeech
+  diag_fl_org: train_librispeech
+  diag_fl_sc23: train_librispeech
+
+trainer:
+  experiment_name: ???
+  project_name: opd_2b
+  nnodes: 1
+  n_gpus_per_node: 8
+  resume_mode: disable
+  val_before_train: true
