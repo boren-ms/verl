@@ -27,6 +27,28 @@ def compose_recipe():
 P3A_ENV = ("VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES", "VERL_FUSE_OLD_LOG_PROB_REF", "ASR_PREPROCESS_CACHE")
 
 
+def test_opd_mixed_runtime_preserves_x4_scheduler_horizon(compose_recipe):
+    from unittest.mock import patch
+
+    from recipe.phimm.agentic.trainer import ASRTrainerSync
+
+    config = compose_recipe(kind="opd2b", name="opd_mixed")
+    trainer = ASRTrainerSync.__new__(ASRTrainerSync)
+    trainer.config = config
+    trainer.trainer_mode = "sync"
+    trainer.parameter_sync_step = 1
+    trainer.use_critic = False
+    trainer.tokenizer = None
+    trainer.processor = None
+    with (
+        patch("verl.trainer.ppo.v1.trainer_base.create_rl_dataset", side_effect=[range(57936), range(2)]),
+        patch("verl.trainer.ppo.v1.trainer_base.create_rl_sampler", return_value=None),
+    ):
+        trainer._init_dataloader()
+    assert len(trainer.train_dataloader) == trainer.total_training_steps == config.asr.expected_training_steps == 852
+    assert config.actor_rollout_ref.actor.optim.total_training_steps == 1704
+
+
 def assert_p3a_speed_defaults(config):
     """The P3-A speed settings with LoRA merging disabled after the ablation."""
     rollout = config.actor_rollout_ref.rollout

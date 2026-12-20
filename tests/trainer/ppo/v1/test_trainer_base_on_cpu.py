@@ -153,6 +153,80 @@ def test_sync_failure_refill_overrides_dataloader_generation_batch_size():
     warning.assert_any_call("data.gen_batch_size=8 is overridden to 1.")
 
 
+def _init_mixed_dataloader(actor_horizon=-1, critic_horizon=-1, parameter_sync_step=1):
+    trainer = _trainer_with_filter_groups({"enable": False})
+    trainer.config.data.update(
+        {
+            "train_files": [],
+            "val_files": [],
+            "train_batch_size": 68,
+            "gen_batch_size": 68,
+            "dataloader_num_workers": 0,
+            "val_batch_size": 1,
+            "validation_shuffle": False,
+        }
+    )
+    trainer.config.trainer.total_epochs = 1
+    trainer.config.trainer.total_training_steps = 852
+    trainer.config.actor_rollout_ref = {"actor": {"optim": {"total_training_steps": actor_horizon}}}
+    trainer.config.critic = {"optim": {"total_training_steps": critic_horizon}}
+    trainer.parameter_sync_step = parameter_sync_step
+    trainer.tokenizer = None
+    trainer.processor = None
+    with (
+        patch("verl.trainer.ppo.v1.trainer_base.create_rl_dataset", side_effect=[range(57936), range(2)]),
+        patch("verl.trainer.ppo.v1.trainer_base.create_rl_sampler", return_value=None),
+    ):
+        # Exercise the production initialization, including real StatefulDataLoaders.
+        trainer._init_dataloader()
+    return trainer
+
+
+@pytest.mark.parametrize("parameter_sync_step", [1, 3])
+@pytest.mark.parametrize("horizon", [1704, "${trainer.total_training_steps}"])
+def test_dataloader_preserves_explicit_scheduler_horizons(horizon, parameter_sync_step):
+    trainer = _init_mixed_dataloader(horizon, 2300, parameter_sync_step)
+    expected = 1704 if horizon == 1704 else 852
+    assert len(trainer.train_dataloader) == trainer.steps_per_epoch == trainer.total_training_steps == 852
+    assert trainer.config.actor_rollout_ref.actor.optim.total_training_steps == expected
+    assert trainer.config.critic.optim.total_training_steps == 2300
+
+
+@pytest.mark.parametrize("horizon", [-1, None])
+@pytest.mark.parametrize("parameter_sync_step", [1, 3])
+def test_dataloader_infers_unset_horizons_in_local_updates(horizon, parameter_sync_step):
+    trainer = _init_mixed_dataloader(horizon, horizon, parameter_sync_step)
+    assert trainer.config.actor_rollout_ref.actor.optim.total_training_steps == 852 * parameter_sync_step
+    assert trainer.config.critic.optim.total_training_steps == 852 * parameter_sync_step
+
+
+@pytest.mark.parametrize("path", ["actor_rollout_ref.actor.optim", "critic.optim"])
+@pytest.mark.parametrize("horizon", [0, -2, True, 1704.5, "1704"])
+def test_dataloader_rejects_invalid_scheduler_horizons(path, horizon):
+    args = {"actor_horizon" if path.startswith("actor") else "critic_horizon": horizon}
+    with pytest.raises(ValueError, match=path + r"\.total_training_steps"):
+        _init_mixed_dataloader(**args)
+
+
+def test_mixed_runtime_scheduler_keeps_x4_learning_rate_at_step_852():
+    import torch
+
+    from verl.utils.torch_functional import get_cosine_schedule_with_warmup
+
+    trainer = _init_mixed_dataloader(1704)
+    optimizer = torch.optim.SGD([torch.nn.Parameter(torch.zeros(1))], lr=2.4e-6)
+    scheduler = get_cosine_schedule_with_warmup(
+        optimizer,
+        num_warmup_steps=0,
+        num_training_steps=trainer.config.actor_rollout_ref.actor.optim.total_training_steps,
+        min_lr_ratio=0.1,
+    )
+    for _ in range(852):
+        optimizer.step()
+        scheduler.step()
+    assert scheduler.get_last_lr()[0] == pytest.approx(1.32e-6)
+
+
 def test_builtin_filter_groups_warns_when_total_generation_limit_is_configured():
     trainer = _trainer_with_filter_groups({"enable": True, "metric": "acc", "max_num_gen_batches": 10})
 
