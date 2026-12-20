@@ -29,7 +29,10 @@ import pytest
 NUM_LAYERS = 24
 H, K, V, NV, INTER = 16, 4, 8, 2, 12  # hidden, key_dim, value_dim, num_v_heads, intermediate
 HEADS, KV_HEADS, HEAD_DIM = 2, 2, 4
-R = 8  # adapter rank == max_lora_rank (so fully-sharded A slicing needs no padding)
+# adapter rank == max_lora_rank (so fully-sharded A slicing needs no padding); the rank-above-limit
+# case reruns the worker with rank 640, above vLLM 0.24's MaxLoRARanks (512), via QKVZ_LORA_RANK.
+R = int(os.environ.get("QKVZ_LORA_RANK", "8"))
+VLLM_RANK_LIMIT = 512
 ALPHA = 16
 TARGET = r"model.layers.*(gate_proj|up_proj|down_proj|q_proj|k_proj|v_proj|o_proj|in_proj_qkv|out_proj).*"
 
@@ -40,9 +43,9 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def _run(world: int, fully_sharded: bool, case: str = "main") -> list[dict]:
+def _run(world: int, fully_sharded: bool, case: str = "main", rank: int = R) -> list[dict]:
     port = _free_port()
-    env = dict(os.environ, CUDA_VISIBLE_DEVICES="", OMP_NUM_THREADS="1")
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES="", OMP_NUM_THREADS="1", QKVZ_LORA_RANK=str(rank))
     procs = [
         subprocess.Popen(
             [sys.executable, __file__, str(world), str(rank), str(port), str(int(fully_sharded)), case],
@@ -81,6 +84,16 @@ def test_real_manager_wiring(world, fully_sharded):
         assert res["qkvz_class"] == (
             "MergedColumnParallelLinearWithShardedLoRA" if sharded else "MergedColumnParallelLinearWithLoRA"
         )
+
+
+@pytest.mark.parametrize("world,fully_sharded", [(1, False), (2, False), (2, True)])
+def test_real_manager_wiring_rank_above_vllm_limit(world, fully_sharded):
+    """Rank 640 adapter on a LoRAConfig built at vLLM's 512 limit and widened as verl's rollout does."""
+    for res in _run(world, fully_sharded, rank=640):
+        assert res["max_lora_rank"] == 640
+        assert res["literal_rejects_rank"] is True
+        assert res["hf_modules_consumed"] == 132 and res["wrappers"] == 96
+        assert res["checks_passed"] > 0
 
 
 # ----------------------------------------------------------------------------------- worker
@@ -210,8 +223,26 @@ def _worker(world: int, rank: int, port: int, fully_sharded: bool) -> dict:  # n
             build_layers(self, [2 * K + 2 * V])
 
     lcfg = LoRAConfig(
-        max_lora_rank=R, max_loras=1, max_cpu_loras=4, fully_sharded_loras=fully_sharded, lora_dtype=torch.float32
+        max_lora_rank=min(R, VLLM_RANK_LIMIT),
+        max_loras=1,
+        max_cpu_loras=4,
+        fully_sharded_loras=fully_sharded,
+        lora_dtype=torch.float32,
     )
+    literal_rejects_rank = None
+    if R > VLLM_RANK_LIMIT:
+        import pickle
+        import types
+
+        from verl.workers.rollout.vllm_rollout.utils import widen_vllm_lora_config_rank
+
+        try:
+            LoRAConfig(max_lora_rank=R)
+            literal_rejects_rank = False
+        except Exception:
+            literal_rejects_rank = True
+        widen_vllm_lora_config_rank(types.SimpleNamespace(lora_config=lcfg), R)
+        lcfg = pickle.loads(pickle.dumps(lcfg))  # engine-core processes receive the config by pickle
 
     def manager(model):
         return LRUCacheLoRAModelManager(model, 4, 64, 32, lcfg, torch.device("cpu"), vcfg)
@@ -411,6 +442,8 @@ def _worker(world: int, rank: int, port: int, fully_sharded: bool) -> dict:  # n
     res["other_model_wraps_qkvz"] = any(n.endswith("in_proj_qkvz") for n in other.modules)
 
     res["checks_passed"] = checks
+    res["max_lora_rank"] = lcfg.max_lora_rank
+    res["literal_rejects_rank"] = literal_rejects_rank
     ctx.__exit__(None, None, None)
     return res
 

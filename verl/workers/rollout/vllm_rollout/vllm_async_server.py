@@ -67,6 +67,8 @@ from verl.workers.rollout.vllm_rollout.utils import (
     build_mtp_speculative_config,
     extract_prompt_logprobs,
     get_vllm_max_lora_rank,
+    vllm_cli_max_lora_rank,
+    widen_vllm_lora_config_rank,
 )
 
 _VLLM_VERSION = version.parse(vllm.__version__)
@@ -401,11 +403,16 @@ class vLLMHttpServer:
         if self.model_config.lora.get("merge", False):
             lora_rank = 0
 
+        self._vllm_max_lora_rank = None
         if lora_rank > 0:
+            self._vllm_max_lora_rank = get_vllm_max_lora_rank(
+                lora_rank, self.model_config.lora.get("vllm_allow_rank_above_limit", False)
+            )
             lora_args = {
                 "enable_lora": True,
                 "max_loras": 1,
-                "max_lora_rank": get_vllm_max_lora_rank(lora_rank),
+                # a rank above vLLM's MaxLoRARanks is set after validation (widen_vllm_lora_config_rank)
+                "max_lora_rank": vllm_cli_max_lora_rank(self._vllm_max_lora_rank),
             }
             if self.model_config.lora.get("fully_sharded_loras", False):
                 lora_args["fully_sharded_loras"] = True
@@ -460,6 +467,8 @@ class vLLMHttpServer:
         usage_context = UsageContext.OPENAI_API_SERVER
         vllm_config = engine_args.create_engine_config(usage_context=usage_context)
         vllm_config.parallel_config.data_parallel_master_port = self._dp_master_port
+        if self._vllm_max_lora_rank is not None:
+            widen_vllm_lora_config_rank(vllm_config, self._vllm_max_lora_rank)
 
         fn_args = set(dict(inspect.signature(AsyncLLM.from_vllm_config).parameters).keys())
         kwargs = {}
@@ -512,6 +521,11 @@ class vLLMHttpServer:
     async def run_headless(self, args: argparse.Namespace):
         """Run headless server in a separate thread."""
         args.api_server_count = 0
+        if self._vllm_max_lora_rank is not None and self._vllm_max_lora_rank > args.max_lora_rank:
+            raise NotImplementedError(
+                f"max_lora_rank {self._vllm_max_lora_rank} above vLLM's limit needs the replica on one node "
+                "(run_headless builds its own engine config)"
+            )
 
         def run_headless_wrapper():
             with SuppressSignalInThread():

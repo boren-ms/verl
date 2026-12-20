@@ -80,26 +80,58 @@ def set_death_signal():
         os.kill(os.getpid(), signal.SIGKILL)
 
 
-def get_vllm_max_lora_rank(lora_rank: int):
-    """
-    For vLLM, automatically adjusts the `max_lora_rank` to the nearest allowed value.
-    The allowed values are retrieved from vLLM's MaxLoRARanks type definition.
-    """
-    assert lora_rank > 0, f"lora_rank must be greater than 0, get {lora_rank}"
-
+def _vllm_max_lora_ranks() -> list[int]:
     try:
         from vllm.config.lora import MaxLoRARanks
     except Exception:
         # FIXME: migrate vllm version https://github.com/vllm-project/vllm/blob/main/vllm/config/lora.py#L25
         MaxLoRARanks = Literal[1, 8, 16, 32, 64, 128, 256, 320, 512]
+    return sorted(get_args(MaxLoRARanks))
 
-    vllm_max_lora_ranks = sorted(get_args(MaxLoRARanks))
+
+def get_vllm_max_lora_rank(lora_rank: int, allow_above_vllm_limit: bool = False):
+    """
+    For vLLM, automatically adjusts the `max_lora_rank` to the nearest allowed value.
+    The allowed values are retrieved from vLLM's MaxLoRARanks type definition.
+
+    vLLM restricts ``max_lora_rank`` only through that ``Literal`` (pydantic and argparse); its LoRA
+    buffers and punica kernels take any rank. With ``allow_above_vllm_limit`` (model.lora.
+    vllm_allow_rank_above_limit) a rank above the largest allowed value is returned unchanged and
+    ``widen_vllm_lora_config_rank`` sets it on the engine config after vLLM's own validation.
+    """
+    assert lora_rank > 0, f"lora_rank must be greater than 0, get {lora_rank}"
+
+    vllm_max_lora_ranks = _vllm_max_lora_ranks()
     if lora_rank > vllm_max_lora_ranks[-1]:
-        raise ValueError(f"lora_rank must be less than or equal to {vllm_max_lora_ranks[-1]}, but got {lora_rank}")
+        if allow_above_vllm_limit:
+            return lora_rank
+        raise ValueError(
+            f"lora_rank must be less than or equal to {vllm_max_lora_ranks[-1]}, but got {lora_rank} "
+            "(set actor_rollout_ref.model.lora.vllm_allow_rank_above_limit=True to serve it anyway)"
+        )
 
     for rank in vllm_max_lora_ranks:
         if lora_rank <= rank:
             return rank
+
+
+def vllm_cli_max_lora_rank(max_lora_rank: int) -> int:
+    """The ``--max-lora-rank`` value vLLM's argument parser accepts for ``max_lora_rank``."""
+    return min(max_lora_rank, _vllm_max_lora_ranks()[-1])
+
+
+def widen_vllm_lora_config_rank(vllm_config, max_lora_rank: int) -> None:
+    """Raise ``vllm_config.lora_config.max_lora_rank`` above vLLM's MaxLoRARanks after validation.
+
+    Must run before the engine is built from ``vllm_config``: LoRA buffers are sized from it in the
+    engine-core workers, which receive the config by pickle (no pydantic re-validation).
+    """
+    lora_config = getattr(vllm_config, "lora_config", None)
+    if lora_config is None or max_lora_rank <= lora_config.max_lora_rank:
+        return
+    # LoRAConfig does not validate assignment, so this bypasses only the Literal check.
+    lora_config.max_lora_rank = max_lora_rank
+    assert vllm_config.lora_config.max_lora_rank == max_lora_rank
 
 
 # https://github.com/vllm-project/vllm/issues/13175
