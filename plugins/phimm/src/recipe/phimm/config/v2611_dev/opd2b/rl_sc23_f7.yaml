@@ -1,0 +1,19 @@
+# @package _global_
+defaults:
+  - rl_sc23@_global_
+  - _self_
+
+actor_rollout_ref:
+  actor:
+    gspo_respect_loss_agg_mode: true
+    loss_agg_mode: token-mean
+    regularization_loss_agg_mode: seq-mean-token-mean
+
+critic:
+  loss_agg_mode: seq-mean-token-mean
+
+asr:
+  detailed_rollout_dump: true
+
+trainer:
+  experiment_name: opd2b_rl_sc23_f7
