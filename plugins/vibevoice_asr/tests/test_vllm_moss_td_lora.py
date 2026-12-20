@@ -26,8 +26,11 @@ def test_mm_mapping_gives_lora_to_the_decoder_only():
     assert keys.language_model == ["language_model."]
     assert keys.tower_model == ["whisper_encoder."]
     assert keys.connector == ["vq_adaptor."]
-    # Without get_num_mm_encoder_tokens vLLM never enables tower/connector LoRA.
-    assert not hasattr(Moss, "get_num_mm_encoder_tokens")
+    # Tower/connector LoRA needs LoRAConfig.enable_tower_connector_lora (off by default; verl never sets
+    # it), so only modules under language_model. get a punica wrapper.
+    from vllm.config.lora import LoRAConfig
+
+    assert LoRAConfig.__dataclass_fields__["enable_tower_connector_lora"].default is False
 
 
 def test_lora_names_map_into_the_decoder():

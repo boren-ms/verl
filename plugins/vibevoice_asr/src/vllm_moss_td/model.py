@@ -562,9 +562,10 @@ class MossTranscribeDiarizeForConditionalGeneration(
     # LoRA support (same layout as vLLM 0.24 ``Qwen3ASRForConditionalGeneration`` /
     # ``Qwen3ForCausalLM``). The decoder is vLLM ``Qwen3ForCausalLM``, whose fused
     # ``qkv_proj`` / ``gate_up_proj`` hold the HF q/k/v and gate/up projections.
-    # ``get_mm_mapping`` gives the punica wrapper to ``language_model`` only and there is
-    # no ``get_num_mm_encoder_tokens``, so the Whisper encoder and VQ adaptor never get
-    # LoRA layers (vLLM skips modules outside the language-model prefix).
+    # ``get_mm_mapping`` gives the punica wrapper to ``language_model`` only; tower/connector
+    # LoRA stays off (``LoRAConfig.enable_tower_connector_lora`` defaults to False and verl
+    # never sets it), so the Whisper encoder and VQ adaptor never get LoRA layers (vLLM skips
+    # modules outside the language-model prefix).
     packed_modules_mapping = {
         "qkv_proj": ["q_proj", "k_proj", "v_proj"],
         "gate_up_proj": ["gate_proj", "up_proj"],

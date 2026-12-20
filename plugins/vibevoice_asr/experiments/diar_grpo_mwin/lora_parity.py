@@ -41,7 +41,7 @@ def windows(args):
     out = []
     for i in pick:
         r = rows[i]
-        audio, rate = load_audio(r["audio_path"])
+        audio, rate = load_audio({"audio_path": r["audio_path"]})
         assert rate == SR, rate
         out.append((r["id"], np.asarray(audio, dtype=np.float32)))
     return out
@@ -345,11 +345,12 @@ def stats(a, b):
     }
 
 
-def greedy_agree(x, y):
-    """Exact-match rate, mean common-prefix fraction and token-position agreement of two greedy decodes."""
+def greedy_agree(x, y, cap):
+    """Exact-match rate, mean common-prefix fraction and token-position agreement of two greedy decodes
+    (both truncated to the first ``cap`` tokens; HF greedy is only run that far)."""
     exact, pref, same, total = 0, [], 0, 0
     for k in x:
-        a, b = x[k], y[k]
+        a, b = x[k][:cap], y[k][:cap]
         exact += a == b
         n = 0
         while n < min(len(a), len(b)) and a[n] == b[n]:
@@ -377,19 +378,24 @@ def compare(args):
     def flat(p, field="tf_logprob"):
         return [v for k in keys for v in paths[p][field][k]] if p in paths else None
 
-    rep = {"windows": len(keys), "teacher_tokens": sum(len(teacher[k]) for k in keys), "tf_logprob_absdiff": {}}
+    rep = {
+        "greedy_cap_tokens": args.max_new_tokens,
+        "windows": len(keys),
+        "teacher_tokens": sum(len(teacher[k]) for k in keys),
+        "tf_logprob_absdiff": {},
+    }
     for a, b in (("i_adapter", "iii_fsdp"), ("ii_merged", "iii_fsdp"), ("i_adapter", "ii_merged")):
         rep["tf_logprob_absdiff"][f"{a}~{b}"] = stats(flat(a), flat(b))
     rep["lora_effect_iii_vs_nolora"] = stats(flat("iii_fsdp"), flat("iii_fsdp", "tf_logprob_nolora"))
     rep["greedy_agree"] = {
-        f"{a}~{b}": greedy_agree(paths[a]["greedy"], paths[b]["greedy"])
+        f"{a}~{b}": greedy_agree(paths[a]["greedy"], paths[b]["greedy"], args.max_new_tokens)
         for a, b in (("i_adapter", "iii_fsdp"), ("ii_merged", "iii_fsdp"), ("i_adapter", "ii_merged"))
     }
     rep["tf_top1_agree"] = {
         f"{a}~{b}": float(np.mean(np.asarray(flat(a, "tf_argmax_match")) == np.asarray(flat(b, "tf_argmax_match"))))
         for a, b in (("i_adapter", "iii_fsdp"), ("ii_merged", "iii_fsdp"), ("i_adapter", "ii_merged"))
     }
-    rep["greedy_agree"]["seed~iii_fsdp"] = greedy_agree(teacher, paths["iii_fsdp"]["greedy"])
+    rep["greedy_agree"]["seed~iii_fsdp"] = greedy_agree(teacher, paths["iii_fsdp"]["greedy"], args.max_new_tokens)
     rep["merge_stats"] = json.loads((out / "merge_stats.json").read_text())
     train_targets = set(rep["merge_stats"].pop("targets"))
     vl = paths["i_adapter"]["lora_modules"]
@@ -412,6 +418,8 @@ def compare(args):
     rep["gate_adapter_not_worse"] = bool(ia["mean"] <= ib["mean"] and ia["p99"] <= ib["p99"])
     (out / "report.json").write_text(json.dumps(rep, indent=2))
     print(json.dumps(rep, indent=2))
+    if not (rep["gate_adapter_not_worse"] and rep["lora_module_check"]["ok"]):
+        raise SystemExit("PARITY FAILED: adapter path worse than merged vs FSDP, or LoRA module coverage mismatch")
 
 
 def main():
@@ -424,7 +432,7 @@ def main():
     ap.add_argument("--rank", type=int, default=320)
     ap.add_argument("--alpha", type=int, default=640)
     ap.add_argument("--b-std", type=float, default=2e-4)
-    ap.add_argument("--max-new-tokens", type=int, default=20480)
+    ap.add_argument("--max-new-tokens", type=int, default=512, help="greedy agreement compares this prefix")
     a = ap.parse_args()
     Path(a.out).mkdir(parents=True, exist_ok=True)
     if a.stage == "base":
