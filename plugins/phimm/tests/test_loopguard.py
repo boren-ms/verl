@@ -12,6 +12,7 @@ from omegaconf import OmegaConf
 from tensordict import TensorDict
 
 from recipe.phimm.agentic.loopguard import loopguard_rewards, response_loop_metrics
+from verl.trainer.ppo.core_algos import compute_grpo_outcome_advantage
 
 ROOT = Path(__file__).resolve().parents[3]
 PHIMM = ROOT / "plugins/phimm/src/recipe/phimm"
@@ -26,7 +27,8 @@ def test_token_rep5_boundary(count, expected):
 
 @pytest.mark.parametrize("count,capped", [(767, False), (768, True), (769, True)])
 def test_token_cap_boundary_includes_eos(count, capped):
-    check = response_loop_metrics(list(range(count)))
+    eos_token_id = 100000
+    check = response_loop_metrics([*range(count - 1), eos_token_id])
     assert check["token_count"] == count
     assert check["hit_token_cap"] is capped
     assert check["token_rep5"] == 0
@@ -197,6 +199,91 @@ def test_trainer_writes_only_terminal_rewards_before_parent(trainer_runtime, bad
     assert parent_scores == ([-0.25] if response_loop_metrics(bad)["triggered"] else [0.75])
     assert trainer.parent_calls == [(batch, metrics)]
     assert metrics["existing"] == 3
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+@pytest.mark.parametrize("trigger", ["eos_cap", "masked_repetition", "zero_loss_mask"])
+def test_in_memory_tq_rewards_feed_real_grpo_with_masks_and_independent_padding(trainer_runtime, enabled, trigger):
+    """内存 TQ/父类衔接与真实 GRPO 核心集成，不启动分布式 trainer。"""
+    trainer, queue = trainer_runtime
+    trainer.config.asr.loopguard.enable = enabled
+    eos_token_id = 100000
+    generated_ids = list(range(767)) if trigger != "masked_repetition" else [42] * 16
+    responses = [[*generated_ids, eos_token_id], [3, eos_token_id], [4, eos_token_id], [9] * 16]
+    score_rows = [torch.zeros(len(tokens)) for tokens in responses]
+    for row, reward in zip(score_rows, [0.75, -0.25, 0.5, -99.0], strict=True):
+        row[-1] = reward
+    mask_rows = [torch.ones_like(row) for row in score_rows]
+    mask_rows[0][:-1] = 0
+    if trigger == "zero_loss_mask":
+        mask_rows[0][-1] = 0
+    fields = TensorDict(
+        {
+            "responses": torch.nested.as_nested_tensor(
+                [torch.tensor(tokens) for tokens in responses], layout=torch.jagged
+            ),
+            "rm_scores": torch.nested.as_nested_tensor(score_rows, layout=torch.jagged),
+            "response_mask": torch.nested.as_nested_tensor(mask_rows, layout=torch.jagged),
+            "reward_baselines": torch.tensor([0.3, 0.3, 0.3, -99.0]),
+        },
+        batch_size=4,
+    )
+    originals = {name: [row.clone() for row in fields[name].unbind()] for name in fields.keys()}
+    batch = SimpleNamespace(
+        keys=["prompt_0_0", "prompt_1_0", "prompt_2_0", "synthetic_padding_0_0"],
+        tags=[{}, {}, {}, {"is_padding": True}],
+        partition_id="train",
+    )
+    queue.kv_batch_get.return_value = fields
+
+    def persist_rewards(*, keys, partition_id, fields):
+        assert keys == batch.keys
+        assert partition_id == batch.partition_id
+        queue.kv_batch_get.return_value.update(fields)
+
+    queue.kv_batch_put.side_effect = persist_rewards
+    parent_results = []
+
+    def compute_parent_advantage():
+        stored = queue.kv_batch_get(
+            keys=batch.keys, partition_id=batch.partition_id, select_fields=["rm_scores", "response_mask"]
+        )
+        padded_scores = torch.nn.utils.rnn.pad_sequence(list(stored["rm_scores"].unbind()), batch_first=True)
+        padded_mask = torch.nn.utils.rnn.pad_sequence(list(stored["response_mask"].unbind()), batch_first=True)
+        advantages, returns = compute_grpo_outcome_advantage(
+            token_level_rewards=padded_scores,
+            response_mask=padded_mask,
+            index=["prompt", "prompt", "prompt", "synthetic_padding"],
+        )
+        parent_results.append((padded_scores.sum(-1), advantages, returns))
+
+    trainer.before_parent = compute_parent_advantage
+    compute_parent_advantage()
+    original_advantages = parent_results.pop()[1].clone()
+    metrics = {}
+    assert trainer._compute_advantage(batch, metrics) is trainer.parent_result
+    rewards, advantages, returns = parent_results.pop()
+    torch.testing.assert_close(rewards, torch.tensor([-0.25 if enabled else 0.75, -0.25, 0.5, -99.0]))
+    assert torch.equal(advantages, returns)
+    for name in ("responses", "response_mask", "reward_baselines"):
+        for original, current in zip(originals[name], fields[name].unbind(), strict=True):
+            assert torch.equal(original, current)
+    padded_mask = torch.nn.utils.rnn.pad_sequence(mask_rows, batch_first=True)
+    assert torch.count_nonzero(advantages[padded_mask == 0]) == 0
+    if enabled:
+        expected = torch.tensor([-0.577349, -0.577349, 1.154698, -98.999901])
+        torch.testing.assert_close(advantages, expected.unsqueeze(-1) * padded_mask)
+        assert metrics["loopguard/groups"] == 1
+        assert metrics["loopguard/samples"] == 3
+        assert metrics["loopguard/penalized_samples"] == 1
+        assert metrics["loopguard/capped_segments"] == (trigger != "masked_repetition")
+        assert metrics["loopguard/repeated_segments"] == (trigger == "masked_repetition")
+        queue.kv_batch_put.assert_called_once()
+    else:
+        assert torch.equal(advantages.view(torch.int32), original_advantages.view(torch.int32))
+        assert metrics == {}
+        queue.kv_batch_put.assert_not_called()
+    assert trainer.parent_calls == [(batch, metrics)]
 
 
 def test_loopguard_default_is_off_in_recipe():

@@ -36,10 +36,14 @@ PYTHONPATH=plugins/phimm/src:plugins/qwen35_audio/src:. python -m pytest -q plug
 
 测试覆盖默认关闭逐位不变且不访问 TQ、767/768/769 边界、严格 0.5 阈值、重复触发、全组触发、无触发、多 prompt/多段乱序、padding、非法奖励，以及 recipe 写回仅包含 `rm_scores`。该测试已接入现有 `ASR speedup CPU regression` workflow；不执行训练。
 
-本机复用了已有 uv 管理的 Python 3.12 环境，未安装新依赖或复制模型。新增测试 28 项通过；`ruff`、`ruff-format`、`mypy`、配置生成、docstring、device API、DataProto、命名、uv 分支和 compileall 检查通过，`git diff --check` 通过。
+本机复用了已有 uv 管理的 Python 3.12 环境，未安装新依赖或复制模型。该测试文件 34 项通过；`ruff`、`ruff-format`、`mypy`、配置生成、docstring、device API、DataProto、命名、uv 分支和 compileall 检查通过，`git diff --check` 通过。
+
+根据 PR #52 的 codex COMMENT 审阅补充 6 项参数化集成回归：显式构造 767 个生成 token + EOS；零 loss-mask 的前缀或整段仍参与长度/重复检测；独立 UID、极低分且高重复的 synthetic padding 不污染真实组的 min 或统计。内存 TQ 和父类衔接调用生产 `compute_grpo_outcome_advantage`，验证惩罚后奖励 `[-0.25, -0.25, 0.5]` 对应实际归一化 advantage 约 `[-0.577349, -0.577349, 1.154698]`，零 mask 位置 advantage 为 0；关闭开关时与原始真实 GRPO 输出逐位一致，且不写回奖励或新增监控。该回归不是完整分布式 trainer 端到端测试，不覆盖真实后端 EOS 产生过程或 TQ 服务性能。
+
+按现有 `ASR speedup CPU regression` workflow 的 11 个测试文件执行完整同集回归：535 passed，7 warnings，耗时 92.58 秒。警告来自已有可选 engine 缺失和依赖弃用，无 GPU 或训练。
 
 完整 pre-commit 未全部通过：base 已有 5 个文档缺少 `Last updated`、`.github/skills/ppt-master/scripts/svg_to_pptx/native_objects/formula_run_properties.py` 缺 license、`tests/skills` 和 `tests/recipe` 不符合现有 test layout 检查；这些路径相对 base 均未修改。跳过这三个既有失败钩子后，其余钩子全部通过，没有顺手修改无关文件。
 
 ## 人工审阅
 
-人工逐行审阅待办：人类提交者仍需逐行理解和审核所有变更，并亲自运行相关测试后再决定是否合并。该代码使用 AI 辅助编写，Draft PR 不自动合并；最终实验 base 确认后可能仍需 rebase。
+人工逐行审阅待办：人类提交者仍需逐行理解和审核所有变更，并亲自运行相关测试后再决定是否合并。该代码使用 AI 辅助编写，Draft PR 不自动合并；S1 base 已定为 main_2611_dev + PR #51，按协调者要求本 PR 暂不 rebase。
