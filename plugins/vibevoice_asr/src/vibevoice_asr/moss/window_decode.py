@@ -32,12 +32,20 @@ from .prefix_control import CONTROL_MODES, ControlSession
 
 
 class VllmBackend:
-    def __init__(self, model_path, *, max_model_len, gpu_memory_utilization, max_new_tokens, seed):
+    def __init__(self, model_path, *, max_model_len, gpu_memory_utilization, max_new_tokens, seed, lora=None):
         import vllm_moss_td
 
         vllm_moss_td.register()
         from vllm import LLM, SamplingParams
 
+        kw = {}
+        self.lora_request = None
+        if lora:  # PEFT adapter dir decoded as a vLLM LoRA adapter (no bf16 merge into the base weights)
+            from vllm.lora.request import LoRARequest
+
+            rank = int(json.loads((Path(lora) / "adapter_config.json").read_text())["r"])
+            kw = {"enable_lora": True, "max_loras": 1, "max_lora_rank": rank}
+            self.lora_request = LoRARequest("window_decode", 1, str(lora))
         self.llm = LLM(
             model=model_path,
             trust_remote_code=True,
@@ -46,6 +54,7 @@ class VllmBackend:
             gpu_memory_utilization=gpu_memory_utilization,
             limit_mm_per_prompt={"audio": 1},
             seed=seed,
+            **kw,
         )
         self.max_model_len = max_model_len
         self.max_new_tokens = max_new_tokens
@@ -54,7 +63,7 @@ class VllmBackend:
     def generate(self, prompt_text: str, audios, sr):
         reqs = [{"prompt": prompt_text, "multi_modal_data": {"audio": (a, sr)}} for a in audios]
         params = self.SamplingParams(temperature=0.0, max_tokens=self.max_new_tokens, skip_special_tokens=True)
-        outs = self.llm.generate(reqs, params, use_tqdm=False)
+        outs = self.llm.generate(reqs, params, use_tqdm=False, lora_request=self.lora_request)
         res = []
         for o in outs:
             c = o.outputs[0]
@@ -85,6 +94,7 @@ def main(argv=None):
     p.add_argument("--max-model-len", type=int, default=69632)
     p.add_argument("--gpu-memory-utilization", type=float, default=0.85)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--lora", help="PEFT adapter dir: decode --model + this LoRA as a vLLM adapter (unmerged)")
     p.add_argument("--limit", type=int, default=0, help="only the first N sessions (smoke tests)")
     args = p.parse_args(argv)
 
@@ -114,6 +124,7 @@ def main(argv=None):
         gpu_memory_utilization=args.gpu_memory_utilization,
         max_new_tokens=args.max_new_tokens,
         seed=args.seed,
+        lora=args.lora,
     )
     import vllm
 
