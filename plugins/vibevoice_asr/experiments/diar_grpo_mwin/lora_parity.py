@@ -171,7 +171,7 @@ def vllm_run(args, path):
 # ----------------------------------------------------------------------------- HF / FSDP
 
 
-def hf_model():
+def hf_model(attn="flash_attention_2"):
     from transformers import AutoConfig
 
     from verl.utils.model import get_hf_auto_model_class
@@ -179,9 +179,7 @@ def hf_model():
     path = os.environ["MOSS_RL_MODEL"]
     cfg = AutoConfig.from_pretrained(path, trust_remote_code=True)
     cls = get_hf_auto_model_class(cfg)
-    return cls.from_pretrained(
-        path, torch_dtype=torch.bfloat16, attn_implementation="flash_attention_2", trust_remote_code=True
-    )
+    return cls.from_pretrained(path, torch_dtype=torch.bfloat16, attn_implementation=attn, trust_remote_code=True)
 
 
 @torch.no_grad()
@@ -209,7 +207,7 @@ def lora_run(args):
         dist.init_process_group("nccl", rank=0, world_size=1)
         torch.cuda.set_device(0)
     torch.manual_seed(args.seed)
-    model = hf_model()
+    model = hf_model("sdpa" if args.merge_only else "flash_attention_2")  # weights-only on CPU
     rank, alpha, adapter = args.rank, args.alpha, None
     if args.adapter:  # a trained adapter (verl model_merger output) instead of the random LoRA
         from safetensors.torch import load_file
