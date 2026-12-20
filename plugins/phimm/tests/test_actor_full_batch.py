@@ -257,7 +257,7 @@ def test_worker_reports_executed_minibatch_updates(updates, epochs):
     assert worker.train_batch.call_count == updates * epochs
     assert worker.profiler.step.call_count == updates * epochs
     assert result["metrics"]["mini_batch_updates"] == [updates * epochs]
-    assert sum(batch["update_lr_scheduler"] for batch in batches) == 1
+    assert [batch["update_lr_scheduler"] for batch in batches] == [False] * (updates * epochs - 1) + [True]
 
 
 @pytest.mark.parametrize(
