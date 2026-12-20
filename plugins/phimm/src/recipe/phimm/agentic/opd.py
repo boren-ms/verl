@@ -6,9 +6,15 @@ as its native format header followed by the student's body tokens (option d, see
 ``recipe.phimm.agentic.distill``). The advantage of body token t is
 ``clamp(log p_teacher(y_t) - log p_student_old(y_t), -10, 10)`` and the actor trains with the
 standard RL policy loss.
+
+With ``opd.fused_old_log_prob`` (one update per step: batch = mini-batch, one epoch) the separate
+old log-prob forward is skipped. Before the optimizer step pi_old = pi_theta, so the actor update's
+own forward gives log p_student_old: ``opd_ppo_loss`` takes it detached and computes the advantage
+and the token IS weights from it, then runs the same policy loss with ``old_log_prob = sg[log_prob]``.
 """
 
 from copy import deepcopy
+from functools import partial
 
 import torch
 import transfer_queue as tq
@@ -17,12 +23,18 @@ from tensordict import NonTensorData, TensorDict
 from transfer_queue import KVBatchMeta
 
 from verl.single_controller.base.decorator import Dispatch, make_nd_compute_dataproto_dispatch_fn, register
+from verl.trainer.ppo.rollout_corr_helper import compute_rollout_correction_weights
+from verl.utils import tensordict_utils as tu
 from verl.utils.config import omega_conf_to_dataclass
+from verl.utils.metric import AggregationType, Metric
 from verl.workers.engine_workers import ActorRolloutRefWorker, TrainingWorkerConfig
-from verl.workers.utils.padding import response_from_nested, response_to_nested
+from verl.workers.utils.losses import ppo_loss
+from verl.workers.utils.padding import no_padding_2_padding, response_from_nested, response_to_nested
 
 ADVANTAGE_CLAMP = 10.0
 TEACHER_INPUT_FIELDS = ["prompts", "responses", "response_mask", "position_ids", "multi_modal_inputs", "extra_fields"]
+# Batch metadata (``extra_info``) that switches ``opd_ppo_loss`` to the fused path, and its token IS settings.
+FUSED_KEY, IS_LEVEL_KEY, IS_THRESHOLD_KEY = "opd_fused_old_log_prob", "opd_rollout_is", "opd_rollout_is_threshold"
 
 
 def _nested(tensors):
@@ -112,6 +124,55 @@ def teacher_log_probs_for_student(log_probs, teacher: TensorDict, data: TensorDi
     return _nested(rows)
 
 
+def fused_advantage_and_is_weights(log_prob, teacher_log_probs, rollout_log_probs, response_mask, level, threshold):
+    """The advantage and token IS weights of the unfused path, with ``log_prob`` as log p_student_old.
+
+    As ``compute_advantage`` and the trainer's rollout correction (``compute_rollout_correction_weights``
+    on ``old_log_probs - rollout_log_probs``, no rejection sampling, no batch normalization).
+    """
+    old = log_prob.detach()
+    advantages = (teacher_log_probs - old).clamp(-ADVANTAGE_CLAMP, ADVANTAGE_CLAMP) * response_mask
+    if level is None or threshold is None:  # rollout correction without IS weights
+        return advantages, None, {}
+    weights, metrics = compute_rollout_correction_weights(
+        log_ratio=old - rollout_log_probs,
+        response_mask=response_mask,
+        rollout_is=level,
+        rollout_is_threshold=threshold,
+        rollout_is_batch_normalize=False,
+    )
+    return advantages, weights, metrics
+
+
+def opd_ppo_loss(config, model_output, data: TensorDict, dp_group=None):
+    """``ppo_loss``; with ``opd_fused_old_log_prob`` the old log-prob, advantage and token IS weights
+    come from this forward's detached log-probs (pi_old = pi_theta: one update per step)."""
+    if not tu.get_non_tensor_data(data, FUSED_KEY, False):
+        return ppo_loss(config, model_output, data, dp_group)
+    log_prob = no_padding_2_padding(model_output["log_probs"], data).detach()
+    padded = data.select("response_mask", "teacher_log_probs", "rollout_log_probs").to_padded_tensor()
+    mask = padded["response_mask"]
+    assert log_prob.shape == mask.shape, (log_prob.shape, mask.shape)
+    advantages, weights, is_metrics = fused_advantage_and_is_weights(
+        log_prob,
+        padded["teacher_log_probs"].to(log_prob),
+        padded["rollout_log_probs"].to(log_prob),
+        mask.to(log_prob.dtype),
+        tu.get_non_tensor_data(data, IS_LEVEL_KEY, None),
+        tu.get_non_tensor_data(data, IS_THRESHOLD_KEY, None),
+    )
+    nested_mask = data["response_mask"]
+    fused = data.copy()
+    fused["old_log_probs"] = response_to_nested(log_prob, nested_mask)
+    fused["advantages"] = response_to_nested(advantages, nested_mask)
+    if weights is not None:
+        fused["rollout_is_weights"] = response_to_nested(weights, nested_mask)
+    loss, metrics = ppo_loss(config, model_output, fused, dp_group)
+    for key, value in is_metrics.items():
+        metrics[f"rollout_corr/{key}"] = Metric(value=value, aggregation=AggregationType.MEAN)
+    return loss, metrics
+
+
 class OPDActorRolloutRefWorker(ActorRolloutRefWorker):
     """The actor worker plus the OPD teacher, sharded over the same GPUs."""
 
@@ -123,6 +184,9 @@ class OPDActorRolloutRefWorker(ActorRolloutRefWorker):
         self.teacher.reset()
         self.set_dispatch_collect(mesh_name="teacher", **self.teacher.get_dispatch_collect())
         super().init_model()
+        # Plain ppo_loss unless the batch carries opd_fused_old_log_prob.
+        self.loss_fn = partial(opd_ppo_loss, config=self.loss_fn.keywords["config"])
+        self.actor.set_loss_fn(self.loss_fn)
 
     @register(dispatch_mode=make_nd_compute_dataproto_dispatch_fn(mesh_name="teacher"))
     def compute_teacher_log_prob(self, data: TensorDict) -> TensorDict:
@@ -134,9 +198,14 @@ class OPDActorRolloutRefWorker(ActorRolloutRefWorker):
         return TensorDict({"teacher_log_probs": log_probs}, batch_size=[len(skips)])
 
 
-def compute_advantage(actor_rollout_wg, batch: KVBatchMeta) -> None:
+def compute_advantage(actor_rollout_wg, batch: KVBatchMeta, rollout_correction=None) -> None:
     """Score the batch with the teacher, then set ``advantages`` (and ``returns``) to
-    ``clamp(teacher - old log-prob, -10, 10)`` on body tokens."""
+    ``clamp(teacher - old log-prob, -10, 10)`` on body tokens.
+
+    With ``rollout_correction`` (the fused path: no old log-prob forward) the actor update computes the
+    advantage itself (``opd_ppo_loss``); ``advantages`` here use the rollout log-probs and only feed
+    the step metrics.
+    """
     # Teacher log-probs at temperature 1, as vLLM prompt_logprobs of a teacher server.
     extra_info = {**batch.extra_info, "calculate_entropy": False, "compute_loss": False, "temperature": 1.0}
     request = KVBatchMeta(
@@ -147,11 +216,16 @@ def compute_advantage(actor_rollout_wg, batch: KVBatchMeta) -> None:
         extra_info=extra_info,
     )
     actor_rollout_wg.compute_teacher_log_prob(request)
-    fields = ["response_mask", "old_log_probs", "teacher_log_probs"]
+    student = "old_log_probs" if rollout_correction is None else "rollout_log_probs"
+    fields = ["response_mask", student, "teacher_log_probs"]
     data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=fields)
     padded = data.to_padded_tensor()
-    log_ratio = padded["teacher_log_probs"] - padded["old_log_probs"]
+    log_ratio = padded["teacher_log_probs"] - padded[student]
     advantages = log_ratio.clamp(-ADVANTAGE_CLAMP, ADVANTAGE_CLAMP) * padded["response_mask"]
     advantages = response_to_nested(advantages, data["response_mask"])
     output = TensorDict({"advantages": advantages, "returns": advantages}, batch_size=len(batch))
     tq.kv_batch_put(keys=batch.keys, partition_id=batch.partition_id, fields=output)
+    if rollout_correction is not None:
+        batch.extra_info[FUSED_KEY] = True
+        batch.extra_info[IS_LEVEL_KEY] = rollout_correction.get("rollout_is", None)
+        batch.extra_info[IS_THRESHOLD_KEY] = rollout_correction.get("rollout_is_threshold", None)

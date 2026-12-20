@@ -29,6 +29,37 @@ def opd_teacher_path(config):
     return OmegaConf.select(config, "distillation.teacher_models.teacher_model.model_path")
 
 
+def opd_fused_old_log_prob(config) -> bool:
+    """Whether ``opd.fused_old_log_prob`` is set: skip the old log-prob forward, the actor update
+    computes it (``recipe.phimm.agentic.opd.opd_ppo_loss``). Only valid when pi_old = pi_theta for the
+    whole update, which this checks."""
+    opd = OmegaConf.select(config, "opd.fused_old_log_prob", default=False)
+    if not opd:
+        return False
+    actor, rollout = config.actor_rollout_ref.actor, config.actor_rollout_ref.rollout
+    correction = OmegaConf.select(config, "algorithm.rollout_correction") or {}
+    checks = {
+        "an OPD teacher": bool(opd_teacher_path(config)),
+        "actor.ppo_epochs == 1": actor.ppo_epochs == 1,
+        "one mini-batch per step (actor.ppo_mini_batch_size == data.train_batch_size)": (
+            actor.ppo_mini_batch_size == config.data.train_batch_size
+        ),
+        "trainer.v1.<trainer_mode>.parameter_sync_step == 1": (
+            OmegaConf.select(config, f"trainer.v1.{config.trainer.v1.trainer_mode}.parameter_sync_step") in (None, 1)
+        ),
+        "rollout.calculate_log_probs": bool(rollout.calculate_log_probs),
+        "rollout_correction without bypass, rejection sampling or batch normalization": not (
+            correction.get("bypass_mode", False)
+            or correction.get("rollout_rs", None) is not None
+            or correction.get("rollout_is_batch_normalize", False)
+        ),
+    }
+    failed = [name for name, ok in checks.items() if not ok]
+    if failed:
+        raise ValueError(f"opd.fused_old_log_prob requires: {', '.join(failed)}")
+    return True
+
+
 def mask_format_tokens(config) -> bool:
     """Whether ``opd.mask_format_tokens`` is set (absent: the pre-OPD behavior)."""
     opd = config.get("opd", None) if hasattr(config, "get") else getattr(config, "opd", None)
