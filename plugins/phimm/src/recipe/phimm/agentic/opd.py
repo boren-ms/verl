@@ -30,7 +30,6 @@ from verl.single_controller.base.decorator import Dispatch, make_nd_compute_data
 from verl.trainer.ppo.rollout_corr_helper import compute_offpolicy_metrics, compute_rollout_correction_weights
 from verl.utils import tensordict_utils as tu
 from verl.utils.config import omega_conf_to_dataclass
-from verl.utils.metric import AggregationType, Metric
 from verl.workers.engine_workers import ActorRolloutRefWorker, TrainingWorkerConfig
 from verl.workers.utils.losses import ppo_loss
 from verl.workers.utils.padding import no_padding_2_padding, response_from_nested, response_to_nested
@@ -136,6 +135,9 @@ def fused_advantage_and_is_weights(log_prob, teacher_log_probs, rollout_log_prob
     """
     old = log_prob.detach()
     advantages = (teacher_log_probs - old).clamp(-ADVANTAGE_CLAMP, ADVANTAGE_CLAMP) * response_mask
+    if not response_mask.any():
+        # A local padding micro-batch is valid. Keep the original differentiable PPO loss.
+        return advantages, None if level is None or threshold is None else torch.zeros_like(old), {}
     if level is None or threshold is None:  # rollout correction without IS weights
         return advantages, None, {}
     weights, metrics = compute_rollout_correction_weights(
@@ -148,16 +150,18 @@ def fused_advantage_and_is_weights(log_prob, teacher_log_probs, rollout_log_prob
     return advantages, weights, metrics
 
 
-def opd_ppo_loss(config, model_output, data: TensorDict, dp_group=None):
+def opd_ppo_loss(config, model_output, data: TensorDict, dp_group=None, diagnostics=None, validate_model=None):
     """``ppo_loss``; with ``opd_fused_old_log_prob`` the old log-prob, advantage and token IS weights
     come from this forward's detached log-probs (pi_old = pi_theta: one update per step)."""
     if not tu.get_non_tensor_data(data, FUSED_KEY, False):
         return ppo_loss(config, model_output, data, dp_group)
+    if validate_model is not None:
+        validate_model()
     log_prob = no_padding_2_padding(model_output["log_probs"], data).detach()
     padded = data.select("response_mask", "teacher_log_probs", "rollout_log_probs").to_padded_tensor()
     mask = padded["response_mask"]
     assert log_prob.shape == mask.shape, (log_prob.shape, mask.shape)
-    advantages, weights, is_metrics = fused_advantage_and_is_weights(
+    advantages, weights, _ = fused_advantage_and_is_weights(
         log_prob,
         padded["teacher_log_probs"].to(log_prob),
         padded["rollout_log_probs"].to(log_prob),
@@ -175,9 +179,16 @@ def opd_ppo_loss(config, model_output, data: TensorDict, dp_group=None):
     if weights is not None:
         fused["rollout_is_weights"] = response_to_nested(weights, nested_mask)
     loss, metrics = ppo_loss(config, model_output, fused, dp_group)
-    for key, value in {**is_metrics, **fused_offpolicy_metrics(log_prob, padded["rollout_log_probs"], mask)}.items():
-        aggregation = AggregationType.MAX if key.endswith("_max") else AggregationType.MEAN
-        metrics[key if "/" in key else f"rollout_corr/{key}"] = Metric(value=value, aggregation=aggregation)
+    if diagnostics is not None:
+        diagnostics.append(
+            (
+                log_prob.cpu(),
+                padded["rollout_log_probs"].detach().cpu(),
+                mask.detach().cpu(),
+                tu.get_non_tensor_data(data, IS_LEVEL_KEY, None),
+                tu.get_non_tensor_data(data, IS_THRESHOLD_KEY, None),
+            )
+        )
     return loss, metrics
 
 
@@ -194,6 +205,64 @@ def fused_offpolicy_metrics(log_prob, rollout_log_probs, response_mask) -> dict:
     return metrics
 
 
+def fused_batch_metrics(chunks, dp_group=None):
+    """Reconstruct the original whole-batch diagnostics once after gradient accumulation.
+
+    Gather response log-probs only (never logits or audio). All DP ranks enter once, even
+    with different micro-batch counts; nonlinear statistics and minima are computed globally.
+    """
+    if dp_group is not None:
+        gathered = [None] * torch.distributed.get_world_size(dp_group)
+        torch.distributed.all_gather_object(gathered, chunks, group=dp_group)
+        chunks = [chunk for rank_chunks in gathered for chunk in rank_chunks]
+    if not chunks:
+        return {}
+    level, threshold = chunks[0][3:]
+    assert all(chunk[3:] == (level, threshold) for chunk in chunks)
+    width = max(chunk[0].shape[1] for chunk in chunks)
+    old, rollout, mask = [
+        torch.cat([torch.nn.functional.pad(chunk[i].float(), (0, width - chunk[i].shape[1])) for chunk in chunks])
+        for i in range(3)
+    ]
+    if not mask.any():
+        return {}
+    _, _, is_metrics = fused_advantage_and_is_weights(old, old, rollout, mask, level, threshold)
+    metrics = {**is_metrics, **fused_offpolicy_metrics(old, rollout, mask)}
+    return {key if "/" in key else f"rollout_corr/{key}": value for key, value in metrics.items()}
+
+
+def validate_fused_model(module, hf_config):
+    """Fail closed outside the audited Qwen3.5 Audio model and zero-dropout LoRA.
+
+    This checks the loaded config and modules, after overrides and PEFT construction;
+    it covers functional attention dropout as well as nn.Dropout/LoRA dropout.
+    """
+    from recipe.phimm.agentic.distill import nonzero_training_randomness
+
+    if getattr(hf_config, "model_type", None) != "qwen3_5_audio":
+        raise ValueError("opd.fused_old_log_prob requires audited qwen3_5_audio model")
+    failures = nonzero_training_randomness(hf_config)
+    for name, child in module.named_modules():
+        if isinstance(child, torch.nn.modules.dropout._DropoutNd) and child.p != 0:
+            failures.append(name)
+        if isinstance(child, torch.nn.modules.batchnorm._BatchNorm):
+            failures.append(name)
+        failures.extend(nonzero_training_randomness(vars(child), name))
+    if failures:
+        raise ValueError(f"opd.fused_old_log_prob requires deterministic eval/train forward: {failures}")
+
+
+def freeze_worker_gc():
+    """Process-wide freeze for long-lived workers without model teardown/rebuild.
+
+    Frozen cycles survive ordinary collect even after losing external references. Worker
+    teardown therefore relies on process exit. Adding model rebuild or fork requires a
+    fresh review of parent/child gc.unfreeze timing; do not unfreeze on every sync.
+    """
+    gc.collect()
+    gc.freeze()
+
+
 class OPDActorRolloutRefWorker(ActorRolloutRefWorker):
     """The actor worker plus the OPD teacher, sharded over the same GPUs."""
 
@@ -206,13 +275,38 @@ class OPDActorRolloutRefWorker(ActorRolloutRefWorker):
         self.set_dispatch_collect(mesh_name="teacher", **self.teacher.get_dispatch_collect())
         super().init_model()
         # Plain ppo_loss unless the batch carries opd_fused_old_log_prob.
-        self.loss_fn = partial(opd_ppo_loss, config=self.loss_fn.keywords["config"])
+        self._opd_fused_validated = False
+        self._opd_diagnostics = []
+        self.loss_fn = partial(
+            opd_ppo_loss,
+            config=self.loss_fn.keywords["config"],
+            diagnostics=self._opd_diagnostics,
+            validate_model=self._validate_fused_model,
+        )
         self.actor.set_loss_fn(self.loss_fn)
         if os.environ.get("PHIMM_GC_FREEZE", "0") == "1":
             # The models, engines and rollout server handles are built: move them out of the
             # collector's reach, so the gc.collect() of every weight-sync cleanup scans only new objects.
-            gc.collect()
-            gc.freeze()
+            freeze_worker_gc()
+
+    def _validate_fused_model(self):
+        if not self._opd_fused_validated:
+            validate_fused_model(self.actor.engine.module, self.actor.model_config.hf_config)
+            self._opd_fused_validated = True
+
+    @register(dispatch_mode=make_nd_compute_dataproto_dispatch_fn(mesh_name="actor"))
+    def update_actor(self, data: TensorDict) -> TensorDict:
+        if not tu.get_non_tensor_data(data, FUSED_KEY, False):
+            return super().update_actor(data)
+        self._opd_diagnostics.clear()
+        try:
+            output = super().update_actor(data)
+            metrics = fused_batch_metrics(self._opd_diagnostics, self.actor.engine.get_data_parallel_group())
+            if output is not None:
+                tu.get(output, "metrics").update({key: [value] for key, value in metrics.items()})
+            return output
+        finally:
+            self._opd_diagnostics.clear()
 
     @register(dispatch_mode=make_nd_compute_dataproto_dispatch_fn(mesh_name="teacher"))
     def compute_teacher_log_prob(self, data: TensorDict) -> TensorDict:
@@ -254,7 +348,7 @@ def compute_advantage(actor_rollout_wg, batch: KVBatchMeta, rollout_correction=N
     if rollout_correction is not None:
         batch.extra_info[FUSED_KEY] = True
         batch.extra_info[IS_LEVEL_KEY] = rollout_correction.get("rollout_is", None)
-        batch.extra_info[IS_THRESHOLD_KEY] = rollout_correction.get("rollout_is_threshold", None)
+        batch.extra_info[IS_THRESHOLD_KEY] = rollout_correction.get("rollout_is_threshold", 2.0)
 
 
 DUMP_FIELDS = [

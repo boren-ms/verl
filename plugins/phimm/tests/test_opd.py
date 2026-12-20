@@ -146,8 +146,7 @@ def _actor_config():
 
 
 def test_fused_loss_matches_the_separate_old_log_prob_path():
-    """pi_old = pi_theta: the loss and gradient with old log-probs from this forward equal those of
-    the unfused path (old_log_prob forward, compute_advantage, the trainer's token IS weights)."""
+    """Shared log-probs: bitwise loss algebra and input-logprob gradients, not model forwards."""
     from verl.trainer.ppo.rollout_corr_helper import compute_rollout_correction_and_rejection_mask
     from verl.workers.utils.losses import ppo_loss
     from verl.workers.utils.padding import no_padding_2_padding, response_to_nested
@@ -178,14 +177,16 @@ def test_fused_loss_matches_the_separate_old_log_prob_path():
     data[opd.FUSED_KEY] = NonTensorData(True)
     data[opd.IS_LEVEL_KEY] = NonTensorData("token")
     data[opd.IS_THRESHOLD_KEY] = NonTensorData(5.0)
-    loss, metrics = opd.opd_ppo_loss(_actor_config(), output, data)
+    diagnostics = []
+    loss, metrics = opd.opd_ppo_loss(_actor_config(), output, data, diagnostics=diagnostics)
+    batch_metrics = opd.fused_batch_metrics(diagnostics)
     loss.backward()
 
     torch.testing.assert_close(loss, loss_ref, rtol=0, atol=0)
     torch.testing.assert_close(values.grad, grad_ref, rtol=0, atol=0)
     assert values.grad.abs().sum() > 0
     assert metrics["actor/pg_clipfrac"].values == [0] and metrics["actor/ppo_kl"].values == [0]
-    assert metrics["rollout_corr/rollout_is_max"].values == [5]
+    assert batch_metrics["rollout_corr/rollout_is_max"] == 5
 
 
 def test_fused_loss_without_the_flag_is_ppo_loss():
@@ -210,7 +211,9 @@ def test_fused_loss_reports_the_old_log_prob_stage_metrics_without_entropy_gradi
     data[opd.FUSED_KEY] = NonTensorData(True)
     data[opd.IS_LEVEL_KEY] = NonTensorData("token")
     data[opd.IS_THRESHOLD_KEY] = NonTensorData(5.0)
-    loss, metrics = opd.opd_ppo_loss(_actor_config(), output, data)
+    diagnostics = []
+    loss, metrics = opd.opd_ppo_loss(_actor_config(), output, data, diagnostics=diagnostics)
+    batch_metrics = opd.fused_batch_metrics(diagnostics)
     loss.backward()
     assert entropy_values.grad is None and values.grad is not None
     assert "actor/entropy_loss" in metrics
@@ -219,11 +222,11 @@ def test_fused_loss_reports_the_old_log_prob_stage_metrics_without_entropy_gradi
     padded = data.select("response_mask", "rollout_log_probs").to_padded_tensor()
     mask = padded["response_mask"].bool()
     diff = (old.exp() - padded["rollout_log_probs"].exp()).abs()[mask]
-    assert metrics["training/rollout_probs_diff_mean"].values == [pytest.approx(diff.mean().item())]
-    assert metrics["training/rollout_probs_diff_max"].values == [pytest.approx(diff.max().item())]
+    assert batch_metrics["training/rollout_probs_diff_mean"] == pytest.approx(diff.mean().item())
+    assert batch_metrics["training/rollout_probs_diff_max"] == pytest.approx(diff.max().item())
     expected = compute_offpolicy_metrics(old, padded["rollout_log_probs"], mask.float())
-    assert metrics["rollout_corr/log_ppl_diff"].values == [pytest.approx(expected["log_ppl_diff"])]
-    assert "rollout_corr/rollout_is_ratio_fraction_low" in metrics
+    assert batch_metrics["rollout_corr/log_ppl_diff"] == pytest.approx(expected["log_ppl_diff"])
+    assert "rollout_corr/rollout_is_ratio_fraction_low" in batch_metrics
 
 
 def test_replay_buffer_poll_interval_override():
@@ -256,3 +259,219 @@ def test_fused_opd_preserves_independent_log_probs_for_preflight_dump(monkeypatc
     for step, expected in [(1, False), (2, False), (3, True)]:
         trainer.global_steps = step
         assert trainer._use_fused_opd() is expected
+
+
+@pytest.mark.parametrize("threshold, expected", [("missing", 2.0), (None, None), (5, 5)])
+def test_fused_threshold_default_preserves_explicit_null(monkeypatch, threshold, expected):
+    _, _, data = _fused_inputs()
+    monkeypatch.setattr(opd.tq, "kv_batch_get", Mock(return_value=data))
+    monkeypatch.setattr(opd.tq, "kv_batch_put", Mock())
+    monkeypatch.setattr(opd, "KVBatchMeta", lambda **kwargs: SimpleNamespace(**kwargs))
+    batch = _Batch(keys=["a", "b", "c"], tags=[{}, {}, {}], partition_id="train", extra_info={})
+    correction = {"rollout_is": "token"}
+    if threshold != "missing":
+        correction["rollout_is_threshold"] = threshold
+    opd.compute_advantage(Mock(), batch, correction)
+    assert batch.extra_info[opd.IS_THRESHOLD_KEY] == expected
+    weights = opd.fused_advantage_and_is_weights(
+        torch.zeros(1, 2),
+        torch.ones(1, 2),
+        torch.full((1, 2), -4.0),
+        torch.ones(1, 2),
+        "token",
+        batch.extra_info[opd.IS_THRESHOLD_KEY],
+    )[1]
+    if expected is None:
+        assert weights is None
+    else:
+        torch.testing.assert_close(weights, torch.full((1, 2), float(expected)))
+
+
+def _diagnostic_chunks():
+    from verl.workers.utils.padding import no_padding_2_padding
+
+    _, output, data = _fused_inputs()
+    old = no_padding_2_padding(output["log_probs"], data).detach()
+    padded = data.select("response_mask", "rollout_log_probs").to_padded_tensor()
+    # Unequal micro-batches, token counts, padding-only row, and widths.
+    empty = (old[:1], padded["rollout_log_probs"][:1], torch.zeros_like(padded["response_mask"][:1]), "token", 5.0)
+    first = (old[:1, :5], padded["rollout_log_probs"][:1, :5], padded["response_mask"][:1, :5], "token", 5.0)
+    rest = (old[1:], padded["rollout_log_probs"][1:], padded["response_mask"][1:], "token", 5.0)
+    whole = (
+        torch.cat([old[:1], old]),
+        torch.cat([padded["rollout_log_probs"][:1], padded["rollout_log_probs"]]),
+        torch.cat([empty[2], padded["response_mask"]]),
+        "token",
+        5.0,
+    )
+    return [empty, first, rest], whole
+
+
+def test_batch_diagnostics_match_whole_batch_with_unequal_micro_batches():
+    chunks, whole = _diagnostic_chunks()
+    expected = opd.fused_batch_metrics([whole])
+    actual = opd.fused_batch_metrics(chunks)
+    assert actual.keys() == expected.keys()
+    for key in expected:
+        assert actual[key] == pytest.approx(expected[key], rel=1e-6, abs=1e-7), key
+    from verl.trainer.ppo.rollout_corr_helper import compute_rollout_correction_weights
+
+    _, is_metrics = compute_rollout_correction_weights(whole[0] - whole[1], whole[2].float(), "token", 5.0)
+    for key, value in is_metrics.items():
+        assert actual[f"rollout_corr/{key}"] == pytest.approx(value), key
+    assert actual["rollout_corr/rollout_is_min"] == is_metrics["rollout_is_min"]
+
+
+def _distributed_diagnostics_worker(rank, path):
+    torch.set_num_threads(1)
+    torch.distributed.init_process_group("gloo", init_method=f"file://{path}", rank=rank, world_size=2)
+    try:
+        chunks, whole = _diagnostic_chunks()
+        actual = opd.fused_batch_metrics(chunks[:2] if rank == 0 else chunks[2:], torch.distributed.group.WORLD)
+        expected = opd.fused_batch_metrics([whole])
+        for key in expected:
+            assert actual[key] == pytest.approx(expected[key], rel=1e-6, abs=1e-7), key
+    finally:
+        torch.distributed.destroy_process_group()
+
+
+def test_batch_diagnostics_across_two_cpu_dp_ranks(tmp_path):
+    torch.multiprocessing.spawn(_distributed_diagnostics_worker, args=(str(tmp_path / "gloo"),), nprocs=2, join=True)
+
+
+@pytest.mark.parametrize("kind", ["attention", "embedding", "lora", "batchnorm", "unknown"])
+def test_loaded_model_rejects_train_eval_differences(kind):
+    module = torch.nn.Sequential(torch.nn.Linear(3, 3), torch.nn.Dropout(0.0))
+    config = SimpleNamespace(model_type="qwen3_5_audio", to_dict=lambda: {"attention_dropout": 0.0})
+    opd.validate_fused_model(module, config)
+    if kind == "attention":
+        config.to_dict = lambda: {"nested": {"attention_dropout": 0.1}}
+    elif kind == "embedding":
+        module[1].p = 0.1
+    elif kind == "lora":
+        module.add_module("lora_dropout", torch.nn.Dropout(0.1))
+    elif kind == "batchnorm":
+        module.add_module("bn", torch.nn.BatchNorm1d(3))
+    else:
+        config.model_type = "unknown"
+    with pytest.raises(ValueError, match="opd.fused_old_log_prob requires"):
+        opd.validate_fused_model(module, config)
+
+
+def test_independent_eval_train_model_forwards_and_accumulated_parameter_gradients():
+    from copy import deepcopy
+
+    from verl.workers.utils.losses import ppo_loss
+    from verl.workers.utils.padding import no_padding_2_padding, response_to_nested
+
+    torch.manual_seed(23)
+    model = torch.nn.Sequential(torch.nn.Linear(4, 7), torch.nn.Dropout(0.0), torch.nn.LogSoftmax(-1))
+    reference = deepcopy(model)
+    features = torch.randn(23, 4)
+    _, _, data = _fused_inputs()
+    inputs = features.split([8, 5, 10])
+    diagnostics = []
+    losses = []
+    for fused, net in [(False, reference), (True, model)]:
+        total = 0.0
+        for start, end in [(0, 1), (1, 3)]:
+            micro = TensorDict(
+                {
+                    key: torch.nested.as_nested_tensor(list(value.unbind())[start:end], layout=torch.jagged)
+                    if isinstance(value, torch.Tensor) and value.is_nested
+                    else value
+                    for key, value in data.items()
+                },
+                batch_size=[end - start],
+            )
+            if start == 0:
+                micro["response_mask"] = _nested([[0] * 5])
+
+            def forward(net=net, start=start, end=end):
+                rows = [net(x)[:, 0] for x in inputs[start:end]]
+                return {"log_probs": torch.nested.as_nested_tensor(rows, layout=torch.jagged)}
+
+            net.eval()
+            with torch.no_grad():
+                old = no_padding_2_padding(forward()["log_probs"], micro).detach()
+            net.train()
+            output = forward()
+            if fused:
+                micro[opd.FUSED_KEY] = NonTensorData(True)
+                micro[opd.IS_LEVEL_KEY] = NonTensorData("token")
+                micro[opd.IS_THRESHOLD_KEY] = NonTensorData(5.0)
+                loss, metrics = opd.opd_ppo_loss(_actor_config(), output, micro, diagnostics=diagnostics)
+            else:
+                padded = micro.select("teacher_log_probs", "rollout_log_probs", "response_mask").to_padded_tensor()
+                advantage, weight, _ = opd.fused_advantage_and_is_weights(
+                    old, padded["teacher_log_probs"], padded["rollout_log_probs"], padded["response_mask"], "token", 5.0
+                )
+                for key, value in {"old_log_probs": old, "advantages": advantage, "rollout_is_weights": weight}.items():
+                    micro[key] = response_to_nested(value, micro["response_mask"])
+                loss, metrics = ppo_loss(_actor_config(), output, micro)
+            assert loss.requires_grad
+            if start == 0:
+                assert loss.item() == 0
+            assert metrics["actor/pg_clipfrac"].values == [0]
+            loss.backward()
+            total += loss.detach()
+        losses.append(total)
+    torch.testing.assert_close(losses[0], losses[1], rtol=0, atol=0)
+    for actual, expected in zip(model.parameters(), reference.parameters(), strict=True):
+        torch.testing.assert_close(actual.grad, expected.grad, rtol=0, atol=0)
+    assert model[0].weight.grad.abs().sum() > 0
+    assert opd.fused_batch_metrics(diagnostics)
+
+
+def test_gc_freeze_retains_cycles_until_unfreeze_in_subprocess():
+    import subprocess
+    import sys
+
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import gc, weakref
+from recipe.phimm.agentic.opd import freeze_worker_gc
+class Cycle: pass
+obj = Cycle()
+obj.cycle = obj
+ref = weakref.ref(obj)
+freeze_worker_gc()
+del obj
+gc.collect()
+assert ref() is not None
+gc.unfreeze()
+gc.collect()
+assert ref() is None
+""",
+        ],
+        check=True,
+    )
+
+
+@pytest.mark.parametrize("fused", [False, True])
+def test_worker_reports_whole_batch_metrics_and_clears_collector(monkeypatch, fused):
+    chunks, whole = _diagnostic_chunks()
+    worker = object.__new__(opd.OPDActorRolloutRefWorker)
+    worker._opd_diagnostics = []
+    worker.actor = SimpleNamespace(engine=SimpleNamespace(get_data_parallel_group=lambda: None))
+    data = TensorDict({}, batch_size=[3])
+    data[opd.FUSED_KEY] = NonTensorData(fused)
+
+    def train(self, batch):
+        if fused:
+            self._opd_diagnostics.extend(chunks)
+        return opd.tu.get_tensordict({}, {"metrics": {"loss": [1.0]}})
+
+    monkeypatch.setattr(opd.ActorRolloutRefWorker, "update_actor", train)
+    output = worker.update_actor(data)
+    metrics = opd.tu.get(output, "metrics")
+    assert metrics["loss"] == [1.0]
+    if fused:
+        for key, value in opd.fused_batch_metrics([whole]).items():
+            assert metrics[key] == [pytest.approx(value)]
+    else:
+        assert metrics == {"loss": [1.0]}
+    assert worker._opd_diagnostics == []

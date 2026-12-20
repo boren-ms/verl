@@ -141,6 +141,8 @@ def test_fused_old_log_prob_requires_one_update_per_step():
     assert opd_fused_old_log_prob(_fused_config())
     assert not opd_fused_old_log_prob(_fused_config(**{"opd.fused_old_log_prob": False}))
     for key, value in {
+        "actor_rollout_ref.model.override_config.attention_dropout": 0.1,
+        "actor_rollout_ref.model.override_config.nested.embd_pdrop": 0.1,
         "actor_rollout_ref.actor.ppo_epochs": 2,
         "actor_rollout_ref.actor.ppo_mini_batch_size": 56,
         "distillation.teacher_models.teacher_model.model_path": None,

@@ -31,6 +31,26 @@ def opd_teacher_path(config):
     return OmegaConf.select(config, "distillation.teacher_models.teacher_model.model_path")
 
 
+def nonzero_training_randomness(config, prefix="") -> list[str]:
+    """Inspect nested HF/PEFT configs, including functional dropout settings."""
+    if hasattr(config, "to_dict"):
+        config = config.to_dict()
+    if not hasattr(config, "items"):
+        return []
+    failures = []
+    for key, value in config.items():
+        path = f"{prefix}.{key}" if prefix else key
+        if hasattr(value, "items") or hasattr(value, "to_dict"):
+            failures.extend(nonzero_training_randomness(value, path))
+        elif isinstance(value, list | tuple):
+            for i, item in enumerate(value):
+                failures.extend(nonzero_training_randomness(item, f"{path}.{i}"))
+        elif any(term in key.lower() for term in ("dropout", "drop_path", "layerdrop", "pdrop")):
+            if isinstance(value, int | float) and value != 0:
+                failures.append(path)
+    return failures
+
+
 def opd_fused_old_log_prob(config) -> bool:
     """Whether ``opd.fused_old_log_prob`` is set: skip the old log-prob forward, the actor update
     computes it (``recipe.phimm.agentic.opd.opd_ppo_loss``). Only valid when pi_old = pi_theta for the
@@ -59,6 +79,8 @@ def opd_fused_old_log_prob(config) -> bool:
             or correction.get("rollout_is_batch_normalize", False)
         ),
     }
+    overrides = OmegaConf.select(config, "actor_rollout_ref.model.override_config") or {}
+    checks["zero training dropout in model overrides"] = not nonzero_training_randomness(overrides)
     failed = [name for name, ok in checks.items() if not ok]
     if failed:
         raise ValueError(f"opd.fused_old_log_prob requires: {', '.join(failed)}")
