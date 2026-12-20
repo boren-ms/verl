@@ -47,6 +47,7 @@ def test_g1_changes_only_explicit_recipe_keys(monkeypatch):
     expected = {
         "actor_rollout_ref.model.lora_rank",
         "actor_rollout_ref.model.lora_alpha",
+        "actor_rollout_ref.model.lora.merge",
         "actor_rollout_ref.actor.policy_loss.loss_mode",
         "actor_rollout_ref.actor.clip_ratio_low",
         "actor_rollout_ref.actor.clip_ratio_high",
