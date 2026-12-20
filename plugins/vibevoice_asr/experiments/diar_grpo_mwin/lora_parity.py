@@ -202,21 +202,37 @@ def lora_run(args):
     from torch.distributed.fsdp import MixedPrecisionPolicy, fully_shard
 
     out = Path(args.out)
-    os.environ.setdefault("MASTER_ADDR", "127.0.0.1")
-    os.environ.setdefault("MASTER_PORT", "29533")
-    dist.init_process_group("nccl", rank=0, world_size=1)
-    torch.cuda.set_device(0)
+    device = "cpu" if args.merge_only else "cuda"
+    if device == "cuda":
+        os.environ.setdefault("MASTER_ADDR", "127.0.0.1")
+        os.environ.setdefault("MASTER_PORT", "29533")
+        dist.init_process_group("nccl", rank=0, world_size=1)
+        torch.cuda.set_device(0)
     torch.manual_seed(args.seed)
     model = hf_model()
-    cfg = dict(task_type=TaskType.CAUSAL_LM, r=args.rank, lora_alpha=args.alpha, target_modules=TARGET, bias="none")
+    rank, alpha, adapter = args.rank, args.alpha, None
+    if args.adapter:  # a trained adapter (verl model_merger output) instead of the random LoRA
+        from safetensors.torch import load_file
+
+        acfg = json.loads((Path(args.adapter) / "adapter_config.json").read_text())
+        rank, alpha = int(acfg["r"]), int(acfg["lora_alpha"])
+        adapter = load_file(str(Path(args.adapter) / "adapter_model.safetensors"))
+    cfg = dict(task_type=TaskType.CAUSAL_LM, r=rank, lora_alpha=alpha, target_modules=TARGET, bias="none")
     model = get_peft_model(model, LoraConfig(**cfg))
     for p in model.parameters():  # verl casts the adapter to the bf16 base dtype
         if p.requires_grad and p.dtype != torch.bfloat16:
             p.data = p.data.to(torch.bfloat16)
-    randomize_lora(model, args.b_std, args.seed)
+    if adapter is None:
+        randomize_lora(model, args.b_std, args.seed)
+    else:
+        from peft.utils.save_and_load import set_peft_model_state_dict
+
+        res = set_peft_model_state_dict(model, adapter)
+        assert not res.unexpected_keys, res.unexpected_keys[:5]
+        assert not [k for k in res.missing_keys if "lora_" in k], [k for k in res.missing_keys if "lora_" in k][:5]
     targets = sorted({n.split(".lora_")[0] for n, _ in model.named_parameters() if ".lora_" in n})
     assert targets and all(".language_model.layers." in t for t in targets), targets[:3]
-    model = model.cuda()
+    model = model.to(device)
 
     # adapter tensors exactly as verl collects them (get_peft_model_state_dict, base_model.model.* names)
     (out / "adapter").mkdir(parents=True, exist_ok=True)
@@ -255,7 +271,8 @@ def lora_run(args):
             if isinstance(m, LoraLayer):
                 m.get_base_layer().weight.copy_(base_backup[name])
                 m.merged_adapters = []
-    save_merged(merged, out / "merged_model")
+    if not args.merge_only:
+        save_merged(merged, out / "merged_model")
     del merged, base_backup
     assert not stats["zero_delta"], stats["zero_delta"]
     stats = {
@@ -263,8 +280,11 @@ def lora_run(args):
         for k, v in stats.items()
     }
     stats["targets"] = sorted(t[t.index("layers.") :] for t in targets)
+    stats["rank_alpha"] = [rank, alpha]
     (out / "merge_stats.json").write_text(json.dumps(stats, indent=2))
-    print("merge", stats, flush=True)
+    print("merge", {k: v for k, v in stats.items() if k != "targets"}, flush=True)
+    if args.merge_only or args.skip_fsdp:
+        return
 
     # (iii) FSDP2 on one rank, Qwen3DecoderLayer units + root, bf16 params / fp32 reduce
     mp = MixedPrecisionPolicy(param_dtype=torch.bfloat16, reduce_dtype=torch.float32)
@@ -371,8 +391,14 @@ def compare(args):
     paths = {
         "i_adapter": json.loads((out / "vllm_adapter.json").read_text()),
         "ii_merged": json.loads((out / "vllm_merged.json").read_text()),
-        "iii_fsdp": json.loads((out / "hf_fsdp.json").read_text()),
     }
+    if (out / "hf_fsdp.json").exists():
+        paths["iii_fsdp"] = json.loads((out / "hf_fsdp.json").read_text())
+    pairs = [
+        p
+        for p in (("i_adapter", "iii_fsdp"), ("ii_merged", "iii_fsdp"), ("i_adapter", "ii_merged"))
+        if set(p) <= set(paths)
+    ]
     keys = sorted(teacher)
 
     def flat(p, field="tf_logprob"):
@@ -384,18 +410,19 @@ def compare(args):
         "teacher_tokens": sum(len(teacher[k]) for k in keys),
         "tf_logprob_absdiff": {},
     }
-    for a, b in (("i_adapter", "iii_fsdp"), ("ii_merged", "iii_fsdp"), ("i_adapter", "ii_merged")):
+    for a, b in pairs:
         rep["tf_logprob_absdiff"][f"{a}~{b}"] = stats(flat(a), flat(b))
-    rep["lora_effect_iii_vs_nolora"] = stats(flat("iii_fsdp"), flat("iii_fsdp", "tf_logprob_nolora"))
+    if "iii_fsdp" in paths:
+        rep["lora_effect_iii_vs_nolora"] = stats(flat("iii_fsdp"), flat("iii_fsdp", "tf_logprob_nolora"))
     rep["greedy_agree"] = {
-        f"{a}~{b}": greedy_agree(paths[a]["greedy"], paths[b]["greedy"], args.max_new_tokens)
-        for a, b in (("i_adapter", "iii_fsdp"), ("ii_merged", "iii_fsdp"), ("i_adapter", "ii_merged"))
+        f"{a}~{b}": greedy_agree(paths[a]["greedy"], paths[b]["greedy"], args.max_new_tokens) for a, b in pairs
     }
     rep["tf_top1_agree"] = {
         f"{a}~{b}": float(np.mean(np.asarray(flat(a, "tf_argmax_match")) == np.asarray(flat(b, "tf_argmax_match"))))
-        for a, b in (("i_adapter", "iii_fsdp"), ("ii_merged", "iii_fsdp"), ("i_adapter", "ii_merged"))
+        for a, b in pairs
     }
-    rep["greedy_agree"]["seed~iii_fsdp"] = greedy_agree(teacher, paths["iii_fsdp"]["greedy"], args.max_new_tokens)
+    if "iii_fsdp" in paths:
+        rep["greedy_agree"]["seed~iii_fsdp"] = greedy_agree(teacher, paths["iii_fsdp"]["greedy"], args.max_new_tokens)
     rep["merge_stats"] = json.loads((out / "merge_stats.json").read_text())
     train_targets = set(rep["merge_stats"].pop("targets"))
     vl = paths["i_adapter"]["lora_modules"]
@@ -413,12 +440,15 @@ def compare(args):
         and not vl["outside_decoder"]
         and not rep["merge_stats"]["zero_delta"]
     )
-    ia = rep["tf_logprob_absdiff"]["i_adapter~iii_fsdp"]
-    ib = rep["tf_logprob_absdiff"]["ii_merged~iii_fsdp"]
-    rep["gate_adapter_not_worse"] = bool(ia["mean"] <= ib["mean"] and ia["p99"] <= ib["p99"])
+    if "iii_fsdp" in paths:
+        ia = rep["tf_logprob_absdiff"]["i_adapter~iii_fsdp"]
+        ib = rep["tf_logprob_absdiff"]["ii_merged~iii_fsdp"]
+        rep["gate_adapter_not_worse"] = bool(ia["mean"] <= ib["mean"] and ia["p99"] <= ib["p99"])
+    else:  # adapter-vs-merged only (no training-side forward): the gate does not apply
+        rep["gate_adapter_not_worse"] = None
     (out / "report.json").write_text(json.dumps(rep, indent=2))
     print(json.dumps(rep, indent=2))
-    if not (rep["gate_adapter_not_worse"] and rep["lora_module_check"]["ok"]):
+    if rep["gate_adapter_not_worse"] is False or not rep["lora_module_check"]["ok"]:
         raise SystemExit("PARITY FAILED: adapter path worse than merged vs FSDP, or LoRA module coverage mismatch")
 
 
@@ -432,6 +462,9 @@ def main():
     ap.add_argument("--rank", type=int, default=320)
     ap.add_argument("--alpha", type=int, default=640)
     ap.add_argument("--b-std", type=float, default=2e-4)
+    ap.add_argument("--adapter", help="trained PEFT adapter dir (adapter_config.json + adapter_model.safetensors)")
+    ap.add_argument("--merge-only", action="store_true", help="lora stage: CPU merge rounding stats only")
+    ap.add_argument("--skip-fsdp", action="store_true", help="lora stage: save adapter + merged model, no (iii)")
     ap.add_argument("--max-new-tokens", type=int, default=512, help="greedy agreement compares this prefix")
     a = ap.parse_args()
     Path(a.out).mkdir(parents=True, exist_ok=True)
