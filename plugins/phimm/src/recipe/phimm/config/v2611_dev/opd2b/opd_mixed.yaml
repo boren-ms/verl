@@ -81,6 +81,14 @@ trainer:
   save_freq: 100
   test_freq: 100
 
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        # Own torch.compile AOT cache: its key ignores the LoRA wrapping, so a cache written by code
+        # before the in_proj_qkvz LoRA fix (#57) loads a wrong graph (KeyError base_layer).
+        VLLM_CACHE_ROOT: /root/.cache/vllm_opd2b_opd_mixed_v1
+
 # The mixed recipe's reward routes (unused by OPD's loss; kept for the reward metrics).
 reward_map:
   earnings_org: train_formatted_identity
