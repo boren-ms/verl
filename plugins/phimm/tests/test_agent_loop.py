@@ -1343,7 +1343,13 @@ def _distill_loop(agent_loop, opd=None):
     namespace = loop.generate_row.__globals__
     namespace["load_audio"] = Mock(return_value=(object(), 16000))
     namespace["sampling_params_for_row"] = Mock(return_value={"max_tokens": 768})
-    return loop, {"data_source": "earnings_org", "prompt": ["task"], "extra_info": {}}
+    row = {
+        "data_source": "earnings_org",
+        "prompt": ["task"],
+        "extra_info": {},
+        "reward_model": {"gt_output": "<src=Spanish><tgt=Spanish>\n<READABLE>\nhola"},
+    }
+    return loop, row
 
 
 @pytest.mark.parametrize("validate", [False, True])
@@ -1355,7 +1361,8 @@ def test_opd_masks_student_format_header(agent_loop, mask, validate):
     assert set(output.multi_modal_data) == {"multi_modal_inputs"}
     if mask and not validate:
         assert output.extra_fields["asr_format_len"] == 1
-        assert output.extra_fields["opd_teacher_prefix"] == [10, 99, 11]  # the native header
+        assert output.extra_fields["opd_teacher_prefix"] == [10, 99, 11]  # the row's native header
+        loop.tokenizer.encode.assert_any_call("<src=Spanish><tgt=Spanish>\n<READABLE>\n", add_special_tokens=False)
         assert output.response_mask == [0, 1]
     else:
         # Validation (and the ReMax greedy baseline) never masks.

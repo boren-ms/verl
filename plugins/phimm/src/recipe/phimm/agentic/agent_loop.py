@@ -18,7 +18,13 @@ from recipe.phimm.agentic.context_prompt import (
     context_source,
 )
 from recipe.phimm.agentic.details import expand_segments, validation_detail
-from recipe.phimm.agentic.distill import format_header_split, mask_format_tokens, opd_teacher_path, teacher_prefix_ids
+from recipe.phimm.agentic.distill import (
+    format_header_split,
+    mask_format_tokens,
+    opd_teacher_path,
+    teacher_native_header,
+    teacher_prefix_ids,
+)
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
 from recipe.phimm.agentic.segment_cf import cf_alpha, cf_beta, counterfactual_scores
@@ -155,7 +161,8 @@ class ASRAgentLoop(AgentLoopBase):
             response_mask[:format_len] = [0] * format_len
             extra_fields["asr_format_len"] = format_len
             if opd_teacher_path(self.config):
-                extra_fields["opd_teacher_prefix"] = teacher_prefix_ids(self.tokenizer, leftover)
+                header = teacher_native_header(row)
+                extra_fields["opd_teacher_prefix"] = teacher_prefix_ids(self.tokenizer, header, leftover)
         return AgentLoopOutput(
             prompt_ids=prompt_ids,
             response_ids=output.token_ids,
