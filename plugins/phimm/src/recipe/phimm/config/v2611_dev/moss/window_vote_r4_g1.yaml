@@ -7,7 +7,7 @@ actor_rollout_ref:
     lora_rank: 320
     lora_alpha: 640
     lora:
-      merge: false
+      merge: true
   actor:
     policy_loss:
       loss_mode: gspo
