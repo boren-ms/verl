@@ -8,8 +8,10 @@ as its native format header followed by the student's body tokens (option d, see
 standard RL policy loss.
 """
 
+import json
 from copy import deepcopy
 
+import blobfile as bf
 import torch
 import transfer_queue as tq
 from omegaconf import open_dict
@@ -155,3 +157,68 @@ def compute_advantage(actor_rollout_wg, batch: KVBatchMeta) -> None:
     advantages = response_to_nested(advantages, data["response_mask"])
     output = TensorDict({"advantages": advantages, "returns": advantages}, batch_size=len(batch))
     tq.kv_batch_put(keys=batch.keys, partition_id=batch.partition_id, fields=output)
+
+
+DUMP_FIELDS = [
+    "prompts",
+    "responses",
+    "response_mask",
+    "old_log_probs",
+    "teacher_log_probs",
+    "advantages",
+    "extra_fields",
+]
+
+
+def _scalar_fields(record):
+    return {key: value for key, value in record.items() if isinstance(value, str | int | float | bool)}
+
+
+def dump_opd_batch(batch: KVBatchMeta, tokenizer, path: str, first_tokens: int = 4) -> None:
+    """Write one JSON line per sample: the teacher prefix and the first body tokens' log-probs.
+
+    For pre-flight checks (``opd.dump_steps``): a misaligned teacher header shows up as a very
+    low teacher log-prob on the first body token; ``adv_outside_body`` must be 0.
+    """
+    data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=DUMP_FIELDS)
+    lines = []
+    for tag, prompt, response, mask, old, teacher, adv, extra in zip(
+        batch.tags,
+        data["prompts"].unbind(),
+        data["responses"].unbind(),
+        data["response_mask"].unbind(),
+        data["old_log_probs"].unbind(),
+        data["teacher_log_probs"].unbind(),
+        data["advantages"].unbind(),
+        list(data["extra_fields"]),
+        strict=True,
+    ):
+        if tag.get("is_padding", False):
+            continue
+        body = mask.nonzero().flatten().tolist()
+        head = body[:first_tokens]
+        response_ids = response.tolist()
+        lines.append(
+            json.dumps(
+                {
+                    **_scalar_fields(extra.get("reward_extra_info", {})),
+                    **{k: v for k, v in _scalar_fields(extra).items() if k.startswith("asr_")},
+                    "prompt_tail": tokenizer.decode(prompt.tolist()[-160:], skip_special_tokens=False),
+                    "response": tokenizer.decode(response_ids, skip_special_tokens=False),
+                    "student_header": tokenizer.decode(response_ids[: extra.get("asr_format_len", 0)]),
+                    "teacher_prefix": tokenizer.decode(extra.get("opd_teacher_prefix", [])),
+                    "body_len": len(body),
+                    "last_body_token": tokenizer.decode(response_ids[body[-1] : body[-1] + 1]) if body else None,
+                    "first_body_tokens": [tokenizer.decode([response_ids[i]]) for i in head],
+                    "teacher_lp_first": [round(teacher[i].item(), 3) for i in head],
+                    "old_lp_first": [round(old[i].item(), 3) for i in head],
+                    "adv_first": [round(adv[i].item(), 3) for i in head],
+                    "teacher_lp_body_mean": round(teacher[body].mean().item(), 4) if body else None,
+                    "teacher_lp_body_min": round(teacher[body].min().item(), 3) if body else None,
+                    "adv_body_mean": round(adv[body].mean().item(), 4) if body else None,
+                    "adv_outside_body": round(adv[mask == 0].abs().sum().item(), 6),
+                },
+                ensure_ascii=False,
+            )
+        )
+    bf.write_bytes(path, ("\n".join(lines) + "\n").encode())

@@ -9,9 +9,10 @@ import numpy as np
 import ray
 import torch
 import transfer_queue as tq
+from omegaconf import OmegaConf
 
 from recipe.phimm.agentic.distill import opd_teacher_path
-from recipe.phimm.agentic.opd import OPDActorRolloutRefWorker, compute_advantage
+from recipe.phimm.agentic.opd import OPDActorRolloutRefWorker, compute_advantage, dump_opd_batch
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
 from verl.trainer.ppo.utils import Role
@@ -65,6 +66,11 @@ class ASRTrainerMixin:
         batch = super()._compute_advantage(batch, metrics)
         if opd_teacher_path(self.config):
             compute_advantage(self.actor_rollout_wg, batch)
+            # Pre-flight: per-sample teacher prefix and first body-token log-probs for the first steps.
+            dump_steps = OmegaConf.select(self.config, "opd.dump_steps", default=0) or 0
+            if self.global_steps <= dump_steps:
+                path = f"{self.config.trainer.default_hdfs_dir}/opd_dump/step_{self.global_steps}.jsonl"
+                dump_opd_batch(batch, self.tokenizer, path)
         return batch
 
     def _init_dataloader(self):

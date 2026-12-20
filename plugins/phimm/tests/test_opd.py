@@ -1,5 +1,6 @@
 """OPD teacher batch (option d), teacher log-probs on student tokens and the advantage."""
 
+import json
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -62,3 +63,39 @@ def test_advantage_is_clamped_teacher_student_log_ratio_on_body_tokens(monkeypat
     assert request.extra_info["temperature"] == 1.0 and batch.extra_info["temperature"] == 0.7
     advantages = [t.tolist() for t in put["fields"]["advantages"].unbind()]
     assert advantages == [[0.0, 0.5, 10.0], [-0.5]]
+
+
+class _Tok:
+    def decode(self, ids, **kwargs):
+        return "".join(f"<{i}>" for i in ids)
+
+
+def test_dump_lists_teacher_prefix_and_first_body_log_probs(monkeypatch):
+    extra = {
+        "opd_teacher_prefix": [7, 8],
+        "asr_format_len": 1,
+        "asr_previous_context": "Previous context: hi",
+        "reward_extra_info": {"data_source": "earnings_sc23", "nested": [1]},
+    }
+    data = {
+        "prompts": _nested([[1, 2], [3]]),
+        "responses": _nested([[20, 30, 31], [5]]),
+        "response_mask": _nested([[0, 1, 1], [0]]),
+        "old_log_probs": _nested([[-1.0, -2.0, -3.0], [0.0]], dtype=torch.float32),
+        "teacher_log_probs": _nested([[0.0, -0.5, -1.0], [0.0]], dtype=torch.float32),
+        "advantages": _nested([[0.0, 1.5, 2.0], [0.0]], dtype=torch.float32),
+        "extra_fields": [extra, extra],
+    }
+    written = {}
+    monkeypatch.setattr(opd.tq, "kv_batch_get", Mock(return_value=data))
+    monkeypatch.setattr(opd.bf, "write_bytes", lambda path, payload: written.update({path: payload}))
+    batch = _Batch(keys=["a", "pad"], tags=[{}, {"is_padding": True}], partition_id="train")
+    opd.dump_opd_batch(batch, _Tok(), "az://x/step_1.jsonl", first_tokens=1)
+    (line,) = written["az://x/step_1.jsonl"].decode().splitlines()
+    record = json.loads(line)
+    assert record["data_source"] == "earnings_sc23" and "nested" not in record
+    assert record["asr_previous_context"] == "Previous context: hi" and record["asr_format_len"] == 1
+    assert record["student_header"] == "<20>" and record["teacher_prefix"] == "<7><8>"
+    assert record["first_body_tokens"] == ["<30>"] and record["teacher_lp_first"] == [-0.5]
+    assert record["old_lp_first"] == [-2.0] and record["adv_first"] == [1.5]
+    assert record["body_len"] == 2 and record["last_body_token"] == "<31>" and record["adv_outside_body"] == 0
