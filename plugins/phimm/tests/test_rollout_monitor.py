@@ -87,6 +87,20 @@ def test_disabled_monitor_does_not_read_responses():
     namespace["tq"].kv_batch_get.assert_not_called()
 
 
+@pytest.mark.parametrize("save_freq", [-1, 100])
+def test_diagnostic_watchdog_still_stops_but_never_saves(save_freq):
+    trainer, namespace = monitor_fixture()
+    trainer.config.asr.diagnostic_steps = 3
+    trainer.config.asr.rollout_monitor["initial_cap_streak"] = 9
+    trainer.config.trainer.save_freq = save_freq
+    with pytest.raises(RuntimeError, match="watchdog stopped"):
+        monitor_step(trainer, namespace, 11, step=27)
+    trainer._save_checkpoint.assert_not_called()
+    trainer.logger.log.assert_called_once()
+    trainer._log_rollout_data.assert_called_once()
+    trainer._shutdown_dump_executor.assert_called_once()
+
+
 def test_monitor_uses_token_ids_and_excludes_padding():
     trainer, namespace = monitor_fixture()
     metrics = monitor_step(trainer, namespace, 10, padded=5)

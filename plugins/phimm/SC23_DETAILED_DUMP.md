@@ -1,6 +1,8 @@
 # sc23 详细 rollout 诊断
 
-`asr.detailed_rollout_dump` 默认 `false`；sc23 配方显式打开。仅支持同步、单次 full-batch actor update、`ppo_epochs=1`、`shuffle=false`、GSPO 和未做 batch normalize 的 token TIS。默认关闭时 worker 仍只返回原 metrics，不保留额外 forward 输出。
+`asr.detailed_rollout_dump` 在 base、S1 和 F2 配方均默认 `false`；只由诊断以及之后的 F1/F6/F7 各组配方显式打开。仅支持同步、单次 full-batch actor update、`ppo_epochs=1`、`shuffle=false`、GSPO 和未做 batch normalize 的 token TIS。默认关闭时 worker 仍只返回原 metrics，不保留额外 forward 输出。
+
+诊断模式在正常结束和 watchdog 紧急停止两条路径都不保存 checkpoint；watchdog 仍按原阈值停止。详细 dump 的写盘或上传失败采用失败即停，不静默丢弃诊断数据；当前 writer 队列及本地保留没有新增限额，开训前必须核对磁盘余量，三步诊断还受 2 GPU·h 上限约束。尚未完成真实多 micro-batch 重排、跨 DP/TransferQueue 的远程集成验证，CPU mock 测试不能替代这项验证。
 
 ## 记录来源
 

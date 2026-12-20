@@ -150,8 +150,9 @@ class ASRTrainerMixin:
             rollout_dir = self.config.trainer.get("rollout_data_dir")
             if rollout_dir:
                 self._log_rollout_data(batch, timing_raw, rollout_dir)
-            if self.config.trainer.save_freq <= 0 or (
-                global_steps % self.config.trainer.save_freq != 0 and global_steps != self.total_training_steps
+            if not self.config.asr.get("diagnostic_steps", 0) and (
+                self.config.trainer.save_freq <= 0
+                or (global_steps % self.config.trainer.save_freq != 0 and global_steps != self.total_training_steps)
             ):
                 self._save_checkpoint()
             self._shutdown_dump_executor()

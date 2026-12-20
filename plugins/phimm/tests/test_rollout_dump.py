@@ -2,6 +2,7 @@
 
 import ast
 import runpy
+from concurrent.futures import Future
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,6 +15,31 @@ ROOT = Path(__file__).resolve().parents[3]
 record_response = runpy.run_path(str(ROOT / "plugins/phimm/src/recipe/phimm/agentic/rollout_dump.py"))[
     "detailed_response_record"
 ]
+
+
+@pytest.mark.parametrize("method", ["_dump_generations", "_shutdown_dump_executor"])
+def test_production_writer_failure_is_fail_closed(method):
+    path = ROOT / "verl/trainer/ppo/v1/trainer_base.py"
+    definition = next(
+        node
+        for node in ast.walk(ast.parse(path.read_text()))
+        if isinstance(node, ast.FunctionDef) and node.name == method
+    )
+    definition.decorator_list = []
+    namespace = {}
+    exec(compile(ast.Module(body=[definition], type_ignores=[]), str(path), "exec"), namespace)
+    failed = Future()
+    failed.set_exception(OSError("injected disk or upload failure"))
+    trainer = SimpleNamespace(
+        global_steps=27,
+        _dump_futures=[failed],
+        _dump_executor=Mock(),
+        _write_generations=Mock(),
+    )
+    trainer._dump_executor.submit.return_value = Future()
+    arguments = [[], [], [], [], {}, "unused"] if method == "_dump_generations" else []
+    with pytest.raises(OSError, match="injected disk or upload failure"):
+        namespace[method](trainer, *arguments)
 
 
 @pytest.mark.parametrize(
