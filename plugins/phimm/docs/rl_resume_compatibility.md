@@ -12,7 +12,7 @@ F3 的 scheduler 总训练步数仍设为 426，而不是 226；恢复 global st
 
 reset 启动还要求 `steps_per_epoch * trainer.total_epochs >= trainer.total_training_steps`，因为底层训练循环按绝对 global step 计算 epoch。新数据若每 epoch 226 步，目标仍是 426，就必须设置至少两个 epoch；仅恢复 step 200 并设置目标 426 不会自动延长 epoch 上限。不满足时在加载 actor 前报错，不修改 global step 或 scheduler 状态。
 
-`asr.full_batch_actor_update=false` 默认保留现有 padding 和 mini-batch 行为。S1 与各 F 组启用 `true` 后，仅按实际 DP size padding，传入 actor 的 `mini_batch_size` 和 `global_batch_size` 均为本步 DP 对齐后的完整回复段数（包括 n 次采样），不再以固定 112 或父行 batch 65 切分。为保证每个 global step 恰好一次更新，只支持同步、无 critic、`parameter_sync_step=1`、`ppo_epochs=1`、`critic_warmup=0`；不满足则拒绝启动。正文有效 token 仍按原 loss mask 归一化，不修改奖励或梯度累积算法。`asr/response_segments` 排除 synthetic padding 后统计 n 之前的实际段数，训练结束须汇报其均值、最小、最大与总量。
+`asr.full_batch_actor_update=false` 默认保留现有 padding 和 mini-batch 行为。S1 与各 F 组启用 `true` 后，仅按实际 DP size padding；传入 actor 的 `mini_batch_size` 为 DP 对齐后的完整回复数，序列均值分母 `global_batch_size` 则为非 padding 的真实回复数（两者都包括 n 次采样），不再以固定 112 或父行 batch 65 切分。padding 的 loss mask 保持全零，不参与 loss 或梯度；例如 16 条真实回复在 DP=7 时补到 21 条，切分长度为 21、归一化分母仍为 16，不能缩小梯度。没有真实样本时拒绝更新。为保证每个 global step 恰好一次更新，只支持同步、无 critic、`parameter_sync_step=1`、`ppo_epochs=1`、`critic_warmup=0`；不满足则拒绝启动。token-mean 仍按原有效 token 总数归一化，不修改奖励或梯度累积算法。`asr/response_segments` 排除 synthetic padding 后统计 n 之前的实际段数，训练结束须汇报其均值、最小、最大与总量。
 
 worker 新增 `actor/mini_batch_updates` 指标，记录实际执行的 mini-batch 循环次数；DP rank 之间取平均，不把同一次更新按 GPU 数重复相加。S1/F1/F2/F5 应累加为 426，F3 续训部分应为 226，加恢复前 200 次后累计 426；出现偏离即不能声称预算对齐。历史运行没有这个指标，不能用 scheduler 步数冒充 optimizer 更新次数。
 
