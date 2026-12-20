@@ -25,3 +25,11 @@ PYTHONPATH=plugins/phimm/src:. OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 /tmp/pr16-rev
 2026-12-19 19:43 PST：38 项测试通过。定向 pre-commit 的 ruff、ruff-format、mypy、配置生成、docstring、device API、DataProto、命名及 compileall 均通过；全仓检查 `check-docs-time-info`、`check-license`、`validate-structure` 因无关存量文件失败，本次没有修改这些文件，提交时仅跳过这三项。最初 ruff 的一行过长由 ruff-format 展开后复跑通过。
 
 F5 排在 S1/F1/F3/F2 之后，必须先完成增量审阅及入场检查。训练时仍须落实逐步 cap768/5-gram 的外部监控和看门狗；本最小移植不声称已经实现该运行阶段。F5 只和 S1 作实验比较，OPD v3@426 仅为参考，不能声称相对 OPD v3 是单因素比较。
+
+## 增量复审修复
+
+2026-12-19 20:20 PST：根据增量审阅补回 #51 的全局空 loss 防护，仅在 full-batch 开关打开时启用。trainer 按 `is_padding` 排除空位后汇总真实回复的 `response_mask`，全局无有效 token 时在 actor 更新前报错；同时下发 `reject_empty_loss`，FSDP 在 DP all_reduce 后二次检查，防止 token-mean 的零分母及没有正文的空更新。单个 rank 或 micro-batch 的 mask 全零不等于全局为空，不能据此拒绝有效的分布式更新。没有新增正文 mask 或 reset-dataloader。
+
+回归测试现为61项，通过生产 `agg_loss` 覆盖16条真实回复、DP=32的 padding-only rank、随机 loss、不等长回复和部分真实全零 mask；未 padding 的参考也显式使用相同真实回复数分母，避免把“真实但零 token”与 padding 混为一谈。worker 测试改用真实 `TensorDict` 和生产 `tu.make_iterator`，不再以固定长度 iterator stub 证明切分；scheduler 标志逐次断言。新增生产 `fit` 控制流测试，用27,690行、65行/步的实际 CPU DataLoader 推进1–426，检查恰好426次 actor 调用及100/200/300/400/426的保存与验证。模型训练、GPU分布式通信仍为隔离的替身，CPU测试不能冒充F5实训。
+
+本轮通用代码和测试单独提交，不改F5数据YAML；本说明另作独立文档提交。定向 pre-commit 的所有适用代码检查通过，仍只有上一节相同的三项全仓存量检查失败，提交时仅跳过这三项；人工逐行审阅仍待办，F5须通过增量复审才能开训。
