@@ -205,3 +205,5 @@ asr:
 上文历史章节中“K1始终不变”的描述仅适用于默认关闭该新开关的原行为。
 
 本次开关回归包含 K1 on/off 的 reward、baseline、TQ 后的 ReMax advantage、验证期旁路、scorer 错误与协作式 deadline，以及同一 K1/K6 混合 batch 经生产 dispatcher 后的 N5=N4×2 数值检查。PR #23 改变 `_run_prompt` 返回协议后，原奖励测试夹具同步改用生产并发任务收集，不筛除原 21 项用例。
+
+K1 的 fixed-greedy 重打分由同一 parent 的全部 sampled sessions 共享，仅在 `session_id=0` 的输出上记录一次额外调用和耗时，其余 session 的这两个成本字段为零；直接调用未提供 session_id 时按单 session 记账。K6 仍记录每个 sampled session 自己的 replacement 成本。永久回归以真实 `asr_vote`、`n=3/8` 经生产并发调度和 TQ 后处理，核验实际 scorer 调用为 `n+2`、新增成本 sum 为 1 且耗时 sum 不乘 n，所有 session 的真实 `R_g` baseline 不变。

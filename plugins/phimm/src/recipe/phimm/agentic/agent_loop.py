@@ -350,6 +350,9 @@ class ASRAgentLoop(AgentLoopBase):
                 sampled_reward = float(result["score"])
                 greedy_reward = float(greedy["segcf_single_R_greedy"])
                 gap = sampled_reward - greedy_reward
+                # All sampled sessions share this one parent-level rescore.
+                # TQ numbers sessions from zero; charge it only to session 0.
+                record_shared_cost = kwargs.get("session_id", 0) == 0
                 counterfactual = {
                     "R": sampled_reward,
                     "R_greedy": greedy_reward,
@@ -357,8 +360,8 @@ class ASRAgentLoop(AgentLoopBase):
                     "d": [gap],
                     "sum_d": gap,
                     "interaction": 0.0,
-                    "score_calls": 1,
-                    "seconds": greedy["segcf_single_extra_seconds"],
+                    "score_calls": int(record_shared_cost),
+                    "seconds": greedy["segcf_single_extra_seconds"] if record_shared_cost else 0.0,
                 }
             else:
                 counterfactual = await asyncio.to_thread(

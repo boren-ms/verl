@@ -152,6 +152,42 @@ def test_single_segment_switch_reward_and_advantage_through_tq(cf_loop, tq_runti
     assert score.call_count == len(values)
 
 
+@pytest.mark.parametrize("samples", [3, 8])
+def test_single_segment_shared_greedy_cost_counted_once(cf_loop, tq_runtime, monkeypatch, samples):  # noqa: F811
+    loop, rows = cf_loop
+    loop.config.asr = {"segment_cf": {"enable": True, "alpha": 0.5, "beta": 1.0, "apply_to_single_segment": True}}
+    loop.reset_decode()
+    original_score = loop.run.__globals__["score_response"]
+    score = Mock(wraps=original_score)
+    monkeypatch.setitem(loop.run.__globals__, "score_response", score)
+    monkeypatch.setitem(loop.run.__globals__, "time", SimpleNamespace(perf_counter=Mock(side_effect=[100.0, 102.5])))
+    worker, records, _ = make_worker(loop, monkeypatch)
+    worker.config.actor_rollout_ref.rollout.n = samples
+    sample = {**parent(rows[:1]), "reward_model": {"ground_truth": "the cat sat on the mat"}}
+    asyncio.run(worker._run_prompt(sample, {"logprobs": True}, {"validate": False}))
+    assert len(records) == samples
+    # Real asr_vote: collector + one shared fixed-greedy rescore + n samples.
+    assert score.call_count == samples + 2
+    costs, durations = [], []
+    for result, forwarded in sorted(records, key=lambda record: record[1]["session_id"]):
+        greedy = forwarded["extra_info"]["greedy_reward"]
+        assert greedy["score"] == 0.0
+        assert greedy["segcf_single_R_greedy"] == pytest.approx(0.05)
+        assert forwarded["reward_baselines"].item() == pytest.approx(0.025)
+        output_class = tq_runtime[0]["AgentLoopOutput"]
+        output = output_class(**{**vars(result), "metrics": vars(result.metrics)})
+        tq_runtime[1].reset_mock()
+        fields = postprocess(tq_runtime, [output], reward_baselines=forwarded["reward_baselines"])
+        extra = fields["extra_fields"][0]["reward_extra_info"]
+        costs.append(extra["segcf_extra_score_calls"])
+        durations.append(extra["segcf_extra_seconds"])
+    assert costs == [1] + [0] * (samples - 1)
+    assert durations == [2.5] + [0.0] * (samples - 1)
+    metrics = _compute_reward_metrics({"segcf_extra_score_calls": costs, "segcf_extra_seconds": durations})
+    assert metrics["reward-aux/segcf_extra_score_calls/sum"] == score.call_count - (samples + 1) == 1
+    assert metrics["reward-aux/segcf_extra_seconds/sum"] == 2.5
+
+
 @pytest.fixture
 def advantage_pipeline():
     """Load production dispatchers without importing GPU trainer dependencies."""
