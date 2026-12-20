@@ -1,0 +1,22 @@
+# @package _global_
+defaults:
+  - /v2611_dev/opt_base@_global_
+  - /data/val_data/openasr/cnn_chunk60_90_v1a@_cnn_v1a
+  - _self_
+
+actor_rollout_ref:
+  model:
+    lora_rank: 0
+
+data:
+  val_data:
+    - ${_cnn_v1a}
+  train_data: ${data.val_data}
+
+trainer:
+  resume_mode: disable
+  val_only: true
+  experiment_name: cnn_chunk60_90_v1a
+
+reward_map:
+  cnn_chunk60_90_v1a: val_openasr_en
