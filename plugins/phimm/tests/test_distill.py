@@ -90,7 +90,7 @@ def _fused_config(**overrides):
             "distillation": {"teacher_models": {"teacher_model": {"model_path": "teacher"}}},
             "data": {"train_batch_size": 112},
             "actor_rollout_ref": {
-                "actor": {"ppo_epochs": 1, "ppo_mini_batch_size": 112},
+                "actor": {"ppo_epochs": 1, "ppo_mini_batch_size": 112, "calculate_entropy": True, "entropy_coeff": 0},
                 "rollout": {"calculate_log_probs": True},
             },
             "algorithm": {"rollout_correction": {"rollout_is": "token", "rollout_is_threshold": 5, "rollout_rs": None}},
@@ -117,6 +117,8 @@ def test_fused_old_log_prob_requires_one_update_per_step():
         "algorithm.rollout_correction.rollout_rs": "token_k1",
         "algorithm.rollout_correction.bypass_mode": True,
         "trainer.v1.sync.parameter_sync_step": 2,
+        "actor_rollout_ref.actor.calculate_entropy": False,
+        "actor_rollout_ref.actor.entropy_coeff": 0.01,
     }.items():
         with pytest.raises(ValueError, match="opd.fused_old_log_prob requires"):
             opd_fused_old_log_prob(_fused_config(**{key: value}))

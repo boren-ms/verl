@@ -25,7 +25,7 @@ from tensordict import NonTensorData, TensorDict
 from transfer_queue import KVBatchMeta
 
 from verl.single_controller.base.decorator import Dispatch, make_nd_compute_dataproto_dispatch_fn, register
-from verl.trainer.ppo.rollout_corr_helper import compute_rollout_correction_weights
+from verl.trainer.ppo.rollout_corr_helper import compute_offpolicy_metrics, compute_rollout_correction_weights
 from verl.utils import tensordict_utils as tu
 from verl.utils.config import omega_conf_to_dataclass
 from verl.utils.metric import AggregationType, Metric
@@ -163,6 +163,9 @@ def opd_ppo_loss(config, model_output, data: TensorDict, dp_group=None):
         tu.get_non_tensor_data(data, IS_LEVEL_KEY, None),
         tu.get_non_tensor_data(data, IS_THRESHOLD_KEY, None),
     )
+    if model_output.get("entropy") is not None:
+        # actor/entropy as the old log-prob forward reported it; no gradient (entropy_coeff is 0).
+        model_output = {**model_output, "entropy": model_output["entropy"].detach()}
     nested_mask = data["response_mask"]
     fused = data.copy()
     fused["old_log_probs"] = response_to_nested(log_prob, nested_mask)
@@ -170,9 +173,23 @@ def opd_ppo_loss(config, model_output, data: TensorDict, dp_group=None):
     if weights is not None:
         fused["rollout_is_weights"] = response_to_nested(weights, nested_mask)
     loss, metrics = ppo_loss(config, model_output, fused, dp_group)
-    for key, value in is_metrics.items():
-        metrics[f"rollout_corr/{key}"] = Metric(value=value, aggregation=AggregationType.MEAN)
+    for key, value in {**is_metrics, **fused_offpolicy_metrics(log_prob, padded["rollout_log_probs"], mask)}.items():
+        aggregation = AggregationType.MAX if key.endswith("_max") else AggregationType.MEAN
+        metrics[key if "/" in key else f"rollout_corr/{key}"] = Metric(value=value, aggregation=aggregation)
     return loss, metrics
+
+
+def fused_offpolicy_metrics(log_prob, rollout_log_probs, response_mask) -> dict:
+    """The trainee-vs-rollout metrics of the old log-prob stage (``compute_offpolicy_metrics``, the
+    ``training/rollout_probs_diff_*`` of ``calculate_debug_metrics``), from this forward's log-probs."""
+    old, rollout, mask = log_prob.detach().float(), rollout_log_probs.float(), response_mask.bool()
+    if not mask.any():
+        return {}
+    metrics = compute_offpolicy_metrics(old_log_prob=old, rollout_log_prob=rollout, response_mask=mask.float())
+    diff = (old.exp() - rollout.exp()).abs()[mask]
+    metrics["training/rollout_probs_diff_mean"] = diff.mean().item()
+    metrics["training/rollout_probs_diff_max"] = diff.max().item()
+    return metrics
 
 
 class OPDActorRolloutRefWorker(ActorRolloutRefWorker):

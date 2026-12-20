@@ -65,6 +65,17 @@ class ASRTrainerMixin:
             return batch  # the actor update computes it (recipe.phimm.agentic.opd.opd_ppo_loss)
         return super()._compute_old_log_prob(batch, metrics)
 
+    def _update_actor(self, batch, metrics):
+        batch = super()._update_actor(batch, metrics)
+        if opd_fused_old_log_prob(self.config):
+            # The fused loss reports what the old log-prob stage used to: actor/entropy,
+            # training/rollout_probs_diff_*, rollout_corr/* (see recipe.phimm.agentic.opd.opd_ppo_loss).
+            for key in [k for k in metrics if k.startswith(("actor/training/", "actor/rollout_corr/"))]:
+                metrics[key.removeprefix("actor/")] = metrics.pop(key)
+            if "actor/entropy_loss" in metrics:
+                metrics["actor/entropy"] = metrics["actor/entropy_loss"]
+        return batch
+
     def _compute_advantage(self, batch, metrics):
         if opd_fused_old_log_prob(self.config):
             # The actor update computes the advantage and the token IS weights.
