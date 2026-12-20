@@ -9,9 +9,10 @@ import numpy as np
 import ray
 import torch
 import transfer_queue as tq
+from omegaconf import OmegaConf
 
-from recipe.phimm.agentic.distill import opd_teacher_path
-from recipe.phimm.agentic.opd import OPDActorRolloutRefWorker, compute_advantage
+from recipe.phimm.agentic.distill import opd_fused_old_log_prob, opd_teacher_path
+from recipe.phimm.agentic.opd import OPDActorRolloutRefWorker, compute_advantage, dump_opd_batch
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
 from verl.trainer.ppo.utils import Role
@@ -55,16 +56,46 @@ class ASRTrainerMixin:
                 reward_infos[key].append(value)
         metrics.update(_compute_reward_metrics(reward_infos))
 
+    def _build_replay_buffer(self):
+        buffer = super()._build_replay_buffer()
+        # How often the sync trainer polls TransferQueue for a finished batch (verl default 2 s, so a
+        # step waits about 1 s past the end of generation on average). Scheduling only.
+        interval = OmegaConf.select(self.config, "asr.replay_buffer_poll_interval", default=None)
+        if interval is not None:
+            buffer.poll_interval = float(interval)
+        return buffer
+
+    def _use_fused_opd(self):
+        if not opd_fused_old_log_prob(self.config):
+            return False
+        # Pre-flight dumps need the independent old_log_probs; keep their original path.
+        dump_steps = OmegaConf.select(self.config, "opd.dump_steps", default=0) or 0
+        return self.global_steps > dump_steps
+
+    def _compute_old_log_prob(self, batch, metrics):
+        if self._use_fused_opd():
+            return batch
+        return super()._compute_old_log_prob(batch, metrics)
+
     def _init_resource_pool_mgr(self):
         super()._init_resource_pool_mgr()
         if opd_teacher_path(self.config):
             self.role_worker_mapping[Role.ActorRollout] = ray.remote(OPDActorRolloutRefWorker)
 
     def _compute_advantage(self, batch, metrics):
+        if self._use_fused_opd():
+            correction = self.config.algorithm.get("rollout_correction", None) or {}
+            compute_advantage(self.actor_rollout_wg, batch, rollout_correction=correction)
+            return batch
         # Keeps the rollout-correction (token IS) weights; OPD then replaces the advantages.
         batch = super()._compute_advantage(batch, metrics)
         if opd_teacher_path(self.config):
             compute_advantage(self.actor_rollout_wg, batch)
+            # Pre-flight: per-sample teacher prefix and first body-token log-probs for the first steps.
+            dump_steps = OmegaConf.select(self.config, "opd.dump_steps", default=0) or 0
+            if self.global_steps <= dump_steps:
+                path = f"{self.config.trainer.default_hdfs_dir}/opd_dump/step_{self.global_steps}.jsonl"
+                dump_opd_batch(batch, self.tokenizer, path)
         return batch
 
     def _init_dataloader(self):
@@ -76,6 +107,69 @@ class ASRTrainerMixin:
                 raise ValueError(f"ASR training row count changed: {len(self.train_dataset)}")
             if expected_steps is not None and self.total_training_steps != expected_steps:
                 raise ValueError(f"ASR training target changed: {self.total_training_steps}")
+            if self.config.asr.get("full_batch_actor_update", False):
+                self._validate_full_batch_actor_update()
+
+    def _validate_full_batch_actor_update(self):
+        """Restrict full-batch updates to a single synchronous actor update per step."""
+        if (
+            self.trainer_mode != "sync"
+            or self.use_critic
+            or self.parameter_sync_step != 1
+            or self.config.actor_rollout_ref.actor.ppo_epochs != 1
+            or self.config.trainer.critic_warmup > 0
+        ):
+            raise ValueError(
+                "asr.full_batch_actor_update requires sync, no critic, parameter_sync_step=1, "
+                "ppo_epochs=1 and critic_warmup=0"
+            )
+
+    def _get_required_batch_multiple(self, dp_size):
+        if not self.config.asr.get("full_batch_actor_update", False):
+            return super()._get_required_batch_multiple(dp_size)
+        self._validate_full_batch_actor_update()
+        return dp_size
+
+    def _get_actor_mini_batch_size(self, batch):
+        if not self.config.asr.get("full_batch_actor_update", False):
+            return super()._get_actor_mini_batch_size(batch)
+        self._validate_full_batch_actor_update()
+        if not len(batch):
+            raise ValueError("Full-batch actor update requires a nonempty batch")
+        return len(batch)
+
+    def _get_actor_loss_batch_size(self, batch, mini_batch_size):
+        if not self.config.asr.get("full_batch_actor_update", False):
+            return super()._get_actor_loss_batch_size(batch, mini_batch_size)
+        self._validate_full_batch_actor_update()
+        real_samples = sum(not tag.get("is_padding", False) for tag in batch.tags)
+        if real_samples == 0:
+            raise ValueError("Full-batch actor update requires non-padding samples")
+        return real_samples
+
+    def _update_actor(self, batch, metrics):
+        if self.config.asr.get("full_batch_actor_update", False):
+            batch.extra_info["reject_empty_loss"] = True
+        batch = super()._update_actor(batch, metrics)
+        if self._use_fused_opd():
+            for key in [k for k in metrics if k.startswith(("actor/training/", "actor/rollout_corr/"))]:
+                metrics[key.removeprefix("actor/")] = metrics.pop(key)
+            if "actor/entropy_loss" in metrics:
+                metrics["actor/entropy"] = metrics["actor/entropy_loss"]
+        return batch
+
+    def _balance_batch(self, batch, metrics, logging_prefix="global_seqlen", keep_minibatch=False):
+        if self.config.asr.get("full_batch_actor_update", False):
+            self._validate_full_batch_actor_update()
+            data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=["response_mask"])
+            token_count = sum(
+                int(mask.sum().item())
+                for tag, mask in zip(batch.tags, data["response_mask"], strict=True)
+                if not tag.get("is_padding", False)
+            )
+            if token_count == 0:
+                raise ValueError("Full-batch update leaves zero trainable tokens; refusing an empty actor update")
+        return super()._balance_batch(batch, metrics, logging_prefix=logging_prefix, keep_minibatch=keep_minibatch)
 
     def _load_checkpoint(self):
         remote = self.config.trainer.default_hdfs_dir

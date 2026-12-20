@@ -1,0 +1,111 @@
+# @package _global_
+# opd2b_opd_mixed_v1: OPD (opd_fast.yaml, colocated teacher mixed@1200) on the mixed teacher recipe's
+# training data, run side by side with opd2b_opd_x4_v1 and compared at the same step (852).
+# Only the data differs from x4, plus two code-version items covered by the PR #49 replication
+# (x4 ran lora.merge=true and KL-to-ref 0.001 on bb2395f0; this code has merge=false, no KL).
+#
+# Data: the 18 mixed sources and their row ratio (train_mixed_v1.yaml, x4's eval dedup).
+# 852 steps x 68 rows = 57,936 rows. 44% of the mixed rows are sc23 (2-3 segments each), so a row
+# averages 1.647 segments and 68 rows give 112.0 segments per step (sd 6.6), as x4's 112, and
+# 852 x 112 = 95,424 segments in total, as x4 at step 852.
+#
+# One optimizer update per step with a real-sample loss denominator, as x4: asr.full_batch_actor_update
+# makes the whole step one actor mini-batch (padded only to the 8 data-parallel ranks) and divides
+# the loss by the real (non-padding) sample count, so the variable segment count per step neither
+# adds a second update (which the 3e-4 GSPO clip would nearly cancel) nor rescales the loss.
+# actor.ppo_mini_batch_size is then unused by the actor update and stays at its default.
+#
+# lr: x4's cosine over 1704 steps, stopped at 852, so every step's lr equals x4's.
+defaults:
+  - opd_fast@_global_
+  - /data/train_data/offline_audio/opd2b/train_mixed_v1@_opd2b_mixed_train
+  - _self_
+
+actor_rollout_ref:
+  actor:
+    optim:
+      total_training_steps: 1704
+
+data:
+  train_batch_size: 68
+  train_data:
+    - ${_opd2b_mixed_train.0}
+    - ${_opd2b_mixed_train.1}
+    - ${_opd2b_mixed_train.2}
+    - ${_opd2b_mixed_train.3}
+    - ${_opd2b_mixed_train.4}
+    - ${_opd2b_mixed_train.5}
+    - ${_opd2b_mixed_train.6}
+    - ${_opd2b_mixed_train.7}
+    - ${_opd2b_mixed_train.8}
+    - ${_opd2b_mixed_train.9}
+    - ${_opd2b_mixed_train.10}
+    - ${_opd2b_mixed_train.11}
+    - ${_opd2b_mixed_train.12}
+    - ${_opd2b_mixed_train.13}
+    - ${_opd2b_mixed_train.14}
+    - ${_opd2b_mixed_train.15}
+    - ${_opd2b_mixed_train.16}
+    - ${_opd2b_mixed_train.17}
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: earnings_org, sample: 4916, shuffle: true}
+        - {name: earnings_sc23, sample: 4445, shuffle: true}
+        - {name: fl_org, sample: 536, shuffle: true}
+        - {name: fl_sc23, sample: 381, shuffle: true}
+        - {name: fisher_org, sample: 5139, shuffle: true}
+        - {name: fisher_sc23, sample: 5139, shuffle: true}
+        - {name: noisy_ls, sample: 4038, shuffle: true}
+        - {name: aishell1_train_top10k, sample: 1977, shuffle: true}
+        - {name: ml1k_org, sample: 2175, shuffle: true}
+        - {name: ml1k_sc23, sample: 2175, shuffle: true}
+        - {name: quartr_b2_1st74_org, sample: 1865, shuffle: true}
+        - {name: quartr_b2_1st74_sc23, sample: 1823, shuffle: true}
+        - {name: quartr_b2_1st74_sc23_display, sample: 1823, shuffle: true}
+        - {name: quartr_b2_1st74_org_display, sample: 1865, shuffle: true}
+        - {name: earnings_org_display, sample: 4916, shuffle: true}
+        - {name: earnings_sc23_display, sample: 4445, shuffle: true}
+        - {name: fisher_org_display, sample: 5139, shuffle: true}
+        - {name: fisher_sc23_display, sample: 5139, shuffle: true}
+
+asr:
+  full_batch_actor_update: true
+  expected_training_rows: 57936
+  expected_training_steps: 852
+
+trainer:
+  experiment_name: opd2b_opd_mixed_v1
+  total_training_steps: 852
+  # Checkpoint and E21_U2 validation every 100 steps (x4: validation every 100); 852 is saved last.
+  save_freq: 100
+  test_freq: 100
+
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        # Own torch.compile AOT cache: its key ignores the LoRA wrapping, so a cache written by code
+        # before the in_proj_qkvz LoRA fix (#57) loads a wrong graph (KeyError base_layer).
+        VLLM_CACHE_ROOT: /root/.cache/vllm_opd2b_opd_mixed_v1
+
+# The mixed recipe's reward routes (unused by OPD's loss; kept for the reward metrics).
+reward_map:
+  earnings_org: train_formatted_identity
+  earnings_sc23: train_formatted_identity
+  quartr_b2_1st74_org: train_formatted_identity
+  quartr_b2_1st74_sc23: train_formatted_identity
+  quartr_b2_1st74_org_display: train_formatted_identity
+  quartr_b2_1st74_sc23_display: train_formatted_identity
+  earnings_org_display: train_formatted_identity
+  earnings_sc23_display: train_formatted_identity
+  fl_org: train_librispeech
+  fl_sc23: train_librispeech
+  fisher_org: train_librispeech
+  fisher_sc23: train_librispeech
+  fisher_org_display: train_librispeech
+  fisher_sc23_display: train_librispeech
+  noisy_ls: train_librispeech
+  aishell1_train_top10k: train_aishell1_char
+  ml1k_org: train_librispeech
+  ml1k_sc23: train_librispeech

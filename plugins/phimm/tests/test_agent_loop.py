@@ -1343,7 +1343,13 @@ def _distill_loop(agent_loop, opd=None):
     namespace = loop.generate_row.__globals__
     namespace["load_audio"] = Mock(return_value=(object(), 16000))
     namespace["sampling_params_for_row"] = Mock(return_value={"max_tokens": 768})
-    return loop, {"data_source": "earnings_org", "prompt": ["task"], "extra_info": {}}
+    row = {
+        "data_source": "earnings_org",
+        "prompt": ["task"],
+        "extra_info": {},
+        "reward_model": {"gt_output": "<src=Spanish><tgt=Spanish>\n<READABLE>\nhola"},
+    }
+    return loop, row
 
 
 @pytest.mark.parametrize("validate", [False, True])
@@ -1355,7 +1361,8 @@ def test_opd_masks_student_format_header(agent_loop, mask, validate):
     assert set(output.multi_modal_data) == {"multi_modal_inputs"}
     if mask and not validate:
         assert output.extra_fields["asr_format_len"] == 1
-        assert output.extra_fields["opd_teacher_prefix"] == [10, 99, 11]  # the native header
+        assert output.extra_fields["opd_teacher_prefix"] == [10, 99, 11]  # the row's native header
+        loop.tokenizer.encode.assert_any_call("<src=Spanish><tgt=Spanish>\n<READABLE>\n", add_special_tokens=False)
         assert output.response_mask == [0, 1]
     else:
         # Validation (and the ReMax greedy baseline) never masks.
@@ -1366,3 +1373,24 @@ def test_without_opd_config_response_mask_is_unchanged(agent_loop):
     loop, row = _distill_loop(agent_loop)
     output = asyncio.run(loop.generate_row(row, {}, validate=False))
     assert output.response_mask == [1, 1] and "asr_format_len" not in output.extra_fields
+
+
+def test_opd_sc23_second_segment_keeps_context_and_row_header(agent_loop):
+    """sc23 under OPD: each segment gets the row's own teacher header (here Spanish display), and the
+    second segment's prompt (which the teacher also scores) carries the first segment's output."""
+    loop, row = _distill_loop(agent_loop, opd={"mask_format_tokens": True})
+    loop.config.asr = {"context_aware": {"enable": True, "training_source": "generated", "max_history": 2}}
+    loop.processor.side_effect = lambda **kwargs: {"input_ids": torch.tensor([[10, 248076, 11]]), "feat": torch.ones(1)}
+    headers = []
+    loop.tokenizer.encode.side_effect = lambda text, **kwargs: headers.append(text) or [len(headers)]
+    rows = [{**row, "prompt": [{"role": "user", "content": "task"}], "audio_path": p} for p in ("a.wav", "b.wav")]
+    outputs, texts = asyncio.run(loop.generate_segments(rows, {}, validate=False))
+    assert texts == ["<VERBATIM>hi", "<VERBATIM>hi"]
+    assert [out.extra_fields["asr_previous_context"] for out in outputs] == ["", "Previous context: hi"]
+    # The context drops the student's format tag; only segment 2's user turn carries it.
+    user_turns = [call.args[0][-1]["content"] for call in loop.processor.apply_chat_template.call_args_list]
+    assert user_turns == ["task", "task\nPrevious context: hi"]
+    spanish = "<src=Spanish><tgt=Spanish>\n<READABLE>\n"
+    for out in outputs:
+        assert out.response_mask == [0, 1] and out.extra_fields["asr_format_len"] == 1
+        assert headers[out.extra_fields["opd_teacher_prefix"][0] - 1] == spanish

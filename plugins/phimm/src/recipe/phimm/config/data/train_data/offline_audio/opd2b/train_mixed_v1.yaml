@@ -1,0 +1,190 @@
+# OPD-2b mixed data (opd2b_opd_mixed_v1): the 18 training sources of the mixed teacher run
+# (remax_v2s3a_v4_ab_eur_fisher_mixed, W&B y93uwnwg) with its prompts (style, language hint,
+# augmentation, data_source names), after the same eval dedup as opd2b/train_v1:
+# - earnings / quartr / fisher, all org, sc23 and display variants: keep only ids kept in
+#   train_v1 (D8 flags + whole-recording drops vs E21/E22; Fisher seed WER>100% removed).
+#   sc23 and display rows share their org row's id, so each variant drops the same audio.
+# - fl (Quartr batch1 FL segments): drop every event with a dropped recording or flagged row.
+# - noisy_ls, aishell1 (train split), ml1k (CV15 / MLS / FLEURS train, LS): unchanged.
+# Built by build_mixed.py; rows before/after in build_report.json beside the manifests.
+# earnings_org: deduplicated from az://orngwus2cresco/data/boren/data/Training/2611v2s3a_eur_full_verb_v1/earnings_org.jsonl
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/earnings_org.jsonl
+  add_task_info: {style: verb, language: English, lang_hint: true}
+  post_process:
+    add_field:
+      fields: {data_source: earnings_org}
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_length, random_segment_count]
+# earnings_sc23: deduplicated from az://orngwus2cresco/data/boren/data/Training/2611v2s3a_eur_full_verb_v1/earnings_sc23.jsonl
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/earnings_sc23.jsonl
+  add_task_info: {style: verb, language: English, lang_hint: true}
+  post_process:
+    add_field:
+      fields: {data_source: earnings_sc23}
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_length, random_segment_count]
+# fl_org: deduplicated from az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fl_org.jsonl
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/fl_org.jsonl
+  add_task_info: {style: verb, language: English, lang_hint: true, target_only: false}
+  post_process:
+    add_field:
+      fields: {data_source: fl_org}
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_length, random_segment_count]
+# fl_sc23: deduplicated from az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fl_sc23.jsonl
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/fl_sc23.jsonl
+  add_task_info: {style: verb, language: English, lang_hint: true, target_only: false}
+  post_process:
+    add_field:
+      fields: {data_source: fl_sc23}
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_length, random_segment_count]
+# fisher_org: deduplicated from az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_org.jsonl
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/fisher_org.jsonl
+  add_task_info: {style: verb, language: English, lang_hint: true}
+  post_process:
+    audio_augment:
+      seed: 43
+      snr: [-5, 5]
+    add_field:
+      fields: {data_source: fisher_org}
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_length, random_segment_count]
+# fisher_sc23: deduplicated from az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_sc23.jsonl
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/fisher_sc23.jsonl
+  add_task_info: {style: verb, language: English, lang_hint: true}
+  post_process:
+    audio_augment:
+      seed: 45
+      snr: [-5, 5]
+    add_field:
+      fields: {data_source: fisher_sc23}
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_length, random_segment_count]
+# noisy_ls: unchanged
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/verl/gen_cached/ls_raw_rp_edge_nodigits_aug_audio_rir_but_v1/data.jsonl
+  add_task_info: {style: verb, language: English, lang_hint: true}
+  post_process:
+    add_field:
+      fields: {data_source: noisy_ls}
+    verl_format: {prompt_key: prompt}
+# aishell1_train_top10k: unchanged
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/aishell1_refine_2611r2_20261110/train_top20000.jsonl
+  add_task_info: {style: verb, language: Chinese, lang_hint: true}
+  post_process:
+    input_egs_limit: 10000
+    add_field:
+      fields: {data_source: aishell1_train_top10k}
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [data_source, source_row, source_split, selection_rank, selection_n_err, selection_n_ref, source_manifest_sha256, source_chunk, source_chunk_index, source_filename, diagnostic_subset]
+# ml1k_org: unchanged
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/speech/users/boren/foreign_language_1k_09e24427354c1064/train_1k.jsonl
+  add_task_info: {style: verb, lang_hint: true}
+  post_process:
+    add_field:
+      fields: {data_source: ml1k_org}
+    verl_format: {prompt_key: prompt}
+# ml1k_sc23: unchanged
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/multilingual_1k_sc23_20261201_v1/multilingual_1k_sc23.jsonl
+  add_task_info: {style: verb, lang_hint: true}
+  post_process:
+    add_field:
+      fields: {data_source: ml1k_sc23}
+    verl_format: {prompt_key: prompt}
+# quartr_b2_1st74_org: deduplicated from az://orngwus2cresco/data/boren/data/Training/2611v2s3a_eur_full_verb_v1/quartr_b2_1st74_org.jsonl
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/quartr_b2_1st74_org.jsonl
+  add_task_info: {style: verb, language: English, lang_hint: true}
+  post_process:
+    add_field:
+      fields: {data_source: quartr_b2_1st74_org}
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_length, random_segment_count]
+# quartr_b2_1st74_sc23: deduplicated from az://orngwus2cresco/data/boren/data/Training/2611v2s3a_eur_full_verb_v1/quartr_b2_1st74_sc23.jsonl
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/quartr_b2_1st74_sc23.jsonl
+  add_task_info: {style: verb, language: English, lang_hint: true}
+  post_process:
+    add_field:
+      fields: {data_source: quartr_b2_1st74_sc23}
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_length, random_segment_count]
+# quartr_b2_1st74_sc23_display: deduplicated from az://orngwus2cresco/data/boren/data/Training/quartr_b2_1st74_split_20261201_v1/quartr_b2_1st74_sc23.jsonl
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/quartr_b2_1st74_sc23_display.jsonl
+  add_task_info: {style: display, language: English, lang_hint: true}
+  post_process:
+    add_field:
+      fields: {data_source: quartr_b2_1st74_sc23_display}
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_length, random_segment_count]
+# quartr_b2_1st74_org_display: deduplicated from az://orngwus2cresco/data/boren/data/Training/quartr_b2_1st74_split_20261201_v1/quartr_b2_1st74_org.jsonl
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/quartr_b2_1st74_org_display.jsonl
+  add_task_info: {style: display, language: English, lang_hint: true}
+  post_process:
+    add_field:
+      fields: {data_source: quartr_b2_1st74_org_display}
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_length, random_segment_count]
+# earnings_org_display: deduplicated from az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/earnings_org.jsonl
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/earnings_org_display.jsonl
+  add_task_info: {style: display, language: English, lang_hint: true}
+  post_process:
+    add_field:
+      fields: {data_source: earnings_org_display}
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_length, random_segment_count]
+# earnings_sc23_display: deduplicated from az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/earnings_sc23.jsonl
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/earnings_sc23_display.jsonl
+  add_task_info: {style: display, language: English, lang_hint: true}
+  post_process:
+    add_field:
+      fields: {data_source: earnings_sc23_display}
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_length, random_segment_count]
+# fisher_org_display: deduplicated from az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_org.jsonl
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/fisher_org_display.jsonl
+  add_task_info: {style: display, language: English, lang_hint: true}
+  post_process:
+    add_field:
+      fields: {data_source: fisher_org_display}
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_length, random_segment_count]
+# fisher_sc23_display: deduplicated from az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_sc23.jsonl
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/fisher_sc23_display.jsonl
+  add_task_info: {style: display, language: English, lang_hint: true}
+  post_process:
+    add_field:
+      fields: {data_source: fisher_sc23_display}
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [audio_length, random_segment_count]

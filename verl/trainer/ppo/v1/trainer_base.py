@@ -730,15 +730,19 @@ class PPOTrainer(ABC):
         # ``parameter_sync_step`` local updates (see ``PPOTrainer.step``). The optimizer's
         # schedule horizon must therefore count optimizer updates.
         optim_total_training_steps = total_training_steps * self.parameter_sync_step
-        try:
-            OmegaConf.set_struct(self.config, True)
-            with open_dict(self.config):
-                if OmegaConf.select(self.config, "actor_rollout_ref.actor.optim"):
-                    self.config.actor_rollout_ref.actor.optim.total_training_steps = optim_total_training_steps
-                if OmegaConf.select(self.config, "critic.optim"):
-                    self.config.critic.optim.total_training_steps = optim_total_training_steps
-        except Exception as e:
-            logger.warning(f"Warning: Could not set total_training_steps in config. Structure missing? Error: {e}")
+        for path in ("actor_rollout_ref.actor.optim", "critic.optim"):
+            optim = OmegaConf.select(self.config, path)
+            if optim is None:
+                continue
+            # An explicit horizon can intentionally outlive this run (for example,
+            # stopping halfway through a shared cosine schedule). Only infer the
+            # default sentinel; configured horizons already count local updates.
+            horizon = optim.get("total_training_steps", -1)
+            if horizon is None or horizon == -1:
+                with open_dict(optim):
+                    optim.total_training_steps = optim_total_training_steps
+            elif isinstance(horizon, bool) or not isinstance(horizon, int) or horizon <= 0:
+                raise ValueError(f"{path}.total_training_steps must be a positive integer, -1, or null: {horizon!r}")
 
     def _init_resource_pool_mgr(self):
         config = self.config
@@ -1792,10 +1796,18 @@ class PPOTrainer(ABC):
 
         return batch
 
+    def _get_actor_mini_batch_size(self, batch: KVBatchMeta) -> int:
+        """Return the global actor mini-batch size, including rollout samples."""
+        ppo_mini_batch_size = self.config.actor_rollout_ref.actor.ppo_mini_batch_size
+        return ppo_mini_batch_size * self.config.actor_rollout_ref.rollout.n
+
+    def _get_actor_loss_batch_size(self, batch: KVBatchMeta, mini_batch_size: int) -> int:
+        """Return the sample denominator independently of mini-batch partitioning."""
+        return mini_batch_size
+
     def _update_actor(self, batch: KVBatchMeta, metrics: dict) -> KVBatchMeta:
         """Update the actor network."""
-        ppo_mini_batch_size = self.config.actor_rollout_ref.actor.ppo_mini_batch_size
-        ppo_mini_batch_size = ppo_mini_batch_size * self.config.actor_rollout_ref.rollout.n
+        ppo_mini_batch_size = self._get_actor_mini_batch_size(batch)
         calculate_entropy = self.config.actor_rollout_ref.actor.calculate_entropy or (
             self.config.actor_rollout_ref.actor.entropy_coeff != 0.0
         )
@@ -1816,7 +1828,7 @@ class PPOTrainer(ABC):
             "calculate_entropy": calculate_entropy,
             "distillation_use_topk": distillation_use_topk,
             "distillation_only": distillation_only,
-            "global_batch_size": ppo_mini_batch_size,
+            "global_batch_size": self._get_actor_loss_batch_size(batch, ppo_mini_batch_size),
             "mini_batch_size": ppo_mini_batch_size,
             "epochs": self.config.actor_rollout_ref.actor.ppo_epochs,
             "seed": self.config.actor_rollout_ref.actor.data_loader_seed,
