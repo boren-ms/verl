@@ -71,6 +71,12 @@ pad_to_length_bucket: 1024
 # Whether to use forward only in fsdp.
 forward_only: false
 
+# Skip the gradient reduce-scatter on non-final accumulation micro-batches and sync once at the end.
+# Saves collectives but holds an unsharded gradient (reduce dtype) for every trainable parameter until
+# the final backward: small for LoRA, tens of GiB per GPU for full-parameter training. Set false to
+# reduce-scatter after every micro-batch.
+defer_grad_sync: true
+
 # fsdp or fsdp2 or fsdp_turbo
 strategy: fsdp
 

@@ -271,6 +271,11 @@ class FSDPEngineConfig(EngineConfig):
             within-budget micro-batch onto a single shape. Only read when ``pad_to_length=True``.
             default 1024
         qat (QATEngineConfig): QAT configuration, default disabled
+        defer_grad_sync (bool): During gradient accumulation, skip the FSDP gradient reduce-scatter on
+            non-final micro-batches and synchronize once on the final one. This saves collectives but
+            keeps an unsharded gradient (in the reduce dtype) for every trainable parameter until the
+            final backward, which is small for LoRA but can cost tens of GiB per GPU for full-parameter
+            training. Set False to reduce-scatter after every micro-batch. default True
     """
 
     # ulysses_sequence_parallel_size is mutable for backward compatibility
@@ -295,6 +300,7 @@ class FSDPEngineConfig(EngineConfig):
     pad_to_length_bucket: int = 1024
     qat: QATEngineConfig = field(default_factory=QATEngineConfig)
     turbo_config: dict[str, Any] = field(default_factory=dict)
+    defer_grad_sync: bool = True
 
     def __post_init__(self):
         super().__post_init__()

@@ -715,8 +715,14 @@ class FSDPEngine(BaseEngine):
         reduces FSDP gradient collectives from one reduce-scatter per
         micro-batch to a single round, at the cost of temporarily retaining
         unsharded gradients until the final backward.
+
+        ``engine_config.defer_grad_sync=False`` keeps the per-micro-batch
+        reduce-scatter, so only sharded gradients are retained; full-parameter
+        training needs this when an unsharded gradient copy does not fit.
         """
-        if is_last_micro_batch:
+        # getattr fallback: some subclasses bypass FSDPEngine.__init__.
+        engine_config = getattr(self, "engine_config", None)
+        if is_last_micro_batch or not getattr(engine_config, "defer_grad_sync", True):
             yield
             return
 

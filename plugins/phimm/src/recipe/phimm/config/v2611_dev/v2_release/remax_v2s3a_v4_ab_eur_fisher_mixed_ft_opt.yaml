@@ -1,0 +1,48 @@
+# @package _global_
+# Shared base and r320 control for the "more trainable LLM parameters" study (owner, 2026-12-19).
+# Fine-tunes mixed@1200 on mixed's own training data with the opt_base speed settings: the shared
+# /v2611_dev/opt_speed overlay that opt_base.yaml also uses (no actor/ref offload, LoRA merge=false,
+# vLLM compile, 128 sequences, P3-A env vars). opt_base itself is not stacked here because its base
+# would override mixed's settings. Resources: 2 nodes x 8 GPUs (owner, 2026-12-19); global batch 128
+# and rollout n=16 are mixed's.
+# Arms inherit this file and change only their parameter scope; run as-is it is the r320 control
+# that separates "more parameters" from "512 more steps on opt_base".
+#
+# Initialization (same scheme as remax_v2s3a_v4_ab_eur_fisher_mixed_ft_b2_2nd33): a NEW run from the
+# step-1200 merged HF export, not a resume. A fresh LoRA (B=0) starts exactly at the mixed@1200 policy,
+# the KL reference (adapter disabled, or a separate reference model for full-parameter training) is
+# mixed@1200, and the optimizer, LR schedule, step counter and dataloader start from zero. Do NOT pass
+# resume_from_path (that would restore mixed's data cursor and step 1200).
+#
+# Data: mixed's training mix unchanged, so every arm sees the same 512 batches (mixed's first 512).
+# LR: cosine 2.4e-6 -> 2.4e-7 over 512 steps, no warmup, as in ft_b2_2nd33.
+# Validation and save every 100 steps plus step 0 (= mixed@1200) and the last step 512.
+# audio encoder/adapter stay frozen (not LoRA targets; PEFT freezes all base weights).
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed@_global_
+- /v2611_dev/opt_speed@_global_
+- _self_
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur_fisher_mixed/global_step_1200/qwen_hf/
+  actor:
+    optim:
+      lr: 2.4e-06
+      lr_scheduler_type: cosine
+      min_lr_ratio: 0.1
+      lr_warmup_steps: 0  # <= 0 selects lr_warmup_steps_ratio, which is 0: no warmup
+      lr_warmup_steps_ratio: 0.0
+asr:
+  expected_training_steps: 512
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_ft_opt
+  nnodes: 2
+  n_gpus_per_node: 8
+  total_training_steps: 512
+  test_freq: 100
+  save_freq: 100
+  val_at_end: true
+  val_before_train: true
+  max_actor_ckpt_to_keep: null
+  resume_mode: auto
+  resume_from_path: null

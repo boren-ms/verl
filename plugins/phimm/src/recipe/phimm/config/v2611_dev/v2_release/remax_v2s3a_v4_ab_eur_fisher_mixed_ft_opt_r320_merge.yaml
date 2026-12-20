@@ -1,0 +1,13 @@
+# @package _global_
+# Optional control: rank 320 with merge=true (LoRA merged into the base before each weight sync, vLLM
+# serves dense weights). Only merge changes against the r320 control, so it isolates the merge effect
+# that the r640/r1280 merge=true arms carry together with their rank change.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_ft_opt@_global_
+- _self_
+actor_rollout_ref:
+  model:
+    lora:
+      merge: true
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_ft_opt_r320_merge
