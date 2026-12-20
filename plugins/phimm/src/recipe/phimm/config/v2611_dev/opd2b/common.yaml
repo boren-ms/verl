@@ -11,12 +11,14 @@ defaults:
   - /data/val_data/openasr/openlong_all_2parents_error_2609r2b_u2@_u2_val
   - _self_
 
+# Dynamic-batch token budget per GPU (as in opd2b_opd_x4_v1) for the actor update and the
+# old/ref/teacher forwards. Losses are normalized by the global batch, so this only changes
+# micro-batch boundaries (floating-point summation order), not the math.
+_token_budget: 9728
+
 actor_rollout_ref:
   model:
     path: az://orngwus2cresco/data/boren/outputs/opd_2b/student_2b_142000/qwen_hf/
-    lora:
-      # opt_base no longer merges LoRA (d2d3cc360); the OPD/RL v3 runs merged it before vLLM sync.
-      merge: true
   actor:
     optim:
       lr: 2.4e-06
@@ -27,15 +29,17 @@ actor_rollout_ref:
       lr_warmup_steps_ratio: 0.0
       total_training_steps: ${trainer.total_training_steps}
       zero_indexed_step: true
-    ppo_max_token_len_per_gpu: ${data.max_model_length}
+    ppo_max_token_len_per_gpu: ${_token_budget}
     clip_ratio_low: 0.0003
     clip_ratio_high: 0.0004
     policy_loss:
       loss_mode: gspo
     loss_agg_mode: seq-mean-token-mean
   ref:
-    log_prob_max_token_len_per_gpu: ${data.max_model_length}
+    # Also the colocated teacher's scoring budget (OPD).
+    log_prob_max_token_len_per_gpu: ${_token_budget}
   rollout:
+    log_prob_max_token_len_per_gpu: ${_token_budget}
     n: 16
     # eos: the student ends turns with <|im_end|> (248046); base.yaml already stops on
     # <|im_end|> and keeps 248044 as a stop token.
