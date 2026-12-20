@@ -58,7 +58,7 @@ def trainer_fixture(enabled=True):
         body=methods(
             ROOT / "plugins/phimm/src/recipe/phimm/agentic/trainer.py",
             "ASRTrainerMixin",
-            names | {"_validate_full_batch_actor_update", "_balance_batch"},
+            names | {"_validate_full_batch_actor_update", "_balance_batch", "_use_fused_opd"},
         ),
         decorator_list=[],
     )
@@ -69,6 +69,7 @@ def trainer_fixture(enabled=True):
         "rename_dict": lambda metrics, prefix: metrics,
         "reduce_metrics": lambda metrics: metrics,
         "tq": Config(kv_batch_get=Mock()),
+        "opd_fused_old_log_prob": lambda config: False,
     }
     module = ast.fix_missing_locations(ast.Module(body=[parent, child], type_ignores=[]))
     exec(compile(module, "production_trainer", "exec"), namespace)

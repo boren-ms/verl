@@ -1,5 +1,5 @@
 # @package _global_
-# opd2b_opd_mixed_v1: OPD (opd.yaml, colocated teacher mixed@1200) on the mixed teacher recipe's
+# opd2b_opd_mixed_v1: OPD (opd_fast.yaml, colocated teacher mixed@1200) on the mixed teacher recipe's
 # training data, run side by side with opd2b_opd_x4_v1 and compared at the same step (852).
 # Only the data differs from x4, plus two code-version items covered by the PR #49 replication
 # (x4 ran lora.merge=true and KL-to-ref 0.001 on bb2395f0; this code has merge=false, no KL).
@@ -17,7 +17,7 @@
 #
 # lr: x4's cosine over 1704 steps, stopped at 852, so every step's lr equals x4's.
 defaults:
-  - opd@_global_
+  - opd_fast@_global_
   - /data/train_data/offline_audio/opd2b/train_mixed_v1@_opd2b_mixed_train
   - _self_
 

@@ -11,7 +11,7 @@ import torch
 import transfer_queue as tq
 from omegaconf import OmegaConf
 
-from recipe.phimm.agentic.distill import opd_teacher_path
+from recipe.phimm.agentic.distill import opd_fused_old_log_prob, opd_teacher_path
 from recipe.phimm.agentic.opd import OPDActorRolloutRefWorker, compute_advantage, dump_opd_batch
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
@@ -56,12 +56,37 @@ class ASRTrainerMixin:
                 reward_infos[key].append(value)
         metrics.update(_compute_reward_metrics(reward_infos))
 
+    def _build_replay_buffer(self):
+        buffer = super()._build_replay_buffer()
+        # How often the sync trainer polls TransferQueue for a finished batch (verl default 2 s, so a
+        # step waits about 1 s past the end of generation on average). Scheduling only.
+        interval = OmegaConf.select(self.config, "asr.replay_buffer_poll_interval", default=None)
+        if interval is not None:
+            buffer.poll_interval = float(interval)
+        return buffer
+
+    def _use_fused_opd(self):
+        if not opd_fused_old_log_prob(self.config):
+            return False
+        # Pre-flight dumps need the independent old_log_probs; keep their original path.
+        dump_steps = OmegaConf.select(self.config, "opd.dump_steps", default=0) or 0
+        return self.global_steps > dump_steps
+
+    def _compute_old_log_prob(self, batch, metrics):
+        if self._use_fused_opd():
+            return batch
+        return super()._compute_old_log_prob(batch, metrics)
+
     def _init_resource_pool_mgr(self):
         super()._init_resource_pool_mgr()
         if opd_teacher_path(self.config):
             self.role_worker_mapping[Role.ActorRollout] = ray.remote(OPDActorRolloutRefWorker)
 
     def _compute_advantage(self, batch, metrics):
+        if self._use_fused_opd():
+            correction = self.config.algorithm.get("rollout_correction", None) or {}
+            compute_advantage(self.actor_rollout_wg, batch, rollout_correction=correction)
+            return batch
         # Keeps the rollout-correction (token IS) weights; OPD then replaces the advantages.
         batch = super()._compute_advantage(batch, metrics)
         if opd_teacher_path(self.config):
@@ -125,7 +150,13 @@ class ASRTrainerMixin:
     def _update_actor(self, batch, metrics):
         if self.config.asr.get("full_batch_actor_update", False):
             batch.extra_info["reject_empty_loss"] = True
-        return super()._update_actor(batch, metrics)
+        batch = super()._update_actor(batch, metrics)
+        if self._use_fused_opd():
+            for key in [k for k in metrics if k.startswith(("actor/training/", "actor/rollout_corr/"))]:
+                metrics[key.removeprefix("actor/")] = metrics.pop(key)
+            if "actor/entropy_loss" in metrics:
+                metrics["actor/entropy"] = metrics["actor/entropy_loss"]
+        return batch
 
     def _balance_batch(self, batch, metrics, logging_prefix="global_seqlen", keep_minibatch=False):
         if self.config.asr.get("full_batch_actor_update", False):
