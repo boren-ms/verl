@@ -82,6 +82,63 @@ class ASRTrainerMixin:
                 raise ValueError(f"ASR training row count changed: {len(self.train_dataset)}")
             if expected_steps is not None and self.total_training_steps != expected_steps:
                 raise ValueError(f"ASR training target changed: {self.total_training_steps}")
+            if self.config.asr.get("full_batch_actor_update", False):
+                self._validate_full_batch_actor_update()
+
+    def _validate_full_batch_actor_update(self):
+        """Restrict full-batch updates to a single synchronous actor update per step."""
+        if (
+            self.trainer_mode != "sync"
+            or self.use_critic
+            or self.parameter_sync_step != 1
+            or self.config.actor_rollout_ref.actor.ppo_epochs != 1
+            or self.config.trainer.critic_warmup > 0
+        ):
+            raise ValueError(
+                "asr.full_batch_actor_update requires sync, no critic, parameter_sync_step=1, "
+                "ppo_epochs=1 and critic_warmup=0"
+            )
+
+    def _get_required_batch_multiple(self, dp_size):
+        if not self.config.asr.get("full_batch_actor_update", False):
+            return super()._get_required_batch_multiple(dp_size)
+        self._validate_full_batch_actor_update()
+        return dp_size
+
+    def _get_actor_mini_batch_size(self, batch):
+        if not self.config.asr.get("full_batch_actor_update", False):
+            return super()._get_actor_mini_batch_size(batch)
+        self._validate_full_batch_actor_update()
+        if not len(batch):
+            raise ValueError("Full-batch actor update requires a nonempty batch")
+        return len(batch)
+
+    def _get_actor_loss_batch_size(self, batch, mini_batch_size):
+        if not self.config.asr.get("full_batch_actor_update", False):
+            return super()._get_actor_loss_batch_size(batch, mini_batch_size)
+        self._validate_full_batch_actor_update()
+        real_samples = sum(not tag.get("is_padding", False) for tag in batch.tags)
+        if real_samples == 0:
+            raise ValueError("Full-batch actor update requires non-padding samples")
+        return real_samples
+
+    def _update_actor(self, batch, metrics):
+        if self.config.asr.get("full_batch_actor_update", False):
+            batch.extra_info["reject_empty_loss"] = True
+        return super()._update_actor(batch, metrics)
+
+    def _balance_batch(self, batch, metrics, logging_prefix="global_seqlen", keep_minibatch=False):
+        if self.config.asr.get("full_batch_actor_update", False):
+            self._validate_full_batch_actor_update()
+            data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=["response_mask"])
+            token_count = sum(
+                int(mask.sum().item())
+                for tag, mask in zip(batch.tags, data["response_mask"], strict=True)
+                if not tag.get("is_padding", False)
+            )
+            if token_count == 0:
+                raise ValueError("Full-batch update leaves zero trainable tokens; refusing an empty actor update")
+        return super()._balance_batch(batch, metrics, logging_prefix=logging_prefix, keep_minibatch=keep_minibatch)
 
     def _load_checkpoint(self):
         remote = self.config.trainer.default_hdfs_dir
