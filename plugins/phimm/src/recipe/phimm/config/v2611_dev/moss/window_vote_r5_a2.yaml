@@ -1,0 +1,8 @@
+# @package _global_
+defaults:
+- window_vote_v2
+- _self_
+asr:
+  moss:
+    advantage:
+      mask_invalid: false
