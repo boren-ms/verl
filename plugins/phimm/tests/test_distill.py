@@ -4,11 +4,12 @@ import pytest
 from omegaconf import OmegaConf
 
 from recipe.phimm.agentic.distill import (
-    NATIVE_TEACHER_PREFIX,
     format_header_split,
     mask_format_tokens,
+    teacher_native_header,
     teacher_prefix_ids,
 )
+from recipe.phimm.data.dataset import add_task_info
 
 
 class _CharTokenizer:
@@ -76,9 +77,10 @@ def test_mask_format_tokens_defaults_to_pre_opd_behavior(config, expected):
 
 
 @pytest.mark.parametrize("leftover", ["", "In"])
-def test_teacher_prefix_is_native_header_and_reencoded_leftover(leftover):
+def test_teacher_prefix_is_header_and_reencoded_leftover(leftover):
     tok = _CharTokenizer()
-    assert teacher_prefix_ids(tok, leftover) == tok.encode(NATIVE_TEACHER_PREFIX) + tok.encode(leftover)
+    header = "<src=Spanish><tgt=Spanish>\n<READABLE>\n"
+    assert teacher_prefix_ids(tok, header, leftover) == tok.encode(header) + tok.encode(leftover)
 
 
 def _fused_config(**overrides):
@@ -124,3 +126,32 @@ def test_fused_old_log_prob_requires_one_update_per_step():
     }.items():
         with pytest.raises(ValueError, match="opd.fused_old_log_prob requires"):
             opd_fused_old_log_prob(_fused_config(**{key: value}))
+
+
+class _Rows(list):
+    def map(self, fn, **kwargs):
+        return _Rows({**row, **fn(row)} for row in self)
+
+
+@pytest.mark.parametrize(
+    "task_info,row,header",
+    [
+        ({"style": "verb", "language": "English", "lang_hint": True}, {}, "<src=English><tgt=English>\n<VERBATIM>\n"),
+        ({"style": "display", "language": "English"}, {}, "<src=English><tgt=English>\n<READABLE>\n"),
+        ({"style": "verb", "language": "Chinese"}, {}, "<src=Chinese><tgt=Chinese>\n<VERBATIM>\n"),
+        # ml1k: no configured language, the row's own language.
+        ({"style": "verb", "lang_hint": True}, {"language": "es"}, "<src=Spanish><tgt=Spanish>\n<VERBATIM>\n"),
+        ({"style": "lex", "language": "English"}, {}, "<src=English><tgt=English>\n<LEXICAL>\n"),
+    ],
+)
+def test_teacher_native_header_follows_row_language_and_style(task_info, row, header):
+    (formatted,) = add_task_info(_Rows([{"text": "hola  mundo\nx", **row}]), **task_info)
+    assert teacher_native_header({"reward_model": {"gt_output": formatted["gt_output"]}}) == header
+
+
+@pytest.mark.parametrize(
+    "row", [{}, {"reward_model": {"gt_output": "plain text"}}, {"reward_model": {"gt_output": None}}]
+)
+def test_teacher_native_header_requires_a_formatted_reference(row):
+    with pytest.raises(ValueError, match="formatted reference"):
+        teacher_native_header(row)
