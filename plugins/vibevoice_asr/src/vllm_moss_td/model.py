@@ -32,11 +32,13 @@ from vllm.config.speech_to_text import SpeechToTextParams
 from vllm.inputs import ModalityData, MultiModalDataDict, PromptType, TextPrompt
 from vllm.model_executor.models.interfaces import (
     MultiModalEmbeddings,
+    SupportsLoRA,
     SupportsMultiModal,
     SupportsPP,
     SupportsTranscription,
     _require_is_multimodal,
 )
+from vllm.model_executor.models.module_mapping import MultiModelKeys
 from vllm.model_executor.models.utils import (
     AutoWeightsLoader,
     WeightsMapper,
@@ -555,7 +557,22 @@ class MossTranscribeDiarizeForConditionalGeneration(
     SupportsMultiModal,
     SupportsPP,
     SupportsTranscription,
+    SupportsLoRA,
 ):
+    # LoRA support (same layout as vLLM 0.24 ``Qwen3ASRForConditionalGeneration`` /
+    # ``Qwen3ForCausalLM``). The decoder is vLLM ``Qwen3ForCausalLM``, whose fused
+    # ``qkv_proj`` / ``gate_up_proj`` hold the HF q/k/v and gate/up projections.
+    # ``get_mm_mapping`` gives the punica wrapper to ``language_model`` only and there is
+    # no ``get_num_mm_encoder_tokens``, so the Whisper encoder and VQ adaptor never get
+    # LoRA layers (vLLM skips modules outside the language-model prefix).
+    packed_modules_mapping = {
+        "qkv_proj": ["q_proj", "k_proj", "v_proj"],
+        "gate_up_proj": ["gate_proj", "up_proj"],
+    }
+    embedding_modules = {
+        "embed_tokens": "input_embeddings",
+        "lm_head": "output_embeddings",
+    }
     supports_transcription = True
     supports_transcription_only = True
     supports_segment_timestamp = False
@@ -784,6 +801,14 @@ class MossTranscribeDiarizeForConditionalGeneration(
 
     def compute_logits(self, hidden_states: torch.Tensor) -> torch.Tensor | None:
         return self.language_model.compute_logits(hidden_states)
+
+    def get_mm_mapping(self) -> MultiModelKeys:
+        """Module prefixes of the multimodal parts (used by the vLLM LoRA manager)."""
+        return MultiModelKeys.from_string_field(
+            language_model="language_model.",
+            connector="vq_adaptor.",
+            tower_model="whisper_encoder.",
+        )
 
     def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]) -> set[str]:
         loader = AutoWeightsLoader(self)
