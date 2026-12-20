@@ -1,0 +1,6 @@
+# @package _global_
+# R4 G4 with the in-training M2 validation (inval_m2.yaml); training keys identical to window_vote_r4_g4.
+defaults:
+- window_vote_r4_g4
+- inval_m2
+- _self_

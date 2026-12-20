@@ -328,7 +328,9 @@ def test_window_vote_recipe(monkeypatch):
         ".data.shuffle",
         ".data.seed",
         ".ray_kwargs.ray_init.runtime_env.env_vars.MOSS_TD_MAX_AUDIO_S",
-    }
+        # In-training M2 validation block (off by default; vibevoice_asr.moss.inval).
+        ".data.moss_inval",
+    } | {key for key in changed if key.startswith(".asr.moss.inval.")}
     assert RewardConfig(**OmegaConf.to_container(reference.asr.moss.reward)).der_collar == 0.25
 
 
