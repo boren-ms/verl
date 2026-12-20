@@ -339,25 +339,101 @@ def test_batch_diagnostics_across_two_cpu_dp_ranks(tmp_path):
     torch.multiprocessing.spawn(_distributed_diagnostics_worker, args=(str(tmp_path / "gloo"),), nprocs=2, join=True)
 
 
-@pytest.mark.parametrize("kind", ["attention", "embedding", "lora", "batchnorm", "unknown"])
-def test_loaded_model_rejects_train_eval_differences(kind):
-    module = torch.nn.Sequential(torch.nn.Linear(3, 3), torch.nn.Dropout(0.0))
-    config = SimpleNamespace(
-        model_type="qwen3_5_audio", to_dict=lambda: {"attention_dropout": 0.0, "id2label": {0: "LABEL_0"}}
+def _audited_audio_model(monkeypatch, lora_dropout=None):
+    from pathlib import Path
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "qwen35_audio" / "src"))
+    from hf_qwen35_audio import Qwen3_5AudioConfig, flash_encoder
+    from hf_qwen35_audio.audio_embedding import AudioEmbedding
+
+    # Exercise the actual encoder's CPU SDPA path even when flash_attn is installed.
+    monkeypatch.setattr(flash_encoder, "_flash_attn_available", False)
+    config = Qwen3_5AudioConfig(
+        vocab_size=64,
+        hidden_size=8,
+        embd_layer={"embedding_cls": "audio", "projection_cls": "mlp"},
+        audio_processor={
+            "name": "flash",
+            "config": {
+                "input_size": 8,
+                "hidden_size": 8,
+                "num_attention_heads": 2,
+                "num_key_value_heads": 1,
+                "intermediate_size": 16,
+                "num_hidden_layers": 1,
+                "frontend_window_size": 8,
+                "frontend_layers": [{"out_dim": 2, "kernel_size": [3, 3], "stride": [1, 1], "padding": [1, 1]}],
+                "causal": False,
+                "sliding_window": 500,
+                "use_local_conv": True,
+                "local_conv_kernel_size": 3,
+                "local_conv_use_glu": True,
+                "local_conv_dropout": 0.0,
+                "use_fused_kernels": False,
+            },
+        },
     )
+    module = AudioEmbedding(
+        config, **{key: value for key, value in config.embd_layer.items() if key != "embedding_cls"}
+    )
+    if lora_dropout is not None:
+        from peft import LoraConfig, get_peft_model
+
+        module = get_peft_model(
+            module, LoraConfig(r=2, lora_alpha=2, target_modules=["audio_projection.0"], lora_dropout=lora_dropout)
+        )
+    return module, config
+
+
+@pytest.mark.parametrize("kind", ["attention", "embedding", "lora", "batchnorm", "unknown"])
+def test_loaded_model_rejects_train_eval_differences(monkeypatch, kind):
+    module, config = _audited_audio_model(monkeypatch, lora_dropout=0.0)
     opd.validate_fused_model(module, config)
     if kind == "attention":
-        config.to_dict = lambda: {"nested": {"attention_dropout": 0.1}}
+        config.attention_dropout = 0.1
     elif kind == "embedding":
-        module[1].p = 0.1
+        module.add_module("extra_dropout", torch.nn.Dropout(0.1))
     elif kind == "lora":
-        module.add_module("lora_dropout", torch.nn.Dropout(0.1))
+        module, config = _audited_audio_model(monkeypatch, lora_dropout=0.1)
     elif kind == "batchnorm":
         module.add_module("bn", torch.nn.BatchNorm1d(3))
     else:
         config.model_type = "unknown"
     with pytest.raises(ValueError, match="opd.fused_old_log_prob requires"):
         opd.validate_fused_model(module, config)
+
+
+@pytest.mark.parametrize("backend", ["cascades", "whisper", "unknown"])
+def test_unaudited_audio_backend_fails_closed_even_with_zero_dropout(monkeypatch, backend):
+    module, config = _audited_audio_model(monkeypatch)
+    config.audio_processor["name"] = backend
+    with pytest.raises(ValueError, match="audited flash/lightpatch"):
+        opd.validate_fused_model(module, config)
+
+
+def test_flash_audio_with_real_hf_config_peft_and_module_hooks_matches_eval_train(monkeypatch):
+    module, config = _audited_audio_model(monkeypatch, lora_dropout=0.0)
+    handle = module.register_forward_hook(lambda module, args, output: None)
+    opd.validate_fused_model(module, config)
+    from hf_qwen35_audio.processing_qwen3_5_audio import AUDIO_PAD_TOKEN_ID
+
+    torch.manual_seed(7)
+    inputs = {
+        "input_ids": torch.tensor([[AUDIO_PAD_TOKEN_ID] * 3 + [2]]),
+        "input_embeds": torch.randn(1, 24, 8),
+        "audio_attention_mask": torch.ones(1, 24, dtype=torch.long),
+        "audio_embed_sizes": torch.tensor([3]),
+        "wte": torch.nn.Embedding(64, 8),
+    }
+    module.eval()
+    with torch.no_grad():
+        expected, _ = module(**inputs)
+    module.train()
+    actual, _ = module(**inputs)
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    actual.square().sum().backward()
+    assert any(p.grad is not None for p in module.parameters() if p.requires_grad)
+    handle.remove()
 
 
 def test_independent_eval_train_model_forwards_and_accumulated_parameter_gradients():
@@ -477,3 +553,32 @@ def test_worker_reports_whole_batch_metrics_and_clears_collector(monkeypatch, fu
     else:
         assert metrics == {"loss": [1.0]}
     assert worker._opd_diagnostics == []
+
+
+def test_actual_zero_dropout_cascades_encoder_is_rejected(monkeypatch):
+    _, config = _audited_audio_model(monkeypatch)
+    from hf_qwen35_audio.audio_embedding import AudioEmbedding
+
+    config.audio_processor = {
+        "name": "cascades",
+        "config": {
+            "input_size": 8,
+            "attention_dim": 8,
+            "attention_heads": 2,
+            "linear_units": 16,
+            "num_blocks": 1,
+            "dropout_rate": 0.0,
+            "chunk_size": 3,
+            "left_chunk": 0,
+            "depthwise_seperable_out_channel": 8,
+            "encoder_embedding_config": {"input_size": 8},
+            "activation": "swish",
+            "conv_activation": "swish",
+        },
+    }
+    module = AudioEmbedding(
+        config, **{key: value for key, value in config.embd_layer.items() if key != "embedding_cls"}
+    )
+    assert all(child.p == 0 for child in module.modules() if isinstance(child, torch.nn.Dropout))
+    with pytest.raises(ValueError, match="audited flash/lightpatch"):
+        opd.validate_fused_model(module, config)
