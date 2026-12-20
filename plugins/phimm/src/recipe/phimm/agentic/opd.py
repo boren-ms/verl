@@ -13,6 +13,8 @@ own forward gives log p_student_old: ``opd_ppo_loss`` takes it detached and comp
 and the token IS weights from it, then runs the same policy loss with ``old_log_prob = sg[log_prob]``.
 """
 
+import gc
+import os
 from copy import deepcopy
 from functools import partial
 
@@ -187,6 +189,11 @@ class OPDActorRolloutRefWorker(ActorRolloutRefWorker):
         # Plain ppo_loss unless the batch carries opd_fused_old_log_prob.
         self.loss_fn = partial(opd_ppo_loss, config=self.loss_fn.keywords["config"])
         self.actor.set_loss_fn(self.loss_fn)
+        if os.environ.get("PHIMM_GC_FREEZE", "0") == "1":
+            # The models, engines and rollout server handles are built: move them out of the
+            # collector's reach, so the gc.collect() of every weight-sync cleanup scans only new objects.
+            gc.collect()
+            gc.freeze()
 
     @register(dispatch_mode=make_nd_compute_dataproto_dispatch_fn(mesh_name="teacher"))
     def compute_teacher_log_prob(self, data: TensorDict) -> TensorDict:
