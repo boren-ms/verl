@@ -9,11 +9,11 @@
 # averages 1.647 segments and 68 rows give 112.0 segments per step (sd 6.6), as x4's 112, and
 # 852 x 112 = 95,424 segments in total, as x4 at step 852.
 #
-# One optimizer update per step, as x4: the actor mini-batch is 140 segment slots x n 16 (max
-# segments/step at 4.2 sd). The batch pads to 2,240 samples; the padding counts in the loss's
-# global batch size, so the loss is ~112/140 = 0.80x x4's scale (Adam is nearly scale-invariant;
-# x4 grad_norm median 0.89 against clip 1.0). With the default mini-batch (= 68 rows), the extra
-# segments would form a second mini-batch whose update the 3e-4 GSPO clip would nearly cancel.
+# One optimizer update per step with a real-sample loss denominator, as x4: asr.full_batch_actor_update
+# makes the whole step one actor mini-batch (padded only to the 8 data-parallel ranks) and divides
+# the loss by the real (non-padding) sample count, so the variable segment count per step neither
+# adds a second update (which the 3e-4 GSPO clip would nearly cancel) nor rescales the loss.
+# actor.ppo_mini_batch_size is then unused by the actor update and stays at its default.
 #
 # lr: x4's cosine over 1704 steps, stopped at 852, so every step's lr equals x4's.
 defaults:
@@ -23,7 +23,6 @@ defaults:
 
 actor_rollout_ref:
   actor:
-    ppo_mini_batch_size: 140
     optim:
       total_training_steps: 1704
 
@@ -71,6 +70,7 @@ data:
         - {name: fisher_sc23_display, sample: 5139, shuffle: true}
 
 asr:
+  full_batch_actor_update: true
   expected_training_rows: 57936
   expected_training_steps: 852
 
