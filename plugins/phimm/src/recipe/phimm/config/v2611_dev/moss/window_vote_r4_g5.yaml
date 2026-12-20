@@ -1,0 +1,12 @@
+# @package _global_
+# R4 G5: G1 with the LoRA synced to vLLM as an adapter (merge=false) instead of merged weights.
+# Needs the MOSS vLLM model's SupportsLoRA declarations (vllm_moss_td); single-factor vs G1.
+defaults:
+- window_vote_r4_g1
+- _self_
+actor_rollout_ref:
+  model:
+    lora:
+      merge: false
+trainer:
+  experiment_name: r4-g5-prod-mixed-adapter-constant-s221-seed0
