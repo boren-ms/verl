@@ -103,7 +103,12 @@ def get_task_prompt(style="verb", language=None, *, lang_hint=True, target_only=
     if instruction := STYLES[style][0]:
         prompt += f" {instruction}"
     languages = [resolve_language(part) for part in split_languages(language)]
-    prompt = add_language_hint(f"{prompt}<audio>", languages if lang_hint else [])
+    if lang_hint == "none":
+        # Stage-1 native layout (MoE asr / asr-verbatim, instruction_first): no language line and
+        # no "Detect the language" rewrite; the instruction ends at the audio placeholder.
+        prompt = f"{prompt}<audio>"
+    else:
+        prompt = add_language_hint(f"{prompt}<audio>", languages if lang_hint else [])
     locale = locale or (language if language and "-" in language else None)
     if locale and (script := LOCALE_SCRIPTS.get(locale.casefold())):
         prompt += f" Use {script} for the transcription."
