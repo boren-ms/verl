@@ -33,6 +33,50 @@ class TensorLoRARequest(LoRARequest):
     lora_tensors: dict = field(default=None)
 
 
+def _on_other_pp_rank(model, name: str) -> bool:
+    """True when ``name`` lies under a ``PPMissingLayer`` (owned by another pipeline-parallel rank)."""
+    from vllm.model_executor.models.utils import PPMissingLayer
+
+    parts = name.split(".")
+    for i in range(1, len(parts) + 1):
+        try:
+            module = model.get_submodule(".".join(parts[:i]))
+        except AttributeError:
+            return False
+        if isinstance(module, PPMissingLayer):
+            return True
+    return False
+
+
+def unwrapped_lora_modules(adapter_modules, wrapped_modules, packed_modules_mapping, model=None) -> list[str]:
+    """Adapter modules that have no vLLM LoRA layer to load into on this rank (sorted).
+
+    ``LoRAModelManager.activate_adapter`` only visits wrapped modules, so an adapter module
+    with neither its own wrapper, a packed owner (``q_proj`` -> ``qkv_proj``) nor a wrapped
+    ancestor (MoE ``experts``) is dropped silently. ``adapter_modules`` are vLLM-side names
+    (after ``hf_to_vllm_mapper``). With ``model``, modules under a ``PPMissingLayer`` belong to
+    another pipeline-parallel rank and are not reported.
+    """
+    wrapped = set(wrapped_modules)
+    owners: dict[str, list[str]] = {}
+    for owner, subs in (packed_modules_mapping or {}).items():
+        for sub in subs:
+            owners.setdefault(sub, []).append(owner)
+    missing = []
+    for name in adapter_modules:
+        parts = name.split(".")
+        # own wrapper, or a wrapped ancestor (e.g. MoE ``experts`` holding ``experts.N.*``)
+        if any(".".join(parts[:i]) in wrapped for i in range(1, len(parts) + 1)):
+            continue
+        parent, _, leaf = name.rpartition(".")
+        if any(f"{parent}.{owner}" in wrapped for owner in owners.get(leaf, [])):
+            continue
+        if model is not None and _on_other_pp_rank(model, name):
+            continue
+        missing.append(name)
+    return sorted(missing)
+
+
 class VLLMHijack:
     @staticmethod
     def hijack():
@@ -111,6 +155,18 @@ class VLLMHijack:
                     )
             except Exception:
                 raise
+
+            dropped = unwrapped_lora_modules(
+                lora.loras,
+                self._adapter_manager.modules,
+                self._adapter_manager.packed_modules_mapping,
+                model=self._adapter_manager.model,
+            )
+            if dropped:
+                raise ValueError(
+                    f"{len(dropped)} LoRA adapter modules have no LoRA layer in vLLM and would be silently "
+                    f"ignored (check the model's packed_modules_mapping / LoRA support): {dropped[:8]}"
+                )
 
             if getattr(lora, "extra_vocab_size", 0) > getattr(self.lora_config, "lora_extra_vocab_size", 0):
                 raise ValueError(
