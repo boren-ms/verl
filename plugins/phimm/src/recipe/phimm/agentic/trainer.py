@@ -9,6 +9,7 @@ import numpy as np
 import torch
 import transfer_queue as tq
 
+from recipe.phimm.agentic.loopguard import loopguard_rewards
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
 from verl.trainer.ppo.v1.trainer_base import _tq_supports_checkpoint
@@ -38,6 +39,34 @@ class ASRCheckpointCallback(CheckpointCallback):
 
 class ASRTrainerMixin:
     """Share ASR metrics and artifact handling without overriding V1 scheduling."""
+
+    def _compute_advantage(self, batch, metrics):
+        if self.config.asr.get("loopguard", {}).get("enable", False):
+            if self.config.asr.get("segment_cf", {}).get("enable", False):
+                raise ValueError("Loopguard cannot replace per-segment counterfactual rewards")
+            data = tq.kv_batch_get(
+                keys=batch.keys, partition_id=batch.partition_id, select_fields=["responses", "rm_scores"]
+            )
+            score_rows = list(data["rm_scores"].unbind())
+            if any(row.numel() == 0 or torch.count_nonzero(row[:-1]).item() for row in score_rows):
+                raise ValueError("Loopguard requires the ASR sparse terminal outcome reward")
+            original = [row[-1].item() for row in score_rows]
+            adjusted, loop_metrics = loopguard_rewards(
+                batch.keys,
+                [row.tolist() for row in data["responses"].unbind()],
+                original,
+                enabled=True,
+                padding=[tag.get("is_padding", False) for tag in batch.tags],
+            )
+            metrics.update(loop_metrics)
+            changed = [index for index in range(len(original)) if adjusted[index] != original[index]]
+            if changed:
+                for index in changed:
+                    score_rows[index] = score_rows[index].clone()
+                    score_rows[index][-1] = adjusted[index]
+                data["rm_scores"] = torch.nested.as_nested_tensor(score_rows, layout=torch.jagged)
+                tq.kv_batch_put(keys=batch.keys, partition_id=batch.partition_id, fields=data.select("rm_scores"))
+        return super()._compute_advantage(batch, metrics)
 
     def _compute_metrics(self, batch, metrics, timing_raw, global_steps, epoch):
         super()._compute_metrics(batch, metrics, timing_raw, global_steps, epoch)

@@ -52,6 +52,7 @@ jobs:
             plugins/phimm/tests/test_submit.py \
             plugins/phimm/tests/test_context_prompt.py \
             plugins/phimm/tests/test_segment_cf.py \
+            plugins/phimm/tests/test_loopguard.py \
             tests/workers/test_fused_log_prob_ref_on_cpu.py \
             tests/workers/test_weight_sync_cleanup_on_cpu.py \
             tests/workers/test_engine_workers_mini_batch_trace_on_cpu.py
