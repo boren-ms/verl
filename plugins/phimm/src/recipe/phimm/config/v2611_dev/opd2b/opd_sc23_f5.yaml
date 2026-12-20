@@ -1,0 +1,47 @@
+# @package _global_
+# F5 基于 PR #49@6777f77c3；保留原 OPD 路径，仅替换数据并打开已审 full-batch。
+# padding 后的回复数用于切分，真实回复数用于分母；不引入正文 mask 或 reset-dataloader。
+defaults:
+  - opd@_global_
+  - /data/train_data/offline_audio/eur_full/train_sc23_euros_v1@_sc23_earnings
+  - /data/train_data/offline_audio/eur_full/quartr_b2_1st74_sc23_euros_v1@_sc23_quartr
+  - /data/train_data/offline_audio/split/fisher_sc23_snrn5p5@_sc23_fisher
+  - _self_
+
+actor_rollout_ref:
+  actor:
+    ppo_mini_batch_size: ${data.train_batch_size}
+
+data:
+  train_batch_size: 65
+  gen_batch_size: 65
+  train_data:
+    - ${_opd2b_train.0}
+    - ${_opd2b_train.1}
+    - ${_opd2b_train.2}
+    - ${_opd2b_train.3}
+    - ${_sc23_earnings.0}
+    - ${_sc23_quartr}
+    - ${_sc23_fisher}
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: earnings_org, sample: 6111, shuffle: true}
+        - {name: earnings_sc23, sample: 5524, shuffle: true}
+        - {name: fisher_org, sample: 5877, shuffle: true}
+        - {name: fisher_sc23, sample: 5877, shuffle: true}
+        - {name: quartr_b2_1st74_org, sample: 2175, shuffle: true}
+        - {name: quartr_b2_1st74_sc23, sample: 2126, shuffle: true}
+
+asr:
+  full_batch_actor_update: true
+  expected_training_rows: 27690
+  expected_training_steps: 426
+
+reward_map:
+  earnings_sc23: train_formatted_identity
+  quartr_b2_1st74_sc23: train_formatted_identity
+  fisher_sc23: train_librispeech
+
+trainer:
+  experiment_name: opd2b_opd_sc23_f5
