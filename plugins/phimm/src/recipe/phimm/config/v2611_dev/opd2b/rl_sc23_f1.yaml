@@ -4,6 +4,7 @@ defaults:
   - _self_
 
 asr:
+  detailed_rollout_dump: true
   context_aware:
     training_source: reference
     validation_source: generated

@@ -254,6 +254,8 @@ reward_map:
 asr:
   reset_dataloader_on_resume: false
   full_batch_actor_update: false
+  detailed_rollout_dump: false
+  diagnostic_steps: 0
   rollout_remote_dir: null
   rollout_monitor:
     enable: false

@@ -166,6 +166,7 @@ def test_reset_runs_production_fit_to_step_426(steps_per_epoch, total_epochs):
         "on_train_end",
     ):
         setattr(trainer, name, Mock())
+    trainer._should_stop_training = Mock(return_value=False)
     trainer._consume_sync_metrics = Mock(return_value={})
     updated_steps = []
 

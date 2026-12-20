@@ -19,6 +19,7 @@ def load_recipe(name):
 
 def test_s1_preserves_rl_v2_settings_and_limits_sources():
     config = load_recipe("rl_sc23")
+    assert not config.asr.detailed_rollout_dump
     assert config.data.train_batch_size == config.data.gen_batch_size == 65
     assert config.actor_rollout_ref.actor.ppo_mini_batch_size == 65
     assert config.asr.full_batch_actor_update
@@ -67,6 +68,8 @@ def test_variants_change_only_registered_factor(variant):
     config = load_recipe(f"rl_sc23_{variant}")
     config.trainer.experiment_name = baseline.trainer.experiment_name
     if variant == "f1":
+        assert config.asr.detailed_rollout_dump
+        config.asr.detailed_rollout_dump = False
         assert config.asr.context_aware.training_source == "reference"
         assert config.asr.context_aware.validation_source == "generated"
         config.asr.context_aware.training_source = "generated"
@@ -82,3 +85,17 @@ def test_variants_change_only_registered_factor(variant):
         config.trainer.resume_mode = baseline.trainer.resume_mode
         config.asr.reset_dataloader_on_resume = False
     assert OmegaConf.to_container(config, resolve=True) == OmegaConf.to_container(baseline, resolve=True)
+
+
+@pytest.mark.parametrize(
+    "name,enabled",
+    [
+        ("rl_sc23", False),
+        ("rl_sc23_f2", False),
+        ("rl_sc23_f1", True),
+        ("rl_sc23_f6", True),
+        ("rl_sc23_f2_diagnostic", True),
+    ],
+)
+def test_detailed_dump_is_opt_in_for_each_new_run(name, enabled):
+    assert load_recipe(name).asr.detailed_rollout_dump is enabled

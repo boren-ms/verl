@@ -256,7 +256,7 @@ class ASRAgentLoop(AgentLoopBase):
         # validate=True selects greedy decoding limits. This is still a
         # training trajectory: it shares fixed reference inputs with sampled
         # training, or builds its own generated history under the default policy.
-        _, texts = await self.generate_segments(
+        outputs, texts = await self.generate_segments(
             rows, params, validate=True, training_context=True, global_steps=row.get("global_steps")
         )
         text = "\n".join(texts)
@@ -264,6 +264,14 @@ class ASRAgentLoop(AgentLoopBase):
         info.pop("greedy_reward", None)
         info["greedy_hyp"] = text
         result = await asyncio.to_thread(score_response, self.config, row, texts, extra_info=info)
+        if self.config.asr.get("detailed_rollout_dump", False):
+            result["asr_greedy_dump"] = {
+                "text": text,
+                "segment_texts": texts,
+                "response_token_ids": [output.response_ids for output in outputs],
+                "score": result["score"],
+                "score_components": {key: value for key, value in result.items() if isinstance(value, int | float)},
+            }
         if beta is not None and len(rows) > 1:
             result["segcf_greedy_texts"] = texts
         return text, result
@@ -343,6 +351,8 @@ class ASRAgentLoop(AgentLoopBase):
         for index, output in enumerate(outputs):
             output.reward_score = float(result["score"])
             output.extra_fields["reward_extra_info"] = reward_info
+            if self.config.asr.get("detailed_rollout_dump", False):
+                output.extra_fields["asr_greedy_dump"] = (info.get("greedy_reward") or {}).get("asr_greedy_dump")
             if counterfactual is not None:
                 delta = counterfactual["d"][index]
                 output.reward_score *= alpha

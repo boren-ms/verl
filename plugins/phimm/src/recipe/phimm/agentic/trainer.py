@@ -10,6 +10,7 @@ import torch
 import transfer_queue as tq
 
 from recipe.phimm.agentic.loopguard import loopguard_rewards, response_loop_metrics
+from recipe.phimm.agentic.rollout_dump import detailed_response_record
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
 from verl.trainer.ppo.v1.trainer_base import _tq_supports_checkpoint
@@ -17,6 +18,7 @@ from verl.trainer.ppo.v1.trainer_colocate_async import PPOTrainerColocateAsync
 from verl.trainer.ppo.v1.trainer_sync import PPOTrainerSync
 from verl.utils.azure_io import upload_path
 from verl.utils.fs import copy_to_local
+from verl.workers.utils.padding import response_from_nested
 
 
 class ASRCheckpointCallback(CheckpointCallback):
@@ -39,6 +41,43 @@ class ASRCheckpointCallback(CheckpointCallback):
 
 class ASRTrainerMixin:
     """Share ASR metrics and artifact handling without overriding V1 scheduling."""
+
+    def _validate_diagnostic_run(self):
+        steps = self.config.asr.get("diagnostic_steps", 0)
+        if not isinstance(steps, int) or isinstance(steps, bool) or steps < 0:
+            raise ValueError("asr.diagnostic_steps must be a nonnegative integer")
+        if not steps:
+            return
+        trainer = self.config.trainer
+        if (
+            not self.config.asr.get("detailed_rollout_dump", False)
+            or not self.config.asr.get("full_batch_actor_update", False)
+            or self.config.asr.get("reset_dataloader_on_resume", False)
+            or self.trainer_mode != "sync"
+            or trainer.resume_mode != "resume_path"
+            or not trainer.resume_from_path
+            or trainer.save_freq > 0
+            or trainer.test_freq > 0
+            or trainer.get("val_before_train", True)
+            or trainer.get("val_only", False)
+            or not trainer.get("rollout_data_dir")
+        ):
+            raise ValueError(
+                "ASR diagnostics require exact resume, detailed full-batch dumps and no saves or validation"
+            )
+
+    def on_train_begin(self):
+        super().on_train_begin()
+        self._validate_diagnostic_run()
+        steps = self.config.asr.get("diagnostic_steps", 0)
+        if steps:
+            if self.global_steps + steps - 1 > self.total_training_steps:
+                raise ValueError("Diagnostic updates exceed the original scheduler horizon")
+            self._diagnostic_last_step = self.global_steps + steps - 1
+
+    def _should_stop_training(self):
+        last_step = getattr(self, "_diagnostic_last_step", None)
+        return (last_step is not None and self.global_steps > last_step) or super()._should_stop_training()
 
     def _compute_advantage(self, batch, metrics):
         if self.config.asr.get("loopguard", {}).get("enable", False):
@@ -111,8 +150,9 @@ class ASRTrainerMixin:
             rollout_dir = self.config.trainer.get("rollout_data_dir")
             if rollout_dir:
                 self._log_rollout_data(batch, timing_raw, rollout_dir)
-            if self.config.trainer.save_freq <= 0 or (
-                global_steps % self.config.trainer.save_freq != 0 and global_steps != self.total_training_steps
+            if not self.config.asr.get("diagnostic_steps", 0) and (
+                self.config.trainer.save_freq <= 0
+                or (global_steps % self.config.trainer.save_freq != 0 and global_steps != self.total_training_steps)
             ):
                 self._save_checkpoint()
             self._shutdown_dump_executor()
@@ -120,6 +160,7 @@ class ASRTrainerMixin:
 
     def _init_dataloader(self):
         super()._init_dataloader()
+        self._validate_diagnostic_run()
         if not self.config.trainer.val_only:
             expected_rows = self.config.asr.get("expected_training_rows")
             expected_steps = self.config.asr.get("expected_training_steps")
@@ -190,9 +231,87 @@ class ASRTrainerMixin:
         return real_samples
 
     def _update_actor(self, batch, metrics):
+        if self.config.asr.get("detailed_rollout_dump", False):
+            self._validate_full_batch_actor_update()
+            if not self.config.asr.get("full_batch_actor_update", False):
+                raise ValueError("Detailed rollout dumps require asr.full_batch_actor_update")
+            if self.config.actor_rollout_ref.actor.shuffle:
+                raise ValueError("Detailed rollout dumps require actor.shuffle=False")
+            if self.config.actor_rollout_ref.actor.policy_loss.loss_mode != "gspo":
+                raise ValueError("Detailed rollout dumps currently support GSPO only")
+            batch.extra_info["dump_actor_log_probs"] = True
         if (self.config.get("opd", {}) or {}).get("mask_format_tokens", False):
             batch.extra_info["reject_empty_loss"] = True
         return super()._update_actor(batch, metrics)
+
+    def _log_rollout_data(self, batch, timing_raw, rollout_data_dir):
+        if not self.config.asr.get("detailed_rollout_dump", False):
+            return super()._log_rollout_data(batch, timing_raw, rollout_data_dir)
+        fields = [
+            "prompts",
+            "responses",
+            "rm_scores",
+            "reward_model",
+            "response_mask",
+            "old_log_probs",
+            "rollout_log_probs",
+            "advantages",
+            "actor_update_log_probs",
+            "rollout_is_weights",
+            "extra_fields",
+        ]
+        data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=fields)
+        current = response_from_nested(data["actor_update_log_probs"], data["response_mask"])
+        actor = self.config.actor_rollout_ref.actor
+        correction = self.config.algorithm.rollout_correction
+        if correction.rollout_is != "token" or correction.rollout_is_batch_normalize:
+            raise ValueError("Detailed rollout dumps require non-normalized token TIS")
+        records = []
+        extra_fields = list(data["extra_fields"])
+        reward_models = list(data["reward_model"])
+        for index, (key, tag) in enumerate(zip(batch.keys, batch.tags, strict=True)):
+            if tag.get("is_padding", False):
+                continue
+            extra = extra_fields[index]
+            record = detailed_response_record(
+                data["responses"][index],
+                data["response_mask"][index],
+                current[index],
+                data["old_log_probs"][index],
+                data["rollout_log_probs"][index],
+                data["advantages"][index],
+                data["rollout_is_weights"][index],
+                clip_low=actor.clip_ratio_low,
+                clip_high=actor.clip_ratio_high,
+                tis_cap=float(correction.rollout_is_threshold),
+            )
+            record["greedy"] = extra.get("asr_greedy_dump")
+            record["reward_extra_info"] = extra.get("reward_extra_info", {})
+            record["no_repeat_ngram"] = {
+                "size": self.config.actor_rollout_ref.rollout.custom.no_repeat_ngram_size,
+                "window_size": self.config.actor_rollout_ref.rollout.custom.no_repeat_ngram_window_size,
+                "token_changed": [None] * len(record["response_token_ids"]),
+                "availability": "not_exposed_by_vllm; no counterfactual sampling recorded",
+            }
+            parts = key.rsplit("_", 2)
+            sort_key = (parts[0], int(parts[1]), int(parts[2]))
+            records.append((sort_key, index, key, record))
+        records.sort(key=lambda item: item[0])
+        self._dump_generations(
+            inputs=[
+                self.tokenizer.decode(data["prompts"][index], skip_special_tokens=True) for _, index, _, _ in records
+            ],
+            outputs=[
+                self.tokenizer.decode(data["responses"][index], skip_special_tokens=True) for _, index, _, _ in records
+            ],
+            gts=[reward_models[index].get("ground_truth") for _, index, _, _ in records],
+            scores=[data["rm_scores"][index].sum().item() for _, index, _, _ in records],
+            reward_extra_infos_dict={
+                "uid": [key for _, _, key, _ in records],
+                "diagnostics": [record for _, _, _, record in records],
+            },
+            dump_path=rollout_data_dir,
+        )
 
     def _balance_batch(self, batch, metrics, logging_prefix="global_seqlen", keep_minibatch=False):
         options = self.config.get("opd", {}) or {}

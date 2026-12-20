@@ -39,6 +39,7 @@ data:
 
 asr:
   full_batch_actor_update: true
+  detailed_rollout_dump: false
   rollout_remote_dir: ${trainer.default_hdfs_dir}/rollout_data
   rollout_monitor:
     enable: true
