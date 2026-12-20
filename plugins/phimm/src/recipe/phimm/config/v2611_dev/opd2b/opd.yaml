@@ -13,6 +13,11 @@ algorithm:
   adv_estimator: grpo
 
 actor_rollout_ref:
+  actor:
+    # No KL-to-ref, hence no ref forward. v3/x4 logged kl_loss ~0.12 at coef 0.001 (negligible).
+    # The GSPO clip stays but never triggers: one update per batch (batch = mini-batch, 1 epoch),
+    # so pi_old equals pi_theta and the sequence ratio is 1 (v3/x4: pg_clipfrac = ppo_kl = 0).
+    use_kl_loss: false
   rollout:
     # At 0.9 one GPU reached 80.4 GB during vLLM start-up; 0.8 keeps every GPU at or below 75 GB.
     gpu_memory_utilization: 0.8
@@ -30,8 +35,8 @@ distillation:
     topk: null
     use_task_rewards: false
     use_policy_gradient: true
-    # The k1 advantage goes through the actor's own policy loss (GSPO, the common clip
-    # ratios, token IS, KL-to-ref 0.001), so OPD and RL differ only in the advantage.
+    # The k1 advantage goes through the actor's own policy loss (GSPO, the common clip ratios,
+    # token IS), so OPD and RL differ in the advantage and OPD's lack of KL-to-ref.
     policy_loss_from_actor: true
     loss_max_clamp: 10.0
 
