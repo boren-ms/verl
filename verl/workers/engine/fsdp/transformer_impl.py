@@ -751,6 +751,12 @@ class FSDPEngine(BaseEngine):
             batch_num_tokens, op=torch.distributed.ReduceOp.SUM, group=self.get_data_parallel_group()
         )
         tu.assign_non_tensor(data, batch_num_tokens=batch_num_tokens.item())
+        if (
+            not forward_only
+            and tu.get_non_tensor_data(data=data, key="reject_empty_loss", default=False)
+            and batch_num_tokens.item() == 0
+        ):
+            raise ValueError("Header masking leaves zero trainable tokens in the global mini-batch")
         tu.assign_non_tensor(data, dp_size=self.get_data_parallel_size())
 
         micro_batches, indices = prepare_micro_batches(
