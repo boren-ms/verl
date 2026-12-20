@@ -1335,7 +1335,7 @@ def _distill_loop(agent_loop, opd=None):
     loop = agent_loop["ASRAgentLoop"]()
     config = {
         "data": {"max_audio_dur": None, "prompt_key": "prompt", "version": 2609},
-        "distillation": {"enabled": True},
+        "distillation": {"teacher_models": {"teacher_model": {"model_path": "teacher"}}},
     }
     loop.config = OmegaConf.create({**config, **({"opd": opd} if opd is not None else {})})
     loop.rollout_config = SimpleNamespace(prompt_length=1024)
@@ -1355,7 +1355,7 @@ def test_opd_masks_student_format_header(agent_loop, mask, validate):
     assert set(output.multi_modal_data) == {"multi_modal_inputs"}
     if mask and not validate:
         assert output.extra_fields["asr_format_len"] == 1
-        assert output.extra_fields["asr_format_leftover"] == ""
+        assert output.extra_fields["opd_teacher_prefix"] == [10, 99, 11]  # the native header
         assert output.response_mask == [0, 1]
     else:
         # Validation (and the ReMax greedy baseline) never masks.
@@ -1366,50 +1366,3 @@ def test_without_opd_config_response_mask_is_unchanged(agent_loop):
     loop, row = _distill_loop(agent_loop)
     output = asyncio.run(loop.generate_row(row, {}, validate=False))
     assert output.response_mask == [1, 1] and "asr_format_len" not in output.extra_fields
-
-
-def _asr_worker(agent_loop, mask, colocated=True):
-    worker = agent_loop["ASRWorker"]()
-    worker.distillation_enabled = True
-    worker.colocated_teacher = colocated
-    worker.config = OmegaConf.create({"opd": {"mask_format_tokens": mask}})
-    native, leftover_ids = [7, 8, 9], [5, 6]
-    worker.tokenizer = SimpleNamespace(
-        encode=Mock(side_effect=lambda text, **kwargs: leftover_ids if text == "In" else native)
-    )
-    return worker, native, leftover_ids
-
-
-@pytest.mark.parametrize("mask", [False, True])
-@pytest.mark.parametrize("format_len,leftover", [(0, ""), (2, ""), (2, "In")])
-def test_colocated_teacher_records_teacher_response(agent_loop, mask, format_len, leftover):
-    worker, native, leftover_ids = _asr_worker(agent_loop, mask)
-    response = [60, 61, 40, 41, 101]
-    output = SimpleNamespace(
-        multi_modal_data={"multi_modal_inputs": {}},
-        extra_fields={"asr_format_len": format_len, "asr_format_leftover": leftover} if mask else {},
-    )
-    asyncio.run(worker._compute_teacher_logprobs(output, list(range(5)), response, validate=False))
-    assert "teacher_logprobs" not in output.extra_fields
-    if mask:
-        # Option (d): the teacher's native header, the re-encoded leftover, then the student's body.
-        expected = native + (leftover_ids if leftover else []) + response[format_len:]
-        assert output.extra_fields["teacher_responses"] == expected
-        assert output.extra_fields["teacher_response_skip"] == format_len
-    else:
-        assert output.extra_fields["teacher_responses"] == response
-        assert output.extra_fields["teacher_response_skip"] == 0
-
-
-def test_colocated_teacher_skips_validation(agent_loop):
-    worker, _, _ = _asr_worker(agent_loop, mask=True)
-    output = SimpleNamespace(multi_modal_data={}, extra_fields={})
-    asyncio.run(worker._compute_teacher_logprobs(output, [1, 2], [3], validate=True))
-    assert output.extra_fields == {}
-
-
-def test_asr_distillation_requires_colocated_teacher(agent_loop):
-    worker, _, _ = _asr_worker(agent_loop, mask=True, colocated=False)
-    output = SimpleNamespace(multi_modal_data={}, extra_fields={"asr_format_len": 0})
-    with pytest.raises(NotImplementedError, match="colocated"):
-        asyncio.run(worker._compute_teacher_logprobs(output, [1, 2], [3], validate=False))
