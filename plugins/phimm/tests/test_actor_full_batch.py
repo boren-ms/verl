@@ -51,7 +51,14 @@ def trainer_fixture(enabled=True, mask=False):
         bases=[],
         keywords=[],
         body=methods(
-            core, "PPOTrainer", {"_get_required_batch_multiple", "_get_actor_mini_batch_size", "_update_actor"}
+            core,
+            "PPOTrainer",
+            {
+                "_get_required_batch_multiple",
+                "_get_actor_mini_batch_size",
+                "_get_actor_loss_batch_size",
+                "_update_actor",
+            },
         ),
         decorator_list=[],
     )
@@ -66,6 +73,7 @@ def trainer_fixture(enabled=True, mask=False):
                 "_validate_full_batch_actor_update",
                 "_get_required_batch_multiple",
                 "_get_actor_mini_batch_size",
+                "_get_actor_loss_batch_size",
                 "_balance_batch",
                 "_update_actor",
             },
@@ -102,16 +110,17 @@ def trainer_fixture(enabled=True, mask=False):
 
 
 @pytest.mark.parametrize("segments", [1, 80, 111, 112, 113, 170])
-@pytest.mark.parametrize("dp_size", [7, 8])
+@pytest.mark.parametrize("dp_size", [7, 8, 32])
 def test_full_batch_preserves_one_update_across_segment_counts(segments, dp_size):
     trainer, _ = trainer_fixture()
     multiple = trainer._get_required_batch_multiple(dp_size)
     assert multiple == dp_size
     size = math.ceil(segments * 16 / multiple) * multiple
     batch = Batch(size)
+    batch.tags[segments * 16 :] = [{"is_padding": True} for _ in range(size - segments * 16)]
     trainer._update_actor(batch, {})
     assert batch.extra_info["mini_batch_size"] == size
-    assert batch.extra_info["global_batch_size"] == size
+    assert batch.extra_info["global_batch_size"] == segments * 16
     assert batch.extra_info["epochs"] == 1
     assert size // batch.extra_info["mini_batch_size"] == 1
     trainer.actor_rollout_wg.update_actor.assert_called_once_with(batch)
@@ -124,6 +133,131 @@ def test_default_batching_preserves_historical_two_update_case():
     batch = Batch(math.ceil(113 * 16 / multiple) * multiple)
     trainer._update_actor(batch, {})
     assert len(batch) // batch.extra_info["mini_batch_size"] == 2
+
+
+def test_full_batch_rejects_all_padding_before_actor_dispatch():
+    trainer, _ = trainer_fixture()
+    batch = Batch(8)
+    batch.tags = [{"is_padding": True} for _ in batch.keys]
+    with pytest.raises(ValueError, match="non-padding samples"):
+        trainer._update_actor(batch, {})
+    trainer.actor_rollout_wg.update_actor.assert_not_called()
+
+
+@pytest.mark.parametrize("dp_size", [7, 8, 32])
+@pytest.mark.parametrize(
+    "aggregation", ["seq-mean-token-mean", "seq-mean-token-sum", "seq-mean-token-sum-norm", "token-mean"]
+)
+def test_padding_preserves_global_loss_and_gradients(dp_size, aggregation):
+    torch = pytest.importorskip("torch")
+    import copy
+
+    functions = []
+    for path, name in [
+        ("verl/utils/torch_functional.py", "masked_sum"),
+        ("verl/trainer/ppo/core_algos.py", "agg_loss"),
+    ]:
+        functions.append(
+            next(
+                node
+                for node in ast.parse((ROOT / path).read_text()).body
+                if isinstance(node, ast.FunctionDef) and node.name == name
+            )
+        )
+    namespace = {"torch": torch, "Optional": Optional}
+    exec(compile(ast.Module(body=functions, type_ignores=[]), "production_loss", "exec"), namespace)
+    namespace["verl_F"] = SimpleNamespace(masked_sum=namespace["masked_sum"])
+    padding_functions = [
+        node
+        for node in ast.parse((ROOT / "verl/trainer/ppo/padding_utils.py").read_text()).body
+        if isinstance(node, ast.FunctionDef) and node.name == "construct_minimal_padding_template"
+    ]
+    namespace.update(
+        copy=copy,
+        build_padding_position_ids=lambda *args: torch.zeros(2),
+        build_padding_routed_experts=lambda *args: None,
+    )
+    exec(compile(ast.Module(body=padding_functions, type_ignores=[]), "production_padding", "exec"), namespace)
+    padding, tag = namespace["construct_minimal_padding_template"]({}, {}, 0)
+    assert tag["is_padding"] and padding["loss_mask"].sum() == 0
+    trainer, _ = trainer_fixture()
+    size = math.ceil(16 / dp_size) * dp_size
+    batch = Batch(size)
+    batch.tags[16:] = [dict(tag) for _ in range(size - 16)]
+    trainer._update_actor(batch, {})
+    mask = torch.cat((torch.ones(16, 1), padding["loss_mask"].repeat(size - 16, 1)))
+    baseline_values = torch.arange(1, 17, dtype=torch.float32).reshape(16, 1).requires_grad_()
+    padded_values = torch.arange(1, size + 1, dtype=torch.float32).reshape(size, 1).requires_grad_()
+    aggregate = namespace["agg_loss"]
+    baseline = aggregate(baseline_values, torch.ones_like(baseline_values), aggregation)
+    rank_losses = [
+        aggregate(
+            values,
+            local_mask,
+            aggregation,
+            dp_size=dp_size,
+            batch_num_tokens=mask.sum(),
+            global_batch_size=batch.extra_info["global_batch_size"],
+        )
+        for values, local_mask in zip(padded_values.chunk(dp_size), mask.chunk(dp_size), strict=True)
+    ]
+    reduced = torch.stack(rank_losses).mean()
+    assert torch.allclose(reduced, baseline)
+    baseline.backward()
+    reduced.backward()
+    assert torch.allclose(padded_values.grad[:16], baseline_values.grad)
+    assert torch.count_nonzero(padded_values.grad[16:]) == 0
+
+
+@pytest.mark.parametrize("updates,epochs", [(1, 1), (2, 1), (2, 2)])
+def test_worker_reports_executed_minibatch_updates(updates, epochs):
+    torch = pytest.importorskip("torch")
+    from contextlib import nullcontext
+
+    definition = next(
+        node
+        for node in ast.walk(ast.parse((ROOT / "verl/workers/engine_workers.py").read_text()))
+        if isinstance(node, ast.FunctionDef) and node.name == "train_mini_batch"
+    )
+    definition.decorator_list = []
+
+    class Output(dict):
+        def cpu(self):
+            return self
+
+    data = Config(shape=(updates * 2,), mini_batch_size=16, epochs=epochs)
+    batches = [{} for _ in range(updates * epochs)]
+    namespace = {
+        "TensorDict": dict,
+        "torch": torch,
+        "maybe_fix_3d_position_ids": lambda data: None,
+        "NonTensorData": lambda data: data,
+        "Timer": lambda **kwargs: nullcontext(),
+        "append_to_dict": lambda metrics, output: None,
+        "tu": Config(
+            pop=lambda data, key, default: data.__dict__.pop(key, default),
+            make_iterator=Mock(return_value=batches),
+            assign_non_tensor=lambda data, **values: data.update(values),
+            get=lambda data, key: data[key],
+            get_tensordict=lambda tensor_dict, non_tensor_dict: Output(non_tensor_dict),
+        ),
+    }
+    exec(compile(ast.Module(body=[definition], type_ignores=[]), "production_worker", "exec"), namespace)
+    worker = Config(
+        engine=Config(
+            get_data_parallel_size=lambda: 8,
+            get_data_parallel_rank=lambda: 0,
+            train_mode=lambda **kwargs: nullcontext(),
+            is_mp_src_rank_with_outputs=lambda: True,
+        ),
+        profiler=Mock(),
+        train_batch=Mock(return_value={"metrics": {}}),
+    )
+    result = namespace["train_mini_batch"](worker, data)
+    assert worker.train_batch.call_count == updates * epochs
+    assert worker.profiler.step.call_count == updates * epochs
+    assert result["metrics"]["mini_batch_updates"] == [updates * epochs]
+    assert sum(batch["update_lr_scheduler"] for batch in batches) == 1
 
 
 @pytest.mark.parametrize(

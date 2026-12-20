@@ -132,6 +132,15 @@ class ASRTrainerMixin:
             raise ValueError("Full-batch actor update requires a nonempty batch")
         return len(batch)
 
+    def _get_actor_loss_batch_size(self, batch, mini_batch_size):
+        if not self.config.asr.get("full_batch_actor_update", False):
+            return super()._get_actor_loss_batch_size(batch, mini_batch_size)
+        self._validate_full_batch_actor_update()
+        real_samples = sum(not tag.get("is_padding", False) for tag in batch.tags)
+        if real_samples == 0:
+            raise ValueError("Full-batch actor update requires non-padding samples")
+        return real_samples
+
     def _update_actor(self, batch, metrics):
         if (self.config.get("opd", {}) or {}).get("mask_format_tokens", False):
             batch.extra_info["reject_empty_loss"] = True
