@@ -1,0 +1,7 @@
+defaults:
+- window_vote_v2
+- _self_
+asr:
+  moss:
+    reward_rank: P5a
+    reward_rank_qwen_eval_dir: /root/data/wvote/score/bundle/pinniped-bundle/vvrepro/qwen2_audio_eval

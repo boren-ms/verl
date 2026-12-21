@@ -28,6 +28,7 @@ from verl.utils.profiler import simple_timer
 
 from .memory import MemoryConfig, SessionMemory
 from .rl_adv import AdvantageConfig, inject_faults, valid_group_advantages
+from .rl_rank import group_rank_rewards, ranking_text_counts
 from .rl_score import RewardConfig, WindowOutput, score_trajectory
 from .rl_traj import local_window_segments, window_validity
 from .rl_vote import field_configs, reward_config, vote_reward, window_accuracies
@@ -215,6 +216,10 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
         result.update({k: float(accs[k]) for k in ("word_err", "word_len", "char_err", "char_len")})
         result["invalid"] = int(not window.valid)
         result["n_windows"] = 1
+        if cfg.get("reward_rank"):
+            result.update(
+                ranking_text_counts(traj, window.lo, window.hi, window.segments, cfg.reward_rank_qwen_eval_dir)
+            )
         return result
 
     @staticmethod
@@ -266,9 +271,15 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
             "traj_uid": str(kwargs["uid"]),
             "traj_sample": f"{kwargs['uid']}_{kwargs.get('session_id', 0)}",
         }
+        if self._moss().get("reward_rank"):
+            info.update(
+                rank_greedy_text_err=float(greedy["rank_text_err"]),
+                rank_greedy_text_len=float(greedy["rank_text_len"]),
+            )
         dump_dir = self._moss().get("sample_dump_dir")
         if dump_dir:
             # Smoke diagnostics: one JSON line per sample with its and the greedy raw outputs.
+            # result/greedy contain pre-rank votes, not the trainer's group-level P5 rewards.
             record = {
                 "id": traj["id"],
                 "uid": str(kwargs["uid"]),
@@ -409,15 +420,20 @@ class MossTrainerSync(ASRTrainerSync):
         The ReMax greedy decode still runs (adv_estimator stays remax); its score is unused here.
         """
         config = advantage_config(self.config)
+        ranking = self.config.asr.moss.get("reward_rank")
+        if ranking and config.mode != "valid_group":
+            raise ValueError("P5 ranking rewards require the unchanged v2 valid_group advantage")
         if config.mode is None:
             return super()._compute_advantage(batch, metrics)
         import transfer_queue as tq
         from tensordict import TensorDict
 
         data = tq.kv_batch_get(
-            keys=batch.keys, partition_id=batch.partition_id, select_fields=["extra_fields", "response_mask"]
+            keys=batch.keys,
+            partition_id=batch.partition_id,
+            select_fields=["extra_fields", "response_mask"] + (["rm_scores"] if ranking else []),
         )
-        rows, uids, scores, valid, greedy_valid = [], [], [], [], []
+        rows, uids, scores, valid, greedy_valid, infos = [], [], [], [], [], []
         for i, (tag, record) in enumerate(zip(batch.tags, list(data["extra_fields"]), strict=True)):
             if tag.get("is_padding", False):
                 continue
@@ -429,6 +445,30 @@ class MossTrainerSync(ASRTrainerSync):
             scores.append(float(info["score"]))
             valid.append(not info["invalid"])
             greedy_valid.append(not info["greedy_invalid"])
+            infos.append(info)
+        if ranking:
+            scores = group_rank_rewards(uids, infos, ranking).tolist()
+            reward_tensors = [reward.clone() for reward in data["rm_scores"].unbind()]
+            records = list(data["extra_fields"])
+            for row, score in zip(rows, scores, strict=True):
+                reward_tensors[row].zero_()
+                reward_tensors[row][-1] = score
+                records[row]["reward_extra_info"] = {
+                    **records[row]["reward_extra_info"],
+                    "score": score,
+                    "adv_raw": score,
+                }
+            tq.kv_batch_put(
+                keys=batch.keys,
+                partition_id=batch.partition_id,
+                fields=TensorDict(
+                    {
+                        "rm_scores": torch.nested.as_nested_tensor(reward_tensors, layout=torch.jagged),
+                        "extra_fields": records,
+                    },
+                    batch_size=len(batch),
+                ),
+            )
         injected = set()
         if config.debug_invalid_groups or config.debug_zero_std_groups or config.debug_invalid_samples:
             scores, valid, injected = inject_faults(uids, scores, valid, config)
