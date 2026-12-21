@@ -109,3 +109,17 @@ def test_enabled_modes_follow_global_aggregation_definitions(mode, width):
         rtol=1e-14,
         atol=1e-14,
     )
+
+
+@pytest.mark.parametrize("batch_num_tokens", [0, None])
+def test_enabled_token_mean_empty_global_mask_is_finite_zero(batch_num_tokens):
+    current = torch.zeros(2, 3, requires_grad=True)
+    config = _config(gspo_respect_loss_agg_mode=True)
+    config.global_batch_info.update(batch_num_tokens=batch_num_tokens, global_batch_size=2)
+
+    loss, _ = compute_policy_loss_gspo(
+        current.detach(), current, torch.ones_like(current), torch.zeros_like(current), "token-mean", config
+    )
+
+    assert torch.equal(loss, torch.tensor(0.0))
+    assert torch.equal(torch.autograd.grad(loss, current)[0], torch.zeros_like(current))
