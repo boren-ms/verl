@@ -48,16 +48,26 @@ def _on_other_pp_rank(model, name: str) -> bool:
     return False
 
 
+def _consumes_descendants(wrapper) -> bool:
+    """True for LoRA layers that load weights named below them (fused MoE ``experts`` -> ``experts.N.*``)."""
+    from vllm.lora import layers
+
+    moe = tuple(getattr(layers, n) for n in ("FusedMoEWithLoRA", "FusedMoE3DWithLoRA") if hasattr(layers, n))
+    return isinstance(wrapper, moe)
+
+
 def unwrapped_lora_modules(adapter_modules, wrapped_modules, packed_modules_mapping, model=None) -> list[str]:
     """Adapter modules that have no vLLM LoRA layer to load into on this rank (sorted).
 
     ``LoRAModelManager.activate_adapter`` only visits wrapped modules, so an adapter module
     with neither its own wrapper, a packed owner (``q_proj`` -> ``qkv_proj``) nor a wrapped
-    ancestor (MoE ``experts``) is dropped silently. ``adapter_modules`` are vLLM-side names
+    MoE ancestor (``experts`` holding ``experts.N.*``) is dropped silently; a plain linear
+    wrapper does not load names below it. ``wrapped_modules`` maps wrapped names to their LoRA
+    layers (a plain list of names allows no ancestor). ``adapter_modules`` are vLLM-side names
     (after ``hf_to_vllm_mapper``). With ``model``, modules under a ``PPMissingLayer`` belong to
     another pipeline-parallel rank and are not reported.
     """
-    wrapped = set(wrapped_modules)
+    wrapped = wrapped_modules if isinstance(wrapped_modules, dict) else dict.fromkeys(wrapped_modules)
     owners: dict[str, list[str]] = {}
     for owner, subs in (packed_modules_mapping or {}).items():
         for sub in subs:
@@ -65,8 +75,10 @@ def unwrapped_lora_modules(adapter_modules, wrapped_modules, packed_modules_mapp
     missing = []
     for name in adapter_modules:
         parts = name.split(".")
-        # own wrapper, or a wrapped ancestor (e.g. MoE ``experts`` holding ``experts.N.*``)
-        if any(".".join(parts[:i]) in wrapped for i in range(1, len(parts) + 1)):
+        if name in wrapped:
+            continue
+        ancestors = (".".join(parts[:i]) for i in range(1, len(parts)))
+        if any(a in wrapped and _consumes_descendants(wrapped[a]) for a in ancestors):
             continue
         parent, _, leaf = name.rpartition(".")
         if any(f"{parent}.{owner}" in wrapped for owner in owners.get(leaf, [])):
@@ -75,6 +87,34 @@ def unwrapped_lora_modules(adapter_modules, wrapped_modules, packed_modules_mapp
             continue
         missing.append(name)
     return sorted(missing)
+
+
+def malformed_lora_modules(loras, packed_modules_mapping, wrapped_modules=None) -> list[str]:
+    """Adapter modules vLLM would silently load as a zero delta, overwrite or never apply (sorted messages).
+
+    A module with only one of lora_A / lora_B (``set_lora`` keeps zeros for the other half); a
+    packed owner given together with its own sub-modules (``in_proj_qkvz`` and ``in_proj_z``: the
+    packing of the sub-modules replaces the owner's weights); a module whose own LoRA layer wraps a
+    base weight that is not 2-D (e.g. a conv kernel read directly by the kernel: a linear delta
+    B @ A cannot be added to it, and the wrapper's LoRA path is never run).
+    """
+    bad = []
+    for name, w in loras.items():
+        layer = (wrapped_modules or {}).get(name)
+        weight = getattr(getattr(layer, "base_layer", None), "weight", None)
+        if weight is not None and not _consumes_descendants(layer) and weight.dim() != 2:
+            bad.append(
+                f"{name}: vLLM cannot apply this LoRA (base weight shape {tuple(weight.shape)} is not a 2-D "
+                "linear weight; a linear B @ A delta cannot be added to it and would have no effect)"
+            )
+        if w.lora_a is None or w.lora_b is None:
+            bad.append(f"{name}: lora_{'A' if w.lora_a is None else 'B'} missing")
+        parent, _, leaf = name.rpartition(".")
+        prefix = f"{parent}." if parent else ""
+        subs = [s for s in (packed_modules_mapping or {}).get(leaf, []) if s != leaf and f"{prefix}{s}" in loras]
+        if subs:
+            bad.append(f"{name}: packed owner given together with its sub-modules {subs}")
+    return sorted(bad)
 
 
 class VLLMHijack:
@@ -155,6 +195,12 @@ class VLLMHijack:
                     )
             except Exception:
                 raise
+
+            malformed = malformed_lora_modules(
+                lora.loras, self._adapter_manager.packed_modules_mapping, self._adapter_manager.modules
+            )
+            if malformed:
+                raise ValueError(f"{len(malformed)} malformed LoRA adapter modules: {malformed[:8]}")
 
             dropped = unwrapped_lora_modules(
                 lora.loras,

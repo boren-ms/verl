@@ -15,7 +15,9 @@ Checks: every LoRA-capable layer is wrapped (132 wrappers, incl. ``in_proj_qkvz`
 and for ``in_proj_qkvz`` at TP=2 (plain and fully sharded); z slice empty for qkv-only adapters
 (the absent packed group); an adapter that also holds in_proj_z / in_proj_b / in_proj_a gets every one of
 them mounted with exact weights; z-only adapters; slot reuse (z -> no z) clears z; dummy LoRA
-warmup; the loader raises on an adapter module without a LoRA layer.
+warmup; the loader raises on an adapter module without a LoRA layer, on a name below a plain linear wrapper,
+on half a LoRA (A or B missing), on a packed owner given together with its sub-module and on a conv1d LoRA
+(its conv kernel is read directly, so the delta could never apply).
 """
 
 import json
@@ -80,7 +82,9 @@ def test_real_manager_wiring(world, fully_sharded):
         assert res["hf_modules_consumed"] == 132
         assert res["wrappers"] == 132
         assert res["all_modules_consumed"] == 132 + 18 * 3  # + in_proj_z / in_proj_b / in_proj_a
-        assert res["loader_error"].startswith("ValueError")
+        assert len(res["loader_errors"]) == 8
+        assert all(e.startswith("ValueError") for e in res["loader_errors"].values()), res["loader_errors"]
+        assert "conv1d: vLLM cannot apply this LoRA" in res["loader_errors"]["conv1d"]
         assert res["checks_passed"] > 0
         sharded = fully_sharded and world > 1
         assert res["qkvz_class"] == (
@@ -367,13 +371,31 @@ def _worker(world: int, rank: int, port: int, fully_sharded: bool) -> dict:  # n
     mgr.activate_adapter(9)
     mgr.deactivate_adapter(9)
 
-    # 6) fail closed: an adapter module with no LoRA layer raises in the loader
-    t_bad = adapter(sorted(hf) + ["model.layers.0.linear_attn.no_such_proj"], seed=4)
-    try:
-        load_adapter(FakeWorker(mgr), request(t_bad, 5))
-        res["loader_error"] = "none"
-    except Exception as e:  # noqa: BLE001
-        res["loader_error"] = f"{type(e).__name__}: {e}"
+    # 6) fail closed in the loader: a module with no LoRA layer, an unknown name below a plain linear wrapper,
+    # half a LoRA (A or B missing), a packed owner given together with its sub-module (both dict orders)
+    la0 = "base_model.model.model.layers.0.linear_attn"
+    owner = {
+        f"{la0}.in_proj_qkvz.lora_A.weight": torch.randn(R, H),
+        f"{la0}.in_proj_qkvz.lora_B.weight": torch.randn(2 * K + 2 * V, R),
+    }
+    bad = {
+        "no_layer": adapter(sorted(hf) + ["model.layers.0.linear_attn.no_such_proj"], seed=4),
+        "below_linear": adapter(sorted(hf) + ["model.layers.0.linear_attn.in_proj_qkvz.unknown"], seed=4),
+        "owner_and_sub": t_both | owner,
+        "sub_and_owner": owner | t_both,
+        # conv1d is wrapped, but vLLM's GDN reads its conv kernel directly: a LoRA on it would never apply
+        "conv1d": t_both
+        | {f"{la0}.conv1d.lora_A.weight": torch.randn(R, 4), f"{la0}.conv1d.lora_B.weight": torch.randn(2 * K + V, R)},
+    }
+    for key in ("in_proj_z.lora_A", "in_proj_b.lora_A", "in_proj_a.lora_B"):
+        bad[f"no_{key}"] = {k: v for k, v in t_both.items() if k != f"{la0}.{key}.weight"}
+    res["loader_errors"] = {}
+    for case, tensors in bad.items():
+        try:
+            load_adapter(FakeWorker(mgr), request(tensors, 5))
+            res["loader_errors"][case] = "none"
+        except Exception as e:  # noqa: BLE001
+            res["loader_errors"][case] = f"{type(e).__name__}: {e}"
 
     res["checks_passed"] = checks
     ctx.__exit__(None, None, None)

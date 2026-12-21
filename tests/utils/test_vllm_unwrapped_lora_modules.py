@@ -17,7 +17,7 @@ import pytest
 
 pytest.importorskip("vllm")
 
-from verl.utils.vllm.utils import unwrapped_lora_modules  # noqa: E402
+from verl.utils.vllm.utils import malformed_lora_modules, unwrapped_lora_modules  # noqa: E402
 
 PACKED = {"qkv_proj": ["q_proj", "k_proj", "v_proj"], "gate_up_proj": ["gate_proj", "up_proj"]}
 L = "language_model.model.layers.0"
@@ -39,9 +39,51 @@ def test_module_without_a_lora_layer_is_reported():
     assert unwrapped_lora_modules(adapter, WRAPPED, PACKED) == [f"{L}.linear_attn.in_proj_qkv"]
 
 
-def test_wrapped_ancestor_covers_expert_modules():
-    wrapped = [f"{L}.mlp.experts"]
-    assert unwrapped_lora_modules([f"{L}.mlp.experts.3.gate_proj"], wrapped, {}) == []
+def test_only_a_moe_ancestor_covers_modules_below_it():
+    from vllm.lora.layers import ColumnParallelLinearWithLoRA, FusedMoEWithLoRA
+
+    moe = {f"{L}.mlp.experts": object.__new__(FusedMoEWithLoRA)}
+    assert unwrapped_lora_modules([f"{L}.mlp.experts.3.gate_proj"], moe, {}) == []
+    # a plain linear wrapper loads only its own name: an unknown name below it is reported
+    linear = {f"{L}.linear_attn.in_proj_qkvz": object.__new__(ColumnParallelLinearWithLoRA)}
+    assert unwrapped_lora_modules([f"{L}.linear_attn.in_proj_qkvz.unknown"], linear, {}) == [
+        f"{L}.linear_attn.in_proj_qkvz.unknown"
+    ]
+    assert unwrapped_lora_modules([f"{L}.mlp.experts.3.gate_proj"], [f"{L}.mlp.experts"], {}) == [
+        f"{L}.mlp.experts.3.gate_proj"
+    ]
+
+
+def test_malformed_modules_are_reported():
+    from types import SimpleNamespace as W
+
+    import torch
+
+    packed = {"in_proj_qkvz": ["in_proj_qkv", "in_proj_z"], "in_proj_ba": ["in_proj_b", "in_proj_a"]}
+    la = f"{L}.linear_attn"
+    ok = {f"{la}.in_proj_qkv": W(lora_a=1, lora_b=1), f"{la}.in_proj_z": W(lora_a=1, lora_b=1)}
+    assert malformed_lora_modules(ok, packed) == []
+    half = {f"{la}.in_proj_z": W(lora_a=None, lora_b=1), f"{la}.in_proj_a": W(lora_a=1, lora_b=None)}
+    assert malformed_lora_modules(half, packed) == [
+        f"{la}.in_proj_a: lora_B missing",
+        f"{la}.in_proj_z: lora_A missing",
+    ]
+    # owner and its sub-module together, in either insertion order
+    for names in ([f"{la}.in_proj_qkvz", f"{la}.in_proj_z"], [f"{la}.in_proj_z", f"{la}.in_proj_qkvz"]):
+        loras = {n: W(lora_a=1, lora_b=1) for n in names}
+        assert malformed_lora_modules(loras, packed) == [
+            f"{la}.in_proj_qkvz: packed owner given together with its sub-modules ['in_proj_z']"
+        ]
+    # a LoRA layer over a base weight that is not 2-D (a conv kernel, as Qwen3.5 GDN conv1d [C, 1, k])
+    conv = W(base_layer=W(weight=torch.zeros(6, 1, 4)))
+    linear = W(base_layer=W(weight=torch.zeros(6, 4)))
+    loras = {f"{la}.conv1d": W(lora_a=1, lora_b=1), f"{la}.out_proj": W(lora_a=1, lora_b=1)}
+    got = malformed_lora_modules(loras, packed, {f"{la}.conv1d": conv, f"{la}.out_proj": linear})
+    assert len(got) == 1 and got[0].startswith(f"{la}.conv1d: vLLM cannot apply this LoRA (base weight shape (6, 1, 4)")
+    # a self-named packing (Qwen3-Next style ``in_proj_qkvz -> [in_proj_qkvz]``) is not a conflict
+    assert (
+        malformed_lora_modules({f"{la}.in_proj_qkvz": W(lora_a=1, lora_b=1)}, {"in_proj_qkvz": ["in_proj_qkvz"]}) == []
+    )
 
 
 def test_layers_on_another_pipeline_rank_are_not_reported():
