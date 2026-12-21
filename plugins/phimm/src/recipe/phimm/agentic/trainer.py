@@ -27,6 +27,11 @@ from omegaconf import OmegaConf
 from recipe.phimm.agentic.distill import opd_fused_old_log_prob, opd_teacher_path
 from recipe.phimm.agentic.opd import OPDActorRolloutRefWorker, compute_advantage
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
+from recipe.phimm.agentic.training_controls import (
+    response_loop_metrics,
+    transform_advantages,
+    validate_advantage_floor,
+)
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
 from verl.trainer.ppo.utils import Role
 from verl.trainer.ppo.v1.trainer_base import _tq_supports_checkpoint
@@ -57,6 +62,70 @@ class ASRCheckpointCallback(CheckpointCallback):
 class ASRTrainerMixin:
     """Share ASR metrics and artifact handling without overriding V1 scheduling."""
 
+    def _postprocess_advantages(self, data, batch, metrics):
+        data = super()._postprocess_advantages(data, batch, metrics)
+        floor = self.config.asr.get("advantage_floor")
+        if floor is not None or self.config.asr.get("advantage_monitor", False):
+            data.batch["advantages"], cap_metrics = transform_advantages(
+                data.batch["advantages"],
+                data.batch["response_mask"],
+                [tag.get("is_padding", False) for tag in batch.tags],
+                floor=floor,
+            )
+            metrics.update(cap_metrics)
+        return data
+
+    def _validate_full_batch_actor_update(self):
+        """限制可变物理片 full-batch 更新仅用于同步、每步一次 actor 更新。"""
+        if (
+            self.trainer_mode != "sync"
+            or self.use_critic
+            or self.parameter_sync_step != 1
+            or self.config.actor_rollout_ref.actor.ppo_epochs != 1
+            or self.config.trainer.critic_warmup > 0
+        ):
+            raise ValueError("ASR full-batch update requires sync, no critic, one PPO epoch and parameter sync step 1")
+
+    def _get_required_batch_multiple(self, dp_size):
+        if not self.config.asr.get("full_batch_actor_update", False):
+            return super()._get_required_batch_multiple(dp_size)
+        self._validate_full_batch_actor_update()
+        return dp_size
+
+    def _get_actor_mini_batch_size(self, batch):
+        if not self.config.asr.get("full_batch_actor_update", False):
+            return super()._get_actor_mini_batch_size(batch)
+        self._validate_full_batch_actor_update()
+        if not len(batch):
+            raise ValueError("Full-batch actor update requires a nonempty batch")
+        return len(batch)
+
+    def _get_actor_loss_batch_size(self, batch, mini_batch_size):
+        if not self.config.asr.get("full_batch_actor_update", False):
+            return super()._get_actor_loss_batch_size(batch, mini_batch_size)
+        self._validate_full_batch_actor_update()
+        real_samples = sum(not tag.get("is_padding", False) for tag in batch.tags)
+        if real_samples == 0:
+            raise ValueError("Full-batch actor update requires non-padding samples")
+        return real_samples
+
+    def _balance_batch(self, batch, metrics, logging_prefix="global_seqlen", keep_minibatch=False):
+        if (self.config.get("opd", {}) or {}).get("mask_format_tokens", False):
+            data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=["response_mask"])
+            token_count = sum(
+                int(mask.sum().item())
+                for tag, mask in zip(batch.tags, data["response_mask"], strict=True)
+                if not tag.get("is_padding", False)
+            )
+            if token_count == 0:
+                raise ValueError("ASR header mask leaves zero trainable tokens; refusing an empty actor update")
+        if self.config.asr.get("full_batch_actor_update", False):
+            self._validate_full_batch_actor_update()
+            metrics["asr/response_segments"] = (
+                sum(not tag.get("is_padding", False) for tag in batch.tags) / self.config.actor_rollout_ref.rollout.n
+            )
+        return super()._balance_batch(batch, metrics, logging_prefix=logging_prefix, keep_minibatch=keep_minibatch)
+
     def _compute_metrics(self, batch, metrics, timing_raw, global_steps, epoch):
         super()._compute_metrics(batch, metrics, timing_raw, global_steps, epoch)
         if opd_fused_old_log_prob(self.config):
@@ -71,6 +140,47 @@ class ASRTrainerMixin:
             for key, value in record.get("reward_extra_info", {}).items():
                 reward_infos[key].append(value)
         metrics.update(_compute_reward_metrics(reward_infos))
+        self._monitor_training_responses(batch, metrics, timing_raw, global_steps)
+
+    def _monitor_training_responses(self, batch, metrics, timing_raw, global_steps):
+        """沿用 A1 的 cap768 连续违规停止规则，不改奖励。"""
+        options = self.config.asr.get("rollout_monitor", {})
+        if not options.get("enable", False):
+            return
+        data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=["responses"])
+        checks = [
+            response_loop_metrics(response.tolist())
+            for tag, response in zip(batch.tags, data["responses"].unbind(), strict=True)
+            if not tag.get("is_padding", False)
+        ]
+        capped = sum(check["hit_token_cap"] for check in checks)
+        streak = getattr(self, "_cap768_streak", 0) + 1 if capped > options.get("max_capped_segments", 10) else 0
+        self._cap768_streak = streak
+        metrics.update(
+            {
+                "asr_rollout/segments": len(checks),
+                "asr_rollout/cap768": capped,
+                "asr_rollout/cap768_fraction": capped / max(len(checks), 1),
+                "asr_rollout/cap768_streak": streak,
+                "asr_rollout/rep5_mean": sum(check["token_rep5"] for check in checks) / max(len(checks), 1),
+                "asr_rollout/rep5_max": max((check["token_rep5"] for check in checks), default=0.0),
+                "asr_rollout/high_rep5": sum(check["high_repetition"] for check in checks),
+                "asr_rollout/high_rep5_fraction": sum(check["high_repetition"] for check in checks)
+                / max(len(checks), 1),
+            }
+        )
+        if streak >= options.get("patience", 10):
+            metrics["asr_rollout/watchdog_stop"] = 1
+            self.logger.log(data=metrics, step=global_steps)
+            rollout_dir = self.config.trainer.get("rollout_data_dir")
+            if rollout_dir:
+                self._log_rollout_data(batch, timing_raw, rollout_dir)
+            if self.config.trainer.save_freq <= 0 or (
+                global_steps % self.config.trainer.save_freq != 0 and global_steps != self.total_training_steps
+            ):
+                self._save_checkpoint()
+            self._shutdown_dump_executor()
+            raise RuntimeError(f"ASR rollout watchdog stopped after {streak} consecutive cap768 violations")
 
     def _build_replay_buffer(self):
         buffer = super()._build_replay_buffer()
@@ -117,6 +227,16 @@ class ASRTrainerMixin:
     def _init_dataloader(self):
         super()._init_dataloader()
         if not self.config.trainer.val_only:
+            validate_advantage_floor(self.config.asr.get("advantage_floor"))
+            if self.config.asr.get("full_batch_actor_update", False):
+                self._validate_full_batch_actor_update()
+            monitor = self.config.asr.get("rollout_monitor", {})
+            if monitor.get("enable", False) and (
+                self.trainer_mode != "sync"
+                or monitor.get("patience", 10) < 1
+                or monitor.get("max_capped_segments", 10) < 0
+            ):
+                raise ValueError("ASR rollout monitor requires sync, positive patience and nonnegative threshold")
             expected_rows = self.config.asr.get("expected_training_rows")
             expected_steps = self.config.asr.get("expected_training_steps")
             if expected_rows is not None and len(self.train_dataset) != expected_rows:

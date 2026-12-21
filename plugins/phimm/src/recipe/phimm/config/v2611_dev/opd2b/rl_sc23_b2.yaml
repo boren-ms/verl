@@ -1,0 +1,10 @@
+# @package _global_
+defaults:
+  - rl_sc23_b1@_global_
+  - _self_
+
+asr:
+  advantage_floor: null
+
+trainer:
+  experiment_name: opd2b_rl_sc23_b2

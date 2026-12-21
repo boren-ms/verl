@@ -1751,6 +1751,8 @@ class PPOTrainer(ABC):
             config=self.config.algorithm,
         )
 
+        data = self._postprocess_advantages(data, batch, metrics)
+
         # 4. write nested advantages and returns back to TransferQueue
         fields = ["advantages", "returns"]
         if self.config.algorithm.use_kl_in_reward:
@@ -1792,10 +1794,22 @@ class PPOTrainer(ABC):
 
         return batch
 
+    def _postprocess_advantages(self, data, batch: KVBatchMeta, metrics: dict):
+        """Allow recipe-specific advantage transforms before TransferQueue publication."""
+        return data
+
+    def _get_actor_mini_batch_size(self, batch: KVBatchMeta) -> int:
+        """Return the global actor mini-batch size, including rollout samples."""
+        ppo_mini_batch_size = self.config.actor_rollout_ref.actor.ppo_mini_batch_size
+        return ppo_mini_batch_size * self.config.actor_rollout_ref.rollout.n
+
+    def _get_actor_loss_batch_size(self, batch: KVBatchMeta, mini_batch_size: int) -> int:
+        """Return the sample denominator independently of mini-batch partitioning."""
+        return mini_batch_size
+
     def _update_actor(self, batch: KVBatchMeta, metrics: dict) -> KVBatchMeta:
         """Update the actor network."""
-        ppo_mini_batch_size = self.config.actor_rollout_ref.actor.ppo_mini_batch_size
-        ppo_mini_batch_size = ppo_mini_batch_size * self.config.actor_rollout_ref.rollout.n
+        ppo_mini_batch_size = self._get_actor_mini_batch_size(batch)
         calculate_entropy = self.config.actor_rollout_ref.actor.calculate_entropy or (
             self.config.actor_rollout_ref.actor.entropy_coeff != 0.0
         )
@@ -1816,7 +1830,7 @@ class PPOTrainer(ABC):
             "calculate_entropy": calculate_entropy,
             "distillation_use_topk": distillation_use_topk,
             "distillation_only": distillation_only,
-            "global_batch_size": ppo_mini_batch_size,
+            "global_batch_size": self._get_actor_loss_batch_size(batch, ppo_mini_batch_size),
             "mini_batch_size": ppo_mini_batch_size,
             "epochs": self.config.actor_rollout_ref.actor.ppo_epochs,
             "seed": self.config.actor_rollout_ref.actor.data_loader_seed,
