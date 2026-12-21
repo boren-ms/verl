@@ -1,0 +1,29 @@
+# @package _global_
+# OPD group (recipe.phimm.agentic.opd): the student samples; teacher mixed@1200 (frozen) scores
+# its native header + the student's body tokens on the student's GPUs. Body-token advantage
+# clamp(log p_t - log p_s, +-10) through the same actor policy loss as the RL group; no task
+# reward, no KL-to-ref (so no ref forward).
+defaults:
+  - common@_global_
+  - _self_
+
+algorithm:
+  # No ReMax greedy baseline: the advantage comes from the teacher.
+  adv_estimator: grpo
+
+actor_rollout_ref:
+  actor:
+    # The GSPO clip stays but never triggers: one update per batch, so pi_old = pi_theta.
+    use_kl_loss: false
+  rollout:
+    # At 0.9 one GPU reached 80.4 GB during vLLM start-up; 0.8 keeps every GPU at or below 75 GB.
+    gpu_memory_utilization: 0.8
+
+# Only the teacher path: verl's own distillation stays disabled.
+distillation:
+  teacher_models:
+    teacher_model:
+      model_path: az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur_fisher_mixed/global_step_1200/qwen_hf/
+
+trainer:
+  experiment_name: opd2b_opd_coloc_v1

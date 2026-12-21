@@ -6,11 +6,16 @@ from pathlib import Path
 
 import blobfile as bf
 import numpy as np
+import ray
 import torch
 import transfer_queue as tq
+from omegaconf import OmegaConf
 
+from recipe.phimm.agentic.distill import opd_fused_old_log_prob, opd_teacher_path
+from recipe.phimm.agentic.opd import OPDActorRolloutRefWorker, compute_advantage
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
+from verl.trainer.ppo.utils import Role
 from verl.trainer.ppo.v1.trainer_base import _tq_supports_checkpoint
 from verl.trainer.ppo.v1.trainer_colocate_async import PPOTrainerColocateAsync
 from verl.trainer.ppo.v1.trainer_sync import PPOTrainerSync
@@ -50,6 +55,48 @@ class ASRTrainerMixin:
             for key, value in record.get("reward_extra_info", {}).items():
                 reward_infos[key].append(value)
         metrics.update(_compute_reward_metrics(reward_infos))
+
+    def _build_replay_buffer(self):
+        buffer = super()._build_replay_buffer()
+        # How often the sync trainer polls TransferQueue for a finished batch (verl default 2 s, so a
+        # step waits about 1 s past the end of generation on average). Scheduling only.
+        interval = OmegaConf.select(self.config, "asr.replay_buffer_poll_interval", default=None)
+        if interval is not None:
+            buffer.poll_interval = float(interval)
+        return buffer
+
+    def _init_resource_pool_mgr(self):
+        super()._init_resource_pool_mgr()
+        if opd_teacher_path(self.config):
+            self.role_worker_mapping[Role.ActorRollout] = ray.remote(OPDActorRolloutRefWorker)
+
+    def _compute_old_log_prob(self, batch, metrics):
+        if opd_fused_old_log_prob(self.config):
+            return batch  # the actor update computes it (recipe.phimm.agentic.opd.opd_ppo_loss)
+        return super()._compute_old_log_prob(batch, metrics)
+
+    def _update_actor(self, batch, metrics):
+        batch = super()._update_actor(batch, metrics)
+        if opd_fused_old_log_prob(self.config):
+            # The fused loss reports what the old log-prob stage used to: actor/entropy,
+            # training/rollout_probs_diff_*, rollout_corr/* (see recipe.phimm.agentic.opd.opd_ppo_loss).
+            for key in [k for k in metrics if k.startswith(("actor/training/", "actor/rollout_corr/"))]:
+                metrics[key.removeprefix("actor/")] = metrics.pop(key)
+            if "actor/entropy_loss" in metrics:
+                metrics["actor/entropy"] = metrics["actor/entropy_loss"]
+        return batch
+
+    def _compute_advantage(self, batch, metrics):
+        if opd_fused_old_log_prob(self.config):
+            # The actor update computes the advantage and the token IS weights.
+            correction = self.config.algorithm.get("rollout_correction", None) or {}
+            compute_advantage(self.actor_rollout_wg, batch, rollout_correction=correction)
+            return batch
+        # Keeps the rollout-correction (token IS) weights; OPD then replaces the advantages.
+        batch = super()._compute_advantage(batch, metrics)
+        if opd_teacher_path(self.config):
+            compute_advantage(self.actor_rollout_wg, batch)
+        return batch
 
     def _init_dataloader(self):
         super()._init_dataloader()

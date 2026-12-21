@@ -1319,3 +1319,50 @@ def test_random_merge_audio_list_enters_context_decode_in_order(multi_turn_loop,
     assert sample["reward_model"]["ground_truth"] == " ".join(
         "reference a" if path == "a.wav" else "reference b" for path in sample["audio_path"]
     )
+
+
+def _distill_loop(agent_loop, opd=None):
+    processor = Mock(return_value={"input_ids": torch.tensor([[10, 248076, 248076, 11]]), "feat": torch.ones(1, 2)})
+    processor.chat_template = "template"
+    processor.apply_chat_template.return_value = "task<audio>"
+    tokenizer = Mock()
+    tokenizer.encode.return_value = [10, 99, 11]
+    pieces = {20: "<VERBATIM>", 21: "hi"}
+    tokenizer.decode.side_effect = lambda ids, **kwargs: "".join(pieces[i] for i in ids)
+    server = SimpleNamespace(
+        generate=AsyncMock(return_value=SimpleNamespace(token_ids=[20, 21], log_probs=[-0.1, -0.2], extra_fields={}))
+    )
+    loop = agent_loop["ASRAgentLoop"]()
+    config = {
+        "data": {"max_audio_dur": None, "prompt_key": "prompt", "version": 2609},
+        "distillation": {"teacher_models": {"teacher_model": {"model_path": "teacher"}}},
+    }
+    loop.config = OmegaConf.create({**config, **({"opd": opd} if opd is not None else {})})
+    loop.rollout_config = SimpleNamespace(prompt_length=1024)
+    loop.processor, loop.tokenizer, loop.server_manager = processor, tokenizer, server
+    namespace = loop.generate_row.__globals__
+    namespace["load_audio"] = Mock(return_value=(object(), 16000))
+    namespace["sampling_params_for_row"] = Mock(return_value={"max_tokens": 768})
+    return loop, {"data_source": "earnings_org", "prompt": ["task"], "extra_info": {}}
+
+
+@pytest.mark.parametrize("validate", [False, True])
+@pytest.mark.parametrize("mask", [False, True])
+def test_opd_masks_student_format_header(agent_loop, mask, validate):
+    loop, row = _distill_loop(agent_loop, opd={"mask_format_tokens": mask})
+    output = asyncio.run(loop.generate_row(row, {}, validate=validate))
+    assert output.response_ids == [20, 21]
+    assert set(output.multi_modal_data) == {"multi_modal_inputs"}
+    if mask and not validate:
+        assert output.extra_fields["asr_format_len"] == 1
+        assert output.extra_fields["opd_teacher_prefix"] == [10, 99, 11]  # the native header
+        assert output.response_mask == [0, 1]
+    else:
+        # Validation (and the ReMax greedy baseline) never masks.
+        assert output.response_mask == [1, 1] and "asr_format_len" not in output.extra_fields
+
+
+def test_without_opd_config_response_mask_is_unchanged(agent_loop):
+    loop, row = _distill_loop(agent_loop)
+    output = asyncio.run(loop.generate_row(row, {}, validate=False))
+    assert output.response_mask == [1, 1] and "asr_format_len" not in output.extra_fields
