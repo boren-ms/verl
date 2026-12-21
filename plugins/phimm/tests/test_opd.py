@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 import torch
-from tensordict import NonTensorData, TensorDict
+from tensordict import NonTensorData, NonTensorStack, TensorDict
 
 from recipe.phimm.agentic import opd
 
@@ -63,6 +63,35 @@ def test_advantage_is_clamped_teacher_student_log_ratio_on_body_tokens(monkeypat
     assert request.extra_info["temperature"] == 1.0 and batch.extra_info["temperature"] == 0.7
     advantages = [t.tolist() for t in put["fields"]["advantages"].unbind()]
     assert advantages == [[0.0, 0.5, 10.0], [-0.5]]
+
+
+def test_segment_metrics_bucket_body_log_ratio_cap_and_rep5(monkeypatch):
+    # Rows: a single-segment row, segments 0 and 7 of a K10 parent, and a padding row.
+    extras = [
+        {"asr_segment_index": 0, "asr_num_segments": 1},
+        {"asr_segment_index": 0, "asr_num_segments": 10},
+        {"asr_segment_index": 7, "asr_num_segments": 10},
+        {"asr_segment_index": 0, "asr_num_segments": 1},
+    ]
+    data = TensorDict(
+        {
+            "responses": _nested([[1, 2, 3], [4, 5], [9] * 6, [1]]),
+            "response_mask": _nested([[0, 1, 1], [1, 1], [1] * 6, [1]]),
+            "teacher_log_probs": _nested([[0.0, -1.0, -2.0], [-1.0, -1.0], [-3.0] * 6, [0.0]], torch.float32),
+            "rollout_log_probs": _nested([[-9.0, -0.5, -0.5], [-0.5, -0.5], [-0.5] * 6, [0.0]], torch.float32),
+            "extra_fields": NonTensorStack(*extras),
+        },
+        batch_size=[4],
+    )
+    monkeypatch.setattr(opd.tq, "kv_batch_get", Mock(return_value=data))
+    batch = _Batch(keys=list("abcd"), tags=[{}, {}, {}, {"is_padding": True}], partition_id="train", extra_info={})
+    metrics = opd.segment_metrics(batch, response_cap=6)
+    assert metrics["opd_seg/k1/rows"] == 1 and metrics["opd_seg/k1/body_tokens"] == 2
+    assert metrics["opd_seg/k1/lp_diff_mean"] == pytest.approx(-1.0)  # header token excluded
+    assert metrics["opd_seg/s0/lp_diff_mean"] == pytest.approx(-0.5)
+    assert metrics["opd_seg/s5_9/cap_rate"] == 1.0 and metrics["opd_seg/s5_9/rep5_mean"] == pytest.approx(0.5)
+    assert metrics["opd_seg/all/rows"] == 3 and metrics["opd_seg/all/cap_rate"] == pytest.approx(1 / 3)
+    assert "opd_seg/s1/rows" not in metrics
 
 
 def _fused_inputs(seed=0):

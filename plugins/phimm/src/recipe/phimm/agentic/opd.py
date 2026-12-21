@@ -383,3 +383,55 @@ def compute_advantage(actor_rollout_wg, batch: KVBatchMeta, rollout_correction=N
         batch.extra_info[FUSED_KEY] = True
         batch.extra_info[IS_LEVEL_KEY] = rollout_correction.get("rollout_is", None)
         batch.extra_info[IS_THRESHOLD_KEY] = rollout_correction.get("rollout_is_threshold", 2.0)
+
+
+SEGMENT_BUCKETS = (("k1", 0, 0), ("s0", 0, 0), ("s1", 1, 1), ("s2", 2, 2), ("s3_4", 3, 4), ("s5_9", 5, 9))
+
+
+def _rep5(tokens: list[int]) -> float:
+    """Token-ID 5-gram repetition ``1 - unique / total`` (0 below 5 tokens)."""
+    grams = [tuple(tokens[i : i + 5]) for i in range(len(tokens) - 4)]
+    return 1.0 - len(set(grams)) / len(grams) if grams else 0.0
+
+
+def segment_metrics(batch: KVBatchMeta, response_cap: int) -> dict:
+    """Monitoring only: per segment-index bucket (``k1`` = single-segment rows) the body-token
+    ``teacher - rollout`` log-prob mean / P5, body token count, cap-hit rate and token-ID rep5."""
+    fields = ["responses", "response_mask", "teacher_log_probs", "rollout_log_probs", "extra_fields"]
+    data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=fields)
+    rows = {name: [] for name, _, _ in SEGMENT_BUCKETS}
+    for tag, response, mask, teacher, rollout, extra in zip(
+        batch.tags,
+        data["responses"].unbind(),
+        data["response_mask"].unbind(),
+        data["teacher_log_probs"].unbind(),
+        data["rollout_log_probs"].unbind(),
+        list(data["extra_fields"]),
+        strict=True,
+    ):
+        if tag.get("is_padding", False):
+            continue
+        index, count = int(extra.get("asr_segment_index", 0)), int(extra.get("asr_num_segments", 1))
+        name = "k1" if count == 1 else next(n for n, lo, hi in SEGMENT_BUCKETS[1:] if lo <= min(index, 9) <= hi)
+        body = mask.bool()
+        rows[name].append(
+            (
+                (teacher.float() - rollout.float())[body],
+                response.numel() >= response_cap,
+                _rep5(response.tolist()),
+            )
+        )
+    metrics = {}
+    for name, items in [*rows.items(), ("all", [item for bucket in rows.values() for item in bucket])]:
+        if not items:
+            continue
+        diffs = torch.cat([diff for diff, _, _ in items])
+        prefix = f"opd_seg/{name}"
+        metrics[f"{prefix}/rows"] = len(items)
+        metrics[f"{prefix}/body_tokens"] = int(diffs.numel())
+        metrics[f"{prefix}/cap_rate"] = sum(cap for _, cap, _ in items) / len(items)
+        metrics[f"{prefix}/rep5_mean"] = sum(rep for _, _, rep in items) / len(items)
+        if diffs.numel():
+            metrics[f"{prefix}/lp_diff_mean"] = diffs.mean().item()
+            metrics[f"{prefix}/lp_diff_p5"] = torch.quantile(diffs, 0.05).item()
+    return metrics

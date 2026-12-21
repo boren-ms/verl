@@ -1,0 +1,35 @@
+# @package _global_
+# Group E (lf10) of the OPD multi-segment plan (asr-exp-results opd-2b/opd_mseg_plan.md): per batch
+# 28 K10 parents (60-90 s, opd2b/train_lf10_v1), 280 segments of about 7 s (about 1993 s of audio vs
+# A's 2027 s), no org rows. Every segment is decoded and scored without context (as group C). Differs
+# from controlled_A.yaml only in data.*, asr.context_aware.enable, asr.expected_training_rows and the
+# lf10 reward routes.
+defaults:
+  - controlled_common@_global_
+  - /data/train_data/offline_audio/opd2b/train_lf10_v1@_opd2b_lf10_train
+  - _self_
+
+data:
+  # 1704 batches x 28 parents; training stops at 852 (as A).
+  train_batch_size: 28
+  train_data:
+    - ${_opd2b_lf10_train.0}
+    - ${_opd2b_lf10_train.1}
+    - ${_opd2b_lf10_train.2}
+    - ${_opd2b_lf10_train.3}
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: earnings_lf10, sample: 19677, shuffle: true, shuffle_seed: 45}
+        - {name: fisher_lf10, sample: 20569, shuffle: true, shuffle_seed: 46}
+        - {name: quartr_lf10, sample: 7466, shuffle: true, shuffle_seed: 47}
+
+asr:
+  context_aware:
+    enable: false
+  expected_training_rows: 47712
+
+reward_map:
+  earnings_lf10: train_formatted_identity
+  quartr_lf10: train_formatted_identity
+  fisher_lf10: train_librispeech

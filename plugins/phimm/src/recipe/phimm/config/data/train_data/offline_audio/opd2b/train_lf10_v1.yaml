@@ -1,0 +1,36 @@
+# OPD-2b 60-90 s parents (lf10_v1) built by plugins/phimm/scripts/prepare_opd2b_lf10.py from the
+# train_v1 org manifests: strictly contiguous org rows of one recording joined until >= 60 s (starts
+# past 90 s dropped). Each parent is split into K10 on load (random_split even_jitter, jitter 0.2,
+# seed 42, as in the b2_2nd33 rmL arm). Receipt with counts, segment lengths and decode checks:
+# az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/lf10_v1/receipt.json
+#   earnings_lf10 9,692 parents (mean 73.6 s); quartr_lf10 7,374 (70.8 s); fisher_lf10 40,000 (69.0 s).
+# Fisher appears twice (clean and SNR [-5, +5] dB, seed 43) under one data source, as in train_v1.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/lf10_v1/earnings_lf10.jsonl
+  add_task_info: {style: verb, language: English, lang_hint: true}
+  post_process:
+    random_split: {count: [10, 10], mode: even_jitter, jitter: 0.2, seed: 42}
+    add_field: {fields: {data_source: earnings_lf10}}
+    verl_format: {prompt_key: prompt, extra_keys: [audio_length, random_merge_count]}
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/lf10_v1/quartr_lf10.jsonl
+  add_task_info: {style: verb, language: English, lang_hint: true}
+  post_process:
+    random_split: {count: [10, 10], mode: even_jitter, jitter: 0.2, seed: 42}
+    add_field: {fields: {data_source: quartr_lf10}}
+    verl_format: {prompt_key: prompt, extra_keys: [audio_length, random_merge_count]}
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/lf10_v1/fisher_lf10.jsonl
+  add_task_info: {style: verb, language: English, lang_hint: true}
+  post_process:
+    random_split: {count: [10, 10], mode: even_jitter, jitter: 0.2, seed: 42}
+    add_field: {fields: {data_source: fisher_lf10}}
+    verl_format: {prompt_key: prompt, extra_keys: [audio_length, random_merge_count]}
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/lf10_v1/fisher_lf10.jsonl
+  add_task_info: {style: verb, language: English, lang_hint: true}
+  post_process:
+    random_split: {count: [10, 10], mode: even_jitter, jitter: 0.2, seed: 42}
+    audio_augment: {seed: 43, snr: [-5, 5]}
+    add_field: {fields: {data_source: fisher_lf10}}
+    verl_format: {prompt_key: prompt, extra_keys: [audio_length, random_merge_count]}

@@ -1,0 +1,43 @@
+# @package _global_
+# Group D (lf10_mix) of the OPD multi-segment plan (asr-exp-results opd-2b/opd_mseg_plan.md): per
+# batch about 14 K10 parents (60-90 s, opd2b/train_lf10_v1) and 56 of A's org rows, equal audio
+# (about 2010 s vs A's 2027 s), about 196 segments. Every segment is decoded and scored without context
+# (as group C). Differs from controlled_A.yaml only in data.*, asr.context_aware.enable,
+# asr.expected_training_rows and the lf10 reward routes.
+defaults:
+  - controlled_common@_global_
+  - /data/train_data/offline_audio/opd2b/train_lf10_v1@_opd2b_lf10_train
+  - _self_
+
+data:
+  # 1704 batches x 70 rows; training stops at 852 (as A).
+  train_batch_size: 70
+  train_data:
+    - ${_opd2b_train.0}
+    - ${_opd2b_train.1}
+    - ${_opd2b_train.2}
+    - ${_opd2b_train.3}
+    - ${_opd2b_lf10_train.0}
+    - ${_opd2b_lf10_train.1}
+    - ${_opd2b_lf10_train.2}
+    - ${_opd2b_lf10_train.3}
+  # Per-source budgets: A's ratio split into 14 parents + 56 org rows per batch (largest remainder).
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: earnings_org, sample: 39355, shuffle: true, shuffle_seed: 42}
+        - {name: fisher_org, sample: 41138, shuffle: true, shuffle_seed: 43}
+        - {name: quartr_b2_1st74_org, sample: 14931, shuffle: true, shuffle_seed: 44}
+        - {name: earnings_lf10, sample: 9839, shuffle: true, shuffle_seed: 45}
+        - {name: fisher_lf10, sample: 10284, shuffle: true, shuffle_seed: 46}
+        - {name: quartr_lf10, sample: 3733, shuffle: true, shuffle_seed: 47}
+
+asr:
+  context_aware:
+    enable: false
+  expected_training_rows: 119280
+
+reward_map:
+  earnings_lf10: train_formatted_identity
+  quartr_lf10: train_formatted_identity
+  fisher_lf10: train_librispeech
