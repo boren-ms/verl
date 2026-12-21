@@ -498,3 +498,15 @@ The recipe defaults to `trainer.nnodes=2` (2x8 H100). FSDP wraps only `Qwen3Deco
 rollout log-prob use one sequence per micro batch without dynamic batching (packed padding samples OOM in
 `entropy_from_logits`); `tests/test_moss_rl_recipe.py` checks both. Pod setup, training, checkpoint export
 and PX evaluation scripts: `experiments/diar_grpo_mwin/p3v3_*.sh`.
+
+## R6：P5 单因素排序奖励
+
+Last updated: 2026-12-21 11:56 PST
+
+`window_vote_r6_p5a` 和 `window_vote_r6_p5b` 继承 `window_vote_v2`，只新增奖励选择与冻结文本评分资源路径。v2 的 valid-group advantage（减有效组均值、除 `max(std, 0.005)`，ddof=0）、invalid mask、整组跳过规则、TIS、LoRA、optimizer 和采样参数保持不变；100 步、1×8 GPU、seed0 的运行 harness 由提交命令显式提供。
+
+P5a 分别对负 frame DER 与负文本错误率作平均秩，映射到 [−1, 1] 后各占 0.5，不二次排名。P5b 对 `(safe, −DER)` 作平均秩并映射到 [−1, 1]；文本错误率严格大于 greedy 的 1.01 倍才为 risky，safe 总是排前面，两类内部均按 DER 排序。不回退 greedy，不补采样；全同分/空参考组不更新。为匹配冻结预检协议，非空参考且 greedy 文本错误为零时明确报错，不添加 epsilon。
+
+文本错误率复用 `meeting_eval.QwenNormalizer` 与 MeetEval 的 cpWER/cpCER 路径，不使用 v2 原始的 `word_err/char_err`（两者 normalization 不同）。语言名 `English/Chinese` 映射到 `en/zh`；保留冻结 scorer 对合法时间容差内尾段的文本计数，不按窗口 midpoint 丢弃 hypothesis 尾词。frame DER 仍使用 v2 原始计数。组级排名在完整 rollout 组汇总后计算，随后同步更新 TransferQueue 的 `rm_scores` 和奖励日志，再进入未修改的 v2 advantage。
+
+运行环境需要预先安装 `meeteval==0.4.3`、`sacrebleu==1.5.1`、`regex` 和 `more-itertools`；`sacrebleu` 版本必须与冻结 Qwen tokenizer 的旧接口兼容。`asr.moss.reward_rank_qwen_eval_dir` 默认指向历史冻结资源路径，其他部署必须用 Hydra override 指向逐文件 SHA256 核验过的同一 Qwen evaluation 资源；不从网络临时下载替代版本。单测入口是 `tests/test_moss_rl_rank.py`，包括平均秩、严格阈值、全 risky、invalid/empty、语言映射、冻结文本计数和配方仅奖励变化；TransferQueue 集成覆盖在 `tests/test_moss_rl_adv.py`。

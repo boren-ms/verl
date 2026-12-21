@@ -163,7 +163,7 @@ def _trainer_env(monkeypatch, tmp_path, rows, lengths):
 
     def put(keys, partition_id, fields):
         for name in fields.keys():
-            store[name] = list(fields[name].unbind())
+            store[name] = list(fields[name]) if name == "extra_fields" else list(fields[name].unbind())
 
     def base_step(self, batch, metrics):
         # What the base step (rollout correction, ReMax) sees: masks already applied.
@@ -209,6 +209,43 @@ def _trainer_env(monkeypatch, tmp_path, rows, lengths):
         }
     )
     return trainer, store, seen, Batch()
+
+
+@pytest.mark.parametrize("variant", ["P5a", "P5b"])
+def test_p5_trainer_replaces_actual_rewards_and_keeps_v2_advantages(monkeypatch, tmp_path, variant):
+    from vibevoice_asr.moss.rl_rank import group_rank_rewards
+
+    rows = [("one", 0.9, 0), ("one", 0.9, 0), ("one", 0.9, 0), ("one", -1, 1)]
+    trainer, store, seen, batch = _trainer_env(monkeypatch, tmp_path, rows, [3, 4, 5, 6])
+    trainer.config.asr.moss.reward_rank = variant
+    store["rm_scores"] = [torch.zeros_like(mask, dtype=torch.float32) for mask in store["response_mask"]]
+    for index, (der, errors) in enumerate([(0.1, 12), (0.2, 9), (0.3, 9), (0, 0)]):
+        store["extra_fields"][index]["reward_extra_info"].update(
+            ref_s=1,
+            miss_s=der,
+            fa_s=0,
+            conf_s=0,
+            rank_text_err=errors,
+            rank_text_len=100,
+            rank_greedy_text_err=10,
+            rank_greedy_text_len=100,
+        )
+    infos = [record["reward_extra_info"] for record in store["extra_fields"][:-1]]
+    rewards = group_rank_rewards(["one"] * 4, infos, variant)
+    expected, keep, _ = valid_group_advantages(
+        ["one"] * 4,
+        rewards.tolist(),
+        [True, True, True, False],
+        [True] * 4,
+        CONFIG,
+    )
+    trainer._compute_advantage(batch, {})
+    assert seen["base_calls"] == 1 and seen["mask"] == [3, 4, 5, 0, 0]
+    for index in range(4):
+        assert float(store["rm_scores"][index].sum()) == pytest.approx(rewards[index])
+        assert store["extra_fields"][index]["reward_extra_info"]["score"] == rewards[index]
+        assert torch.allclose(store["advantages"][index], torch.full_like(store["advantages"][index], expected[index]))
+    assert not keep[-1] and not store["advantages"][-1].any()
 
 
 def test_trainer_masks_invalid_and_skipped_rows_before_the_base_step(monkeypatch, tmp_path):
