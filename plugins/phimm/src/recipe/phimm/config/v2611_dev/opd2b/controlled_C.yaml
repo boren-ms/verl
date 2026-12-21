@@ -1,0 +1,42 @@
+# @package _global_
+# Group C of the OPD org/mixed controlled comparison: A with every org source replaced by its sc23
+# counterpart (same eval dedup, opd_2b/train_data/mixed_v1; x4's org rows are the same ids), same slot
+# layout as A (earnings, quartr, Fisher clean, Fisher SNR [-5, 5] dB seed 43) and A's per-source row
+# counts (190,912 rows). Only data.train_data / data.mix differ from controlled_A.yaml.
+defaults:
+  - controlled_common@_global_
+  - _self_
+
+data:
+  train_data:
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/earnings_sc23.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: earnings_sc23}}
+        verl_format: {prompt_key: prompt, extra_keys: [audio_length, random_segment_count]}
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/quartr_b2_1st74_sc23.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: quartr_b2_1st74_sc23}}
+        verl_format: {prompt_key: prompt, extra_keys: [audio_length, random_segment_count]}
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/fisher_sc23.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        add_field: {fields: {data_source: fisher_sc23}}
+        verl_format: {prompt_key: prompt, extra_keys: [audio_length, random_segment_count]}
+    - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/fisher_sc23.jsonl
+      add_task_info: {style: verb, language: English, lang_hint: true}
+      post_process:
+        audio_augment: {seed: 43, snr: [-5, 5]}
+        add_field: {fields: {data_source: fisher_sc23}}
+        verl_format: {prompt_key: prompt, extra_keys: [audio_length, random_segment_count]}
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: earnings_sc23, sample: 78736, shuffle: true, shuffle_seed: 42}
+        - {name: fisher_sc23, sample: 82304, shuffle: true, shuffle_seed: 43}
+        - {name: quartr_b2_1st74_sc23, sample: 29872, shuffle: true, shuffle_seed: 44}
