@@ -163,7 +163,19 @@ def compute_advantage_for_multi_trajectories(
     the same session. Sessions whose AgentLoop returns ``None`` simply do not appear
     in ``batch_keys``. Non-GRPO estimators, such as GAE, are delegated to the
     original ``compute_advantage()`` unchanged.
+
+    The opt-in ``group_mean`` baseline override retains ReMax rollout/reward
+    generation but centers final-session scores by parent uid without std scaling.
+    Singleton parent groups receive zero centered advantage.
     """
+    baseline_override = config.get("adv_baseline_override", None) if config is not None else None
+    if baseline_override not in (None, "group_mean"):
+        raise ValueError(f"Unsupported advantage baseline override: {baseline_override}")
+    if baseline_override == "group_mean":
+        if adv_estimator != core_algos.AdvantageEstimator.REMAX:
+            raise ValueError("group_mean baseline override requires the ReMax rollout/reward path")
+        adv_estimator = core_algos.AdvantageEstimator.GRPO
+        norm_adv_by_std_in_grpo = False
     if adv_estimator != core_algos.AdvantageEstimator.GRPO:
         return compute_advantage(
             data,
@@ -196,17 +208,31 @@ def compute_advantage_for_multi_trajectories(
     row_to_local_index = [session_key_to_local_index[session_key] for session_key in row_session_keys]
 
     # select final sessions from batch data for group relative advantage computation
-    final_data = compute_advantage(
-        data.select_idxs(final_indices),
-        adv_estimator=adv_estimator,
-        gamma=gamma,
-        lam=lam,
-        num_repeat=num_repeat,
-        norm_adv_by_std_in_grpo=norm_adv_by_std_in_grpo,
-        config=config,
-    )
-    first_nnz_indices = final_data.batch["response_mask"].argmax(dim=1)
-    final_scores = final_data.batch["advantages"][torch.arange(len(final_data)), first_nnz_indices]
+    final_data = data.select_idxs(final_indices)
+    if baseline_override == "group_mean":
+        final_rewards = final_data.batch["token_level_rewards"]
+        centered_scores, _ = core_algos.compute_grpo_outcome_advantage(
+            token_level_rewards=final_rewards,
+            response_mask=torch.ones_like(final_rewards),
+            index=final_data.non_tensor_batch["uid"],
+            norm_adv_by_std_in_grpo=False,
+        )
+        final_scores = centered_scores[:, 0]
+        group_sizes = Counter(final_data.non_tensor_batch["uid"])
+        singleton_rows = [group_sizes[uid] == 1 for uid in final_data.non_tensor_batch["uid"]]
+        final_scores[torch.tensor(singleton_rows, device=final_scores.device)] = 0
+    else:
+        final_data = compute_advantage(
+            final_data,
+            adv_estimator=adv_estimator,
+            gamma=gamma,
+            lam=lam,
+            num_repeat=num_repeat,
+            norm_adv_by_std_in_grpo=norm_adv_by_std_in_grpo,
+            config=config,
+        )
+        first_nnz_indices = final_data.batch["response_mask"].argmax(dim=1)
+        final_scores = final_data.batch["advantages"][torch.arange(len(final_data)), first_nnz_indices]
 
     # scatter final scores to all rows in batch data
     scores = final_scores[row_to_local_index]

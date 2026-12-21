@@ -11,12 +11,17 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+from pathlib import Path
+
 import numpy as np
 import pytest
 import torch
+from hydra import compose, initialize_config_dir
+from omegaconf import OmegaConf
 
 from verl.protocol import DataProto
 from verl.trainer.ppo.core_algos import AdvantageEstimator
+from verl.trainer.ppo.rollout_corr_helper import compute_rollout_correction_and_add_to_batch
 from verl.trainer.ppo.v1.utils import compute_advantage, compute_advantage_for_multi_trajectories
 
 
@@ -84,3 +89,144 @@ def test_compute_advantage_for_multi_trajectories(batch_data: DataProto):
     )
     assert torch.equal(result.batch["advantages"], adv_expected)
     assert torch.equal(result.batch["returns"], adv_expected)
+
+
+@pytest.mark.parametrize("config", [None, {}, {"adv_baseline_override": None}])
+def test_remax_baseline_override_disabled_bitwise(config):
+    def make_data():
+        return DataProto.from_dict(
+            tensors={
+                "token_level_rewards": torch.tensor([[0.0, -0.75, 0.0], [0.0, 0.0, 0.25]]),
+                "response_mask": torch.tensor([[1, 1, 0], [1, 1, 1]]),
+                "reward_baselines": torch.tensor([0.125, -0.25]),
+            },
+            non_tensors={"uid": np.array(["parent", "parent"], dtype=object)},
+        )
+
+    expected = compute_advantage(make_data(), adv_estimator=AdvantageEstimator.REMAX)
+    result = compute_advantage_for_multi_trajectories(
+        make_data(),
+        batch_keys=["parent_0_0", "parent_1_0"],
+        adv_estimator=AdvantageEstimator.REMAX,
+        config=OmegaConf.create(config) if config is not None else None,
+    )
+    for field in ("advantages", "returns"):
+        assert torch.equal(result.batch[field], expected.batch[field])
+
+
+def test_remax_group_mean_parent_groups_and_segment_broadcast():
+    parents, keys, rewards, masks = [], [], [], []
+    for parent, segments, offset in (("org_parent", 1, 0.0), ("sc23_parent", 3, 32.0)):
+        for session in range(16):
+            for segment in range(segments):
+                parents.append(parent)
+                keys.append(f"{parent}_{session}_{segment}")
+                rewards.append([0.0, offset + session, 0.0])
+                masks.append([0, 1, 0] if segment == 1 else [1, 1, 0])
+    data = DataProto.from_dict(
+        tensors={
+            "token_level_rewards": torch.tensor(rewards),
+            "response_mask": torch.tensor(masks),
+            "reward_baselines": torch.full((len(keys),), 999.0),
+        },
+        non_tensors={"uid": np.array(parents, dtype=object)},
+    )
+    result = compute_advantage_for_multi_trajectories(
+        data,
+        batch_keys=keys,
+        adv_estimator=AdvantageEstimator.REMAX,
+        norm_adv_by_std_in_grpo=True,
+        config=OmegaConf.create({"adv_baseline_override": "group_mean"}),
+    )
+    expected_scores = [float(key.rsplit("_", 2)[1]) - 7.5 for key in keys]
+    expected = torch.tensor(expected_scores).unsqueeze(-1) * torch.tensor(masks)
+    assert torch.equal(result.batch["advantages"], expected)
+    assert torch.equal(result.batch["returns"], expected)
+    assert torch.equal(result.batch["token_level_rewards"], torch.tensor(rewards))
+    assert torch.equal(result.batch["reward_baselines"], torch.full((len(keys),), 999.0))
+
+
+@pytest.mark.parametrize("tis_enabled", [False, True])
+@pytest.mark.parametrize("shuffle_rows", [False, True])
+def test_remax_group_mean_zero_mask_final_segment_uses_unmasked_final_reward(tis_enabled, shuffle_rows):
+    keys = ["parent_0_0", "parent_0_1", "parent_1_0", "parent_1_1", "other_0_0"]
+    rewards = torch.tensor([[100.0, 0.0], [1.0, 2.0], [-100.0, 0.0], [2.0, 5.0], [9.0, 0.0]])
+    masks = torch.tensor([[1, 1], [0, 0], [0, 1], [1, 0], [1, 1]])
+    weights = torch.tensor([[0.5, 2.0], [0.0, 0.0], [0.0, 0.75], [5.0, 0.0], [1.0, 1.0]])
+    tensors = {
+        "token_level_rewards": rewards,
+        "response_mask": masks,
+        "old_log_probs": torch.log(torch.tensor([[0.5, 2.0], [1.0, 1.0], [1.0, 0.75], [8.0, 1.0], [1.0, 1.0]])),
+        "rollout_log_probs": torch.zeros_like(rewards),
+    }
+    data = DataProto.from_dict(
+        tensors=tensors,
+        non_tensors={"uid": np.array(["parent"] * 4 + ["other"], dtype=object)},
+    )
+    data, _ = compute_rollout_correction_and_add_to_batch(
+        data,
+        OmegaConf.create({"rollout_is": "token" if tis_enabled else None, "rollout_is_threshold": 5.0}),
+    )
+    expected = torch.tensor([-2.0, -2.0, 2.0, 2.0, 0.0]).unsqueeze(-1) * masks
+    order = [3, 0, 4, 1, 2] if shuffle_rows else list(range(len(keys)))
+    result = compute_advantage_for_multi_trajectories(
+        data.select_idxs(order),
+        batch_keys=[keys[row] for row in order],
+        adv_estimator=AdvantageEstimator.REMAX,
+        config=OmegaConf.create({"adv_baseline_override": "group_mean"}),
+    )
+    for field in ("advantages", "returns"):
+        assert torch.equal(result.batch[field], expected[order])
+    assert torch.equal(result.batch["token_level_rewards"], rewards[order])
+    assert torch.equal(result.batch["response_mask"], masks[order])
+    if tis_enabled:
+        assert torch.equal(result.batch["rollout_is_weights"], weights[order])
+        assert torch.equal(result.batch["advantages"] * weights[order], (expected * weights)[order])
+
+
+def test_group_mean_config_is_opt_in_without_recipe_dependencies():
+    repository = Path(__file__).resolve().parents[2]
+    config_dir = repository / "verl/trainer/config"
+    with initialize_config_dir(config_dir=str(config_dir), version_base=None):
+        baseline = compose(config_name="ppo_trainer")
+        candidate = compose(
+            config_name="ppo_trainer",
+            overrides=["algorithm.adv_estimator=remax", "algorithm.adv_baseline_override=group_mean"],
+        )
+
+    assert baseline.algorithm.adv_baseline_override is None
+    assert candidate.algorithm.adv_estimator == "remax"
+    assert candidate.algorithm == OmegaConf.merge(
+        baseline.algorithm, {"adv_estimator": "remax", "adv_baseline_override": "group_mean"}
+    )
+    for generated_config in config_dir.glob("_generated_ppo*_trainer.yaml"):
+        assert OmegaConf.load(generated_config).algorithm.adv_baseline_override is None
+
+
+@pytest.mark.parametrize("scores", [[2.0], [2.0, 2.0, 2.0]])
+def test_remax_group_mean_constant_or_singleton_zero(scores):
+    data = DataProto.from_dict(
+        tensors={
+            "token_level_rewards": torch.tensor(scores).unsqueeze(-1),
+            "response_mask": torch.ones((len(scores), 1), dtype=torch.long),
+        },
+        non_tensors={"uid": np.array(["parent"] * len(scores), dtype=object)},
+    )
+    result = compute_advantage_for_multi_trajectories(
+        data,
+        batch_keys=[f"parent_{session}_0" for session in range(len(scores))],
+        adv_estimator=AdvantageEstimator.REMAX,
+        config=OmegaConf.create({"adv_baseline_override": "group_mean"}),
+    )
+    assert torch.count_nonzero(result.batch["advantages"]) == 0
+
+
+@pytest.mark.parametrize("estimator,override", [("grpo", "group_mean"), ("remax", "invalid")])
+def test_baseline_override_fails_closed(batch_data, estimator, override):
+    with pytest.raises(ValueError):
+        compute_advantage_for_multi_trajectories(
+            batch_data,
+            batch_keys=[f"parent_{session}_0" for session in range(len(batch_data))],
+            adv_estimator=estimator,
+            config=OmegaConf.create({"adv_baseline_override": override}),
+        )
