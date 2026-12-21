@@ -2,7 +2,9 @@
 # Group C of the OPD org/mixed controlled comparison: A with every org source replaced by its sc23
 # counterpart (same eval dedup, opd_2b/train_data/mixed_v1; x4's org rows are the same ids), same slot
 # layout as A (earnings, quartr, Fisher clean, Fisher SNR [-5, 5] dB seed 43) and A's per-source row
-# counts (190,912 rows). Only data.train_data / data.mix differ from controlled_A.yaml.
+# counts (190,912 rows). Only data.train_data / data.mix and asr.context_aware.training_source differ from
+# controlled_A.yaml: C trains each sc23 sub-segment independently (no Previous context for student or
+# teacher); in-training validation keeps A's chained generated context.
 defaults:
   - controlled_common@_global_
   - _self_
@@ -40,3 +42,7 @@ data:
         - {name: earnings_sc23, sample: 78736, shuffle: true, shuffle_seed: 42}
         - {name: fisher_sc23, sample: 82304, shuffle: true, shuffle_seed: 43}
         - {name: quartr_b2_1st74_sc23, sample: 29872, shuffle: true, shuffle_seed: 44}
+
+asr:
+  context_aware:
+    training_source: none
