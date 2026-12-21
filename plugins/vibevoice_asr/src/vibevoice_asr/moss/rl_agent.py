@@ -279,6 +279,7 @@ class MossTrajectoryAgentLoop(ASRAgentLoop):
         dump_dir = self._moss().get("sample_dump_dir")
         if dump_dir:
             # Smoke diagnostics: one JSON line per sample with its and the greedy raw outputs.
+            # result/greedy contain pre-rank votes, not the trainer's group-level P5 rewards.
             record = {
                 "id": traj["id"],
                 "uid": str(kwargs["uid"]),
@@ -451,8 +452,7 @@ class MossTrainerSync(ASRTrainerSync):
             records = list(data["extra_fields"])
             for row, score in zip(rows, scores, strict=True):
                 reward_tensors[row].zero_()
-                if reward_tensors[row].numel():
-                    reward_tensors[row][-1] = score
+                reward_tensors[row][-1] = score
                 records[row]["reward_extra_info"] = {
                     **records[row]["reward_extra_info"],
                     "score": score,
