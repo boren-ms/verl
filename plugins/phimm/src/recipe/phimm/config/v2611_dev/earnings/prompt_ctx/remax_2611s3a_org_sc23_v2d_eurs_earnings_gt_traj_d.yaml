@@ -1,0 +1,14 @@
+# @package _global_
+# Every ReMax group has n - 1 sampled trajectories and one formatted reference trajectory.
+# Single- and multi-segment references are always injected, truncated to response_length.
+# Reference advantages are clipped to [0, 0.5]; every row trains with the same GSPO loss.
+defaults:
+  - remax_2611s3a_org_sc23_v2d_eurs_earnings_baseline@_global_
+  - _self_
+
+asr:
+  reference_trajectory:
+    enable: true
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v2d_eurs_earnings_gt_traj_d_20261218

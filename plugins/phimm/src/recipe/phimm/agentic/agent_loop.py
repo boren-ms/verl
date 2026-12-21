@@ -18,6 +18,12 @@ from recipe.phimm.agentic.context_prompt import (
     context_source,
 )
 from recipe.phimm.agentic.details import expand_segments, validation_detail
+from recipe.phimm.agentic.reference_traj import (
+    PLAN_FIELD,
+    REFERENCE_FIELD,
+    format_reference,
+    reference_options,
+)
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
 from recipe.phimm.agentic.segment_cf import cf_alpha, cf_beta, counterfactual_scores
@@ -90,8 +96,8 @@ def _copy_features(inputs):
 
 @register("asr")
 class ASRAgentLoop(AgentLoopBase):
-    async def generate_row(self, row, sampling_params, *, validate, previous_context=""):
-        """Preserve the source recipe's chat template and audio processor."""
+    async def prepare_row(self, row, *, previous_context=""):
+        """Build training prompt IDs, acoustic features and vLLM inputs for one segment."""
         cache_enabled = os.environ.get("ASR_PREPROCESS_CACHE", "0") == "1"
         source_key = _audio_source_key(row) if cache_enabled else None
         max_dur = self.config.data.max_audio_dur
@@ -131,6 +137,11 @@ class ASRAgentLoop(AgentLoopBase):
         # vLLM V1 replaces the text's <audio> marker itself, just as in the
         # source rollout's raw_prompt_ids. Keep HF-expanded IDs for training.
         inference_prompt_ids = self.tokenizer.encode(text, add_special_tokens=False)
+        return audio, prompt_ids, inference_prompt_ids, inputs
+
+    async def generate_row(self, row, sampling_params, *, validate, previous_context=""):
+        """Preserve the source recipe's chat template and audio processor."""
+        audio, prompt_ids, inference_prompt_ids, inputs = await self.prepare_row(row, previous_context=previous_context)
         params = sampling_params_for_row(self.rollout_config, sampling_params, validate=validate)
         metrics = {}
         with simple_timer("generate_sequences", metrics):
@@ -157,10 +168,13 @@ class ASRAgentLoop(AgentLoopBase):
             extra_fields={**output.extra_fields, "asr_previous_context": previous_context},
         )
 
-    async def generate_segments(self, rows, sampling_params, *, validate, training_context=None, global_steps=None):
+    async def generate_segments(
+        self, rows, sampling_params, *, validate, training_context=None, global_steps=None, generate_row=None
+    ):
         """Decode with no context, fixed reference context, or generated history."""
         if not rows:
             raise ValueError("ASR requires at least one segment")
+        generate_row = generate_row or self.generate_row
         # Greedy baselines use validation decoding limits but remain training trajectories.
         training = not validate if training_context is None else training_context
         config = context_options(getattr(self.config, "asr", {}))
@@ -175,7 +189,7 @@ class ASRAgentLoop(AgentLoopBase):
                 outputs, texts = [], []
                 context = self._context_prompt(config)
                 for row in chain:
-                    output = await self.generate_row(
+                    output = await generate_row(
                         row, sampling_params, validate=validate, previous_context=context.prompt
                     )
                     text = self.tokenizer.decode(output.response_ids, skip_special_tokens=True)
@@ -208,7 +222,7 @@ class ASRAgentLoop(AgentLoopBase):
             prompts = [""] * len(rows)
         outputs = await asyncio.gather(
             *[
-                self.generate_row(row, sampling_params, validate=validate, previous_context=prompt)
+                generate_row(row, sampling_params, validate=validate, previous_context=prompt)
                 for row, prompt in zip(rows, prompts, strict=True)
             ]
         )
@@ -252,9 +266,10 @@ class ASRAgentLoop(AgentLoopBase):
         # validate=True selects greedy decoding limits. This is still a
         # training trajectory: it shares fixed reference inputs with sampled
         # training, or builds its own generated history under the default policy.
-        _, texts = await self.generate_segments(
+        outputs, texts = await self.generate_segments(
             rows, params, validate=True, training_context=True, global_steps=row.get("global_steps")
         )
+        self.greedy_outputs, self.greedy_texts = outputs, texts
         text = "\n".join(texts)
         info = copy.deepcopy(row.get("extra_info") or {})
         info.pop("greedy_reward", None)
@@ -264,11 +279,45 @@ class ASRAgentLoop(AgentLoopBase):
             result["segcf_greedy_texts"] = texts
         return text, result
 
+    async def reference_output(self, rows, plan, *, global_steps=None):
+        """Teacher-force reference segments with the sampled trajectory context policy."""
+        segments = {id(row): segment for row, segment in zip(rows, plan["segments"], strict=True)}
+
+        async def generate_reference(row, sampling_params, *, validate, previous_context=""):
+            segment = segments[id(row)]
+            _, prompt_ids, _, inputs = await self.prepare_row(row, previous_context=previous_context)
+            response_ids = segment["response_ids"]
+            return AgentLoopOutput(
+                prompt_ids=prompt_ids,
+                response_ids=response_ids,
+                response_mask=[1] * len(response_ids),
+                response_logprobs=[0.0] * len(response_ids),
+                multi_modal_data={"multi_modal_inputs": dict(inputs)},
+                reward_score=segment["reward"],
+                metrics={},
+                num_turns=2,
+                extra_fields={
+                    **segment["extra_fields"],
+                    "asr_previous_context": previous_context,
+                    "reward_extra_info": segment["reward_extra_info"],
+                    REFERENCE_FIELD: True,
+                },
+            )
+
+        outputs, _ = await self.generate_segments(
+            rows, {}, validate=False, global_steps=global_steps, generate_row=generate_reference
+        )
+        return outputs if len(outputs) > 1 else outputs[0]
+
     async def run(self, sampling_params, **kwargs):
         beta = cf_beta(self.config)
         resolve_greedy = kwargs.pop("asr_resolve_greedy", None)
         validate = kwargs["asr_validate"]
         rows = expand_segments(kwargs, kwargs["asr_segments"])
+        # Only the reference slot carries the plan when it starts (ASRWorker._run_agent_loop).
+        plan = json.loads(kwargs[PLAN_FIELD]) if not validate and PLAN_FIELD in kwargs else None
+        if plan is not None and plan["session_id"] == kwargs["session_id"]:
+            return await self.reference_output(rows, plan, global_steps=kwargs.get("global_steps"))
         outputs, texts = await self.generate_segments(
             rows, sampling_params, validate=validate, global_steps=kwargs.get("global_steps")
         )
@@ -368,6 +417,17 @@ class ASRAgentLoop(AgentLoopBase):
         return outputs if len(outputs) > 1 else outputs[0]
 
 
+def _json_safe(fields):
+    safe = {}
+    for key, value in fields.items():
+        try:
+            json.dumps(value)
+        except TypeError:
+            continue
+        safe[key] = value
+    return safe
+
+
 @ray.remote
 class ASRWorker(AgentLoopWorkerTQBase):
     def _compute_multi_modal_inputs(self, output, input_ids):
@@ -386,20 +446,51 @@ class ASRWorker(AgentLoopWorkerTQBase):
 
     async def _greedy_fields(self, prompt):
         """Decode the ReMax greedy baseline and return the fields it adds to the prompt."""
-        text, result = await self.make_agent().greedy_baseline(prompt)
+        agent = self.make_agent()
+        text, result = await agent.greedy_baseline(prompt)
         extra_info = copy.deepcopy(prompt.get("extra_info") or {})
         extra_info.update(greedy_hyp=text, greedy_reward=result)
         baseline = float(result["score"])
         if cf_beta(self.config) is not None and len(expand_segments(prompt)) > 1:
             baseline *= cf_alpha(self.config)
-        return {"extra_info": extra_info, "reward_baselines": torch.tensor(baseline, dtype=torch.float32)}
+        fields = {"extra_info": extra_info, "reward_baselines": torch.tensor(baseline, dtype=torch.float32)}
+        if reference_options(self.config):
+            plan = await self._reference_plan(agent, {**prompt, **fields})
+            fields[PLAN_FIELD] = json.dumps(plan, ensure_ascii=False)
+        return fields
+
+    def _reference_slot(self, validate, session_id, prompt):
+        """Reserve the last session for a reference on every enabled training row."""
+        return (
+            not validate
+            and self.config.algorithm.adv_estimator == "remax"
+            and reference_options(self.config) is not None
+            and session_id == self.config.actor_rollout_ref.rollout.n - 1
+        )
+
+    async def _run_agent_loop(self, sampling_params, trajectory, *, agent_name, trace=True, **kwargs):
+        if not self._reference_slot(trajectory["validate"], kwargs.get("session_id"), kwargs):
+            return await super()._run_agent_loop(
+                sampling_params, trajectory, agent_name=agent_name, trace=trace, **kwargs
+            )
+        # Reference slot: wait for the greedy baseline and teacher-force the reference.
+        fields = await asyncio.shield(self._greedy_tasks[kwargs["uid"]])
+        return await super()._run_agent_loop(
+            sampling_params, trajectory, agent_name=agent_name, trace=trace, **{**kwargs, **fields}
+        )
 
     async def _run_prompt(self, prompt, sampling_params, trajectory, trace=False):
         if trajectory["validate"] or self.config.algorithm.adv_estimator != "remax":
             return await super()._run_prompt(prompt, sampling_params, trajectory, trace)
+        uid = prompt["uid"]
+        if reference_options(self.config) and prompt["agent_name"] != "asr":
+            # Reject before any task starts, and still settle the prompt so the trainer does not wait on it.
+            import transfer_queue as tq
+
+            await tq.async_kv_put(key=uid, partition_id="train", tag={"status": "failure"})
+            raise ValueError("Reference trajectories require the asr agent loop")
         if not hasattr(self, "_greedy_tasks"):
             self._greedy_tasks = {}
-        uid = prompt["uid"]
         task = asyncio.create_task(self._greedy_fields(prompt))
         self._greedy_tasks[uid] = task
 
@@ -409,6 +500,10 @@ class ASRWorker(AgentLoopWorkerTQBase):
 
         if prompt["agent_name"] == "asr":
             prompt = {**prompt, "asr_resolve_greedy": resolve_greedy}
+        if reference_options(self.config):
+            # n - 1 on-policy samples decode alongside the greedy baseline; the last session is the
+            # reference slot, which always writes the reference trajectory.
+            prompt = {**prompt, "__rollout_n__": self.config.actor_rollout_ref.rollout.n}
         # Preserve the registry and trace context in the framework agent loop.
         samples = asyncio.create_task(super()._run_prompt(prompt, sampling_params, trajectory, trace))
         failed = False
@@ -435,12 +530,65 @@ class ASRWorker(AgentLoopWorkerTQBase):
 
                 await tq.async_kv_put(key=uid, partition_id="train", tag={"status": "failure"})
 
+    async def _reference_plan(self, agent, prompt):
+        """Format and score every reference segment against the same training baseline."""
+        rollout = self.config.actor_rollout_ref.rollout
+        rows = expand_segments(prompt)
+        segment_references = [prompt["text"]] if len(rows) == 1 else prompt["extra_info"]["segment_reference_texts"]
+        stop_id = rollout.custom.stop_token_ids[0]
+        segments, texts, truncated = [], [], []
+        for index, (row, reference) in enumerate(zip(rows, segment_references, strict=True)):
+            response = format_reference(reference, row, self.config)
+            response_ids = self.tokenizer.encode(response, add_special_tokens=False) + [stop_id]
+            truncated.append(len(response_ids) > rollout.response_length)
+            response_ids = response_ids[: rollout.response_length]
+            texts.append(self.tokenizer.decode(response_ids, skip_special_tokens=True) if truncated[-1] else response)
+            segments.append(
+                {
+                    "response_ids": response_ids,
+                    "extra_fields": {
+                        **_json_safe(agent.greedy_outputs[index].extra_fields),
+                        "asr_segment_index": index,
+                        "asr_num_segments": len(rows),
+                    },
+                }
+            )
+        score_row = {**rows[0], "reward_model": prompt["reward_model"]}
+        info = prompt["extra_info"]
+        scores = await asyncio.to_thread(score_response, self.config, score_row, texts, extra_info=info)
+        rewards = [float(scores["score"])] * len(rows)
+        beta = cf_beta(self.config)
+        if beta is not None and len(rows) > 1:
+            counterfactual = await asyncio.to_thread(
+                counterfactual_scores,
+                lambda responses: score_response(self.config, score_row, responses, extra_info=info)["score"],
+                texts,
+                info["greedy_reward"]["segcf_greedy_texts"],
+                reward=scores["score"],
+                timeout_seconds=float(self.config.asr.segment_cf.get("timeout_seconds", 60.0)),
+                uid=prompt.get("uid"),
+            )
+            rewards = [cf_alpha(self.config) * rewards[0] + beta * delta for delta in counterfactual["d"]]
+        baseline = float(prompt["reward_baselines"])
+        advantages = [max(0.0, min(reward - baseline, 0.5)) for reward in rewards]
+        for segment, advantage in zip(segments, advantages, strict=True):
+            segment["reward"] = baseline + advantage
+            segment["reward_extra_info"] = {"luffy_reference": 1.0}
+        segments[0]["reward_extra_info"].update(
+            luffy_ref_adv=sum(advantages) / len(advantages), luffy_ref_truncated=float(any(truncated))
+        )
+        return {"session_id": rollout.n - 1, "segments": segments}
+
     async def _agent_loop_postprocess(self, output, validate, **kwargs):
         kwargs.pop("asr_resolve_greedy", None)
         task = None if validate else getattr(self, "_greedy_tasks", {}).get(kwargs.get("uid"))
         if task is not None:
             # Generic registered agents score here; ASR also resolves before its internal scoring.
             kwargs.update(await asyncio.shield(task))
+        if not validate and reference_options(self.config) is not None:
+            final = output[-1] if isinstance(output, list) else output
+            flag = int(bool(final.extra_fields.pop(REFERENCE_FIELD, False)))
+            kwargs[REFERENCE_FIELD] = torch.tensor(flag, dtype=torch.int64)
         return await super()._agent_loop_postprocess(output, validate, **kwargs)
 
 

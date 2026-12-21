@@ -322,6 +322,7 @@ def verl_format_ds(ds, **kwargs):
     def map_fn(egs):
         text = egs.get("text", "")
         result = {
+            "text": text,
             prompt_key: to_user_msg(egs[prompt_key]),
             "reward_model": {"ground_truth": text, "gt_output": egs.get("gt_output", text)},
             "extra_info": {key: _extra_info_value(egs, key) for key in extra_keys},
