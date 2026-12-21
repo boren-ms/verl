@@ -23,6 +23,7 @@ from verl.protocol import DataProto
 from verl.trainer.ppo.core_algos import AdvantageEstimator
 from verl.trainer.ppo.rollout_corr_helper import compute_rollout_correction_and_add_to_batch
 from verl.trainer.ppo.v1.utils import compute_advantage, compute_advantage_for_multi_trajectories
+from verl.utils.config import validate_config
 
 
 @pytest.fixture
@@ -91,27 +92,54 @@ def test_compute_advantage_for_multi_trajectories(batch_data: DataProto):
     assert torch.equal(result.batch["returns"], adv_expected)
 
 
-@pytest.mark.parametrize("config", [None, {}, {"adv_baseline_override": None}])
-def test_remax_baseline_override_disabled_bitwise(config):
+@pytest.mark.parametrize("norm_adv_by_std", [False, True])
+@pytest.mark.parametrize(
+    "estimator,config",
+    [
+        (estimator, config)
+        for estimator in (AdvantageEstimator.REMAX, AdvantageEstimator.GRPO, AdvantageEstimator.GAE)
+        for config in (None, {}, {"adv_baseline_override": None})
+        if estimator != AdvantageEstimator.GAE or config is not None
+    ],
+)
+def test_baseline_override_disabled_bitwise(batch_data, estimator, config, norm_adv_by_std):
     def make_data():
         return DataProto.from_dict(
             tensors={
-                "token_level_rewards": torch.tensor([[0.0, -0.75, 0.0], [0.0, 0.0, 0.25]]),
-                "response_mask": torch.tensor([[1, 1, 0], [1, 1, 1]]),
-                "reward_baselines": torch.tensor([0.125, -0.25]),
+                **{field: values.clone() for field, values in batch_data.batch.items()},
+                "reward_baselines": torch.tensor([0.125, -0.25, 0.5, 1.0, -0.5, 2.0]),
+                "values": torch.arange(24, dtype=torch.float32).reshape(6, 4) / 8,
             },
-            non_tensors={"uid": np.array(["parent", "parent"], dtype=object)},
+            non_tensors={"uid": batch_data.non_tensor_batch["uid"].copy()},
         )
 
-    expected = compute_advantage(make_data(), adv_estimator=AdvantageEstimator.REMAX)
+    config = OmegaConf.create(config) if config is not None else None
+    expected_data = make_data()
+    if estimator == AdvantageEstimator.GRPO:
+        expected_data = expected_data.select_idxs([1, 3, 4, 5])
+    expected = compute_advantage(
+        expected_data,
+        adv_estimator=estimator,
+        gamma=0.9,
+        lam=0.8,
+        norm_adv_by_std_in_grpo=norm_adv_by_std,
+        config=config,
+    )
     result = compute_advantage_for_multi_trajectories(
         make_data(),
-        batch_keys=["parent_0_0", "parent_1_0"],
-        adv_estimator=AdvantageEstimator.REMAX,
-        config=OmegaConf.create(config) if config is not None else None,
+        batch_keys=["prompt_a_0_0", "prompt_a_0_1", "prompt_a_2_0", "prompt_a_2_1", "prompt_a_3_0", "prompt_a_4_0"],
+        adv_estimator=estimator,
+        gamma=0.9,
+        lam=0.8,
+        norm_adv_by_std_in_grpo=norm_adv_by_std,
+        config=config,
     )
     for field in ("advantages", "returns"):
-        assert torch.equal(result.batch[field], expected.batch[field])
+        expected_values = expected.batch[field]
+        if estimator == AdvantageEstimator.GRPO:
+            expected_values = expected_values[[0, 0, 1, 1, 2, 3], [0, 0, 1, 1, 0, 0]].unsqueeze(-1)
+            expected_values = expected_values * batch_data.batch["response_mask"]
+        assert torch.equal(result.batch[field], expected_values)
 
 
 def test_remax_group_mean_parent_groups_and_segment_broadcast():
@@ -201,6 +229,29 @@ def test_group_mean_config_is_opt_in_without_recipe_dependencies():
     )
     for generated_config in config_dir.glob("_generated_ppo*_trainer.yaml"):
         assert OmegaConf.load(generated_config).algorithm.adv_baseline_override is None
+
+
+@pytest.mark.parametrize("use_v1", [False, True])
+@pytest.mark.parametrize("estimator", ["remax", "grpo", "gae"])
+@pytest.mark.parametrize("override", [None, "group_mean", "invalid"])
+def test_validate_config_baseline_override_fails_closed(use_v1, estimator, override):
+    config_dir = Path(__file__).resolve().parents[2] / "verl/trainer/config"
+    with initialize_config_dir(config_dir=str(config_dir), version_base=None):
+        config = compose(
+            config_name="ppo_trainer",
+            overrides=[
+                f"trainer.use_v1={str(use_v1).lower()}",
+                f"algorithm.adv_estimator={estimator}",
+                f"algorithm.adv_baseline_override={override if override is not None else 'null'}",
+                "actor_rollout_ref.actor.use_dynamic_bsz=true",
+            ],
+        )
+
+    if override is None or (override == "group_mean" and use_v1 and estimator == "remax"):
+        validate_config(config, use_reference_policy=False, use_critic=False)
+    else:
+        with pytest.raises(ValueError, match="adv_baseline_override"):
+            validate_config(config, use_reference_policy=False, use_critic=False)
 
 
 @pytest.mark.parametrize("scores", [[2.0], [2.0, 2.0, 2.0]])
