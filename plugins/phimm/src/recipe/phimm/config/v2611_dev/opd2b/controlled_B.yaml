@@ -1,0 +1,49 @@
+# @package _global_
+# Group B of the OPD org/mixed controlled comparison: the 18 mixed sources (train_mixed_v1.yaml)
+# with opd_mixed_v1's per-source ratio scaled (largest remainder) to 190,912 rows. The three
+# sources shared with A keep A's shuffle seeds; the others use 100 + their index.
+defaults:
+  - controlled_common@_global_
+  - _self_
+
+data:
+  train_data:
+    - ${_opd2b_mixed_train.0}
+    - ${_opd2b_mixed_train.1}
+    - ${_opd2b_mixed_train.2}
+    - ${_opd2b_mixed_train.3}
+    - ${_opd2b_mixed_train.4}
+    - ${_opd2b_mixed_train.5}
+    - ${_opd2b_mixed_train.6}
+    - ${_opd2b_mixed_train.7}
+    - ${_opd2b_mixed_train.8}
+    - ${_opd2b_mixed_train.9}
+    - ${_opd2b_mixed_train.10}
+    - ${_opd2b_mixed_train.11}
+    - ${_opd2b_mixed_train.12}
+    - ${_opd2b_mixed_train.13}
+    - ${_opd2b_mixed_train.14}
+    - ${_opd2b_mixed_train.15}
+    - ${_opd2b_mixed_train.16}
+    - ${_opd2b_mixed_train.17}
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: earnings_org, sample: 16200, shuffle: true, shuffle_seed: 42}
+        - {name: earnings_sc23, sample: 14647, shuffle: true, shuffle_seed: 101}
+        - {name: fl_org, sample: 1766, shuffle: true, shuffle_seed: 102}
+        - {name: fl_sc23, sample: 1256, shuffle: true, shuffle_seed: 103}
+        - {name: fisher_org, sample: 16934, shuffle: true, shuffle_seed: 43}
+        - {name: fisher_sc23, sample: 16934, shuffle: true, shuffle_seed: 105}
+        - {name: noisy_ls, sample: 13306, shuffle: true, shuffle_seed: 106}
+        - {name: aishell1_train_top10k, sample: 6515, shuffle: true, shuffle_seed: 107}
+        - {name: ml1k_org, sample: 7167, shuffle: true, shuffle_seed: 108}
+        - {name: ml1k_sc23, sample: 7167, shuffle: true, shuffle_seed: 109}
+        - {name: quartr_b2_1st74_org, sample: 6146, shuffle: true, shuffle_seed: 44}
+        - {name: quartr_b2_1st74_sc23, sample: 6007, shuffle: true, shuffle_seed: 111}
+        - {name: quartr_b2_1st74_sc23_display, sample: 6007, shuffle: true, shuffle_seed: 112}
+        - {name: quartr_b2_1st74_org_display, sample: 6146, shuffle: true, shuffle_seed: 113}
+        - {name: earnings_org_display, sample: 16199, shuffle: true, shuffle_seed: 114}
+        - {name: earnings_sc23_display, sample: 14647, shuffle: true, shuffle_seed: 115}
+        - {name: fisher_org_display, sample: 16934, shuffle: true, shuffle_seed: 116}
+        - {name: fisher_sc23_display, sample: 16934, shuffle: true, shuffle_seed: 117}

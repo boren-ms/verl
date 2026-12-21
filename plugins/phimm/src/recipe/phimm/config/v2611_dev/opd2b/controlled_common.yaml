@@ -1,0 +1,61 @@
+# @package _global_
+# OPD org/mixed controlled comparison (opd2b/opd_mixed_controlled_plan.md, option P with the
+# PR #49 OPD objective and lora.merge=false). Everything both groups share; controlled_A.yaml
+# (x4 org data) and controlled_B.yaml (the 18 mixed sources) set only data.train_data / data.mix.
+# Run identity (trainer.experiment_name) is given on the command line.
+#
+# 112 rows/step, 852 optimizer updates, lr cosine horizon 1704 (x4's), one full-batch actor update
+# per step with the real-sample denominator (sc23 rows expand to 2-3 segments).
+defaults:
+  - opd_fast@_global_
+  - /data/train_data/offline_audio/opd2b/train_mixed_v1@_opd2b_mixed_train
+  - _self_
+
+actor_rollout_ref:
+  actor:
+    # use_kl_loss is already false (opd.yaml); zero the unused coefficients as well.
+    kl_loss_coef: 0.0
+    optim:
+      total_training_steps: 1704
+
+algorithm:
+  kl_ctrl:
+    kl_coef: 0.0
+
+asr:
+  full_batch_actor_update: true
+  # 852 x 112 rows; both groups draw 190,912 rows (1704 batches) and stop at 852.
+  expected_training_rows: 190912
+  expected_training_steps: 852
+
+trainer:
+  total_training_steps: 852
+
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        # Required on the command line: a new torch.compile AOT cache named after the integration
+        # commit (#57 changes the LoRA wrapping; an old cache fails with KeyError base_layer).
+        VLLM_CACHE_ROOT: ???
+
+# Union of both groups' reward routes (unused by the OPD loss; kept for reward metrics).
+reward_map:
+  earnings_org: train_formatted_identity
+  earnings_sc23: train_formatted_identity
+  quartr_b2_1st74_org: train_formatted_identity
+  quartr_b2_1st74_sc23: train_formatted_identity
+  quartr_b2_1st74_org_display: train_formatted_identity
+  quartr_b2_1st74_sc23_display: train_formatted_identity
+  earnings_org_display: train_formatted_identity
+  earnings_sc23_display: train_formatted_identity
+  fl_org: train_librispeech
+  fl_sc23: train_librispeech
+  fisher_org: train_librispeech
+  fisher_sc23: train_librispeech
+  fisher_org_display: train_librispeech
+  fisher_sc23_display: train_librispeech
+  noisy_ls: train_librispeech
+  aishell1_train_top10k: train_aishell1_char
+  ml1k_org: train_librispeech
+  ml1k_sc23: train_librispeech

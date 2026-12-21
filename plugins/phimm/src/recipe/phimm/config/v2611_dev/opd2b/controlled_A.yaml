@@ -1,0 +1,14 @@
+# @package _global_
+# Group A of the OPD org/mixed controlled comparison: x4's three org sources (train_v1.yaml,
+# already the data.train_data of common.yaml), the x4 per-source ratio scaled to 190,912 rows.
+defaults:
+  - controlled_common@_global_
+  - _self_
+
+data:
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: earnings_org, sample: 78736, shuffle: true, shuffle_seed: 42}
+        - {name: fisher_org, sample: 82304, shuffle: true, shuffle_seed: 43}
+        - {name: quartr_b2_1st74_org, sample: 29872, shuffle: true, shuffle_seed: 44}
