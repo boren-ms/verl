@@ -76,6 +76,8 @@ class ASRTrainerMixin:
         return super()._compute_old_log_prob(batch, metrics)
 
     def _update_actor(self, batch, metrics):
+        if self.config.asr.get("full_batch_actor_update", False):
+            batch.extra_info["reject_empty_loss"] = True
         batch = super()._update_actor(batch, metrics)
         if opd_fused_old_log_prob(self.config):
             # The fused loss reports what the old log-prob stage used to: actor/entropy,
@@ -146,11 +148,6 @@ class ASRTrainerMixin:
         if real_samples == 0:
             raise ValueError("Full-batch actor update requires non-padding samples")
         return real_samples
-
-    def _update_actor(self, batch, metrics):
-        if self.config.asr.get("full_batch_actor_update", False):
-            batch.extra_info["reject_empty_loss"] = True
-        return super()._update_actor(batch, metrics)
 
     def _balance_batch(self, batch, metrics, logging_prefix="global_seqlen", keep_minibatch=False):
         if self.config.asr.get("full_batch_actor_update", False):
