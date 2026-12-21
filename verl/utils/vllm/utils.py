@@ -54,22 +54,25 @@ def _is_moe(wrapper) -> bool:
     return isinstance(wrapper, getattr(layers, "FusedMoEWithLoRA", ()))
 
 
+def _is_3d_moe(wrapper) -> bool:
+    from vllm.lora import layers
+
+    return isinstance(wrapper, getattr(layers, "FusedMoE3DWithLoRA", ()))
+
+
 def moe_lora_names(manager) -> set[str]:
     """Names below fused MoE LoRA layers that ``manager`` actually loads.
 
     vLLM packs a 2D ``FusedMoEWithLoRA`` from ``manager.packed_modules[experts]`` (one entry per
-    expert and sub-module, built from the model's expert structure); a 3D one (or a 2D one in mixed
-    MoE format) also reads ``experts.base_layer``. Any other name below ``experts`` is ignored.
+    expert and sub-module, built from the model's expert structure). A 3D ``FusedMoE3DWithLoRA``
+    reads the pair ``experts`` (own name, down_proj) + ``experts.base_layer`` (gate_up_proj); the
+    pair is checked by ``malformed_lora_modules``. Not supported (reported): ``experts.base_layer``
+    under a 2D layer (mixed MoE LoRA format), per-expert names under a 3D layer.
     """
-    from vllm.lora.layers import FusedMoE3DWithLoRA
-
     names: set[str] = set()
     for name, layer in manager.modules.items():
-        if not _is_moe(layer):
-            continue
-        names.update(manager.packed_modules.get(name, ()))
-        if isinstance(layer, FusedMoE3DWithLoRA) or getattr(manager, "_enable_mixed_moe_lora_format", False):
-            names.add(f"{name}.base_layer")
+        if _is_moe(layer):
+            names.update([f"{name}.base_layer"] if _is_3d_moe(layer) else manager.packed_modules.get(name, ()))
     return names
 
 
@@ -104,6 +107,22 @@ def unwrapped_lora_modules(
     return sorted(missing)
 
 
+def colliding_lora_tensors(tensor_names, weights_mapper=None) -> list[str]:
+    """Adapter tensors that map to the same vLLM LoRA weight (sorted messages).
+
+    ``LoRAModel.from_lora_tensors`` keys each tensor by its mapped module name and lora_A / lora_B,
+    so a later tensor silently replaces an earlier one (e.g. ``experts.base_layer.lora_A`` and
+    ``experts.lora_A`` when the model's ``hf_to_vllm_mapper`` strips ``base_layer.``).
+    """
+    from vllm.lora.utils import is_base_embedding_weights, parse_fine_tuned_lora_name
+
+    seen: dict[tuple[str, bool], list[str]] = {}
+    for t in tensor_names:
+        if not is_base_embedding_weights(t):
+            seen.setdefault(parse_fine_tuned_lora_name(t, weights_mapper), []).append(t)
+    return sorted(f"{m} lora_{'A' if a else 'B'}: {sorted(ts)}" for (m, a), ts in seen.items() if len(ts) > 1)
+
+
 def malformed_lora_modules(loras, packed_modules_mapping, wrapped_modules=None) -> list[str]:
     """Adapter modules vLLM would silently load as a zero delta, overwrite or never apply (sorted messages).
 
@@ -111,10 +130,19 @@ def malformed_lora_modules(loras, packed_modules_mapping, wrapped_modules=None) 
     packed owner given together with its own sub-modules (``in_proj_qkvz`` and ``in_proj_z``: the
     packing of the sub-modules replaces the owner's weights); a module whose own LoRA layer wraps a
     base weight that is not 2-D (e.g. a conv kernel read directly by the kernel: a linear delta
-    B @ A cannot be added to it, and the wrapper's LoRA path is never run).
+    B @ A cannot be added to it, and the wrapper's LoRA path is never run); a 3D MoE LoRA that is
+    not the complete pair ``experts`` + ``experts.base_layer`` (vLLM skips a lone half).
     """
     bad = []
     for name, w in loras.items():
+        layer = (wrapped_modules or {}).get(name)
+        if _is_moe(layer) and not _is_3d_moe(layer):
+            bad.append(f"{name}: a 2D MoE LoRA layer loads only per-expert names ({name}.<expert>.<proj>)")
+        if _is_3d_moe((wrapped_modules or {}).get(name)) and f"{name}.base_layer" not in loras:
+            bad.append(f"{name}: 3D MoE LoRA without {name}.base_layer (gate_up_proj)")
+        if name.endswith(".base_layer") and _is_3d_moe((wrapped_modules or {}).get(name[: -len(".base_layer")])):
+            if name[: -len(".base_layer")] not in loras:
+                bad.append(f"{name}: 3D MoE LoRA without {name[: -len('.base_layer')]} (down_proj)")
         layer = (wrapped_modules or {}).get(name)
         weight = getattr(getattr(layer, "base_layer", None), "weight", None)
         if weight is not None and not _is_moe(layer) and weight.dim() != 2:
@@ -198,6 +226,12 @@ class VLLMHijack:
                         self.vocab_size + self.lora_config.lora_extra_vocab_size
                     )
                 if isinstance(lora_request, TensorLoRARequest):
+                    colliding = colliding_lora_tensors(lora_tensors, hf_to_vllm_mapper)
+                    if colliding:
+                        raise ValueError(
+                            f"{len(colliding)} LoRA weights are given by more than one adapter tensor "
+                            f"(one would silently replace the other): {colliding[:8]}"
+                        )
                     lora = self._lora_model_cls.from_lora_tensors(
                         tensors=lora_tensors,
                         **lora_request_kwargs,
