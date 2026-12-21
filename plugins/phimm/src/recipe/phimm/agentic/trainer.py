@@ -6,11 +6,15 @@ from pathlib import Path
 
 import blobfile as bf
 import numpy as np
+import ray
 import torch
 import transfer_queue as tq
 
+from recipe.phimm.agentic.distill import opd_teacher_path
+from recipe.phimm.agentic.opd import OPDActorRolloutRefWorker, compute_advantage
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
+from verl.trainer.ppo.utils import Role
 from verl.trainer.ppo.v1.trainer_base import _tq_supports_checkpoint
 from verl.trainer.ppo.v1.trainer_colocate_async import PPOTrainerColocateAsync
 from verl.trainer.ppo.v1.trainer_sync import PPOTrainerSync
@@ -50,6 +54,18 @@ class ASRTrainerMixin:
             for key, value in record.get("reward_extra_info", {}).items():
                 reward_infos[key].append(value)
         metrics.update(_compute_reward_metrics(reward_infos))
+
+    def _init_resource_pool_mgr(self):
+        super()._init_resource_pool_mgr()
+        if opd_teacher_path(self.config):
+            self.role_worker_mapping[Role.ActorRollout] = ray.remote(OPDActorRolloutRefWorker)
+
+    def _compute_advantage(self, batch, metrics):
+        # Keeps the rollout-correction (token IS) weights; OPD then replaces the advantages.
+        batch = super()._compute_advantage(batch, metrics)
+        if opd_teacher_path(self.config):
+            compute_advantage(self.actor_rollout_wg, batch)
+        return batch
 
     def _init_dataloader(self):
         super()._init_dataloader()

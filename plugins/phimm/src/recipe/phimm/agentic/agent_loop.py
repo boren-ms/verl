@@ -18,6 +18,7 @@ from recipe.phimm.agentic.context_prompt import (
     context_source,
 )
 from recipe.phimm.agentic.details import expand_segments, validation_detail
+from recipe.phimm.agentic.distill import format_header_split, mask_format_tokens, opd_teacher_path, teacher_prefix_ids
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
 from recipe.phimm.agentic.segment_cf import cf_alpha, cf_beta, counterfactual_scores
@@ -146,15 +147,24 @@ class ASRAgentLoop(AgentLoopBase):
             output.log_probs is None or len(output.log_probs) != len(output.token_ids)
         ):
             raise ValueError("ASR generation must return one rollout logprob per sampled token")
+        response_mask = [1] * len(output.token_ids)
+        extra_fields = {"asr_previous_context": previous_context}
+        if not validate and mask_format_tokens(self.config):
+            # Train (OPD or RL) on body tokens only; the header is the student's own format.
+            format_len, leftover = format_header_split(self.tokenizer, output.token_ids)
+            response_mask[:format_len] = [0] * format_len
+            extra_fields["asr_format_len"] = format_len
+            if opd_teacher_path(self.config):
+                extra_fields["opd_teacher_prefix"] = teacher_prefix_ids(self.tokenizer, leftover)
         return AgentLoopOutput(
             prompt_ids=prompt_ids,
             response_ids=output.token_ids,
-            response_mask=[1] * len(output.token_ids),
+            response_mask=response_mask,
             response_logprobs=output.log_probs,
             multi_modal_data={"multi_modal_inputs": dict(inputs)},
             metrics=metrics,
             num_turns=2,
-            extra_fields={**output.extra_fields, "asr_previous_context": previous_context},
+            extra_fields={**output.extra_fields, **extra_fields},
         )
 
     async def generate_segments(self, rows, sampling_params, *, validate, training_context=None, global_steps=None):
