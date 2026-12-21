@@ -33,6 +33,104 @@ class TensorLoRARequest(LoRARequest):
     lora_tensors: dict = field(default=None)
 
 
+def _on_other_pp_rank(model, name: str) -> bool:
+    """True when ``name`` lies under a ``PPMissingLayer`` (owned by another pipeline-parallel rank)."""
+    from vllm.model_executor.models.utils import PPMissingLayer
+
+    parts = name.split(".")
+    for i in range(1, len(parts) + 1):
+        try:
+            module = model.get_submodule(".".join(parts[:i]))
+        except AttributeError:
+            return False
+        if isinstance(module, PPMissingLayer):
+            return True
+    return False
+
+
+def unwrapped_lora_modules(adapter_modules, wrapped_modules, packed_modules_mapping, model=None) -> list[str]:
+    """Adapter modules that have no vLLM LoRA layer to load into on this rank (sorted).
+
+    ``LoRAModelManager.activate_adapter`` only visits wrapped modules, so an adapter module
+    with neither its own wrapper nor a packed owner (``q_proj`` -> ``qkv_proj``) is dropped
+    silently. ``adapter_modules`` are vLLM-side names (after ``hf_to_vllm_mapper``). With
+    ``model``, modules under a ``PPMissingLayer`` belong to another pipeline-parallel rank and
+    are not reported.
+    """
+    wrapped = set(wrapped_modules)
+    owners: dict[str, list[str]] = {}
+    for owner, subs in (packed_modules_mapping or {}).items():
+        for sub in subs:
+            owners.setdefault(sub, []).append(owner)
+    missing = []
+    for name in adapter_modules:
+        if name in wrapped:
+            continue
+        parent, _, leaf = name.rpartition(".")
+        if any(f"{parent}.{owner}" in wrapped for owner in owners.get(leaf, [])):
+            continue
+        if model is not None and _on_other_pp_rank(model, name):
+            continue
+        missing.append(name)
+    return sorted(missing)
+
+
+def colliding_lora_tensors(tensor_names, weights_mapper=None) -> list[str]:
+    """Adapter tensors that map to the same vLLM LoRA weight (sorted messages).
+
+    ``LoRAModel.from_lora_tensors`` keys each tensor by its mapped module name and lora_A / lora_B,
+    so a later tensor silently replaces an earlier one (e.g. ``x.base_layer.lora_A`` and
+    ``x.lora_A`` when the model's ``hf_to_vllm_mapper`` strips ``base_layer.``).
+    """
+    from vllm.lora.utils import is_base_embedding_weights, parse_fine_tuned_lora_name
+
+    seen: dict[tuple[str, bool], list[str]] = {}
+    for t in tensor_names:
+        if not is_base_embedding_weights(t):
+            seen.setdefault(parse_fine_tuned_lora_name(t, weights_mapper), []).append(t)
+    return sorted(f"{m} lora_{'A' if a else 'B'}: {sorted(ts)}" for (m, a), ts in seen.items() if len(ts) > 1)
+
+
+def malformed_lora_modules(loras, packed_modules_mapping, wrapped_modules=None) -> list[str]:
+    """Adapter modules vLLM would silently load as a zero delta, overwrite or never apply (sorted messages).
+
+    A module with only one of lora_A / lora_B (``set_lora`` keeps zeros for the other half); a
+    packed owner given together with its own sub-modules (``in_proj_qkvz`` and ``in_proj_z``: the
+    packing of the sub-modules replaces the owner's weights); a module whose own LoRA layer wraps a
+    base weight that is not 2-D (e.g. a conv kernel read directly by the kernel: a linear delta
+    B @ A cannot be added to it, and the wrapper's LoRA path is never run); a module on or below a
+    fused MoE LoRA layer (MoE LoRA is not supported).
+    """
+    from vllm.lora.layers import FusedMoEWithLoRA
+
+    wrapped = wrapped_modules or {}
+    bad = []
+    for name, w in loras.items():
+        parts = name.split(".")
+        moe = [
+            p
+            for p in (".".join(parts[:i]) for i in range(1, len(parts) + 1))
+            if isinstance(wrapped.get(p), FusedMoEWithLoRA)
+        ]
+        if moe:
+            bad.append(f"{name}: MoE LoRA is not supported (vLLM MoE LoRA layer {moe[0]})")
+            continue
+        weight = getattr(getattr(wrapped.get(name), "base_layer", None), "weight", None)
+        if weight is not None and weight.dim() != 2:
+            bad.append(
+                f"{name}: vLLM cannot apply this LoRA (base weight shape {tuple(weight.shape)} is not a 2-D "
+                "linear weight; a linear B @ A delta cannot be added to it and would have no effect)"
+            )
+        if w.lora_a is None or w.lora_b is None:
+            bad.append(f"{name}: lora_{'A' if w.lora_a is None else 'B'} missing")
+        parent, _, leaf = name.rpartition(".")
+        prefix = f"{parent}." if parent else ""
+        subs = [s for s in (packed_modules_mapping or {}).get(leaf, []) if s != leaf and f"{prefix}{s}" in loras]
+        if subs:
+            bad.append(f"{name}: packed owner given together with its sub-modules {subs}")
+    return sorted(bad)
+
+
 class VLLMHijack:
     @staticmethod
     def hijack():
@@ -99,6 +197,12 @@ class VLLMHijack:
                         self.vocab_size + self.lora_config.lora_extra_vocab_size
                     )
                 if isinstance(lora_request, TensorLoRARequest):
+                    colliding = colliding_lora_tensors(lora_tensors, hf_to_vllm_mapper)
+                    if colliding:
+                        raise ValueError(
+                            f"{len(colliding)} LoRA weights are given by more than one adapter tensor "
+                            f"(one would silently replace the other): {colliding[:8]}"
+                        )
                     lora = self._lora_model_cls.from_lora_tensors(
                         tensors=lora_tensors,
                         **lora_request_kwargs,
@@ -111,6 +215,24 @@ class VLLMHijack:
                     )
             except Exception:
                 raise
+
+            malformed = malformed_lora_modules(
+                lora.loras, self._adapter_manager.packed_modules_mapping, self._adapter_manager.modules
+            )
+            if malformed:
+                raise ValueError(f"{len(malformed)} malformed LoRA adapter modules: {malformed[:8]}")
+
+            dropped = unwrapped_lora_modules(
+                lora.loras,
+                self._adapter_manager.modules,
+                self._adapter_manager.packed_modules_mapping,
+                model=self._adapter_manager.model,
+            )
+            if dropped:
+                raise ValueError(
+                    f"{len(dropped)} LoRA adapter modules have no LoRA layer in vLLM and would be silently "
+                    f"ignored (check the model's packed_modules_mapping / LoRA support): {dropped[:8]}"
+                )
 
             if getattr(lora, "extra_vocab_size", 0) > getattr(self.lora_config, "lora_extra_vocab_size", 0):
                 raise ValueError(

@@ -10,9 +10,7 @@ from contextlib import nullcontext
 from typing import Any
 
 ARCHITECTURE = "Qwen3_5AudioForCausalLM"
-OFFICIAL_MODEL_CLASS = (
-    "vllm.model_executor.models.qwen3_5_audio:Qwen3_5AudioForCausalLM"
-)
+OFFICIAL_MODEL_CLASS = "vllm.model_executor.models.qwen3_5_audio:Qwen3_5AudioForCausalLM"
 
 
 def _maybe_register_qwen35_config() -> None:
@@ -61,7 +59,7 @@ def register() -> None:
     _maybe_disable_cudnn()
     _maybe_register_qwen35_config()
     _maybe_register_hf_audio_model()
-    _patch_lora_supported_modules()
+    _patch_packed_lora_missing_groups()
     ModelRegistry.register_model(ARCHITECTURE, _resolve_model_class())
 
 
@@ -83,55 +81,41 @@ def _maybe_register_hf_audio_model() -> None:
         pass
 
 
-# Modules that exist on Qwen3.5's GatedDeltaNet (linear-attention) blocks but
-# whose `packed_modules_mapping` in upstream vLLM does not match the actual
-# `output_sizes` (n_slices) of the underlying MergedColumnParallelLinear. When
-# vLLM v1 captures CUDA graphs with LoRA enabled it builds dummy LoRAs for
-# every wrapped Linear and then calls `set_lora` which iterates `range(n_slices)`
-# and indexes `lora_a[i]` — for these layers `n_slices` (e.g. 4 for
-# in_proj_qkvz) is larger than `len(packed_modules_mapping[name])` (=2),
-# producing `IndexError: list index out of range` in
-# column_parallel_linear.set_lora.
-#
-# Our training target_modules only covers transformer linears
-# (qkv_proj / o_proj / gate_up_proj / down_proj), so excluding these
-# GatedDeltaNet layers from LoRA wrapping is safe and matches the training
-# configuration.
-_LORA_EXCLUDED_MODULE_SUFFIXES = (
-    "in_proj_qkvz",
-    "in_proj_ba",
-    "conv1d",
-)
+def _patch_packed_lora_missing_groups() -> None:
+    """Let vLLM's packed-LoRA expansion take a packed group that has no LoRA.
 
-
-def _patch_lora_supported_modules() -> None:
-    """Filter vLLM's auto-discovered LoRA-supported modules.
-
-    Wraps `vllm.lora.utils.get_supported_lora_modules` to drop module suffixes
-    that have a broken `packed_modules_mapping` in upstream vLLM (see comment
-    on `_LORA_EXCLUDED_MODULE_SUFFIXES`). This must run before `LLM(...)` is
-    constructed so the LoRA model manager never wraps these layers.
+    When a packed layer has more output slices than packed groups (Qwen3.5
+    ``in_proj_qkvz`` = ``[in_proj_qkv, in_proj_z]`` over 4 slices), vLLM 0.24
+    ``MergedColumnParallelLinearWithLoRA.expand_packed_lora`` reads
+    ``b_i.shape`` of every group, so an adapter that trains ``in_proj_qkv`` but
+    not ``in_proj_z`` crashes in ``set_lora``. A single absent group (no A and
+    no B: the adapter has no such sub-module; any adapter module without a LoRA
+    layer is rejected by verl's tensor-LoRA loader) is filled with zeros, its
+    rows being the layer's remaining output rows, i.e. a zero delta; vLLM's own
+    expansion then runs unchanged.
     """
     try:
-        from vllm.lora import model_manager as _lora_model_manager
-        from vllm.lora import utils as _lora_utils
+        import torch
+        from vllm.lora.layers.column_parallel_linear import MergedColumnParallelLinearWithLoRA
     except Exception:
         return
 
-    if getattr(_lora_utils.get_supported_lora_modules, "_qwen35_audio_patched", False):
+    original = getattr(MergedColumnParallelLinearWithLoRA, "expand_packed_lora", None)
+    if original is None or getattr(original, "_qwen35_audio_patched", False):
         return
 
-    original = _lora_utils.get_supported_lora_modules
+    def expand_packed_lora(self, lora_a, lora_b):  # type: ignore[no-untyped-def]
+        missing = [i for i, (a, b) in enumerate(zip(lora_a, lora_b, strict=True)) if a is None and b is None]
+        if len(missing) == 1:
+            a_ref, b_ref = next((a, b) for a, b in zip(lora_a, lora_b, strict=True) if b is not None)
+            rows = sum(self.output_sizes) - sum(b.shape[0] for b in lora_b if b is not None)
+            lora_a, lora_b = list(lora_a), list(lora_b)
+            lora_a[missing[0]] = torch.zeros_like(a_ref)
+            lora_b[missing[0]] = b_ref.new_zeros(rows, b_ref.shape[1])
+        return original(self, lora_a, lora_b)
 
-    def get_supported_lora_modules(model):  # type: ignore[no-untyped-def]
-        modules = original(model)
-        return [m for m in modules if m not in _LORA_EXCLUDED_MODULE_SUFFIXES]
-
-    get_supported_lora_modules._qwen35_audio_patched = True  # type: ignore[attr-defined]
-    _lora_utils.get_supported_lora_modules = get_supported_lora_modules
-    # `vllm.lora.model_manager` imports the symbol at module load time, so we
-    # have to rebind the already-imported reference as well.
-    _lora_model_manager.get_supported_lora_modules = get_supported_lora_modules
+    expand_packed_lora._qwen35_audio_patched = True  # type: ignore[attr-defined]
+    MergedColumnParallelLinearWithLoRA.expand_packed_lora = expand_packed_lora
 
 
 def _maybe_disable_cudnn() -> None:
@@ -206,6 +190,7 @@ def _install_multimodal_inputs_compat() -> None:
 
 def _install_multimodal_processing_compat() -> None:
     import vllm.multimodal.processing as processing
+
     try:
         from vllm.multimodal.processing import processor
     except ImportError:
