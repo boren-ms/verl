@@ -20,7 +20,6 @@ pytest.importorskip("vllm")
 from verl.utils.vllm.utils import (  # noqa: E402
     colliding_lora_tensors,
     malformed_lora_modules,
-    moe_lora_names,
     unwrapped_lora_modules,
 )
 
@@ -44,31 +43,10 @@ def test_module_without_a_lora_layer_is_reported():
     assert unwrapped_lora_modules(adapter, WRAPPED, PACKED) == [f"{L}.linear_attn.in_proj_qkv"]
 
 
-def test_moe_layer_covers_only_names_it_loads():
-    from types import SimpleNamespace
-
-    from vllm.lora.layers import ColumnParallelLinearWithLoRA, FusedMoE3DWithLoRA, FusedMoEWithLoRA
-
-    ex = f"{L}.mlp.experts"
-    # 2 experts x (gate_proj, up_proj, down_proj), as vLLM fills packed_modules_mapping["experts"]
-    loaded = [f"{ex}.{e}.{w}" for e in range(2) for w in ("gate_proj", "up_proj", "down_proj")]
-    mgr = SimpleNamespace(modules={ex: object.__new__(FusedMoEWithLoRA)}, packed_modules={ex: loaded})
-    names = moe_lora_names(mgr)
-    assert names == set(loaded)
-    assert unwrapped_lora_modules([f"{ex}.1.down_proj"], mgr.modules, {}, moe_names=names) == []
-    # an unknown sub-module or an out-of-range expert id under the MoE layer is never loaded
-    # experts.base_layer (3D / mixed format) is not loaded by a 2D layer
-    bad = [f"{ex}.0.unknown", f"{ex}.99.gate_proj", f"{ex}.base_layer"]
-    assert unwrapped_lora_modules(bad, mgr.modules, {}, moe_names=names) == sorted(bad)
-    # a 3D MoE layer reads the pair experts (own name, down) + experts.base_layer (gate_up), no per-expert names
-    mgr3 = SimpleNamespace(modules={ex: object.__new__(FusedMoE3DWithLoRA)}, packed_modules={ex: loaded})
-    names3 = moe_lora_names(mgr3)
-    assert names3 == {f"{ex}.base_layer"}
-    assert unwrapped_lora_modules([ex, f"{ex}.base_layer"], mgr3.modules, {}, moe_names=names3) == []
-    assert unwrapped_lora_modules([f"{ex}.0.gate_proj"], mgr3.modules, {}, moe_names=names3) == [f"{ex}.0.gate_proj"]
-    # a plain linear wrapper loads only its own name
-    linear = {f"{L}.linear_attn.in_proj_qkvz": object.__new__(ColumnParallelLinearWithLoRA)}
-    assert unwrapped_lora_modules([f"{L}.linear_attn.in_proj_qkvz.unknown"], linear, {}) == [
+def test_name_below_a_wrapper_is_reported():
+    # a LoRA layer loads only its own name: an unknown name below it is reported
+    wrapped = [f"{L}.linear_attn.in_proj_qkvz"]
+    assert unwrapped_lora_modules([f"{L}.linear_attn.in_proj_qkvz.unknown"], wrapped, {}) == [
         f"{L}.linear_attn.in_proj_qkvz.unknown"
     ]
 
@@ -99,24 +77,14 @@ def test_malformed_modules_are_reported():
     loras = {f"{la}.conv1d": W(lora_a=1, lora_b=1), f"{la}.out_proj": W(lora_a=1, lora_b=1)}
     got = malformed_lora_modules(loras, packed, {f"{la}.conv1d": conv, f"{la}.out_proj": linear})
     assert len(got) == 1 and got[0].startswith(f"{la}.conv1d: vLLM cannot apply this LoRA (base weight shape (6, 1, 4)")
-    # a 3D MoE LoRA must be the complete pair experts + experts.base_layer (vLLM skips a lone half)
-    from vllm.lora.layers import FusedMoE3DWithLoRA, FusedMoEWithLoRA
+    # MoE LoRA is not supported: any module on or below a fused MoE LoRA layer is reported
+    from vllm.lora.layers import FusedMoEWithLoRA
 
     ex = f"{L}.mlp.experts"
-    moe3 = {ex: object.__new__(FusedMoE3DWithLoRA)}
-    pair = {ex: W(lora_a=1, lora_b=1), f"{ex}.base_layer": W(lora_a=1, lora_b=1)}
-    assert malformed_lora_modules(pair, {}, moe3) == []
-    assert malformed_lora_modules({f"{ex}.base_layer": W(lora_a=1, lora_b=1)}, {}, moe3) == [
-        f"{ex}.base_layer: 3D MoE LoRA without {ex} (down_proj)"
-    ]
-    assert malformed_lora_modules({ex: W(lora_a=1, lora_b=1)}, {}, moe3) == [
-        f"{ex}: 3D MoE LoRA without {ex}.base_layer (gate_up_proj)"
-    ]
-    # a 2D MoE layer does not read its own name
-    moe2 = {ex: object.__new__(FusedMoEWithLoRA)}
-    assert malformed_lora_modules({ex: W(lora_a=1, lora_b=1)}, {}, moe2) == [
-        f"{ex}: a 2D MoE LoRA layer loads only per-expert names ({ex}.<expert>.<proj>)"
-    ]
+    moe = {ex: object.__new__(FusedMoEWithLoRA)}
+    names = [ex, f"{ex}.base_layer", f"{ex}.1.down_proj"]
+    got = malformed_lora_modules({n: W(lora_a=1, lora_b=1) for n in names}, {}, moe)
+    assert got == sorted(f"{n}: MoE LoRA is not supported (vLLM MoE LoRA layer {ex})" for n in names)
     # a self-named packing (Qwen3-Next style ``in_proj_qkvz -> [in_proj_qkvz]``) is not a conflict
     assert (
         malformed_lora_modules({f"{la}.in_proj_qkvz": W(lora_a=1, lora_b=1)}, {"in_proj_qkvz": ["in_proj_qkvz"]}) == []

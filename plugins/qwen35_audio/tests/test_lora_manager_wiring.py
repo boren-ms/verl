@@ -17,9 +17,8 @@ and for ``in_proj_qkvz`` at TP=2 (plain and fully sharded); z slice empty for qk
 them mounted with exact weights; z-only adapters; slot reuse (z -> no z) clears z; dummy LoRA
 warmup; the loader raises on an adapter module without a LoRA layer, on a name below a plain linear wrapper,
 on half a LoRA (A or B missing), on a packed owner given together with its sub-module and on a conv1d LoRA
-(its conv kernel is read directly, so the delta could never apply); under a fused MoE layer only the expert
-ids / sub-modules it loads pass (unknown sub-module, out-of-range expert id, experts.base_layer under a 2D layer
-raise), and a 3D MoE layer takes only the complete experts + experts.base_layer pair.
+(its conv kernel is read directly, so the delta could never apply); MoE LoRA (a module on or below a
+fused MoE LoRA layer) raises as not supported.
 """
 
 import json
@@ -87,20 +86,8 @@ def test_real_manager_wiring(world, fully_sharded):
         assert len(res["loader_errors"]) == 8
         assert all(e.startswith("ValueError") for e in res["loader_errors"].values()), res["loader_errors"]
         assert "conv1d: vLLM cannot apply this LoRA" in res["loader_errors"]["conv1d"]
-        moe = res["moe_loader"]
-        assert moe["known"] == "ok", moe
-        # this model's hf_to_vllm_mapper strips "base_layer.", so experts.base_layer collides with experts / is
-        # read as experts itself: every base_layer case must be rejected, never silently dropped
-        for case, name in [
-            ("unknown_sub", "experts.0.unknown"),
-            ("expert_out_of_range", "experts.99.gate_proj"),
-            ("2d_with_base_layer", "a 2D MoE LoRA layer loads only per-expert names"),
-            ("2d_base_layer_only", "a 2D MoE LoRA layer loads only per-expert names"),
-            ("3d_pair", "experts.base_layer.lora_A.weight"),
-            ("3d_base_layer_only", "experts.base_layer (gate_up_proj)"),
-            ("3d_with_2d_names", "experts.base_layer.lora_A.weight"),
-        ]:
-            assert moe[case].startswith("ValueError") and name in moe[case], (case, moe[case])
+        for case, e in res["moe_loader"].items():
+            assert e.startswith("ValueError") and "MoE LoRA is not supported" in e, (case, e)
         assert res["checks_passed"] > 0
         sharded = fully_sharded and world > 1
         assert res["qkvz_class"] == (
@@ -413,39 +400,22 @@ def _worker(world: int, rank: int, port: int, fully_sharded: bool) -> dict:  # n
         except Exception as e:  # noqa: BLE001
             res["loader_errors"][case] = f"{type(e).__name__}: {e}"
 
-    # 7) fused MoE: the loader accepts only expert ids / sub-modules the MoE layer loads (a MoE layer
-    # registered in the real manager as vLLM does: packed_modules[experts] = one entry per expert x sub-module)
+    # 7) MoE LoRA is not supported: an adapter module on or below a fused MoE LoRA layer (registered in the
+    # real manager) raises in the loader instead of being dropped
     from vllm.lora.layers import FusedMoEWithLoRA
 
     ex = "language_model.model.layers.0.mlp.experts"
-    from vllm.lora.layers import FusedMoE3DWithLoRA
-
-    mgr.packed_modules[ex] = [f"{ex}.{e}.{w}" for e in range(2) for w in ("gate_proj", "up_proj", "down_proj")]
-
-    def moe_load(cls, subs):
-        mgr.modules[ex] = object.__new__(cls)
-        hf = "base_model.model.model.layers.0.mlp.experts"
-        moe_t = dict(t_main)
-        for sub in subs:
-            n = f"{hf}.{sub}" if sub else hf
-            moe_t |= {f"{n}.lora_A.weight": torch.randn(R, H), f"{n}.lora_B.weight": torch.randn(H, R)}
+    mgr.modules[ex] = object.__new__(FusedMoEWithLoRA)
+    res["moe_loader"] = {}
+    for case, sub in {"expert": ".1.down_proj", "own": "", "base_layer": ".base_layer"}.items():
+        n = f"base_model.model.model.layers.0.mlp.experts{sub}"
+        moe_t = t_main | {f"{n}.lora_A.weight": torch.randn(R, H), f"{n}.lora_B.weight": torch.randn(H, R)}
         try:
-            lora = load_adapter(FakeWorker(mgr), request(moe_t, 6))
-            return "ok" if all((f"{ex}.{x}" if x else ex) in lora.loras for x in subs) else "dropped"
+            load_adapter(FakeWorker(mgr), request(moe_t, 6))
+            res["moe_loader"][case] = "none"
         except Exception as e:  # noqa: BLE001
-            return f"{type(e).__name__}: {e}"
-
-    res["moe_loader"] = {
-        "known": moe_load(FusedMoEWithLoRA, ["1.down_proj"]),
-        "unknown_sub": moe_load(FusedMoEWithLoRA, ["0.unknown"]),
-        "expert_out_of_range": moe_load(FusedMoEWithLoRA, ["99.gate_proj"]),
-        "2d_with_base_layer": moe_load(FusedMoEWithLoRA, ["1.down_proj", "base_layer"]),
-        "2d_base_layer_only": moe_load(FusedMoEWithLoRA, ["base_layer"]),
-        "3d_pair": moe_load(FusedMoE3DWithLoRA, ["", "base_layer"]),
-        "3d_base_layer_only": moe_load(FusedMoE3DWithLoRA, ["base_layer"]),
-        "3d_with_2d_names": moe_load(FusedMoE3DWithLoRA, ["", "base_layer", "1.down_proj"]),
-    }
-    del mgr.modules[ex], mgr.packed_modules[ex]
+            res["moe_loader"][case] = f"{type(e).__name__}: {e}"
+    del mgr.modules[ex]
 
     res["checks_passed"] = checks
     ctx.__exit__(None, None, None)
