@@ -46,6 +46,9 @@ class ASRTrainerMixin:
 
     def _compute_metrics(self, batch, metrics, timing_raw, global_steps, epoch):
         super()._compute_metrics(batch, metrics, timing_raw, global_steps, epoch)
+        if opd_fused_old_log_prob(self.config):
+            for key in [key for key in metrics if key.startswith(("critic/advantages/", "critic/returns/"))]:
+                del metrics[key]
         data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=["extra_fields"])
         reward_infos = defaultdict(list)
         # TransferQueue may return a tensordict LinkedList, which has no tolist().
