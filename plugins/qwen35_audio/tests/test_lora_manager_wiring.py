@@ -17,7 +17,8 @@ and for ``in_proj_qkvz`` at TP=2 (plain and fully sharded); z slice empty for qk
 them mounted with exact weights; z-only adapters; slot reuse (z -> no z) clears z; dummy LoRA
 warmup; the loader raises on an adapter module without a LoRA layer, on a name below a plain linear wrapper,
 on half a LoRA (A or B missing), on a packed owner given together with its sub-module and on a conv1d LoRA
-(its conv kernel is read directly, so the delta could never apply).
+(its conv kernel is read directly, so the delta could never apply); under a fused MoE layer only the expert
+ids / sub-modules it loads pass (an unknown sub-module or an out-of-range expert id raises).
 """
 
 import json
@@ -85,6 +86,12 @@ def test_real_manager_wiring(world, fully_sharded):
         assert len(res["loader_errors"]) == 8
         assert all(e.startswith("ValueError") for e in res["loader_errors"].values()), res["loader_errors"]
         assert "conv1d: vLLM cannot apply this LoRA" in res["loader_errors"]["conv1d"]
+        moe = res["moe_loader"]
+        assert moe["known"] == "ok", moe
+        assert moe["unknown_sub"].startswith("ValueError") and "experts.0.unknown" in moe["unknown_sub"], moe
+        assert (
+            moe["expert_out_of_range"].startswith("ValueError") and "experts.99.gate_proj" in moe["expert_out_of_range"]
+        )
         assert res["checks_passed"] > 0
         sharded = fully_sharded and world > 1
         assert res["qkvz_class"] == (
@@ -396,6 +403,28 @@ def _worker(world: int, rank: int, port: int, fully_sharded: bool) -> dict:  # n
             res["loader_errors"][case] = "none"
         except Exception as e:  # noqa: BLE001
             res["loader_errors"][case] = f"{type(e).__name__}: {e}"
+
+    # 7) fused MoE: the loader accepts only expert ids / sub-modules the MoE layer loads (a MoE layer
+    # registered in the real manager as vLLM does: packed_modules[experts] = one entry per expert x sub-module)
+    from vllm.lora.layers import FusedMoEWithLoRA
+
+    ex = "language_model.model.layers.0.mlp.experts"
+    mgr.modules[ex] = object.__new__(FusedMoEWithLoRA)
+    mgr.packed_modules[ex] = [f"{ex}.{e}.{w}" for e in range(2) for w in ("gate_proj", "up_proj", "down_proj")]
+    res["moe_loader"] = {}
+    for case, sub in {
+        "known": "1.down_proj",
+        "unknown_sub": "0.unknown",
+        "expert_out_of_range": "99.gate_proj",
+    }.items():
+        hf_name = f"base_model.model.model.layers.0.mlp.experts.{sub}"
+        moe_t = t_main | {f"{hf_name}.lora_A.weight": torch.randn(R, H), f"{hf_name}.lora_B.weight": torch.randn(H, R)}
+        try:
+            lora = load_adapter(FakeWorker(mgr), request(moe_t, 6))
+            res["moe_loader"][case] = "ok" if f"{ex}.{sub}" in lora.loras else "dropped"
+        except Exception as e:  # noqa: BLE001
+            res["moe_loader"][case] = f"{type(e).__name__}: {e}"
+    del mgr.modules[ex], mgr.packed_modules[ex]
 
     res["checks_passed"] = checks
     ctx.__exit__(None, None, None)

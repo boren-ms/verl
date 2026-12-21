@@ -17,7 +17,7 @@ import pytest
 
 pytest.importorskip("vllm")
 
-from verl.utils.vllm.utils import malformed_lora_modules, unwrapped_lora_modules  # noqa: E402
+from verl.utils.vllm.utils import malformed_lora_modules, moe_lora_names, unwrapped_lora_modules  # noqa: E402
 
 PACKED = {"qkv_proj": ["q_proj", "k_proj", "v_proj"], "gate_up_proj": ["gate_proj", "up_proj"]}
 L = "language_model.model.layers.0"
@@ -39,18 +39,30 @@ def test_module_without_a_lora_layer_is_reported():
     assert unwrapped_lora_modules(adapter, WRAPPED, PACKED) == [f"{L}.linear_attn.in_proj_qkv"]
 
 
-def test_only_a_moe_ancestor_covers_modules_below_it():
-    from vllm.lora.layers import ColumnParallelLinearWithLoRA, FusedMoEWithLoRA
+def test_moe_layer_covers_only_names_it_loads():
+    from types import SimpleNamespace
 
-    moe = {f"{L}.mlp.experts": object.__new__(FusedMoEWithLoRA)}
-    assert unwrapped_lora_modules([f"{L}.mlp.experts.3.gate_proj"], moe, {}) == []
-    # a plain linear wrapper loads only its own name: an unknown name below it is reported
+    from vllm.lora.layers import ColumnParallelLinearWithLoRA, FusedMoE3DWithLoRA, FusedMoEWithLoRA
+
+    ex = f"{L}.mlp.experts"
+    # 2 experts x (gate_proj, up_proj, down_proj), as vLLM fills packed_modules_mapping["experts"]
+    loaded = [f"{ex}.{e}.{w}" for e in range(2) for w in ("gate_proj", "up_proj", "down_proj")]
+    mgr = SimpleNamespace(modules={ex: object.__new__(FusedMoEWithLoRA)}, packed_modules={ex: loaded})
+    names = moe_lora_names(mgr)
+    assert names == set(loaded)
+    assert unwrapped_lora_modules([f"{ex}.1.down_proj"], mgr.modules, {}, moe_names=names) == []
+    # an unknown sub-module or an out-of-range expert id under the MoE layer is never loaded
+    bad = [f"{ex}.0.unknown", f"{ex}.99.gate_proj", f"{ex}.base_layer"]
+    assert unwrapped_lora_modules(bad, mgr.modules, {}, moe_names=names) == sorted(bad)
+    # a 3D MoE layer also reads experts.base_layer (fused gate_up), its own name is experts (down)
+    mgr3 = SimpleNamespace(modules={ex: object.__new__(FusedMoE3DWithLoRA)}, packed_modules={})
+    names3 = moe_lora_names(mgr3)
+    assert unwrapped_lora_modules([ex, f"{ex}.base_layer"], mgr3.modules, {}, moe_names=names3) == []
+    assert unwrapped_lora_modules([f"{ex}.0.gate_proj"], mgr3.modules, {}, moe_names=names3) == [f"{ex}.0.gate_proj"]
+    # a plain linear wrapper loads only its own name
     linear = {f"{L}.linear_attn.in_proj_qkvz": object.__new__(ColumnParallelLinearWithLoRA)}
     assert unwrapped_lora_modules([f"{L}.linear_attn.in_proj_qkvz.unknown"], linear, {}) == [
         f"{L}.linear_attn.in_proj_qkvz.unknown"
-    ]
-    assert unwrapped_lora_modules([f"{L}.mlp.experts.3.gate_proj"], [f"{L}.mlp.experts"], {}) == [
-        f"{L}.mlp.experts.3.gate_proj"
     ]
 
 

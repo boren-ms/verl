@@ -48,37 +48,52 @@ def _on_other_pp_rank(model, name: str) -> bool:
     return False
 
 
-def _consumes_descendants(wrapper) -> bool:
-    """True for LoRA layers that load weights named below them (fused MoE ``experts`` -> ``experts.N.*``)."""
+def _is_moe(wrapper) -> bool:
     from vllm.lora import layers
 
-    moe = tuple(getattr(layers, n) for n in ("FusedMoEWithLoRA", "FusedMoE3DWithLoRA") if hasattr(layers, n))
-    return isinstance(wrapper, moe)
+    return isinstance(wrapper, getattr(layers, "FusedMoEWithLoRA", ()))
 
 
-def unwrapped_lora_modules(adapter_modules, wrapped_modules, packed_modules_mapping, model=None) -> list[str]:
+def moe_lora_names(manager) -> set[str]:
+    """Names below fused MoE LoRA layers that ``manager`` actually loads.
+
+    vLLM packs a 2D ``FusedMoEWithLoRA`` from ``manager.packed_modules[experts]`` (one entry per
+    expert and sub-module, built from the model's expert structure); a 3D one (or a 2D one in mixed
+    MoE format) also reads ``experts.base_layer``. Any other name below ``experts`` is ignored.
+    """
+    from vllm.lora.layers import FusedMoE3DWithLoRA
+
+    names: set[str] = set()
+    for name, layer in manager.modules.items():
+        if not _is_moe(layer):
+            continue
+        names.update(manager.packed_modules.get(name, ()))
+        if isinstance(layer, FusedMoE3DWithLoRA) or getattr(manager, "_enable_mixed_moe_lora_format", False):
+            names.add(f"{name}.base_layer")
+    return names
+
+
+def unwrapped_lora_modules(
+    adapter_modules, wrapped_modules, packed_modules_mapping, model=None, moe_names=()
+) -> list[str]:
     """Adapter modules that have no vLLM LoRA layer to load into on this rank (sorted).
 
     ``LoRAModelManager.activate_adapter`` only visits wrapped modules, so an adapter module
-    with neither its own wrapper, a packed owner (``q_proj`` -> ``qkv_proj``) nor a wrapped
-    MoE ancestor (``experts`` holding ``experts.N.*``) is dropped silently; a plain linear
-    wrapper does not load names below it. ``wrapped_modules`` maps wrapped names to their LoRA
-    layers (a plain list of names allows no ancestor). ``adapter_modules`` are vLLM-side names
-    (after ``hf_to_vllm_mapper``). With ``model``, modules under a ``PPMissingLayer`` belong to
-    another pipeline-parallel rank and are not reported.
+    with neither its own wrapper, a packed owner (``q_proj`` -> ``qkv_proj``) nor a place in a
+    fused MoE layer (``moe_names``, see ``moe_lora_names``: in-range expert ids and known
+    sub-modules only) is dropped silently. ``adapter_modules`` are vLLM-side names (after
+    ``hf_to_vllm_mapper``). With ``model``, modules under a ``PPMissingLayer`` belong to another
+    pipeline-parallel rank and are not reported.
     """
-    wrapped = wrapped_modules if isinstance(wrapped_modules, dict) else dict.fromkeys(wrapped_modules)
+    wrapped = set(wrapped_modules)
+    moe_names = set(moe_names)
     owners: dict[str, list[str]] = {}
     for owner, subs in (packed_modules_mapping or {}).items():
         for sub in subs:
             owners.setdefault(sub, []).append(owner)
     missing = []
     for name in adapter_modules:
-        parts = name.split(".")
-        if name in wrapped:
-            continue
-        ancestors = (".".join(parts[:i]) for i in range(1, len(parts)))
-        if any(a in wrapped and _consumes_descendants(wrapped[a]) for a in ancestors):
+        if name in wrapped or name in moe_names:
             continue
         parent, _, leaf = name.rpartition(".")
         if any(f"{parent}.{owner}" in wrapped for owner in owners.get(leaf, [])):
@@ -102,7 +117,7 @@ def malformed_lora_modules(loras, packed_modules_mapping, wrapped_modules=None) 
     for name, w in loras.items():
         layer = (wrapped_modules or {}).get(name)
         weight = getattr(getattr(layer, "base_layer", None), "weight", None)
-        if weight is not None and not _consumes_descendants(layer) and weight.dim() != 2:
+        if weight is not None and not _is_moe(layer) and weight.dim() != 2:
             bad.append(
                 f"{name}: vLLM cannot apply this LoRA (base weight shape {tuple(weight.shape)} is not a 2-D "
                 "linear weight; a linear B @ A delta cannot be added to it and would have no effect)"
@@ -207,6 +222,7 @@ class VLLMHijack:
                 self._adapter_manager.modules,
                 self._adapter_manager.packed_modules_mapping,
                 model=self._adapter_manager.model,
+                moe_names=moe_lora_names(self._adapter_manager),
             )
             if dropped:
                 raise ValueError(
