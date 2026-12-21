@@ -1,0 +1,8 @@
+# @package _global_
+# P1-KD: 0.8 * top-k forward KL(teacher || student) + 1.0 * CE, k = 32, T = 1.
+defaults:
+  - p1_base@_global_
+  - _self_
+
+trainer:
+  experiment_name: distill_d16_p1_kd

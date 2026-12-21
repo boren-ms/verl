@@ -39,7 +39,14 @@ class DistillationLossConfig(BaseConfig):
     use_task_rewards (bool):
         Whether to include task rewards alongside distillation loss.
     distillation_loss_coef (float):
-        Coefficient for distillation loss when combined with task rewards.
+        Coefficient for distillation loss when combined with task rewards or with
+        the supervised cross-entropy term (``ce_loss_coef > 0``).
+    ce_loss_coef (float):
+        Coefficient of an optional supervised next-token cross-entropy term on the
+        response tokens, added to the supervised distillation loss. Used for offline
+        (teacher-forced) knowledge distillation, e.g.
+        ``distillation_loss_coef * forward_kl_topk + ce_loss_coef * CE``. Only valid with
+        ``use_policy_gradient=False`` and ``use_task_rewards=False``. Default 0 disables it.
     loss_max_clamp (float, optional):
         Maximum value to clamp distillation loss. If None, no clamping is applied.
     log_prob_min_clamp (float, optional):
@@ -66,6 +73,7 @@ class DistillationLossConfig(BaseConfig):
     topk: Optional[int] = 128
     use_task_rewards: bool = True
     distillation_loss_coef: float = 1.0
+    ce_loss_coef: float = 0.0
     loss_max_clamp: Optional[float] = 10.0
     log_prob_min_clamp: Optional[float] = -10.0
 
@@ -97,6 +105,20 @@ class DistillationLossConfig(BaseConfig):
     # Not set by user, populated at runtime
     loss_settings: Optional[dict] = None
 
+    @property
+    def skips_policy_log_probs(self) -> bool:
+        """Whether the actor can skip student log-probs and only compute the top-k loss.
+
+        True only for a pure supervised top-k distillation loss: no task-reward policy
+        loss, no policy-gradient distillation and no supervised cross-entropy term.
+        """
+        return (
+            self.loss_settings.use_topk
+            and not self.use_task_rewards
+            and not self.use_policy_gradient
+            and self.ce_loss_coef == 0
+        )
+
     def __post_init__(self):
         self._mutable_fields.add("loss_settings")
         from verl.trainer.distillation.losses import DistillationLossSettings, get_distillation_loss_settings
@@ -115,6 +137,14 @@ class DistillationLossConfig(BaseConfig):
                 "(use_policy_gradient=False). With policy gradient, the update uses only the sampled"
                 " token's logprob ∇logπ(a), so the top-k distributional signal (how non-sampled logits "
                 "should move) is largely unused."
+            )
+
+        if self.ce_loss_coef < 0:
+            raise ValueError(f"ce_loss_coef must be non-negative, but got {self.ce_loss_coef}.")
+        if self.ce_loss_coef > 0 and (self.use_policy_gradient or self.use_task_rewards):
+            raise ValueError(
+                "ce_loss_coef > 0 adds a supervised cross-entropy term and requires "
+                "use_policy_gradient=False and use_task_rewards=False."
             )
 
         if not self.use_policy_gradient and self.loss_mode == "k1":

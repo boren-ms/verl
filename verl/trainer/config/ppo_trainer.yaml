@@ -200,6 +200,13 @@ trainer:
   # Validation frequency (in training iterations)
   test_freq: -1
 
+  # If set, validation at a test_freq step runs only these data sources, except at the
+  # steps in val_full_steps, which validate every data source.
+  val_light_sources: null
+
+  # Steps that validate every data source when val_light_sources is set
+  val_full_steps: null
+
   # Number of iterations to warm up the critic before updating policy
   critic_warmup: 0
 

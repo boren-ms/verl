@@ -378,20 +378,49 @@ class FSDPEngine(BaseEngine):
             }
             module = get_peft_model(module, LoraConfig(**lora_config))
 
-            # FSDP requires all params in a flat group to share dtype: cast a
-            # fp32 adapter to the bf16 base dtype only when they actually differ.
-            base_dtype = next((p.dtype for p in module.parameters() if not p.requires_grad), None)
-            if base_dtype is not None:
-                mismatched = [p for p in module.parameters() if p.requires_grad and p.dtype != base_dtype]
-                if mismatched:
-                    logger.info(
-                        f"Casting {len(mismatched)} LoRA adapter params from "
-                        f"{mismatched[0].dtype} to {base_dtype} to match base."
-                    )
-                    for param in mismatched:
-                        param.data = param.data.to(base_dtype)
+        # Non-adapter parameters that train together with the LoRA adapters, selected by
+        # name substring (e.g. a loop model's per-depth deltas, ".loop_delta.").
+        extra_trainable = list(self.model_config.lora.get("extra_trainable", None) or [])
+        if extra_trainable:
+            selected = [p for n, p in module.named_parameters() if any(s in n for s in extra_trainable)]
+            if not selected:
+                raise ValueError(f"lora.extra_trainable {extra_trainable} matched no parameter")
+            for parameter in selected:
+                parameter.requires_grad_(True)
+            logger.info(f"lora.extra_trainable: {len(selected)} tensors, {sum(p.numel() for p in selected)} params")
+
+        # FSDP requires all params in a flat group to share dtype: cast a new fp32
+        # adapter (and any extra trainable) to the bf16 base dtype only when they differ.
+        base_dtype = next((p.dtype for p in module.parameters() if not p.requires_grad), None)
+        if lora_adapter_path is None and base_dtype is not None:
+            mismatched = [p for p in module.parameters() if p.requires_grad and p.dtype != base_dtype]
+            if mismatched:
+                logger.info(
+                    f"Casting {len(mismatched)} LoRA adapter params from "
+                    f"{mismatched[0].dtype} to {base_dtype} to match base."
+                )
+                for param in mismatched:
+                    param.data = param.data.to(base_dtype)
 
         return module
+
+    def _freeze_untrainable(self, module):
+        """Full-parameter training of a subset: freeze every parameter whose name has
+        none of ``model.trainable_params`` (substrings)."""
+        patterns = list(self.model_config.trainable_params)
+        trainable = 0
+        frozen = 0
+        for name, parameter in module.named_parameters():
+            keep = any(pattern in name for pattern in patterns)
+            parameter.requires_grad_(keep)
+            if keep:
+                trainable += parameter.numel()
+            else:
+                frozen += parameter.numel()
+        if not trainable:
+            raise ValueError(f"model.trainable_params {patterns} matched no parameter")
+        if self.rank == 0:
+            print(f"model.trainable_params {patterns}: {trainable} trainable, {frozen} frozen params")
 
     def _build_fsdp_module(self, module):
         # TODO(ziheng): need to improve
@@ -610,6 +639,8 @@ class FSDPEngine(BaseEngine):
         # Apply LoRA adapters if low-rank adaptation is enabled
         if self._is_lora:
             module = self._build_lora_module(module)
+        elif self.model_config.get("trainable_params", None):
+            self._freeze_untrainable(module)
 
         # Apply QAT before FSDP wrapping (training only)
         if self._qat_enabled and not self.engine_config.forward_only:
@@ -1017,6 +1048,8 @@ class FSDPEngine(BaseEngine):
         peft_model = getattr(self.module, "_fsdp_wrapped_module", self.module)
         if hasattr(peft_model, "peft_config"):  # LoRA
             if not merge_lora:
+                if getattr(peft_model.get_base_model().config, "loop_config", None):
+                    raise ValueError("loop models sync merged weights: set actor_rollout_ref.model.lora.merge=true")
                 peft_config = peft_model.peft_config.get("default", None)
                 params = collect_lora_params(
                     module=self.module,
@@ -1035,6 +1068,12 @@ class FSDPEngine(BaseEngine):
             params = self.module.state_dict()
 
         params = convert_weight_keys(params, getattr(self.module, "_fsdp_wrapped_module", self.module))
+        if peft_config is None:
+            # Loop (shared-layer) models expand to the per-depth layout vLLM runs. The
+            # expansion only repeats references; tensors are materialized below.
+            export = getattr(getattr(self.module, "_fsdp_wrapped_module", self.module), "rollout_state_items", None)
+            if export is not None:
+                params = dict(export(params.items()))
 
         log_gpu_memory_usage("Before offload_fsdp_model_to_cpu", logger=logger)
         if self._is_offload_param and not _skip_staging:
@@ -1095,7 +1134,20 @@ class FSDPEngine(BaseEngine):
             with merged_lora_context(self.module, backup_adapters=True):
                 params = normalize_peft_param_name(self.module.state_dict())
                 params = convert_weight_keys(params, getattr(self.module, "_fsdp_wrapped_module", self.module))
-                for name, param in params.items():
+                items = params.items()
+                # Loop (shared-layer) models expand to the per-depth layout vLLM runs.
+                base_model = getattr(self.module, "_fsdp_wrapped_module", self.module)
+                base_model = base_model.get_base_model() if hasattr(base_model, "get_base_model") else base_model
+                export = getattr(base_model, "rollout_state_items", None)
+                if export is not None:
+
+                    def to_full(param):
+                        if isinstance(param, DTensor):
+                            return param.to(device, non_blocking=True).full_tensor().to(torch.bfloat16)
+                        return param
+
+                    items = export(items, to_tensor=to_full)
+                for name, param in items:
                     yield (
                         name,
                         param.to(device, non_blocking=True).full_tensor().to(torch.bfloat16, non_blocking=True)

@@ -1,0 +1,18 @@
+# Distill D16 P1: mixed@1200 greedy pseudo-labels (text) for quartr_b2_1st74_org, kept when the
+# teacher's per-row WER against the reference is < 10%. Built by
+# recipe.phimm.tools.distill_pseudo_label; summary next to the JSONL.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/outputs/distill_d16/pseudo_label/quartr_b2_1st74_org_pl_wer10.jsonl
+  add_task_info:
+    style: verb
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: quartr_b2_1st74_org
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count

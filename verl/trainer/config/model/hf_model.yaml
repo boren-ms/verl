@@ -59,6 +59,10 @@ freeze_modules: null
 # Path to pre-trained LoRA adapter to load for continued training
 lora_adapter_path: null
 
+# Full-parameter training (lora_rank 0, FSDP engine) of a subset: only parameters whose
+# name contains one of these substrings train, the rest are frozen. null trains all.
+trainable_params: null
+
 # whether to use liger. Only valid when we use hf model definition
 use_liger: False
 

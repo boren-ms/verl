@@ -33,6 +33,10 @@ distillation_loss:
   # The coef of the distillation loss when use_task_rewards is true
   distillation_loss_coef: 1.0
 
+  # Coef of an optional supervised cross-entropy term on response tokens (offline / teacher-forced KD).
+  # Requires use_task_rewards=false and use_policy_gradient=false. 0 disables it.
+  ce_loss_coef: 0.0
+
   # Optional max clamp value for distillation loss. If null, no clamping is applied.
   loss_max_clamp: null
 
