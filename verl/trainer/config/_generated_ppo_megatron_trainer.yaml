@@ -921,6 +921,8 @@ distillation:
     topk: 32
     use_task_rewards: true
     distillation_loss_coef: 1.0
+    ce_loss_coef: 0.0
+    kd_temperature: 1.0
     loss_max_clamp: null
     log_prob_min_clamp: null
     use_policy_gradient: false
@@ -928,6 +930,7 @@ distillation:
     clip_ratio: 0.2
     clip_ratio_low: 0.2
     clip_ratio_high: 0.2
+    policy_loss_from_actor: false
   n_gpus_per_node: 8
   nnodes: 0
   teacher_models:

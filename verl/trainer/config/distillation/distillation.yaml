@@ -33,6 +33,14 @@ distillation_loss:
   # The coef of the distillation loss when use_task_rewards is true
   distillation_loss_coef: 1.0
 
+  # Coef of an optional supervised cross-entropy term on response tokens (offline / teacher-forced KD).
+  # Requires use_task_rewards=false and use_policy_gradient=false. 0 disables it.
+  ce_loss_coef: 0.0
+
+  # Softmax temperature of the top-k forward KL (forward_kl_topk only); the KL is scaled by T^2.
+  # The teacher top-k log-probs are divided by T and renormalized over the top-k. 1 = unscaled.
+  kd_temperature: 1.0
+
   # Optional max clamp value for distillation loss. If null, no clamping is applied.
   loss_max_clamp: null
 
@@ -53,6 +61,11 @@ distillation_loss:
 
   # Upper bound for PPO clipping ratio.
   clip_ratio_high: 0.2
+
+  # With use_policy_gradient=true and use_task_rewards=false: use the negative distillation loss as the
+  # advantage of the actor's own policy loss (actor.policy_loss, actor clip ratios, rollout correction,
+  # entropy and KL-to-reference) instead of policy_loss_mode/clip_ratio above.
+  policy_loss_from_actor: false
 
 
 # Number of GPUs per node in the distillation teacher resource pool

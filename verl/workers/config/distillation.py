@@ -39,7 +39,20 @@ class DistillationLossConfig(BaseConfig):
     use_task_rewards (bool):
         Whether to include task rewards alongside distillation loss.
     distillation_loss_coef (float):
-        Coefficient for distillation loss when combined with task rewards.
+        Coefficient for distillation loss when combined with task rewards or with
+        the supervised cross-entropy term (``ce_loss_coef > 0``).
+    ce_loss_coef (float):
+        Coefficient of an optional supervised next-token cross-entropy term on the
+        response tokens, added to the supervised distillation loss. Used for offline
+        (teacher-forced) knowledge distillation, e.g.
+        ``distillation_loss_coef * forward_kl_topk + ce_loss_coef * CE``. Only valid with
+        ``use_policy_gradient=False`` and ``use_task_rewards=False``. Default 0 disables it.
+    kd_temperature (float):
+        Softmax temperature T of the top-k forward KL (``forward_kl_topk`` only). The student
+        uses log_softmax(logits / T); the teacher's top-k log-probs (computed at T=1) are divided
+        by T and renormalized over the top-k; the KL is scaled by T**2 so gradient magnitudes
+        stay comparable (as in Distil-Whisper). The CE term is unaffected. Default 1 is the
+        unscaled loss.
     loss_max_clamp (float, optional):
         Maximum value to clamp distillation loss. If None, no clamping is applied.
     log_prob_min_clamp (float, optional):
@@ -58,6 +71,12 @@ class DistillationLossConfig(BaseConfig):
         Lower bound for PPO clipping ratio.
     clip_ratio_high (float):
         Upper bound for PPO clipping ratio.
+    policy_loss_from_actor (bool):
+        With use_policy_gradient=True and use_task_rewards=False, use the negative per-token
+        distillation loss as the advantage of the actor's own policy loss (``actor.policy_loss``,
+        actor clip ratios, rollout correction, entropy and KL-to-reference terms) instead of the
+        separate policy_loss_mode/clip_ratio above. The distillation run then differs from a
+        task-reward run with the same actor config only in its advantage.
     loss_settings (DistillationLossSettings, optional):
         Runtime-populated settings based on loss_mode. Not set by user.
     """
@@ -66,6 +85,8 @@ class DistillationLossConfig(BaseConfig):
     topk: Optional[int] = 128
     use_task_rewards: bool = True
     distillation_loss_coef: float = 1.0
+    ce_loss_coef: float = 0.0
+    kd_temperature: float = 1.0
     loss_max_clamp: Optional[float] = 10.0
     log_prob_min_clamp: Optional[float] = -10.0
 
@@ -86,6 +107,7 @@ class DistillationLossConfig(BaseConfig):
     clip_ratio: float = 0.2
     clip_ratio_low: float = 0.2
     clip_ratio_high: float = 0.2
+    policy_loss_from_actor: bool = False
 
     # Store global batch info for loss aggregation:
     # dp_size: data parallel size
@@ -96,6 +118,20 @@ class DistillationLossConfig(BaseConfig):
     # Store distillation loss settings for computing the specified loss_mode
     # Not set by user, populated at runtime
     loss_settings: Optional[dict] = None
+
+    @property
+    def skips_policy_log_probs(self) -> bool:
+        """Whether the actor can skip student log-probs and only compute the top-k loss.
+
+        True only for a pure supervised top-k distillation loss: no task-reward policy
+        loss, no policy-gradient distillation and no supervised cross-entropy term.
+        """
+        return (
+            self.loss_settings.use_topk
+            and not self.use_task_rewards
+            and not self.use_policy_gradient
+            and self.ce_loss_coef == 0
+        )
 
     def __post_init__(self):
         self._mutable_fields.add("loss_settings")
@@ -109,6 +145,13 @@ class DistillationLossConfig(BaseConfig):
                 f"but got {self.policy_loss_mode}."
             )
 
+        if self.policy_loss_from_actor and (
+            not self.use_policy_gradient or self.use_task_rewards or self.ce_loss_coef > 0
+        ):
+            raise ValueError(
+                "policy_loss_from_actor requires use_policy_gradient=True, use_task_rewards=False and ce_loss_coef=0."
+            )
+
         if self.use_policy_gradient and self.loss_mode == "forward_kl_topk":
             print(
                 "WARNING: forward_kl_topk is most effective as a supervised distillation loss "
@@ -116,6 +159,19 @@ class DistillationLossConfig(BaseConfig):
                 " token's logprob ∇logπ(a), so the top-k distributional signal (how non-sampled logits "
                 "should move) is largely unused."
             )
+
+        if self.ce_loss_coef < 0:
+            raise ValueError(f"ce_loss_coef must be non-negative, but got {self.ce_loss_coef}.")
+        if self.ce_loss_coef > 0 and (self.use_policy_gradient or self.use_task_rewards):
+            raise ValueError(
+                "ce_loss_coef > 0 adds a supervised cross-entropy term and requires "
+                "use_policy_gradient=False and use_task_rewards=False."
+            )
+
+        if self.kd_temperature <= 0:
+            raise ValueError(f"kd_temperature must be positive, but got {self.kd_temperature}.")
+        if self.kd_temperature != 1.0 and self.loss_mode != "forward_kl_topk":
+            raise ValueError("kd_temperature only applies to loss_mode=forward_kl_topk.")
 
         if not self.use_policy_gradient and self.loss_mode == "k1":
             raise ValueError(
