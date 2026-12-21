@@ -211,6 +211,11 @@ def compute_advantage(
     Returns:
         DataProto: The updated data with computed advantages and returns.
     """
+    if config is not None and config.get("adv_baseline_override", None) is not None:
+        raise ValueError(
+            "algorithm.adv_baseline_override is not supported by legacy compute_advantage; "
+            "use the V1 multi-trajectory advantage path instead"
+        )
     # Back-compatible with trainers that do not compute response mask in fit
     if "response_mask" not in data.batch.keys():
         data.batch["response_mask"] = compute_response_mask(data)

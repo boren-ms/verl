@@ -281,3 +281,53 @@ def test_baseline_override_fails_closed(batch_data, estimator, override):
             adv_estimator=estimator,
             config=OmegaConf.create({"adv_baseline_override": override}),
         )
+
+
+@pytest.mark.parametrize("estimator", ["remax", "grpo", "gae"])
+@pytest.mark.parametrize("override", ["group_mean", "invalid"])
+def test_legacy_compute_advantage_rejects_baseline_override(batch_data, estimator, override):
+    with pytest.raises(ValueError, match="adv_baseline_override"):
+        compute_advantage(
+            batch_data,
+            adv_estimator=estimator,
+            config=OmegaConf.create({"adv_baseline_override": override}),
+        )
+    assert "advantages" not in batch_data.batch
+    assert "returns" not in batch_data.batch
+
+
+@pytest.mark.parametrize("override", [None, "group_mean"])
+def test_one_step_off_legacy_advantage_with_inherited_use_v1(override):
+    from types import SimpleNamespace
+
+    from verl.experimental.separation.ray_trainer import SeparateRayPPOTrainer
+
+    config_dir = Path(__file__).resolve().parents[2] / "verl/experimental/one_step_off_policy/config"
+    with initialize_config_dir(config_dir=str(config_dir), version_base=None):
+        config = compose(
+            config_name="one_step_off_ppo_trainer",
+            overrides=[
+                "algorithm.adv_estimator=remax",
+                f"algorithm.adv_baseline_override={override if override is not None else 'null'}",
+                "actor_rollout_ref.actor.use_dynamic_bsz=true",
+            ],
+        )
+    assert config.trainer.use_v1 is True
+    validate_config(config, use_reference_policy=False, use_critic=False)
+    rewards = torch.tensor([[1.0], [3.0]])
+    batch = DataProto.from_dict(
+        tensors={"response_mask": torch.ones_like(rewards), "reward_baselines": torch.zeros(2)},
+        non_tensors={"uid": np.array(["prompt_a", "prompt_a"], dtype=object)},
+    )
+    trainer = SimpleNamespace(
+        config=config, metrics={}, timing_raw={}, reward_tensor=rewards, reward_extra_infos_dict={}
+    )
+    if override is None:
+        result = SeparateRayPPOTrainer._fit_compute_advantage(trainer, batch)
+        assert torch.equal(result.batch["advantages"], rewards)
+        assert torch.equal(result.batch["returns"], rewards)
+    else:
+        with pytest.raises(ValueError, match="adv_baseline_override"):
+            SeparateRayPPOTrainer._fit_compute_advantage(trainer, batch)
+        assert "advantages" not in batch.batch
+        assert "returns" not in batch.batch
