@@ -380,31 +380,6 @@ def qwen3_5_decoder_layer_forward(
     return hidden_states
 
 
-def patch_qwen3_5_packed_linear_attention():
-    """Make native Qwen3.5 GatedDeltaNet layers honor packed ``cu_seqlens`` (used for qwen3_5_audio).
-
-    Packed calls (``cu_seqlens`` given) use ``qwen3_5_gated_delta_net_forward``: conv1d gets ``seq_idx``
-    and FLA gets ``cu_seqlens``, so state is reset at every sequence boundary. Unpacked calls keep the
-    native forward unchanged, including HF cache-based generation. Idempotent.
-    """
-    from transformers.models.qwen3_5 import modeling_qwen3_5 as hf_qwen3_5
-
-    native_forward = hf_qwen3_5.Qwen3_5GatedDeltaNet.forward
-    if getattr(native_forward, "_verl_packed", False):
-        return
-
-    def forward(self, hidden_states, cache_params=None, attention_mask=None, cu_seqlens=None, cu_seqlens_cpu=None):
-        if cu_seqlens is None:
-            return native_forward(self, hidden_states, cache_params=cache_params, attention_mask=attention_mask)
-        return qwen3_5_gated_delta_net_forward(
-            self, hidden_states, cache_params, attention_mask, cu_seqlens=cu_seqlens, cu_seqlens_cpu=cu_seqlens_cpu
-        )
-
-    forward._verl_packed = True
-    hf_qwen3_5.Qwen3_5GatedDeltaNet.forward = forward
-    hf_qwen3_5.Qwen3_5DecoderLayer.forward = qwen3_5_decoder_layer_forward
-
-
 def fast_pos_embed_interpolate(self, grid_thw):
     grid_thw_list = grid_thw.tolist()
     grid_ts = [row[0] for row in grid_thw_list]

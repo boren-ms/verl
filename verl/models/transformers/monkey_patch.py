@@ -15,7 +15,6 @@
 Apply monkey-patch function to models
 """
 
-import inspect
 import sys
 from types import SimpleNamespace
 from typing import Optional
@@ -289,33 +288,6 @@ def patch_forward_with_backends(
         raise ValueError(f"Unsupported fused_kernels_backend: {fused_kernels_backend}. Choose 'triton' or 'torch'.")
 
 
-_PACKED_CU_SEQLENS_ATTR = "_verl_accepts_packed_cu_seqlens"
-
-
-def supports_packed_cu_seqlens(module) -> bool:
-    """Return True when ``module.forward`` should receive packed ``cu_seqlens`` kwargs.
-
-    Patched models whose forward accepts ``**kwargs`` (e.g. HF Qwen3.5 / Qwen3.5-Audio) opt in via
-    ``_verl_accepts_packed_cu_seqlens``; the flag is looked up through ``base_model`` / ``model``
-    wrappers (PEFT etc.). Other models fall back to checking for an explicit ``cu_seqlens`` parameter.
-    Mirrors upstream verl #9080.
-    """
-    seen: set[int] = set()
-    cur = module
-    while cur is not None and id(cur) not in seen:
-        seen.add(id(cur))
-        if getattr(cur, _PACKED_CU_SEQLENS_ATTR, False):
-            return True
-        next_mod = getattr(cur, "base_model", None)
-        if next_mod is None or next_mod is cur:
-            next_mod = getattr(cur, "model", None)
-        cur = next_mod
-    try:
-        return "cu_seqlens" in inspect.signature(module.forward).parameters
-    except (TypeError, ValueError):
-        return False
-
-
 def apply_monkey_patch(
     model: PreTrainedModel,
     ulysses_sp_size: int = 1,
@@ -566,17 +538,16 @@ def apply_monkey_patch(
             patch_vlm_for_ulysses_input_slicing(Qwen3_5TextModel)
             patch_vlm_for_ulysses_input_slicing(Qwen3_5MoeTextModel)
 
-    elif model.config.model_type == "qwen3_5_audio" and (use_remove_padding or ulysses_sp_size > 1):
-        # The audio plugin wraps the native Qwen3.5 text decoder. Route packed boundaries to its
-        # GatedDeltaNet layers so conv1d uses seq_idx and FLA resets state per sequence.
-        from transformers.models.qwen3_5.modeling_qwen3_5 import Qwen3_5GatedDeltaNet
+    elif model.config.model_type == "qwen3_5_audio" and use_remove_padding:
+        # The audio plugin wraps the native Qwen3.5 text decoder: send packed cu_seqlens to its GatedDeltaNet.
+        assert not use_fused_kernels, "packed qwen3_5_audio does not support use_fused_kernels (drops cu_seqlens)"
+        from transformers.models.qwen3_5.modeling_qwen3_5 import Qwen3_5DecoderLayer, Qwen3_5GatedDeltaNet
 
-        from verl.models.transformers.qwen3_5 import patch_qwen3_5_packed_linear_attention
+        from verl.models.transformers.qwen3_5 import qwen3_5_decoder_layer_forward, qwen3_5_gated_delta_net_forward
 
-        if any(isinstance(m, Qwen3_5GatedDeltaNet) for m in model.modules()):
-            patch_qwen3_5_packed_linear_attention()
-            setattr(model, _PACKED_CU_SEQLENS_ATTR, True)
-            print(f"Monkey patch packed Qwen3.5 linear attention in {model.__class__.__name__}")
+        Qwen3_5DecoderLayer.forward = qwen3_5_decoder_layer_forward
+        Qwen3_5GatedDeltaNet.forward = qwen3_5_gated_delta_net_forward
+        model._verl_accepts_packed_cu_seqlens = True
 
     if use_remove_padding or ulysses_sp_size > 1:
         if hasattr(module, "_flash_attention_forward"):  # transformers <= 4.47.1 or legacy models
