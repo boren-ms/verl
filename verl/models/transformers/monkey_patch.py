@@ -538,6 +538,17 @@ def apply_monkey_patch(
             patch_vlm_for_ulysses_input_slicing(Qwen3_5TextModel)
             patch_vlm_for_ulysses_input_slicing(Qwen3_5MoeTextModel)
 
+    elif model.config.model_type == "qwen3_5_audio" and use_remove_padding:
+        # The audio plugin wraps the native Qwen3.5 text decoder: send packed cu_seqlens to its GatedDeltaNet.
+        assert not use_fused_kernels, "packed qwen3_5_audio does not support use_fused_kernels (drops cu_seqlens)"
+        from transformers.models.qwen3_5.modeling_qwen3_5 import Qwen3_5DecoderLayer, Qwen3_5GatedDeltaNet
+
+        from verl.models.transformers.qwen3_5 import qwen3_5_decoder_layer_forward, qwen3_5_gated_delta_net_forward
+
+        Qwen3_5DecoderLayer.forward = qwen3_5_decoder_layer_forward
+        Qwen3_5GatedDeltaNet.forward = qwen3_5_gated_delta_net_forward
+        model._verl_accepts_packed_cu_seqlens = True
+
     if use_remove_padding or ulysses_sp_size > 1:
         if hasattr(module, "_flash_attention_forward"):  # transformers <= 4.47.1 or legacy models
             module._flash_attention_forward = _ulysses_flash_attention_forward
