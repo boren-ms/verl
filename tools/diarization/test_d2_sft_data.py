@@ -101,3 +101,34 @@ def test_real_moss_processor_on_archived_window():
     assert 0 < encoded["loss_mask"].sum() < encoded["input_ids"].numel()
     assert encoded["multi_modal_inputs"]["input_features"].numel() > 0
     print("MOSS_REAL_FEATURES", {key: tuple(value.shape) for key, value in encoded["multi_modal_inputs"].items()})
+
+
+def test_native_dataset_build_loads_moss_audio_processor(tmp_path):
+    model, targets, launch = (os.environ.get(key) for key in ("MOSS_MODEL", "D2_TRAIN_TARGETS", "V2_LAUNCH_CONFIG"))
+    if not all((model, targets, launch)):
+        pytest.skip("Set MOSS_MODEL, D2_TRAIN_TARGETS and V2_LAUNCH_CONFIG for native CPU integration")
+    from d2_sft import D2Trainer, config_for
+
+    from verl.utils.config import omega_conf_to_dataclass
+
+    trainer = D2Trainer.__new__(D2Trainer)
+    trainer.config = config_for(
+        SimpleNamespace(
+            model=Path(model),
+            targets=Path(targets),
+            v2_config=Path(launch),
+            output=tmp_path,
+            remote="az://unused/cpu-test",
+            run="cpu-dataset-integration",
+            resume=None,
+            pause_at=5,
+            budget=tmp_path / "unused-budget.json",
+        )
+    )
+    trainer.model_config = omega_conf_to_dataclass(trainer.config.model)
+    trainer._build_dataset()
+    assert trainer.model_config.processor is not None
+    assert trainer.train_dataset.processor is trainer.model_config.processor
+    encoded = trainer.train_dataset[0]
+    assert 0 < encoded["loss_mask"].sum() < encoded["input_ids"].numel()
+    assert encoded["multi_modal_inputs"]["input_features"].numel() > 0

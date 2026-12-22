@@ -31,6 +31,16 @@ def used_budget(path):
 
 
 class D2Trainer(SFTTrainer):
+    def _build_dataset(self):
+        # native 工厂尚不支持 MOSS；与冻结 v2 一样显式加载官方音频 processor。
+        if self.model_config.processor is None:
+            from transformers import AutoProcessor
+
+            self.model_config.processor = AutoProcessor.from_pretrained(
+                self.model_config.local_tokenizer_path, trust_remote_code=True, fix_mistral_regex=True
+            )
+        super()._build_dataset()
+
     def _stop(self, directory, step, reason, metrics=None, save=True):
         if save and step > 0:
             self._save_checkpoint(step)
