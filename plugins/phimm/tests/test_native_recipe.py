@@ -1071,6 +1071,14 @@ CJKCHAR_KEYS = {
     *(f"_ml1k_{split}_{group}_train" for split in ("org", "sc23") for group in ("cjk", "noncjk")),
     *(f"reward_map.ml1k_{split}_{group}" for split in ("org", "sc23") for group in ("cjk", "noncjk")),
 }
+RUN_NAME_KEYS = {
+    "trainer.experiment_name",
+    "trainer.default_local_dir",
+    "trainer.default_hdfs_dir",
+    "trainer.validation_data_dir",
+    "asr.validation_remote_dir",
+    "actor_rollout_ref.rollout.trace.experiment_name",
+}
 
 
 @pytest.mark.parametrize("suffix", ["_ft_opt", "_ft_opt_full_dec"])
@@ -1082,13 +1090,11 @@ def test_mixed_cjkchar_ft_opt_differs_from_mixed_ft_opt_only_by_cjkchar_data(com
     before = _flatten(OmegaConf.to_container(mixed_arm, resolve=True))
     after = _flatten(OmegaConf.to_container(cjk_arm, resolve=True))
     assert cjk_arm.trainer.experiment_name == MIXED + "_cjkchar" + suffix
-    name = cjk_arm.trainer.experiment_name
-    differing = {
-        key
-        for key in before.keys() | after.keys()
-        if before.get(key) != after.get(key) and name not in str(after.get(key))
-    }
-    assert differing == CJKCHAR_KEYS, sorted(differing ^ CJKCHAR_KEYS)
+    # Only these keys follow the run name, and only by exact name substitution.
+    for key in RUN_NAME_KEYS:
+        assert after[key] == before[key].replace(mixed_arm.trainer.experiment_name, cjk_arm.trainer.experiment_name), key
+    differing = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
+    assert differing == CJKCHAR_KEYS | RUN_NAME_KEYS, sorted(differing ^ (CJKCHAR_KEYS | RUN_NAME_KEYS))
     for key in CJKCHAR_KEYS:
         assert after[key] == cjkchar[key], key
     assert after["reward_map.ml1k_org_cjk"] == after["reward_map.ml1k_sc23_cjk"] == "train_aishell1_char"
