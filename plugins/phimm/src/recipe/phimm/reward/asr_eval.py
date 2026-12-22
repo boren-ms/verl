@@ -40,6 +40,28 @@ def measure_basic_wer(hyp_text, ground_truth):
     }
 
 
+def cer_eval(solution_str: str | list[str], ground_truth, **kwargs):
+    """MoE WerScorer("cer_<lang>", e.g. cer_ja): BasicTextNormalizer, drop whitespace, character edit distance."""
+    from kaldialign import edit_distance
+
+    from recipe.phimm.utils.tn import TN_DICT
+
+    hyp_text = get_hyp_text(solution_str, version=kwargs.get("version"))
+    ref, hyp = (list(re.sub(r"\s+", "", TN_DICT["basic"](text))) for text in (ground_truth, hyp_text))
+    result = edit_distance(ref, hyp)
+    cer = result["total"] / max(len(ref), 1)
+    return {
+        "score": 1.0 - cer,
+        "cer": cer,
+        "n_err": result["total"],
+        "n_ref": len(ref),
+        "n_ins": result["ins"],
+        "n_del": result["del"],
+        "n_sub": result["sub"],
+        "hyp_empty": not hyp,
+    }
+
+
 def openasr_canonical_basic_eval(solution_str: str | list[str], ground_truth, **kwargs):
     """Evaluate canonical references and canonical entity keywords with basic normalization."""
     from recipe.phimm.reward.asr_measure import compute_kw_score

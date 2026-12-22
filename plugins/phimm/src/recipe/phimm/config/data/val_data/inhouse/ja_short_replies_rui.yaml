@@ -1,0 +1,33 @@
+# @package data.val_data
+# ja_short_replies_for_rui.zip: 8 clips (いいえ/いや x 4 TTS voices) x 0/150/300/600/1000 ms zero padding.
+# 24k = original_24k PCM16; 8k = pcm8k_test_input (8 kHz mu-law round trip, PCM16). Prompt = MoE default + use_lid=2/lid_format=2.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/ja_short_replies_rui_20261221_v1/manifests/ja_short_replies_rui_24k.jsonl
+  add_task_info:
+    style: display
+    language: Japanese
+    lang_hint: true
+    locale: ja-JP
+  post_process:
+    add_field:
+      fields:
+        data_source: ja_short_replies_rui_24k
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - entity_transcription
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/ja_short_replies_rui_20261221_v1/manifests/ja_short_replies_rui_8k.jsonl
+  add_task_info:
+    style: display
+    language: Japanese
+    lang_hint: true
+    locale: ja-JP
+  post_process:
+    add_field:
+      fields:
+        data_source: ja_short_replies_rui_8k
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - entity_transcription
