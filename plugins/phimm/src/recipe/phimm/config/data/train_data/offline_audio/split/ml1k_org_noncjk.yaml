@@ -1,0 +1,17 @@
+# ml1k_org (train_1k.jsonl) split by language: the 9 non-CJK languages (9,000; 1,000 each:
+# English, de, es, fr, it, ko, nl, pl, pt).
+# Rows, segment cuts and per-language row order are unchanged; ml1k_org_cjk + ml1k_org_noncjk is exactly
+# the ml1k_org row set (11,000 rows).
+# CJK (ja, zh) rows are routed to the char-only reward (train_aishell1_char) by
+# v2611_dev/v2_release/fragments/ml1k_cjkchar.yaml; non-CJK rows keep train_librispeech.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/multilingual_1k_cjk_split_20261221_v1/ml1k_org_noncjk.jsonl
+  add_task_info:
+    style: verb
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ml1k_org_noncjk
+    verl_format:
+      prompt_key: prompt

@@ -1,0 +1,20 @@
+# @package _global_
+# Reusable fragment: ml1k_org / ml1k_sc23 split into CJK (ja, zh) and non-CJK manifests, with CJK routed to the
+# char-only reward. train_librispeech scores word/word_del/word_ins/word_kw on whitespace tokens; a ja/zh
+# sentence is a single token, and sc23 joins segment outputs with spaces, so dropping a segment scored higher
+# than transcribing all of them. train_aishell1_char scores characters with whitespace removed.
+# ko is space-delimited and stays with the non-CJK rows on train_librispeech.
+# Usage: add `- fragments/ml1k_cjkchar@_global_` to defaults, then in data.train_data replace
+# ${_ml1k_org_train} / ${_ml1k_sc23_train} with the four entries below and in data.mix replace
+# ml1k_org / ml1k_sc23 (11,000 each) with ml1k_*_cjk 2,000 + ml1k_*_noncjk 9,000 (same per-row exposure).
+defaults:
+- /data/train_data/offline_audio/split/ml1k_org_cjk@_ml1k_org_cjk_train
+- /data/train_data/offline_audio/split/ml1k_org_noncjk@_ml1k_org_noncjk_train
+- /data/train_data/offline_audio/split/ml1k_sc23_cjk@_ml1k_sc23_cjk_train
+- /data/train_data/offline_audio/split/ml1k_sc23_noncjk@_ml1k_sc23_noncjk_train
+- _self_
+reward_map:
+  ml1k_org_cjk: train_aishell1_char
+  ml1k_sc23_cjk: train_aishell1_char
+  ml1k_org_noncjk: train_librispeech
+  ml1k_sc23_noncjk: train_librispeech
