@@ -1,13 +1,15 @@
 # @package _global_
-# P3-A speed settings without LoRA merging (docs/perf/v2d-eurs-speedup.md), as an overlay with no
+# P3-A speed settings with LoRA merging (docs/perf/v2d-eurs-speedup.md), as an overlay with no
 # defaults of its own. opt_base.yaml is base + this overlay; recipes whose own chain already has base
 # (for example the mixed@1200 fine-tunes) add this overlay after it so later fixes here reach both
 # without re-applying base over their settings.
 
 actor_rollout_ref:
   model:
+    # 依据 v2d_eurs 提效线 L1（asr-exp-results 5de3beea v2d-eurs-efficiency/report-fulldec-v2.md）。
+    target_modules: model.layers.*(gate_proj|up_proj|down_proj|q_proj|k_proj|v_proj|o_proj|out_proj).*
     lora:
-      merge: false
+      merge: true
   actor:
     fsdp_config:
       param_offload: false  # E: keep actor parameters on GPU
