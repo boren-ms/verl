@@ -1,0 +1,26 @@
+# @package _global_
+# remax_v2s3a_v4_ab_eur_fisher_mixed_ft_opt_full_dec on mixed_cjkchar's training data: same
+# full-parameter decoder scope (decoder layers + model.norm; embed/lm_head/audio frozen),
+# defer_grad_sync=false, 30 warmup steps, gpu_memory_utilization 0.85, latest two checkpoints, CPU-offloaded
+# reference. Only the parent changes (mixed_ft_opt -> mixed_cjkchar_ft_opt); see the mixed file for
+# the memory notes. lr 2.4e-7 is the mixed file's default; the runs override lr and total steps.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_ft_opt@_global_
+- _self_
+actor_rollout_ref:
+  model:
+    lora_rank: 0
+    freeze_modules:
+    - model\.embed_tokens
+    - lm_head
+  actor:
+    optim:
+      lr: 2.4e-07
+      lr_warmup_steps: 30
+    fsdp_config:
+      defer_grad_sync: false
+  rollout:
+    gpu_memory_utilization: 0.85
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_ft_opt_full_dec
+  max_actor_ckpt_to_keep: 2
