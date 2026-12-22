@@ -31,6 +31,16 @@ def used_budget(path):
 
 
 class D2Trainer(SFTTrainer):
+    def _save_checkpoint(self, step):
+        marker = Path(self.config.trainer.default_local_dir) / "checkpoint-writing.json"
+        if self.rank == 0:
+            marker.write_text(json.dumps({"step": step}) + "\n")
+        dist.barrier()
+        self.ckpt_handler.save_checkpoint(step)
+        dist.barrier()
+        if self.rank == 0:
+            marker.unlink()
+
     def _budget(self):
         value = torch.tensor(
             [used_budget(self.config.trainer.budget_file) if self.rank == 0 else 0],
@@ -106,7 +116,7 @@ class D2Trainer(SFTTrainer):
         while global_step < self.total_training_steps:
             if self._budget() >= 60:
                 if global_step > 0:
-                    self.ckpt_handler.save_checkpoint(global_step)
+                    self._save_checkpoint(global_step)
                 return
             try:
                 batch = next(iterator)
@@ -123,6 +133,7 @@ class D2Trainer(SFTTrainer):
             data["ref_log_probs"] = reference_output["log_probs"]
             self.step_counts = torch.zeros(3, dtype=torch.float64, device=self.device_name)
             output = self.training_client.train_batch(data)
+            native_metrics = tu.get(output, "metrics")
             dist.all_reduce(self.step_counts, group=self.engine.get_data_parallel_group())
             ce_sum, kl_sum, tokens = self.step_counts.tolist()
             if tokens <= 0 or not math.isfinite(ce_sum + kl_sum):
@@ -136,7 +147,11 @@ class D2Trainer(SFTTrainer):
                 "train/seed_KL": kl,
                 "train/response_tokens": tokens,
                 "budget/gpu_h": self._budget(),
+                "train/grad_norm": native_metrics["grad_norm"],
+                "train/lr": native_metrics["lr"],
             }
+            if not math.isfinite(float(metrics["train/grad_norm"])):
+                raise ValueError("Nonfinite gradient norm; do not treat an invalid update as a valid epoch step")
             if self.rank == 0:
                 with (directory / "steps.jsonl").open("a") as stream:
                     stream.write(json.dumps({"step": global_step, "rows": row_ids_all, **metrics}) + "\n")
@@ -155,7 +170,7 @@ class D2Trainer(SFTTrainer):
                 else None
             )
             if reason or global_step % 25 == 0:
-                self.ckpt_handler.save_checkpoint(global_step)
+                self._save_checkpoint(global_step)
             if reason:
                 if self.rank == 0:
                     marker = {"step": global_step, "reason": reason, **metrics}
