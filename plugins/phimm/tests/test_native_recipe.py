@@ -25,12 +25,14 @@ def compose_recipe():
 
 
 P3A_ENV = ("VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES", "VERL_FUSE_OLD_LOG_PROB_REF", "ASR_PREPROCESS_CACHE")
+L1_TARGET_MODULES = "model.layers.*(gate_proj|up_proj|down_proj|q_proj|k_proj|v_proj|o_proj|out_proj).*"
 
 
-def assert_p3a_speed_defaults(config):
-    """The P3-A speed settings with LoRA merging disabled after the ablation."""
+def assert_p3a_speed_defaults(config, *, merge=True):
+    """The P3-A speed settings with L1 LoRA targets and the expected merge mode."""
     rollout = config.actor_rollout_ref.rollout
-    assert config.actor_rollout_ref.model.lora.merge is False
+    assert config.actor_rollout_ref.model.lora.merge is merge
+    assert config.actor_rollout_ref.model.target_modules == L1_TARGET_MODULES
     assert config.actor_rollout_ref.actor.fsdp_config.param_offload is False
     assert config.actor_rollout_ref.actor.fsdp_config.optimizer_offload is False
     assert config.actor_rollout_ref.ref.fsdp_config.param_offload is False
@@ -62,9 +64,13 @@ def test_opt_base_adds_only_p3a_speed_settings(compose_recipe):
     base = compose_recipe(kind=".", name="base")
     optimized = compose_recipe(kind=".", name="opt_base")
     assert_p3a_speed_defaults(optimized)
+    assert base.actor_rollout_ref.model.target_modules == (
+        "model.layers.*(gate_proj|up_proj|down_proj|q_proj|k_proj|v_proj|o_proj|in_proj_qkv|out_proj).*"
+    )
     for config in (base, optimized):
         rollout = config.actor_rollout_ref
         rollout.model.lora.merge = None
+        rollout.model.target_modules = None
         rollout.actor.fsdp_config.param_offload = rollout.actor.fsdp_config.optimizer_offload = None
         rollout.ref.fsdp_config.param_offload = None
         rollout.rollout.max_num_seqs = rollout.rollout.max_num_batched_tokens = None
@@ -79,16 +85,18 @@ def test_opt_base_adds_only_p3a_speed_settings(compose_recipe):
 def test_eurs_fast_recipe_preserves_p3a_settings(compose_recipe):
     name = "remax_2611s3a_org_sc23_v2d_eurs"
     baseline = compose_recipe(kind="earnings/prompt_ctx", name=name)
+    assert_p3a_speed_defaults(baseline)
     assert baseline.actor_rollout_ref.rollout.max_num_batched_tokens == 155648
     assert "concurrent_greedy_baseline" not in baseline.asr
     assert baseline.trainer.test_freq == 200
     fast = compose_recipe(kind="earnings/prompt_ctx", name=name + "_fast")
-    assert_p3a_speed_defaults(fast)
+    assert_p3a_speed_defaults(fast, merge=False)
     assert fast.trainer.experiment_name == name + "_fast"
     assert fast.trainer.test_freq == 400
     normalized = OmegaConf.create(OmegaConf.to_container(fast))
     expected = OmegaConf.create(OmegaConf.to_container(baseline))
     for key in (
+        "actor_rollout_ref.model.lora.merge",
         "trainer.experiment_name",
         "trainer.test_freq",
     ):
@@ -784,12 +792,12 @@ MIXED_1200 = "az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur
 @pytest.mark.parametrize(
     "suffix,rank,merge",
     [
-        ("", 320, False),
-        ("_r512", 512, False),
+        ("", 320, True),
+        ("_r512", 512, True),
         ("_r320_merge", 320, True),
         ("_r640_merge", 640, True),
         ("_r1280_merge", 1280, True),
-        ("_full_dec", 0, False),
+        ("_full_dec", 0, True),
     ],
 )
 def test_mixed_ft_opt_arms_change_only_parameter_scope(compose_recipe, suffix, rank, merge):
@@ -816,6 +824,7 @@ def test_mixed_ft_opt_arms_change_only_parameter_scope(compose_recipe, suffix, r
     for key in P3A_ENV:
         assert arm.ray_kwargs.ray_init.runtime_env.env_vars[key] == "1"
     assert model.lora.merge is merge
+    assert model.target_modules == L1_TARGET_MODULES
 
     # Everything outside the parameter scope matches the r320 control (run names and paths aside).
     allowed = {
@@ -871,6 +880,7 @@ def _flatten(node, prefix=""):
 
 OPT_SPEED_KEYS = {
     "actor_rollout_ref.model.lora.merge",
+    "actor_rollout_ref.model.target_modules",
     "actor_rollout_ref.actor.fsdp_config.param_offload",
     "actor_rollout_ref.actor.fsdp_config.optimizer_offload",
     "actor_rollout_ref.ref.fsdp_config.param_offload",
@@ -900,6 +910,8 @@ def test_opt_base_and_mixed_ft_opt_share_the_opt_speed_overlay():
     ]
     overlay = _flatten(yaml.safe_load((root / "opt_speed.yaml").read_text()))
     assert set(overlay) == OPT_SPEED_KEYS
+    assert overlay["actor_rollout_ref.model.lora.merge"] is True
+    assert overlay["actor_rollout_ref.model.target_modules"] == L1_TARGET_MODULES
     # The fine-tune restates none of the overlay's keys, so the overlay alone decides them.
     assert not OPT_SPEED_KEYS & set(_flatten(fine_tune))
 
@@ -1092,7 +1104,9 @@ def test_mixed_cjkchar_ft_opt_differs_from_mixed_ft_opt_only_by_cjkchar_data(com
     assert cjk_arm.trainer.experiment_name == MIXED + "_cjkchar" + suffix
     # Only these keys follow the run name, and only by exact name substitution.
     for key in RUN_NAME_KEYS:
-        assert after[key] == before[key].replace(mixed_arm.trainer.experiment_name, cjk_arm.trainer.experiment_name), key
+        assert after[key] == before[key].replace(mixed_arm.trainer.experiment_name, cjk_arm.trainer.experiment_name), (
+            key
+        )
     differing = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
     assert differing == CJKCHAR_KEYS | RUN_NAME_KEYS, sorted(differing ^ (CJKCHAR_KEYS | RUN_NAME_KEYS))
     for key in CJKCHAR_KEYS:
