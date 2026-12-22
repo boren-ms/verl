@@ -1,0 +1,143 @@
+{
+  "base_commit": "abfea698540c7eaeea8ee725019d483485a4cb75",
+  "files": [
+    {
+      "path": "plugins/vibevoice_asr/src/vllm_moss_td/__init__.py",
+      "source_sha256": "549c10ca6c61ad7e962d146e02051ded0905ebc73e4d5f3d083422c5e97b4d35",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "MOSS 的 vLLM 注册与音频条件生成，冻结 seed 解码必需"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vllm_moss_td/model.py",
+      "source_sha256": "6f52bbaa179299515c2a283cb874f674f59eb0bfacf37955427b39eca4c9e835",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "MOSS 的 vLLM 注册与音频条件生成，冻结 seed 解码必需"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/meeting_eval.py",
+      "source_sha256": "b082ba1551ebd0c27c8285b6bbef205f9f74cac00df8f922aa5c93a6e3e505d7",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "冻结 DER 与文本 scorer 的导入依赖"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/__init__.py",
+      "source_sha256": "29f000ea8d33919da948d86ece404472391f5fd67eae858b9425275898198f3c",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "Python 包导入边界"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/transcription.py",
+      "source_sha256": "239170d5f41067bd9606a49f741b525e833f102c914da8b8682eb4ef4ada572c",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "冻结 DER 与文本 scorer 的导入依赖"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/moss/rl_score.py",
+      "source_sha256": "020a1aa7d03497fed75c51958615c910d4dba18b62dbf9b09de9c41ae1ac8a54",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "v2 训练窗与参考处理、10ms DER 计数，D2 排名一致性必需"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/moss/__init__.py",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "Python 包导入边界"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/moss/speaker_link.py",
+      "source_sha256": "0711ddf30b36bd42c0b7cb11fae07836653692ab22b62f04f7f98e18f7a2dd28",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "M2 的 CAM++ 与 average-linkage 聚类"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/campplus/DTDNN.py",
+      "source_sha256": "d3908ac69e95a0d1cb8d49916b97f850a68cfde8f5d836ebf26551a2e2d9f7d2",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "M2 的 CAM++ 声纹网络及层定义"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/campplus/__init__.py",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "M2 的 CAM++ 声纹网络及层定义"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/campplus/layers.py",
+      "source_sha256": "79799ff287d5cddd23f5a4e8c3a49c6847c6e097da16e7bcb0c29a4253c57a86",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "M2 的 CAM++ 声纹网络及层定义"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/moss/format.py",
+      "source_sha256": "32a609023aabbc41a3f446fe29119e6c4428a9a319375af655612ba83c348402",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "现有解析、loop 检测、窗口转换与 memory replay 的传递导入依赖，保持已验证后处理口径"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/moss/transcript_parser.py",
+      "source_sha256": "bad8750a99c920ae90bf1c6f5819319444680a78510da9b80499da3cbf04983c",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "现有解析、loop 检测、窗口转换与 memory replay 的传递导入依赖，保持已验证后处理口径"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/loop_recovery.py",
+      "source_sha256": "7dfe44395799d6fa1ed5aee4a967dfe7301b68d016651cbd98a9ef0f83f08388",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "现有解析、loop 检测、窗口转换与 memory replay 的传递导入依赖，保持已验证后处理口径"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/moss/convert.py",
+      "source_sha256": "e46702ba81a95e9f9a48f88d3eaac82973a90ab2fbc41494b9a2238bc2a109ae",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "现有解析、loop 检测、窗口转换与 memory replay 的传递导入依赖，保持已验证后处理口径"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/moss/prefix_control.py",
+      "source_sha256": "46be2bc7f78047a2d37a6a11ef8f58aa200732dc628cd8a8c75823076ee2b251",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "现有解析、loop 检测、窗口转换与 memory replay 的传递导入依赖，保持已验证后处理口径"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/moss/memory.py",
+      "source_sha256": "70bcaedec92ef624d8c9073e6bb66a25f70a5d9f57c8916fb537007dbb817c3d",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "现有解析、loop 检测、窗口转换与 memory replay 的传递导入依赖，保持已验证后处理口径"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/moss/format_fallback.py",
+      "source_sha256": "d75bcc7a562acd2b22ca7dc171e5340862b22b8a68f6c5fe1fd0742fd15e29ea",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "现有解析、loop 检测、窗口转换与 memory replay 的传递导入依赖，保持已验证后处理口径"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/moss/window_decode.py",
+      "source_sha256": "c80c87b26c176c76f52763ea5b4979a16fb3559d21c28cb2b07027163fedadd7",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "官方 MOSS 消息和音频加载、冻结窗级解码调度"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/moss/session_merge.py",
+      "source_sha256": "0aabc6d922bb109bfd762b05b7662bd08724afcb1219cac36b498bd3a8ef1e04",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "冻结 M2/转换的 session 合并依赖"
+    },
+    {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/moss/rl_data.py",
+      "source_sha256": "7589886c5f9fa34182c8de10a27c36837cb70daa25a4e6b080f310f17f1b91e5",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "v2 训练窗与参考处理、10ms DER 计数，D2 排名一致性必需"
+    },
+    {
+      "path": "plugins/vibevoice_asr/experiments/diar_grpo_mwin/run_node.py",
+      "source_sha256": "99ebed493e54c80f4fce094fa654fcdab1e5b694e11e4009be5aeeacabc08ecc",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "保持双解码 SHARD_SEED 与时长平衡分片一致"
+    }
+  ],
+  "local_changes": {
+    "pyproject.toml": "仅注册 MOSS 插件，不引入未使用的 VibeVoice 运行依赖和入口。",
+    "moss/format.py": "引入 v2 的 min-tail 规则并检查非法时长。",
+    "moss/window_decode.py": "同口径 min-tail 与获批 D3 人数句子、逐窗审计。",
+    "experiments/diar_grpo_mwin/run_node.py": "允许外部设置 MOSS_TD_MAX_AUDIO_S=960，以匹配冻结 600s M2 基线。"
+  }
+}
