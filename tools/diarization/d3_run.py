@@ -1,5 +1,6 @@
 """本任务独立 pool 的 D3 三个 arm、双解码、M2 与冻结评分。"""
 
+import argparse
 import json
 import os
 import signal
@@ -75,10 +76,11 @@ def child(command, log, **environment):
         raise RuntimeError(f"子进程失败，见 {log}")
 
 
-def main():
+def main(seed_only=False):
     if os.environ.get("RCALL_JOB_NAME") != "diar-d123-n1-critical":
         raise ValueError("Wrong pool")
-    if (ROOT / "complete.json").exists():
+    marker = ROOT / ("seed-complete.json" if seed_only else "complete.json")
+    if marker.exists():
         raise FileExistsError("D3 已完成，不得重复启动")
     if not Path("/root/data/d123/runtime-ready.json").is_file():
         raise ValueError("Runtime asset barrier missing")
@@ -93,7 +95,9 @@ def main():
         for line in (ROOT / "events.jsonl").read_text().splitlines()
         if json.loads(line).get("kind") == "DECODE_AND_M2_COMPLETE"
     }
-    for arm, offset in (("true", 0), ("plus", 1), ("minus", -1)):
+    # 同环境重解 seed，避免将历史 runtime 的差异归因于人数 prompt。
+    stages = (("seed", None),) if seed_only else (("true", 0), ("plus", 1), ("minus", -1))
+    for arm, offset in stages:
         for repeat in (1, 2):
             run = f"d3-count-{arm}-w600-m2vllm-r{repeat}-20261222"
             runs.append(run)
@@ -109,10 +113,16 @@ def main():
                         "600",
                         "--min-tail-seconds",
                         "300",
-                        "--speaker-counts",
-                        str(ROOT / "counts/{ds}/counts.json"),
-                        "--speaker-count-offset",
-                        str(offset),
+                        *(
+                            [
+                                "--speaker-counts",
+                                str(ROOT / "counts/{ds}/counts.json"),
+                                "--speaker-count-offset",
+                                str(offset),
+                            ]
+                            if offset is not None
+                            else []
+                        ),
                     ],
                     ROOT / f"{run}.log",
                     SHARD_SEED=str(repeat),
@@ -129,7 +139,7 @@ def main():
                     raise ValueError("Incomplete decode coverage")
                 for row in raw:
                     for window in row["windows"]:
-                        if window["prompt_speakers"] != window["reference_speakers"] + offset:
+                        if offset is not None and window["prompt_speakers"] != window["reference_speakers"] + offset:
                             raise ValueError("Actual prompt count mismatch")
                 pattern = f"/root/data/mwin/results/{run}/{dataset}/w*/details.raw.jsonl"
                 if run in completed:
@@ -172,10 +182,12 @@ def main():
         )
         event("ARM_COMPLETE", arm=arm, budget_gpu_h=budget())
         subprocess.run(["bbb", "sync", "--quiet", "--concurrency", "2", str(ROOT) + "/", BLOB], check=True)
-    (ROOT / "complete.json").write_text(json.dumps({"runs": runs, "budget_gpu_h": budget()}, indent=2) + "\n")
+    marker.write_text(json.dumps({"runs": runs, "budget_gpu_h": budget()}, indent=2) + "\n")
     subprocess.run(["bbb", "sync", "--quiet", "--concurrency", "2", str(ROOT) + "/", BLOB], check=True)
     event("COMPLETE", budget_gpu_h=budget())
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seed-only", action="store_true")
+    main(parser.parse_args().seed_only)

@@ -67,11 +67,12 @@ class D2Trainer(SFTTrainer):
 
     def _loss(self, model_output, data, dp_group=None):
         loss, metrics = sft_loss(None, model_output, data, dp_group)
-        current = model_output["log_probs"].values().float()
-        reference = data["ref_log_probs"].values().to(current.device).float()
-        mask = torch.roll(data["loss_mask"].values(), shifts=-1, dims=0).float()
-        kld = kl_penalty(current, reference, "low_var_kl")
-        self.step_counts += torch.stack((-(current * mask).sum(), (kld * mask).sum(), mask.sum())).detach().double()
+        with torch.no_grad():
+            current = model_output["log_probs"].values().float()
+            reference = data["ref_log_probs"].values().to(current.device).float()
+            mask = torch.roll(data["loss_mask"].values(), shifts=-1, dims=0).float()
+            kld = kl_penalty(current, reference, "low_var_kl")
+            self.step_counts += torch.stack((-(current * mask).sum(), (kld * mask).sum(), mask.sum())).double()
         return loss, metrics
 
     def fit(self):
@@ -168,6 +169,8 @@ def config_for(args):
     root = Path(__file__).resolve().parents[2]
     with initialize_config_dir(config_dir=str(root / "verl/trainer/config"), version_base=None):
         base = compose(config_name="sft_trainer_engine")
+    # 允许写入已由 native dataclass 校验的模型 override 及本任务控制字段。
+    OmegaConf.set_struct(base, False)
     # 直接复制冻结 v2 的模型/优化器配置，避免第二份默认值漂移。
     launch = json.loads(args.v2_config.read_text())["actor_rollout_ref"]
     model = {key: value for key, value in launch["model"].items() if key in base.model}

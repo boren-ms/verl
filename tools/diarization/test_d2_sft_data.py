@@ -1,7 +1,9 @@
 """单 epoch 尾批、恢复、MOSS 音频参数及监督 mask 的行为测试。"""
 
 import json
+import os
 import sys
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
@@ -78,3 +80,24 @@ def test_processor_uses_audio_and_only_assistant_tokens_receive_loss(tmp_path, m
         dataset[-2]
     with pytest.raises(ValueError):
         OneEpochSampler(dataset, 0, 8).set_epoch(1)
+
+
+def test_real_moss_processor_on_archived_window():
+    model, archive, data = (os.environ.get(key) for key in ("MOSS_MODEL", "R4_ARCHIVE", "D2_TRAIN_DATA"))
+    if not all((model, archive, data)):
+        pytest.skip("Set MOSS_MODEL, R4_ARCHIVE and D2_TRAIN_DATA for CPU integration")
+    from d2_sample import load_rows
+    from transformers import AutoProcessor
+
+    candidate = json.loads((Path(archive) / "raw-0.jsonl").open().readline())
+    row = next(row for row in load_rows(Path(data)) if row["id"] == candidate["id"])
+    processor = AutoProcessor.from_pretrained(model, trust_remote_code=True, fix_mistral_regex=True)
+    # 只验证真实一条编码；保留门槛及整 epoch 覆盖由独立测试和正式构造器验证。
+    dataset = MOSSSFTDataset.__new__(MOSSSFTDataset)
+    dataset.rows = [{**row, "target": candidate["raw"]}]
+    dataset.processor, dataset.tokenizer = processor, processor.tokenizer
+    dataset.config = SimpleNamespace(max_length=69632)
+    encoded = dataset[0]
+    assert 0 < encoded["loss_mask"].sum() < encoded["input_ids"].numel()
+    assert encoded["multi_modal_inputs"]["input_features"].numel() > 0
+    print("MOSS_REAL_FEATURES", {key: tuple(value.shape) for key, value in encoded["multi_modal_inputs"].items()})

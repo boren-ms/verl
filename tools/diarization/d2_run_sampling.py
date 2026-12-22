@@ -23,11 +23,25 @@ def budget():
     return used
 
 
+def backup():
+    samples = ROOT / "samples"
+    if samples.exists():
+        subprocess.run(
+            ["bbb", "sync", "--quiet", "--concurrency", "2", str(samples) + "/", BLOB + "samples/"], check=True
+        )
+    for path in [*ROOT.glob("sample-*.log"), ROOT / "sampling-complete.json"]:
+        if path.is_file():
+            subprocess.run(["bbb", "cp", "--quiet", str(path), BLOB + path.name], check=True)
+
+
 def main():
     if os.environ.get("RCALL_JOB_NAME") != "diar-d123-n1-critical":
         raise ValueError("Wrong pool")
     if not Path("/root/data/d123/d3/complete.json").exists():
         raise ValueError("D3 未完成，不在失败后静默启动下一阶段")
+    if not Path("/root/data/d123/d3/seed-complete.json").exists():
+        # 在同一个已获配 pool 上补齐同 runtime seed 对照，随后立即采样。
+        subprocess.run([sys.executable, "-u", str(CODE / "tools/diarization/d3_run.py"), "--seed-only"], check=True)
     if (ROOT / "sampling-complete.json").exists():
         raise FileExistsError("Sampling already complete")
     ROOT.mkdir(parents=True, exist_ok=True)
@@ -79,7 +93,7 @@ def main():
             if failed:
                 raise RuntimeError(f"Sampling shard failed: {failed}")
             if time.monotonic() - last_backup > 600:
-                subprocess.run(["bbb", "sync", "--quiet", "--concurrency", "2", str(ROOT) + "/", BLOB], check=True)
+                backup()
                 last_backup = time.monotonic()
             time.sleep(5)
         if any(process.returncode for process in processes):
@@ -106,7 +120,7 @@ def main():
                 process.wait()
         for log in logs:
             log.close()
-        subprocess.run(["bbb", "sync", "--quiet", "--concurrency", "2", str(ROOT) + "/", BLOB], check=True)
+        backup()
 
 
 if __name__ == "__main__":

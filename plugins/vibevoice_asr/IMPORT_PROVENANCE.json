@@ -2,6 +2,12 @@
   "base_commit": "abfea698540c7eaeea8ee725019d483485a4cb75",
   "files": [
     {
+      "path": "plugins/vibevoice_asr/src/vibevoice_asr/moss/rl_export.py",
+      "source_sha256": "48af6631f1f3d30c5ef6864601d3b85ed584429175a8f9d4eaa8c441639df14c",
+      "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
+      "reason": "复用已验证的 v2 LoRA 合并导出，D2 checkpoint 离线 M2 评测必需"
+    },
+    {
       "path": "plugins/vibevoice_asr/src/vllm_moss_td/__init__.py",
       "source_sha256": "549c10ca6c61ad7e962d146e02051ded0905ebc73e4d5f3d083422c5e97b4d35",
       "source_commit": "51c25206633db73a6b126d1ba04932f9c30829d3",
