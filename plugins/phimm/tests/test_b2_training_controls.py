@@ -103,6 +103,7 @@ def trainer_runtime():
     trainer.trainer_mode = "sync"
     trainer.parameter_sync_step = 1
     trainer.use_critic = False
+    trainer.global_steps = 1
     trainer.actor_rollout_wg = SimpleNamespace(update_actor=Mock(return_value={"metrics": {"mfu": 1.0}}))
     return trainer
 
