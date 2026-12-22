@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -67,12 +68,15 @@ def vad(args):
 
 
 def embed(args):
-    import soundfile as sf
     from e123_decode import used_budget
-    from vibevoice_asr.moss.speaker_link import CamPP
 
     if os.environ.get("RCALL_JOB_NAME") != "diar-d123-n1-critical":
         raise ValueError("Acoustic GPU phase requires the owned pool")
+    if used_budget() >= 46:
+        raise RuntimeError("Budget reserve reached before CUDA initialization")
+    import soundfile as sf
+    from vibevoice_asr.moss.speaker_link import CamPP
+
     model = CamPP(args.campplus, "cuda")
     metadata = json.loads((args.output / "vad.json").read_text())
     for row in metadata["sessions"]:
@@ -144,7 +148,15 @@ if __name__ == "__main__":
     parser.add_argument("--audio", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--campplus", default="/root/data/bmc/models/campplus-zh-en/campplus_cn_en_common.pt")
+    parser.add_argument("--embedding-worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.phase != "embed" and (os.nice(0) != 19 or os.environ.get("CUDA_VISIBLE_DEVICES") != ""):
         raise ValueError("CPU phases require nice19 and hidden GPU")
-    {"vad": vad, "embed": embed, "cluster": cluster}[args.phase](args)
+    if args.phase == "embed" and not args.embedding_worker:
+        from e1_run_train import verify_guard
+        from e123_decode import run
+
+        verify_guard()
+        run([sys.executable, *sys.argv, "--embedding-worker"], dict(os.environ))
+    else:
+        {"vad": vad, "embed": embed, "cluster": cluster}[args.phase](args)

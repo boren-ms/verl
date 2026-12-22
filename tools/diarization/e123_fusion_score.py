@@ -41,6 +41,21 @@ def main(args):
         if args.dataset == "ami-dev"
         else root / "alimeeting-eval-refs"
     )
+    reference_sha = {
+        "ami-dev": (
+            "5fed86f865f222aeffc26c33d9f48c39712c1a532401603791bb541f1afbe1e8",
+            "add916df0bba1b407a1f29e8a066ae866876fb6dec83bde3f22ef8978421ec3b",
+            "806005179f8ec627cdca5a011dca4904b26be3f9f81fb4d4a14d30dff0fd9105",
+        ),
+        "alimeeting-eval": (
+            "af65d86ecdea32e0c30fb10dd9832c8b39a5c0edf9e63d9a561c964a4885aa5c",
+            "d8910068ea4bdd6d9589728803d31c85511780e80c4a9a96a850a1aa4f5b0c67",
+            "4b737938227bf8967bb8a67a33599386c0959ab387799553ae218cb15c646ad1",
+        ),
+    }
+    reference_files = [reference / name for name in ("reference.rttm", "reference.uem", "reference.seglst.json")]
+    if tuple(hashlib.sha256(path.read_bytes()).hexdigest() for path in reference_files) != reference_sha[args.dataset]:
+        raise ValueError(f"Frozen reference differs: {args.dataset}")
     work = args.output / "work" / args.dataset
     work.mkdir(parents=True, exist_ok=True)
     language = "en" if args.dataset == "ami-dev" else "zh"
