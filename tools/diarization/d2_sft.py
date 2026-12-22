@@ -31,6 +31,14 @@ def used_budget(path):
 
 
 class D2Trainer(SFTTrainer):
+    def _stop(self, directory, step, reason, metrics=None, save=True):
+        if save and step > 0:
+            self._save_checkpoint(step)
+        if self.rank == 0:
+            marker = {"step": step, "reason": reason, **(metrics or {})}
+            (directory / "stop.json").write_text(json.dumps(marker, indent=2) + "\n")
+            print("D2_STOP", json.dumps(marker), flush=True)
+
     def _save_checkpoint(self, step):
         marker = Path(self.config.trainer.default_local_dir) / "checkpoint-writing.json"
         if self.rank == 0:
@@ -43,7 +51,14 @@ class D2Trainer(SFTTrainer):
 
     def _budget(self):
         value = torch.tensor(
-            [used_budget(self.config.trainer.budget_file) if self.rank == 0 else 0],
+            [
+                max(
+                    used_budget(self.config.trainer.budget_file),
+                    60 if (Path(self.config.trainer.default_local_dir) / "budget-stop-request.json").exists() else 0,
+                )
+                if self.rank == 0
+                else 0
+            ],
             dtype=torch.float64,
             device=self.device_name,
         )
@@ -109,14 +124,27 @@ class D2Trainer(SFTTrainer):
             "pad_token_id": self.model_config.tokenizer.pad_token_id,
         }
         global_step = self.resume_global_step
-        if global_step >= self.total_training_steps:
+        # 必须在创建迭代器之前检查；恢复的 checkpoint 可能已经位于中检点，
+        # 而此前进程在写 stop 回执前退出。
+        budget = self._budget()
+        reason = (
+            "budget"
+            if budget >= 60
+            else "complete"
+            if global_step >= self.total_training_steps
+            else "offline_evaluation"
+            if global_step >= self.config.trainer.pause_at
+            else None
+        )
+        if reason:
+            self._stop(directory, global_step, reason, {"budget/gpu_h": budget}, save=False)
             return
         self.train_sampler.set_epoch(0)
         iterator = iter(self.train_dataloader)
         while global_step < self.total_training_steps:
-            if self._budget() >= 60:
-                if global_step > 0:
-                    self._save_checkpoint(global_step)
+            budget = self._budget()
+            if budget >= 60:
+                self._stop(directory, global_step, "budget", {"budget/gpu_h": budget})
                 return
             try:
                 batch = next(iterator)
@@ -172,10 +200,7 @@ class D2Trainer(SFTTrainer):
             if reason or global_step % 25 == 0:
                 self._save_checkpoint(global_step)
             if reason:
-                if self.rank == 0:
-                    marker = {"step": global_step, "reason": reason, **metrics}
-                    (directory / "stop.json").write_text(json.dumps(marker, indent=2) + "\n")
-                    print("D2_STOP", json.dumps(marker), flush=True)
+                self._stop(directory, global_step, reason, metrics, save=False)
                 return
         raise ValueError("Dataloader ended before the declared one-epoch step count")
 

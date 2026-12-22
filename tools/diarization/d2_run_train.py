@@ -3,7 +3,6 @@
 import argparse
 import json
 import os
-import signal
 import subprocess
 import sys
 import time
@@ -23,30 +22,11 @@ def budget():
 
 def supervise(process, directory, marker):
     while process.poll() is None:
-        if budget() >= 60 and not (directory / "checkpoint-writing.json").exists():
-            # 到实际预算即停；唯有正在同步发布的 checkpoint 必须等待完成。
-            os.killpg(process.pid, signal.SIGTERM)
-            try:
-                process.wait(timeout=45)
-            except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL)
-                process.wait()
-            tracker = directory / "latest_checkpointed_iteration.txt"
-            step = int(tracker.read_text()) if tracker.exists() else 0
-            marker.write_text(
-                json.dumps(
-                    {
-                        "step": step,
-                        "reason": "budget",
-                        "budget/gpu_h": budget(),
-                        "step_scope": "最后完整 checkpoint；未存盘更新不计作可恢复步骤",
-                    }
-                )
-                + "\n"
-            )
-            return True
+        if budget() >= 60:
+            # 只请求停止；rank 0 在共同 step 边界广播并保存完整状态。
+            # 初始化、前后向和 checkpoint 发布均不得由父进程异步强杀。
+            (directory / "budget-stop-request.json").write_text(json.dumps({"budget/gpu_h": budget()}) + "\n")
         time.sleep(2)
-    return False
 
 
 def main(args):
@@ -107,8 +87,8 @@ def main(args):
     if (directory / "checkpoint-writing.json").exists():
         raise ValueError("Unfinished prior checkpoint requires inspection")
     process = subprocess.Popen(command, env=env, cwd=CODE, start_new_session=True)
-    budget_stopped = supervise(process, directory, marker)
-    if process.returncode and not budget_stopped:
+    supervise(process, directory, marker)
+    if process.returncode:
         raise subprocess.CalledProcessError(process.returncode, command)
     if not marker.is_file():
         raise ValueError("Trainer returned without a stop/checkpoint receipt")
