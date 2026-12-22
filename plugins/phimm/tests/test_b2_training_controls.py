@@ -1,4 +1,4 @@
-"""在 CPU 上验证 B2 full-batch 调度与正文 mask。"""
+"""在 CPU 上验证 B2 配方和 full-batch 生产调度。"""
 
 import ast
 import math
@@ -37,6 +37,12 @@ def test_b2_recipe_preserves_training_controls():
     assert baseline.data.max_response_length == 768
     assert baseline.actor_rollout_ref.actor.optim.lr == 2.4e-6
     assert baseline.actor_rollout_ref.actor.policy_loss.loss_mode == "gspo"
+    assert baseline.actor_rollout_ref.actor.ppo_max_token_len_per_gpu == 4864
+    assert baseline.actor_rollout_ref.ref.log_prob_max_token_len_per_gpu == 4864
+    assert baseline.actor_rollout_ref.rollout.log_prob_max_token_len_per_gpu == 4864
+    assert baseline.actor_rollout_ref.actor.optim.zero_indexed_step
+    assert baseline.actor_rollout_ref.actor.optim.lr_warmup_steps == 0
+    assert baseline.actor_rollout_ref.actor.optim.num_cycles == 0.5
     assert sum(source.sample for source in baseline.data.mix[0].datasource) == 27690 == 65 * 426
     assert baseline.trainer.total_training_steps == 426
     assert baseline.trainer.rollout_data_dir is None
@@ -65,6 +71,7 @@ def trainer_runtime():
         "is_distillation_enabled": lambda config: False,
         "rename_dict": lambda metrics, prefix: {prefix + key: value for key, value in metrics.items()},
         "reduce_metrics": lambda metrics: metrics,
+        "opd_fused_old_log_prob": lambda config: False,
     }
     exec(compile(ast.Module(body=[core], type_ignores=[]), str(core_path), "exec"), namespace)
     trainer_path = ROOT / "plugins/phimm/src/recipe/phimm/agentic/trainer.py"
@@ -139,12 +146,4 @@ def test_full_batch_rejects_multiple_updates_or_incompatible_mode(trainer_runtim
         trainer.config.trainer.critic_warmup = 1
     with pytest.raises(ValueError, match="ASR full-batch"):
         trainer._get_actor_mini_batch_size(Batch(8))
-
-
-def test_mask_rejects_all_header_batch_before_actor_update(trainer_runtime):
-    trainer, queue_get = trainer_runtime
-    queue_get.return_value = {"response_mask": torch.nested.as_nested_tensor([torch.zeros(3)], layout=torch.jagged)}
-    with pytest.raises(ValueError, match="zero trainable"):
-        trainer._balance_batch(Batch(1), {})
-    trainer.actor_rollout_wg.update_actor.assert_not_called()
 

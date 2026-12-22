@@ -7,9 +7,9 @@ Last updated: 2026-12-22 PST
 | 保留项 | B2 复现所需的行为 |
 |---|---|
 | `asr.full_batch_actor_update` | 父行展开后的物理片数可变；只补齐到 DP 倍数，每步一次 actor 更新，loss 分母排除 synthetic padding。去掉会改变 mini-batch 划分、更新次数与梯度。 |
-| `opd.mask_format_tokens` / `training_response_mask` | 训练只计算正文 token，header 与正文混合的边界 token 整体排除；验证保留原 mask。去掉会改变 GSPO、KL 和 entropy。 |
+| `opd.mask_format_tokens` | 训练只计算正文 token，header 与正文混合的边界 token 整体排除；验证保留原 mask。去掉会改变 GSPO、KL 和 entropy。 |
 
-上述开关的默认行为保持不变。B2 所用模型、数据源、quota、奖励、优化器和验证配置一并保留。
+正文 mask 复用 base 中已有的 `distill.format_header_split` 和 `agent_loop`，删除重复的 `training_response_mask`；B2 使用的 regex 和边界 token 语义相同。上述开关的默认行为保持不变。B2 所用模型、数据源、quota、奖励、优化器和验证配置一并保留。
 
 负侧 advantage cap、优势统计、cap768 看门狗及其重复率监控、B1 配方已移除；B2 未使用负侧 cap，看门狗在原 B2 全程未触发，这些代码不参与正常训练结果。没有新增 B3 配方或训练前文逻辑。
 
@@ -18,7 +18,7 @@ PR #57 和 #64 已在 base 中，包含 rollout LoRA 语义及 GDN 修复。首�
 相关单测：
 
 ```bash
-PYTHONPATH=plugins/phimm/src:. python -m pytest -q plugins/phimm/tests/test_b2_training_controls.py plugins/phimm/tests/test_format_mask.py tests/trainer/test_multi_trajectories_advantage_on_cpu.py
+PYTHONPATH=plugins/phimm/src:. python -m pytest -q plugins/phimm/tests/test_b2_training_controls.py plugins/phimm/tests/test_distill.py tests/trainer/test_multi_trajectories_advantage_on_cpu.py
 ```
 
 full-batch 单测调用生产调度方法并隔离 GPU/Ray 导入；它不替代远程 1×8 GPU 回放。原始 effective config 与训练指标保存在 `asr-exp-results/opd-2b/runs/rl-sc23/b1/`。

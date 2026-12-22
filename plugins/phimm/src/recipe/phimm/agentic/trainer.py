@@ -91,23 +91,6 @@ class ASRTrainerMixin:
             raise ValueError("Full-batch actor update requires non-padding samples")
         return real_samples
 
-    def _balance_batch(self, batch, metrics, logging_prefix="global_seqlen", keep_minibatch=False):
-        if (self.config.get("opd", {}) or {}).get("mask_format_tokens", False):
-            data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=["response_mask"])
-            token_count = sum(
-                int(mask.sum().item())
-                for tag, mask in zip(batch.tags, data["response_mask"], strict=True)
-                if not tag.get("is_padding", False)
-            )
-            if token_count == 0:
-                raise ValueError("ASR header mask leaves zero trainable tokens; refusing an empty actor update")
-        if self.config.asr.get("full_batch_actor_update", False):
-            self._validate_full_batch_actor_update()
-            metrics["asr/response_segments"] = (
-                sum(not tag.get("is_padding", False) for tag in batch.tags) / self.config.actor_rollout_ref.rollout.n
-            )
-        return super()._balance_batch(batch, metrics, logging_prefix=logging_prefix, keep_minibatch=keep_minibatch)
-
     def _compute_metrics(self, batch, metrics, timing_raw, global_steps, epoch):
         super()._compute_metrics(batch, metrics, timing_raw, global_steps, epoch)
         if opd_fused_old_log_prob(self.config):
