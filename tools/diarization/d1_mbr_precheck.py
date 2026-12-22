@@ -36,6 +36,25 @@ def evaluation_vector(record, r4):
     return r4.vector(record).tolist()
 
 
+def failed_selection(greedy, temperature, count, variant, r4):
+    """无有效候选时记录缺测，不能用 greedy 或前缀外候选冒充选择结果。"""
+    return {
+        "id": greedy["id"],
+        "source": greedy["source"],
+        "session": greedy["session"],
+        "temperature": temperature,
+        "n": count,
+        "variant": variant,
+        "candidate": None,
+        "valid_candidates": 0,
+        "risk": None,
+        "empty_reference": greedy["empty_reference"],
+        "selection_failed": "no_valid_candidates_in_prefix",
+        "greedy_vector": evaluation_vector(greedy, r4),
+        "selected_vector": None,
+    }
+
+
 def load_module(name, filename):
     spec = importlib.util.spec_from_file_location(name, filename)
     module = importlib.util.module_from_spec(spec)
@@ -252,7 +271,10 @@ def main(args):
             )
             for count in (4, 8, 16):
                 indices = [position for position, sample in enumerate(valid) if sample in all_samples[:count]]
-                assert indices
+                if not indices:
+                    for variant in ("MBR-DER", "MBR-joint", "oracle-DER", "oracle-joint"):
+                        selections.append(failed_selection(greedy, temperature, count, variant, r4))
+                    continue
                 samples = [valid[position] for position in indices]
                 subset = np.ix_(indices, indices)
                 for variant in ("MBR-DER", "MBR-joint", "oracle-DER", "oracle-joint"):
@@ -324,6 +346,9 @@ def main(args):
                         and (source == "overall" or row["source"] == source)
                         and not row["empty_reference"]
                     ]
+                    failures = [row["id"] for row in selected if row.get("selection_failed")]
+                    expected_windows = len(selected)
+                    selected = [row for row in selected if not row.get("selection_failed")]
                     pairs = [
                         (
                             (row["source"], row["session"]),
@@ -338,6 +363,10 @@ def main(args):
                             "n": count,
                             "variant": variant,
                             "source": source,
+                            "full_coverage_evaluable": not failures,
+                            "expected_windows": expected_windows,
+                            "evaluated_windows": len(selected),
+                            "missing_windows": failures,
                             "vs_greedy": r4.compare(pairs, source == "overall"),
                         }
                     )
@@ -378,13 +407,18 @@ def main(args):
                         "temperature": temperature,
                         "n": count,
                         "variant": variant,
+                        "full_coverage_evaluable": aggregate["full_coverage_evaluable"],
+                        "status": "可评" if aggregate["full_coverage_evaluable"] else "全覆盖不可评；仅子集敏感性",
+                        "missing_windows": aggregate["missing_windows"],
                         "DER_gain_at_least_3pct": bool(aggregate["vs_greedy"]["DER"]["gain_percent"] >= 3),
                         "text_gain_percent": guards,
                         "three_text_guards": all(value >= -1 for value in guards.values()),
                         "pass": bool(
                             aggregate["vs_greedy"]["DER"]["gain_percent"] >= 3
                             and all(value >= -1 for value in guards.values())
-                        ),
+                        )
+                        if aggregate["full_coverage_evaluable"]
+                        else None,
                     }
                 )
     save(args.output / "gates.json", gates)

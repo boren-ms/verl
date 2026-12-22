@@ -2,11 +2,23 @@
 
 import numpy as np
 import pytest
-from d1_mbr_precheck import choose_mbr, evaluation_vector
+from d1_mbr_precheck import choose_mbr, evaluation_vector, failed_selection
 
 
 def test_empty_reference_does_not_invent_zero_counts():
     assert evaluation_vector({"empty_reference": True, "der": None, "text": None}, None) is None
+
+
+@pytest.mark.parametrize("variant", ["MBR-DER", "MBR-joint", "oracle-DER", "oracle-joint"])
+def test_no_valid_prefix_is_missing_even_when_greedy_is_invalid(variant):
+    from types import SimpleNamespace
+
+    greedy = {"id": "window", "source": "ami_train", "session": "session", "empty_reference": False, "valid": False}
+    frozen = SimpleNamespace(vector=lambda record: np.array([4.0, 10.0, 2.0, 10.0]))
+    result = failed_selection(greedy, 1.2, 4, variant, frozen)
+    assert result["candidate"] is None and result["selected_vector"] is None
+    assert result["valid_candidates"] == 0 and result["selection_failed"] == "no_valid_candidates_in_prefix"
+    assert result["greedy_vector"] == [4.0, 10.0, 2.0, 10.0]
 
 
 def test_columns_are_hypotheses():
