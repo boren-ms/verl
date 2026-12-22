@@ -1,0 +1,17 @@
+# @package _global_
+# PROD (stage 2 of 2): continue remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_rui from its global_step_1200 to 2289
+# steps, exactly as remax_v2s3a_v4a_mixed continued mixed (same budget, 2289-step cosine, keep 2 checkpoints,
+# separate output root so the stage-1 checkpoints stay read-only).
+# The 2289 schedule starts from the restored optimizer state: step 1201 applies the stage-1 final lr (2.4e-7),
+# step 1202 onwards follows the 2289-step cosine, the same as mixed's continuation.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_rui@_global_
+- _self_
+asr:
+  expected_training_steps: 2289
+trainer:
+  experiment_name: remax_v2s3a_v4a_mixed_cjkchar_rui
+  total_training_steps: 2289
+  max_actor_ckpt_to_keep: 2
+  resume_mode: resume_path
+  resume_from_path: az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_rui/global_step_1200
