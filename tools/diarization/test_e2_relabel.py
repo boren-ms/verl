@@ -1,8 +1,11 @@
 """验证文本原样保留、独占最大重叠与平局保留全局映射。"""
 
 import json
+import os
+from argparse import Namespace
 
-from e2_fuse import merged, relabel
+import pytest
+from e2_fuse import main, merged, read_turns, relabel
 
 
 def test_text_and_times_unchanged_with_local_changes_and_ties():
@@ -31,3 +34,19 @@ def test_empty_fusion_keeps_source_partition():
     output, _ = relabel([{"id": "empty", "raw_response": json.dumps(segments)}], {})
     assert json.loads(output[0]["raw_response"])[0]["Speaker"] == "original:A"
     assert merged([(0, 2), (1, 3), (3, 4), (5, 6)]) == [(0, 4), (5, 6)]
+
+
+@pytest.mark.skipif(not os.environ.get("DOVER_LAP_PYTHON"), reason="requires the official DOVER-Lap environment")
+def test_official_cli_writes_fusion_rttm(tmp_path):
+    segments = [{"Start": 0, "End": 2, "Speaker": "A", "Content": "Keep this text."}]
+    details = tmp_path / "details.jsonl"
+    details.write_text(json.dumps({"id": "one", "raw_response": json.dumps(segments)}) + "\n")
+    acoustic = tmp_path / "acoustic.rttm"
+    acoustic.write_text("SPEAKER one 1 0.000 2.000 <NA> <NA> B <NA> <NA>\n")
+    uem = tmp_path / "reference.uem"
+    uem.write_text("one 1 0 2\n")
+    output = tmp_path / "fused"
+    main(Namespace(inputs=[details, acoustic], uem=uem, output=output))
+    assert set(read_turns(output / "fused.rttm")) == {"one"}
+    result = json.loads((output / "details.jsonl").read_text())
+    assert json.loads(result["raw_response"])[0]["Content"] == "Keep this text."

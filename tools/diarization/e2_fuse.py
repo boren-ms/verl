@@ -107,10 +107,10 @@ def main(args):
     fused = args.output / "fused.rttm"
     command = [
         os.environ.get("DOVER_LAP_PYTHON", sys.executable),
-        "-m",
-        "dover_lap.dover_lap",
-        *map(str, inputs),
+        "-c",
+        "from dover_lap.dover_lap import main; main()",
         str(fused),
+        *map(str, inputs),
         "--uem-file",
         str(args.uem),
         "--random-seed",
@@ -125,6 +125,8 @@ def main(args):
         "0.1",
     ]
     subprocess.run(command, check=True)
+    if not fused.is_file():
+        raise RuntimeError("Official DOVER-Lap CLI did not write the output RTTM")
     details = [json.loads(line) for line in args.inputs[0].read_text().splitlines() if line.strip()]
     output, audit = relabel(details, read_turns(fused))
     (args.output / "details.jsonl").write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in output))
