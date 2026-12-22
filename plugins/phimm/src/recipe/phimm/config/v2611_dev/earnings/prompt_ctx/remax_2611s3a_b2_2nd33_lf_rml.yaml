@@ -1,0 +1,54 @@
+# @package _global_
+defaults:
+  - remax_2611s3a_b2_2nd33_lf_only@_global_
+  - /data/train_data/offline_audio/split/quartr_b2_2nd33_lf_rml@_quartr2_lf_rml_train
+  - _self_
+
+data:
+  train_batch_size: 48
+  train_data:
+    - ${_quartr2_org_train}
+    - ${_quartr2_lf_rml_train}
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: quartr_b2_2nd33_org, sample: 8214, shuffle: true}
+        - {name: quartr_b2_2nd33_lf_rml, sample: 5476, shuffle: true}
+  val_batch_size: 256
+
+actor_rollout_ref:
+  actor:
+    fsdp_config:
+      param_offload: true
+      optimizer_offload: true
+  ref:
+    fsdp_config:
+      param_offload: true
+  rollout:
+    max_num_seqs: 32
+    engine_kwargs:
+      vllm:
+        compilation_config:
+          mode: 0
+
+reward_map:
+  quartr_b2_2nd33_lf_rml: train_librispeech
+
+asr:
+  expected_training_rows: 13690
+  expected_training_steps: 256
+  segment_cf:
+    enable: true
+    alpha: 0
+    beta: 1
+    timeout_seconds: 660
+    apply_to_single_segment: true
+
+trainer:
+  nnodes: 1
+  experiment_name: remax_2611s3a_b2_2nd33_lf_rml_20261219
+  total_training_steps: 256
+  save_freq: 100
+  test_freq: 100
+  val_at_end: true
+  val_before_train: false

@@ -4,6 +4,7 @@ import asyncio
 import copy
 import json
 import os
+import time
 from collections import OrderedDict
 from uuid import uuid4
 
@@ -21,7 +22,7 @@ from recipe.phimm.agentic.details import expand_segments, validation_detail
 from recipe.phimm.agentic.distill import format_header_split, mask_format_tokens, opd_teacher_path, teacher_prefix_ids
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
-from recipe.phimm.agentic.segment_cf import cf_alpha, cf_beta, counterfactual_scores
+from recipe.phimm.agentic.segment_cf import cf_alpha, cf_applies, cf_beta, counterfactual_scores
 from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
 from verl.audio_source import AUDIO_AUGMENT_FIELDS, audio_spec_source, parse_audio_spec
@@ -256,7 +257,6 @@ class ASRAgentLoop(AgentLoopBase):
         return prompts
 
     async def greedy_baseline(self, row):
-        beta = cf_beta(self.config)
         params = dict(temperature=0.0, top_p=1.0, top_k=-1, logprobs=False)
         rows = expand_segments(row)
         # validate=True selects greedy decoding limits. This is still a
@@ -270,8 +270,25 @@ class ASRAgentLoop(AgentLoopBase):
         info.pop("greedy_reward", None)
         info["greedy_hyp"] = text
         result = await asyncio.to_thread(score_response, self.config, row, texts, extra_info=info)
-        if beta is not None and len(rows) > 1:
+        if cf_applies(self.config, len(rows)):
             result["segcf_greedy_texts"] = texts
+            if len(rows) == 1:
+                # asr_vote's first score may be a zero sentinel. Evaluate the
+                # fixed greedy against its measurements to obtain the real R_g.
+                started = time.perf_counter()
+                context = f"segcf uid={row.get('uid')!r} K=1 candidate=greedy"
+                try:
+                    fixed = await asyncio.to_thread(
+                        score_response, self.config, row, texts, extra_info={**info, "greedy_reward": result}
+                    )
+                except Exception as error:
+                    raise RuntimeError(f"{context}: scorer failed: {error}") from error
+                elapsed = time.perf_counter() - started
+                timeout = float(self.config.asr.segment_cf.get("timeout_seconds", 60.0))
+                if elapsed >= timeout:
+                    raise TimeoutError(f"{context}: scoring deadline exceeded ({timeout}s)")
+                result["segcf_single_R_greedy"] = float(fixed["score"])
+                result["segcf_single_extra_seconds"] = elapsed
         return text, result
 
     async def run(self, sampling_params, **kwargs):
@@ -328,7 +345,7 @@ class ASRAgentLoop(AgentLoopBase):
         # Main's multi-output contract keeps independent prompts/features under
         # uid_session_segment, and applies the same outcome reward to every segment.
         counterfactual = None
-        if beta is not None and len(outputs) > 1:
+        if cf_applies(self.config, len(outputs)):
             alpha = cf_alpha(self.config)
             greedy = info.get("greedy_reward") or {}
             if "segcf_greedy_texts" not in greedy:
@@ -337,15 +354,35 @@ class ASRAgentLoop(AgentLoopBase):
             def score(texts):
                 return score_response(self.config, score_row, texts, extra_info=info)["score"]
 
-            counterfactual = await asyncio.to_thread(
-                counterfactual_scores,
-                score,
-                texts,
-                greedy["segcf_greedy_texts"],
-                reward=result["score"],
-                timeout_seconds=float(self.config.asr.segment_cf.get("timeout_seconds", 60.0)),
-                uid=kwargs.get("uid"),
-            )
+            if len(outputs) == 1:
+                # The only replacement is the sampled chain itself; reuse R_s
+                # and the measured R_g, without another scorer call.
+                sampled_reward = float(result["score"])
+                greedy_reward = float(greedy["segcf_single_R_greedy"])
+                gap = sampled_reward - greedy_reward
+                # All sampled sessions share this one parent-level rescore.
+                # TQ numbers sessions from zero; charge it only to session 0.
+                record_shared_cost = kwargs.get("session_id", 0) == 0
+                counterfactual = {
+                    "R": sampled_reward,
+                    "R_greedy": greedy_reward,
+                    "gap": gap,
+                    "d": [gap],
+                    "sum_d": gap,
+                    "interaction": 0.0,
+                    "score_calls": int(record_shared_cost),
+                    "seconds": greedy["segcf_single_extra_seconds"] if record_shared_cost else 0.0,
+                }
+            else:
+                counterfactual = await asyncio.to_thread(
+                    counterfactual_scores,
+                    score,
+                    texts,
+                    greedy["segcf_greedy_texts"],
+                    reward=result["score"],
+                    timeout_seconds=float(self.config.asr.segment_cf.get("timeout_seconds", 60.0)),
+                    uid=kwargs.get("uid"),
+                )
         for index, output in enumerate(outputs):
             output.reward_score = float(result["score"])
             output.extra_fields["reward_extra_info"] = reward_info
@@ -358,7 +395,11 @@ class ASRAgentLoop(AgentLoopBase):
                     "segcf_d": delta,
                     "segcf_reward": output.reward_score,
                     "segcf_alpha": alpha,
-                    "segcf_adv_global": alpha * (float(result["score"]) - float(greedy["score"])),
+                    "segcf_adv_global": alpha
+                    * (
+                        float(result["score"])
+                        - float(greedy["segcf_single_R_greedy"] if len(outputs) == 1 else greedy["score"])
+                    ),
                     "segcf_adv_segment": beta * delta,
                 }
                 if index == 0:
@@ -400,7 +441,10 @@ class ASRWorker(AgentLoopWorkerTQBase):
         extra_info = copy.deepcopy(prompt.get("extra_info") or {})
         extra_info.update(greedy_hyp=text, greedy_reward=result)
         baseline = float(result["score"])
-        if cf_beta(self.config) is not None and len(expand_segments(prompt)) > 1:
+        count = len(expand_segments(prompt))
+        if cf_applies(self.config, count):
+            if count == 1:
+                baseline = float(result["segcf_single_R_greedy"])
             baseline *= cf_alpha(self.config)
         return {"extra_info": extra_info, "reward_baselines": torch.tensor(baseline, dtype=torch.float32)}
 
