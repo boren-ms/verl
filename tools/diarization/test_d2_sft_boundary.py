@@ -24,7 +24,9 @@ def test_restored_boundary_returns_before_touching_dataloader(tmp_path, step, pa
     trainer.resume_global_step = step
     trainer.total_training_steps = 50
     trainer.train_dataset = range(400)
-    trainer.config = OmegaConf.create({"trainer": {"default_local_dir": str(tmp_path), "pause_at": pause}})
+    trainer.config = OmegaConf.create(
+        {"trainer": {"default_local_dir": str(tmp_path), "pause_at": pause, "expected_resume_step": None}}
+    )
     trainer.model_config = SimpleNamespace(tokenizer=SimpleNamespace(pad_token_id=0))
     trainer._budget = lambda: budget
     stops = []

@@ -47,7 +47,7 @@ def main(args):
             CUDA_VISIBLE_DEVICES="",
         )
     runs = []
-    for repeat in (1, 2):
+    for repeat in range(1, args.repeats + 1):
         run = f"d2-rft-s{args.step:03d}-w600-m2vllm-r{repeat}-20261222"
         runs.append(run)
         decoded = directory / f"r{repeat}-complete.json"
@@ -112,7 +112,10 @@ def main(args):
         directory / "score.log",
         CUDA_VISIBLE_DEVICES="",
     )
-    marker.write_text(json.dumps({"step": args.step, "runs": runs, "budget_gpu_h": budget()}, indent=2) + "\n")
+    marker.write_text(
+        json.dumps({"step": args.step, "repeats": args.repeats, "runs": runs, "budget_gpu_h": budget()}, indent=2)
+        + "\n"
+    )
     subprocess.run(
         ["bbb", "sync", "--quiet", "--concurrency", "2", str(directory) + "/", BLOB + f"evaluation/s{args.step:03d}/"],
         check=True,
@@ -123,4 +126,5 @@ def main(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--step", type=int, required=True)
+    parser.add_argument("--repeats", type=int, choices=(1, 2), default=2)
     main(parser.parse_args())

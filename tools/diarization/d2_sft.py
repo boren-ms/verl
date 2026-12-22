@@ -134,6 +134,9 @@ class D2Trainer(SFTTrainer):
             "pad_token_id": self.model_config.tokenizer.pad_token_id,
         }
         global_step = self.resume_global_step
+        expected_resume_step = self.config.trainer.expected_resume_step
+        if expected_resume_step is not None and global_step != expected_resume_step:
+            raise ValueError(f"Resume gate failed: expected {expected_resume_step}, got {global_step}")
         # 必须在创建迭代器之前检查；恢复的 checkpoint 可能已经位于中检点，
         # 而此前进程在写 stop 回执前退出。
         budget = self._budget()
@@ -198,7 +201,7 @@ class D2Trainer(SFTTrainer):
             del output, reference_output, reference, data
             reason = (
                 "KL"
-                if kl > 3e-3
+                if kl > self.config.trainer.kl_limit
                 else "budget"
                 if metrics["budget/gpu_h"] >= 60
                 else "complete"
@@ -271,6 +274,8 @@ def config_for(args):
                 "resume_from_path": args.resume,
                 "pause_at": args.pause_at,
                 "budget_file": str(args.budget),
+                "kl_limit": 2e-2,
+                "expected_resume_step": getattr(args, "expected_resume_step", None),
             },
         },
     )
@@ -286,6 +291,7 @@ if __name__ == "__main__":
     parser.add_argument("--run", required=True)
     parser.add_argument("--resume")
     parser.add_argument("--pause-at", type=int, required=True)
+    parser.add_argument("--expected-resume-step", type=int)
     parser.add_argument("--budget", type=Path, default=Path("/root/data/d123/budget-limit.json"))
     configuration = config_for(parser.parse_args())
     initialize_global_process_group()

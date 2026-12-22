@@ -29,6 +29,27 @@ def supervise(process, directory, marker):
         time.sleep(2)
 
 
+def validate_s5_resume(directory):
+    """仅用于 Researcher 批准的 s5 KL 例外，验证完整状态及五批 DataLoader 游标。"""
+    import torch
+
+    checkpoint = directory / "global_step_5"
+    if int((directory / "latest_checkpointed_iteration.txt").read_text()) != 5:
+        raise ValueError("s5 resume requires tracker=5")
+    for prefix in ("model", "optim", "extra_state"):
+        for rank in range(8):
+            path = checkpoint / f"{prefix}_world_size_8_rank_{rank}.pt"
+            if not path.is_file() or path.stat().st_size == 0:
+                raise ValueError(f"Incomplete s5 checkpoint: {path.name}")
+    for rank in range(8):
+        state = torch.load(checkpoint / f"data_{rank}.pt", map_location="cpu", weights_only=False)
+        yielded = state.get("_num_yielded")
+        if yielded is None:
+            yielded = state["_snapshot"]["_snapshot_step"] + state["_steps_since_snapshot"]
+        if yielded != 5:
+            raise ValueError(f"s5 DataLoader cursor is not 5 on rank {rank}: {yielded}")
+
+
 def main(args):
     if os.environ.get("RCALL_JOB_NAME") != "diar-d123-n1-critical":
         raise ValueError("Wrong pool")
@@ -44,7 +65,15 @@ def main(args):
     if marker.is_file():
         previous = json.loads(marker.read_text())
         if previous["reason"] in ("KL", "budget", "complete"):
-            raise ValueError(f"Cannot resume a stopped/completed run: {previous['reason']}")
+            if not (
+                args.resume_kl_s5
+                and args.pause_at == 25
+                and previous["reason"] == "KL"
+                and previous["step"] == 5
+                and previous["train/seed_KL"] < 2e-2
+            ):
+                raise ValueError(f"Cannot resume a stopped/completed run: {previous['reason']}")
+            validate_s5_resume(directory)
         if previous["step"] >= args.pause_at:
             raise ValueError("Resume pause step does not advance")
         marker.rename(directory / f"stop-s{previous['step']:03d}.json")
@@ -86,6 +115,8 @@ def main(args):
     ]
     if (directory / "checkpoint-writing.json").exists():
         raise ValueError("Unfinished prior checkpoint requires inspection")
+    if args.resume_kl_s5:
+        command.extend(["--expected-resume-step", "5"])
     process = subprocess.Popen(command, env=env, cwd=CODE, start_new_session=True)
     supervise(process, directory, marker)
     if process.returncode:
@@ -102,4 +133,5 @@ def main(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pause-at", type=int, required=True)
+    parser.add_argument("--resume-kl-s5", action="store_true")
     main(parser.parse_args())
