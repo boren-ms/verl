@@ -2,7 +2,22 @@
 
 import numpy as np
 import pytest
-from d1_mbr_precheck import choose_mbr, evaluation_vector, failed_selection
+from d1_mbr_precheck import choose_mbr, evaluation_vector, failed_selection, selection_coverage
+
+
+def test_empty_reference_failure_still_invalidates_selection_coverage():
+    scored = {"id": "scored", "empty_reference": False}
+    failed = {"id": "empty-failure", "empty_reference": True, "selection_failed": "no_valid_candidates_in_prefix"}
+    evaluated, coverage = selection_coverage([scored, failed])
+    assert evaluated == [scored]
+    assert coverage == {
+        "full_coverage_evaluable": False,
+        "selection_windows": 2,
+        "successful_selection_windows": 1,
+        "expected_windows": 1,
+        "evaluated_windows": 1,
+        "missing_windows": ["empty-failure"],
+    }
 
 
 def test_empty_reference_does_not_invent_zero_counts():

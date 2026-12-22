@@ -76,7 +76,9 @@ def main(args):
             validate_s5_resume(directory)
         if previous["step"] >= args.pause_at:
             raise ValueError("Resume pause step does not advance")
-        marker.rename(directory / f"stop-s{previous['step']:03d}.json")
+        # 保留当前门禁，直到 trainer 发布新的完整 checkpoint 回执。
+        # 预检或 Popen 失败不得让下次普通重试绕过 KL 停机限制。
+        (directory / f"stop-s{previous['step']:03d}.json").write_text(marker.read_text())
     env = {
         **os.environ,
         "HF_HUB_OFFLINE": "1",

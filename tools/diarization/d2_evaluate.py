@@ -20,7 +20,8 @@ def main(args):
     if os.environ.get("RCALL_JOB_NAME") != "diar-d123-n1-critical":
         raise ValueError("Wrong pool")
     stop = json.loads((ROOT / "train/stop.json").read_text())
-    if stop["step"] != args.step or stop["reason"] not in ("offline_evaluation", "complete"):
+    approved_s12 = args.quality_check_s12 and args.step == 12 and args.repeats == 1 and stop["reason"] == "KL"
+    if stop["step"] != args.step or (stop["reason"] not in ("offline_evaluation", "complete") and not approved_s12):
         raise ValueError("Evaluation requires the requested complete training-stage receipt")
     directory = ROOT / f"evaluation/s{args.step:03d}"
     directory.mkdir(parents=True, exist_ok=True)
@@ -127,4 +128,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--step", type=int, required=True)
     parser.add_argument("--repeats", type=int, choices=(1, 2), default=2)
+    parser.add_argument("--quality-check-s12", action="store_true", help="Researcher 批准的 s12 KL 停机后单次质量检查")
     main(parser.parse_args())

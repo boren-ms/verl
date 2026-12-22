@@ -62,6 +62,20 @@ def load_module(name, filename):
     return module
 
 
+def selection_coverage(rows):
+    failures = [row["id"] for row in rows if row.get("selection_failed")]
+    scored = [row for row in rows if not row["empty_reference"]]
+    evaluated = [row for row in scored if not row.get("selection_failed")]
+    return evaluated, {
+        "full_coverage_evaluable": not failures,
+        "selection_windows": len(rows),
+        "successful_selection_windows": len(rows) - len(failures),
+        "expected_windows": len(scored),
+        "evaluated_windows": len(evaluated),
+        "missing_windows": failures,
+    }
+
+
 def choose_mbr(der, text, joint=False):
     der, text = np.asarray(der, dtype=float), np.asarray(text, dtype=float)
     assert der.shape == text.shape and der.ndim == 2 and der.shape[0] == der.shape[1]
@@ -344,11 +358,8 @@ def main(args):
                         and row["n"] == count
                         and row["variant"] == variant
                         and (source == "overall" or row["source"] == source)
-                        and not row["empty_reference"]
                     ]
-                    failures = [row["id"] for row in selected if row.get("selection_failed")]
-                    expected_windows = len(selected)
-                    selected = [row for row in selected if not row.get("selection_failed")]
+                    selected, coverage = selection_coverage(selected)
                     pairs = [
                         (
                             (row["source"], row["session"]),
@@ -363,10 +374,7 @@ def main(args):
                             "n": count,
                             "variant": variant,
                             "source": source,
-                            "full_coverage_evaluable": not failures,
-                            "expected_windows": expected_windows,
-                            "evaluated_windows": len(selected),
-                            "missing_windows": failures,
+                            **coverage,
                             "vs_greedy": r4.compare(pairs, source == "overall"),
                         }
                     )
