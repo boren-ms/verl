@@ -2,7 +2,11 @@
 
 import numpy as np
 import pytest
-from d1_mbr_precheck import choose_mbr
+from d1_mbr_precheck import choose_mbr, evaluation_vector
+
+
+def test_empty_reference_does_not_invent_zero_counts():
+    assert evaluation_vector({"empty_reference": True, "der": None, "text": None}, None) is None
 
 
 def test_columns_are_hypotheses():

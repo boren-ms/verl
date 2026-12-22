@@ -24,7 +24,16 @@ def stamp():
 
 def save(filename, value):
     filename.parent.mkdir(parents=True, exist_ok=True)
-    filename.write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
+    temporary = filename.with_suffix(filename.suffix + ".tmp")
+    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
+    temporary.replace(filename)
+
+
+def evaluation_vector(record, r4):
+    # 冻结 R6 对 empty_reference 不计最终指标；不能把缺失计数伪造为零。
+    if record["empty_reference"]:
+        return None
+    return r4.vector(record).tolist()
 
 
 def load_module(name, filename):
@@ -213,7 +222,16 @@ def main(args):
     selections = []
     matrices = []
     for index, (window, group) in enumerate(sorted(groups.items())):
+        cache = args.output / "completed-windows" / f"{index:03d}.json"
+        if cache.exists():
+            previous = json.loads(cache.read_text())
+            assert previous["id"] == window and previous["input_hashes"] == hashes
+            selections.extend(previous["selections"])
+            matrices.extend(previous["matrices"])
+            continue
+        selection_start, matrix_start = len(selections), len(matrices)
         greedy = next(record for record in group if record["temperature"] == 0)
+        assert all(record["empty_reference"] == greedy["empty_reference"] for record in group)
         for temperature in (1.0, 1.2):
             all_samples = sorted(
                 [record for record in group if record["temperature"] == temperature],
@@ -241,6 +259,9 @@ def main(args):
                     risks = None
                     if variant.startswith("MBR"):
                         selected, risks = choose_mbr(der[subset], text[subset], variant == "MBR-joint")
+                    elif greedy["empty_reference"]:
+                        # 没有参考的窗仍做 MBR，oracle 无定义；最早候选仅作覆盖占位，不计指标。
+                        selected = 0
                     else:
                         utilities = [r4.vector(sample) for sample in samples]
                         rates = [
@@ -263,10 +284,19 @@ def main(args):
                             "valid_candidates": len(samples),
                             "risk": risks,
                             "empty_reference": greedy["empty_reference"],
-                            "greedy_vector": r4.vector(greedy).tolist(),
-                            "selected_vector": r4.vector(chosen).tolist(),
+                            "greedy_vector": evaluation_vector(greedy, r4),
+                            "selected_vector": evaluation_vector(chosen, r4),
                         }
                     )
+        save(
+            cache,
+            {
+                "id": window,
+                "input_hashes": hashes,
+                "selections": selections[selection_start:],
+                "matrices": matrices[matrix_start:],
+            },
+        )
         if (index + 1) % 5 == 0:
             save(
                 args.output / "progress.json",
@@ -311,6 +341,24 @@ def main(args):
                             "vs_greedy": r4.compare(pairs, source == "overall"),
                         }
                     )
+                    if variant.startswith("MBR"):
+                        oracle = "oracle-joint" if variant == "MBR-joint" else "oracle-DER"
+                        oracle_rows = {
+                            row["id"]: row
+                            for row in selections
+                            if row["temperature"] == temperature and row["n"] == count and row["variant"] == oracle
+                        }
+                        metrics[-1]["vs_oracle"] = r4.compare(
+                            [
+                                (
+                                    (row["source"], row["session"]),
+                                    np.asarray(oracle_rows[row["id"]]["selected_vector"]),
+                                    np.asarray(row["selected_vector"]),
+                                )
+                                for row in selected
+                            ],
+                            source == "overall",
+                        )
     save(args.output / "metrics.json", metrics)
     gates = []
     for temperature in (1.0, 1.2):

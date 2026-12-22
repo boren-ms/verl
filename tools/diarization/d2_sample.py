@@ -58,7 +58,11 @@ def sample(args):
             candidate_keys.add(key)
             counts[key[:2]] += 1
     for (identifier, temperature), count in counts.items():
-        if identifier not in {row["id"] for row in rows} or count != (1 if temperature == 0 else 8):
+        if (
+            identifier not in {row["id"] for row in rows}
+            or temperature not in (0.0, 1.0)
+            or count != (1 if temperature == 0 else 8)
+        ):
             raise ValueError("Partial or foreign sampling group; inspect before recovery")
     with path.open("a", buffering=1) as stream:
         for start in range(0, len(rows), 2):

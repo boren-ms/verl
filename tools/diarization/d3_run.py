@@ -88,30 +88,36 @@ def main():
         code_snapshot=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=CODE, text=True).strip(),
     )
     runs = []
+    completed = {
+        json.loads(line).get("run")
+        for line in (ROOT / "events.jsonl").read_text().splitlines()
+        if json.loads(line).get("kind") == "DECODE_AND_M2_COMPLETE"
+    }
     for arm, offset in (("true", 0), ("plus", 1), ("minus", -1)):
         for repeat in (1, 2):
             run = f"d3-count-{arm}-w600-m2vllm-r{repeat}-20261222"
             runs.append(run)
-            child(
-                [
-                    sys.executable,
-                    str(CODE / "plugins/vibevoice_asr/experiments/diar_grpo_mwin/run_node.py"),
-                    run,
-                    "m1",
-                    "ami-dev,alimeeting-eval",
-                    "--window-seconds",
-                    "600",
-                    "--min-tail-seconds",
-                    "300",
-                    "--speaker-counts",
-                    str(ROOT / "counts/{ds}/counts.json"),
-                    "--speaker-count-offset",
-                    str(offset),
-                ],
-                ROOT / f"{run}.log",
-                SHARD_SEED=str(repeat),
-                CUDA_VISIBLE_DEVICES="0,1,2,3,4,5,6,7",
-            )
+            if run not in completed:
+                child(
+                    [
+                        sys.executable,
+                        str(CODE / "plugins/vibevoice_asr/experiments/diar_grpo_mwin/run_node.py"),
+                        run,
+                        "m1",
+                        "ami-dev,alimeeting-eval",
+                        "--window-seconds",
+                        "600",
+                        "--min-tail-seconds",
+                        "300",
+                        "--speaker-counts",
+                        str(ROOT / "counts/{ds}/counts.json"),
+                        "--speaker-count-offset",
+                        str(offset),
+                    ],
+                    ROOT / f"{run}.log",
+                    SHARD_SEED=str(repeat),
+                    CUDA_VISIBLE_DEVICES="0,1,2,3,4,5,6,7",
+                )
             for dataset, expected in (("ami-dev", 18), ("alimeeting-eval", 8)):
                 raw = [
                     json.loads(line)
@@ -126,6 +132,10 @@ def main():
                         if window["prompt_speakers"] != window["reference_speakers"] + offset:
                             raise ValueError("Actual prompt count mismatch")
                 pattern = f"/root/data/mwin/results/{run}/{dataset}/w*/details.raw.jsonl"
+                if run in completed:
+                    if not (Path("/root/data/lrl/link-m2") / run / dataset / "speaker_map.thr0.4.json").is_file():
+                        raise ValueError("Completed decode has no M2 map")
+                    continue
                 child(
                     [
                         sys.executable,

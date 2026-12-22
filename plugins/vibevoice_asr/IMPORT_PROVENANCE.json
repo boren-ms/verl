@@ -135,6 +135,7 @@
     }
   ],
   "local_changes": {
+    "meeting_eval.py": "仅处理整集 hypothesis RTTM 为空时 md-eval 无法解析的边界，进入原有按参考同口径时间计全漏检的分支；冻结 rescore.py 和 text_metrics.py 字节不变。",
     "pyproject.toml": "仅注册 MOSS 插件，不引入未使用的 VibeVoice 运行依赖和入口。",
     "moss/format.py": "引入 v2 的 min-tail 规则并检查非法时长。",
     "moss/window_decode.py": "同口径 min-tail 与获批 D3 人数句子、逐窗审计。",

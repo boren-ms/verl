@@ -273,7 +273,10 @@ def score_der(reference_rttm, hypothesis_rttm, uem, sessions):
 
     out = {}
     for collar, regions in DER_SETTINGS:
-        scores = meeteval.der.md_eval_22(reference_rttm, hypothesis_rttm, collar=collar, regions=regions, uem=uem)
+        # md-eval cannot parse an empty intersection; use the existing all-miss
+        # fallback below when the entire hypothesis RTTM is empty.
+        scores = (meeteval.der.md_eval_22(reference_rttm, hypothesis_rttm, collar=collar, regions=regions, uem=uem)
+                  if Path(hypothesis_rttm).read_text().strip() else {})
         missing = set(sessions) - set(scores)
         if missing:
             # MeetEval intersects RTTM IDs, so a session without any
