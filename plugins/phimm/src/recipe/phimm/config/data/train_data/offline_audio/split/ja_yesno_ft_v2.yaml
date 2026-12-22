@@ -1,0 +1,38 @@
+# Japanese yes/no short replies for the ja-only fine-tune of mixed@1200 (data v2, 2026-12-21 PST).
+# Root: az://orngwus2cresco/data/boren/data/Training/ja_yesno_ft_20261221_v2/ (README.md there lists sources/rules).
+# 12,415 clips = v1 plan B (12,334 real-speech clips, 8.6 h, audio under ja_yesno_ft_20261221_v1/audio/) + 81
+# VOICEVOX TTS clips. Real speech: DPP vendor conversations 11,069, VisualBank f2f/phone 723, ja-Short_audio NS 504,
+# CV17 ja other 38; each a single unsplit segment (no sc23 view). Selection: reference has a clause made only of
+# yes/no reply words (はい/いいえ/いや/ええ/うん/ううん/違う/そう classes), <= 12 chars after punctuation removal,
+# no digits/latin/brackets, not a hesitation (ええ。と); any いえ outside いいえ excluded; speech span <= 4 s;
+# VisualBank group excluded (unreliable segment times). Per class cap 2,000; いいえ/違う/ううん kept in full.
+# TTS: the 81 ja_short_replies_tts clips voiced by the 16 VOICEVOX characters whose terms allow this use
+# (credit "VOICEVOX:<character>"; list in the README), one random padding (0/150/300/600/1000 ms) and one random
+# rate (24k or 8k mu-law round trip) per clip. ja_short_replies_tts is no longer a test set.
+# Real speech is speaker/audio disjoint from ja_short_replies_rui (TTS) and ja_short_replies (CV17).
+# Real-speech clips are 16 kHz PCM16 or (50%) an 8 kHz mu-law round trip decoded to PCM16, with 0-1 s random
+# digital-zero padding on each side. Each clip appears once per view.
+# 0: ja_yesno          Verb view (the style ml1k ja was trained with; mixed@1200 empties most here).
+# 1: ja_yesno_display  Display view (the eval prompt of ja_short_replies_rui).
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/ja_yesno_ft_20261221_v2/manifests/ja_yesno_train_B.jsonl
+  add_task_info:
+    style: verb
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ja_yesno
+    verl_format:
+      prompt_key: prompt
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/ja_yesno_ft_20261221_v2/manifests/ja_yesno_train_B.jsonl
+  add_task_info:
+    style: display
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ja_yesno_display
+    verl_format:
+      prompt_key: prompt

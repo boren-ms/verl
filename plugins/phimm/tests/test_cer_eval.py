@@ -32,3 +32,11 @@ def test_ie_for_iie_is_one_deletion():
     result = cer_eval(HEADER + "いえ。", "いいえ。")
     assert (result["n_err"], result["n_del"], result["n_ins"], result["n_sub"]) == (1, 1, 0, 0)
     assert abs(result["cer"] - 1 / 3) < 1e-9
+
+
+def test_normalization_boundaries():
+    # Whitespace and full-width/half-width punctuation are dropped; dakuten and the long-vowel mark are kept.
+    assert cer_eval(HEADER + "い い え ！", "いいえ。")["n_err"] == 0
+    assert cer_eval(HEADER + "そうてすね", "そうですね。")["n_sub"] == 1
+    result = cer_eval(HEADER + "はい", "はーい。")
+    assert (result["n_ref"], result["n_del"]) == (3, 1)
