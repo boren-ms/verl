@@ -61,7 +61,6 @@ class MOSSSFTDataset(Dataset):
         if not 0 <= index < len(self.rows):
             raise IndexError(index)
         import moss_transcribe_diarize.inference_utils as iu
-
         from recipe.phimm.utils.audio import load_audio, set_chunk_load_mode
 
         set_chunk_load_mode("indexed")

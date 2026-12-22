@@ -1,6 +1,7 @@
 """E1 金标单 epoch SFT；KL仅记录，每25步同步保存，s25/50/100中检。"""
 
 import argparse
+import fcntl
 import json
 import math
 import time
@@ -8,13 +9,14 @@ from pathlib import Path
 
 import torch
 import torch.distributed as dist
+from e1_run_train import SAVE_BUDGET
 from e1_sft_data import OneEpochSampler
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
+from recipe.phimm.sft.checkpoint import build_checkpoint_handler
 from tensordict.tensorclass import NonTensorData
 from torchdata.stateful_dataloader import StatefulDataLoader
 
-from recipe.phimm.sft.checkpoint import build_checkpoint_handler
 from verl.trainer.ppo.core_algos import kl_penalty
 from verl.trainer.sft_trainer import SFTTrainer
 from verl.utils import tensordict_utils as tu
@@ -51,20 +53,26 @@ class E1Trainer(SFTTrainer):
 
     def _save_checkpoint(self, step):
         marker = Path(self.config.trainer.default_local_dir) / "checkpoint-writing.json"
+        lock = None
         if self.rank == 0:
+            lock = (marker.parent / "checkpoint.lock").open("a")
+            fcntl.flock(lock, fcntl.LOCK_EX)
             marker.write_text(json.dumps({"step": step}) + "\n")
         dist.barrier()
         self.ckpt_handler.save_checkpoint(step)
         dist.barrier()
         if self.rank == 0:
             marker.unlink()
+            lock.close()
 
     def _budget(self):
         value = torch.tensor(
             [
                 max(
                     used_budget(self.config.trainer.budget_file),
-                    49.5 if (Path(self.config.trainer.default_local_dir) / "budget-stop-request.json").exists() else 0,
+                    SAVE_BUDGET
+                    if (Path(self.config.trainer.default_local_dir) / "budget-stop-request.json").exists()
+                    else 0,
                 )
                 if self.rank == 0
                 else 0
@@ -142,7 +150,7 @@ class E1Trainer(SFTTrainer):
         budget = self._budget()
         reason = (
             "budget"
-            if budget >= 49.5
+            if budget >= SAVE_BUDGET
             else "complete"
             if global_step >= self.total_training_steps
             else "offline_evaluation"
@@ -156,7 +164,7 @@ class E1Trainer(SFTTrainer):
         iterator = iter(self.train_dataloader)
         while global_step < self.total_training_steps:
             budget = self._budget()
-            if budget >= 49.5:
+            if budget >= SAVE_BUDGET:
                 self._stop(directory, global_step, "budget", {"budget/gpu_h": budget})
                 return
             try:
@@ -201,7 +209,7 @@ class E1Trainer(SFTTrainer):
             del output, reference_output, reference, data
             reason = (
                 "budget"
-                if metrics["budget/gpu_h"] >= 49.5
+                if metrics["budget/gpu_h"] >= SAVE_BUDGET
                 else "complete"
                 if global_step == self.total_training_steps
                 else "offline_evaluation"
@@ -272,7 +280,7 @@ def config_for(args):
                 "n_gpus_per_node": 8,
                 "default_local_dir": str(args.output),
                 "default_hdfs_dir": args.remote,
-                "resume_mode": "auto",
+                "resume_mode": "resume_path" if args.resume else "disable",
                 "resume_from_path": args.resume,
                 "pause_at": args.pause_at,
                 "budget_file": str(args.budget),
