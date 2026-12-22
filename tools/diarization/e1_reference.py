@@ -22,7 +22,10 @@ def remove_markers(text):
 
 
 def convert(row):
+    from decimal import ROUND_FLOOR, Decimal
+
     duration = float(row["audio_length"])
+    last_centisecond = float(Decimal(str(duration)).quantize(Decimal("0.01"), rounding=ROUND_FLOOR))
     turns, words = reference_items(row["segments"], source=row["source"], config=CONFIG)
     by_speaker = defaultdict(list)
     for word in words:
@@ -41,7 +44,8 @@ def convert(row):
         text = " ".join(remove_markers(word[3]) for word in lexical).strip()
         used += len(lexical)
         begin, stop = max(0.0, start), min(duration, end)
-        if not clean_text(text) or round(stop, 2) <= round(begin, 2):
+        # 两位小数的结束时间不能因四舍五入越过非整厘秒窗尾。
+        if not clean_text(text) or min(round(stop, 2), last_centisecond) <= round(begin, 2):
             empty_turns.append([begin, stop, speaker, text])
             continue
         visible.append((begin, stop, speaker, text))
@@ -53,6 +57,7 @@ def convert(row):
     for start, end, speaker, text in visible:
         label = speakers.setdefault(speaker, f"S{len(speakers) + 1:02d}")
         leading = " " if row["source"] == "ami_train" else ""
+        end = min(round(end, 2), last_centisecond)
         output.append(f"[{start:.2f}][{label}]{leading}{text}[{end:.2f}]")
     target = "".join(output)
     parsed = parse_moss(target)

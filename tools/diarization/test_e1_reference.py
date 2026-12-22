@@ -50,3 +50,21 @@ def test_annotation_removed_but_seed_letter_spelling_kept():
     assert target == "[0.00][S01] X_M_L_ 's MELP 's[1.00]"
     target, _ = convert(row([(0, 1, "a", "&嗯&")], "aishell4_train"))
     assert target == "[0.00][S01]嗯[1.00]"
+
+
+def test_rounded_end_never_exceeds_fractional_window():
+    target, audit = convert(row([(318.56, 319.3, "a", "尾部")], "alimeeting_train", 319.2054375))
+    assert target == "[318.56][S01]尾部[319.20]"
+    # 未取整参考仍保留真实窗尾，供自评分离纯取整误差。
+    assert audit["unrounded_turns"] == [[318.56, 319.2054375, "S01"]]
+
+
+def test_flooring_window_end_drops_collapsed_centisecond_turn():
+    target, audit = convert(row([(1.204, 1.206, "a", "短")], "alimeeting_train", 1.2059))
+    assert target == ""
+    assert audit["empty_or_subcentisecond_turns"] == [[1.204, 1.2059, "a", "短"]]
+
+
+def test_exact_centisecond_window_keeps_endpoint_despite_binary_float():
+    target, _ = convert(row([(620, 621.68, "a", "tail")], duration=621.68))
+    assert target == "[620.00][S01] tail[621.68]"
