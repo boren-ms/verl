@@ -1,0 +1,37 @@
+# @package _global_
+# PROD control A for remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_rui: the original mixed recipe from seed s3,
+# 1200 steps, on the same code as the cjkchar run, with the same added validation. Comparing the two at step
+# 1200 isolates the ml1k CJK reward routing from the code changes since mixed@1200 was trained (#57, #64,
+# b95a1f169 openasr_en training normalizer, #27 FSDP2 offload).
+# Only additions vs mixed (training data, rewards, model, optimizer, schedule, topology unchanged):
+# - validation: mixed's val (OpenLong, zh AISHELL urgent, es MLS) + ja_short_replies_rui (24k + 8k, 40 + 40 rows,
+#   cer_ja). Each rui row has its own audio path, so context_aware validation sees no history.
+# - runtime: fresh VLLM_CACHE_ROOT for the first run on this code; use_fused_kernels stays off (explicit).
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed@_global_
+- /data/val_data/inhouse/ja_short_replies_rui@_ja_short_replies_rui
+- _self_
+actor_rollout_ref:
+  model:
+    use_fused_kernels: false
+data:
+  val_data:
+  - ${_openlong_gspo}
+  - ${_zh_urgent_val}
+  - ${_es_mls_val}
+  - ${_ja_short_replies_rui}
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_rui
+rewards:
+  cer_ja:
+    path: recipe/phimm/reward/asr_eval.py
+    name: cer_eval
+    reward_kwargs: {}
+reward_map:
+  ja_short_replies_rui_24k: cer_ja
+  ja_short_replies_rui_8k: cer_ja
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /tmp/vllm_cache/remax_v2s3a_v4_ab_eur_fisher_mixed_rui_868651efb
