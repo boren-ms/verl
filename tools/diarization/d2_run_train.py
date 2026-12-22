@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -29,25 +30,51 @@ def supervise(process, directory, marker):
         time.sleep(2)
 
 
-def validate_s5_resume(directory):
-    """仅用于 Researcher 批准的 s5 KL 例外，验证完整状态及五批 DataLoader 游标。"""
+def validate_resume(directory, step):
+    """核验发布完成的八卡状态和逐rank DataLoader游标。"""
     import torch
 
-    checkpoint = directory / "global_step_5"
-    if int((directory / "latest_checkpointed_iteration.txt").read_text()) != 5:
-        raise ValueError("s5 resume requires tracker=5")
+    checkpoint = directory / f"global_step_{step}"
+    if int((directory / "latest_checkpointed_iteration.txt").read_text()) != step:
+        raise ValueError(f"s{step} resume requires tracker={step}")
     for prefix in ("model", "optim", "extra_state"):
         for rank in range(8):
             path = checkpoint / f"{prefix}_world_size_8_rank_{rank}.pt"
             if not path.is_file() or path.stat().st_size == 0:
-                raise ValueError(f"Incomplete s5 checkpoint: {path.name}")
+                raise ValueError(f"Incomplete s{step} checkpoint: {path.name}")
     for rank in range(8):
         state = torch.load(checkpoint / f"data_{rank}.pt", map_location="cpu", weights_only=False)
         yielded = state.get("_num_yielded")
         if yielded is None:
             yielded = state["_snapshot"]["_snapshot_step"] + state["_steps_since_snapshot"]
-        if yielded != 5:
-            raise ValueError(f"s5 DataLoader cursor is not 5 on rank {rank}: {yielded}")
+        if yielded != step:
+            raise ValueError(f"s{step} DataLoader cursor is not {step} on rank {rank}: {yielded}")
+
+
+def validate_s5_resume(directory):
+    """保留获批s5 KL例外的严格入口。"""
+    validate_resume(directory, 5)
+
+
+def prepare_lr1e6_checkpoint(directory, pause_at):
+    """复制共同s5前缀；缺回执时只允许恢复到已发布的同一检查边界。"""
+    tracker = directory / "latest_checkpointed_iteration.txt"
+    if not tracker.exists():
+        if pause_at != 25:
+            raise ValueError("lr1e-6 first stage must stop at s25")
+        target = directory / "global_step_5"
+        if not target.exists():
+            shutil.copytree(ROOT / "train/global_step_5", target)
+        if target.is_symlink():
+            raise ValueError("lr1e-6 checkpoint must not link to the original s5")
+        tracker.write_text("5\n")
+    step = int(tracker.read_text())
+    if (step == 5 and pause_at != 25) or (step != 5 and (step not in (25, 50, 100, 146) or pause_at != step)):
+        raise ValueError("Missing stop receipt: retry the committed boundary without advancing")
+    if (directory / f"global_step_{step}").is_symlink():
+        raise ValueError("lr1e-6 checkpoint must be an independent copy")
+    validate_resume(directory, step)
+    return step
 
 
 def main(args):
@@ -64,21 +91,18 @@ def main(args):
     stage_blob = BLOB + "lr1e6/" if rerun else BLOB
     directory = stage_root / "train"
     directory.mkdir(parents=True, exist_ok=True)
+    expected_resume = None
     if rerun:
         run += "-lr1e6"
         quality = json.loads((ROOT / "analysis/s012/comparisons.json").read_text())
         if quality["step"] != 12 or quality["quality_guard"]["stop"] is not False:
             raise ValueError("lr1e-6 rerun requires passed s12 quality guard")
         if not (directory / "stop.json").exists():
-            if args.pause_at != 25:
-                raise ValueError("lr1e-6 first stage must stop at s25")
-            source = ROOT / "train/global_step_5"
-            if not (directory / "global_step_5").exists():
-                (directory / "global_step_5").symlink_to(source, target_is_directory=True)
-            tracker = directory / "latest_checkpointed_iteration.txt"
-            if not tracker.exists():
-                tracker.write_text("5\n")
-            validate_s5_resume(directory)
+            expected_resume = prepare_lr1e6_checkpoint(directory, args.pause_at)
+        if args.pause_at > 25:
+            quality25 = json.loads((stage_root / "analysis/s025/comparisons.json").read_text())
+            if quality25["step"] != 25 or quality25["quality_guard"]["stop"] is not False:
+                raise ValueError("Cannot advance beyond failed/unverified s25 quality guard")
     marker = directory / "stop.json"
     if marker.is_file():
         previous = json.loads(marker.read_text())
@@ -139,8 +163,8 @@ def main(args):
         command.extend(["--expected-resume-step", "5"])
     if rerun:
         command.append("--lr1e6-rerun")
-        if not marker.exists():
-            command.extend(["--expected-resume-step", "5"])
+        if expected_resume is not None:
+            command.extend(["--expected-resume-step", str(expected_resume)])
     process = subprocess.Popen(command, env=env, cwd=CODE, start_new_session=True)
     supervise(process, directory, marker)
     if process.returncode:

@@ -55,3 +55,46 @@ def test_lr_branch_requires_quality_pass_and_first_s25(tmp_path, monkeypatch, qu
     monkeypatch.setenv("RCALL_JOB_NAME", "diar-d123-n1-critical")
     with pytest.raises(ValueError, match="quality guard|s25"):
         runner.main(SimpleNamespace(lr1e6_rerun=True, pause_at=pause, resume_kl_s5=False))
+
+
+def checkpoint(directory, step):
+    target = directory / f"global_step_{step}"
+    target.mkdir(parents=True)
+    for rank in range(8):
+        for prefix in ("model", "optim", "extra_state"):
+            (target / f"{prefix}_world_size_8_rank_{rank}.pt").write_bytes(b"original-state")
+        torch.save({"_num_yielded": step}, target / f"data_{rank}.pt")
+    (directory / "latest_checkpointed_iteration.txt").write_text(str(step))
+    return target
+
+
+def test_s5_branch_cannot_write_back_to_original_checkpoint(tmp_path, monkeypatch):
+    source = checkpoint(tmp_path / "train", 5)
+    branch = tmp_path / "lr1e6/train"
+    branch.mkdir(parents=True)
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    assert runner.prepare_lr1e6_checkpoint(branch, 25) == 5
+    copied = branch / "global_step_5/model_world_size_8_rank_0.pt"
+    assert copied.stat().st_ino != (source / copied.name).stat().st_ino
+    copied.write_bytes(b"budget-save-at-five")
+    assert (source / copied.name).read_bytes() == b"original-state"
+
+
+def test_committed_s25_without_receipt_rebuilds_same_boundary(tmp_path, monkeypatch):
+    branch = tmp_path / "lr1e6/train"
+    checkpoint(branch, 25)
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    assert runner.prepare_lr1e6_checkpoint(branch, 25) == 25
+    assert not (branch / "stop.json").exists()
+    with pytest.raises(ValueError, match="without advancing"):
+        runner.prepare_lr1e6_checkpoint(branch, 50)
+
+
+def test_existing_s5_link_is_rejected(tmp_path, monkeypatch):
+    source = checkpoint(tmp_path / "train", 5)
+    branch = tmp_path / "lr1e6/train"
+    branch.mkdir(parents=True)
+    (branch / "global_step_5").symlink_to(source, target_is_directory=True)
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    with pytest.raises(ValueError, match="must not link"):
+        runner.prepare_lr1e6_checkpoint(branch, 25)
