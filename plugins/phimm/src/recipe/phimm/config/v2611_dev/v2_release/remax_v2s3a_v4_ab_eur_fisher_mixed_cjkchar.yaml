@@ -1,0 +1,55 @@
+# @package _global_
+# remax_v2s3a_v4_ab_eur_fisher_mixed with ml1k's CJK rows (ja, zh) on the char-only reward
+# (fragments/ml1k_cjkchar.yaml); intended default for future PROD mixed recipes.
+# Only change vs mixed: ml1k_org / ml1k_sc23 are each split into _cjk (2,000) + _noncjk (9,000) sources with the
+# same rows and the same per-row exposure (each row once per epoch, as before); _cjk routes to
+# train_aishell1_char, _noncjk keeps train_librispeech. Every other source, budget, reward and setting is
+# inherited unchanged. The global row order differs from mixed (different mix entries feed the group shuffle),
+# so step-level batches are not identical to mixed.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed@_global_
+- fragments/ml1k_cjkchar@_global_
+- _self_
+data:
+  train_data:
+  - ${_eur_full_org_train.0}
+  - ${_fisher_snr_org_train}
+  - ${_eur_full_sc23_train.0}
+  - ${_fisher_snr_sc23_train}
+  - ${_split_fl_train}
+  - ${_noisy_ls_train}
+  - ${_aishell_train}
+  - ${_ml1k_org_cjk_train}
+  - ${_ml1k_org_noncjk_train}
+  - ${_ml1k_sc23_cjk_train}
+  - ${_ml1k_sc23_noncjk_train}
+  - ${_eur_full_quartr_org_train}
+  - ${_eur_full_quartr_sc23_train}
+  - ${_split_display_train}
+  - ${_quartr_b2_sc23_display_train}
+  - ${_quartr_b2_org_display_train}
+  mix:
+  - shuffle: true
+    datasource:
+    - {name: earnings_org, sample: 24868, shuffle: true}
+    - {name: earnings_sc23, sample: 22481, shuffle: true}
+    - {name: fl_org, sample: 2712, shuffle: true}
+    - {name: fl_sc23, sample: 1928, shuffle: true}
+    - {name: fisher_org, sample: 25995, shuffle: true}
+    - {name: fisher_sc23, sample: 25994, shuffle: true}
+    - {name: noisy_ls, sample: 20424, shuffle: true}
+    - {name: aishell1_train_top10k, sample: 10000, shuffle: true}
+    - {name: ml1k_org_cjk, sample: 2000, shuffle: true}
+    - {name: ml1k_org_noncjk, sample: 9000, shuffle: true}
+    - {name: ml1k_sc23_cjk, sample: 2000, shuffle: true}
+    - {name: ml1k_sc23_noncjk, sample: 9000, shuffle: true}
+    - {name: quartr_b2_1st74_org, sample: 9435, shuffle: true}
+    - {name: quartr_b2_1st74_sc23, sample: 9219, shuffle: true}
+    - {name: quartr_b2_1st74_sc23_display, sample: 9219, shuffle: true}
+    - {name: quartr_b2_1st74_org_display, sample: 9435, shuffle: true}
+    - {name: earnings_org_display, sample: 24868, shuffle: true}
+    - {name: earnings_sc23_display, sample: 22481, shuffle: true}
+    - {name: fisher_org_display, sample: 25995, shuffle: true}
+    - {name: fisher_sc23_display, sample: 25994, shuffle: true}
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar
