@@ -8,12 +8,10 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-import torch
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
 ROOT = Path(__file__).resolve().parents[3]
-
 
 
 def load_recipe(name):
@@ -146,4 +144,3 @@ def test_full_batch_rejects_multiple_updates_or_incompatible_mode(trainer_runtim
         trainer.config.trainer.critic_warmup = 1
     with pytest.raises(ValueError, match="ASR full-batch"):
         trainer._get_actor_mini_batch_size(Batch(8))
-
