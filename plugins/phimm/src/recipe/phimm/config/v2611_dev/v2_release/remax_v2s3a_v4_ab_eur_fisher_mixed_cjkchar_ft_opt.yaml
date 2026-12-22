@@ -1,0 +1,35 @@
+# @package _global_
+# remax_v2s3a_v4_ab_eur_fisher_mixed_ft_opt (r320 control, opt_speed, 2 x 8 GPUs, new run from the
+# mixed@1200 merged HF export) on mixed_cjkchar's training data: ml1k's ja/zh rows score with the
+# char-only reward (fragments/ml1k_cjkchar.yaml). Only the parent changes (mixed -> mixed_cjkchar);
+# every key below is copied from mixed_ft_opt, whose header documents initialization, LR and eval.
+# The policy and KL reference still start from mixed@1200 (trained on mixed, not mixed_cjkchar).
+# lr / total steps per run come from the command line; see the experiment plan for the arms.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar@_global_
+- /v2611_dev/opt_speed@_global_
+- _self_
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur_fisher_mixed/global_step_1200/qwen_hf/
+  actor:
+    optim:
+      lr: 2.4e-06
+      lr_scheduler_type: cosine
+      min_lr_ratio: 0.1
+      lr_warmup_steps: 0  # <= 0 selects lr_warmup_steps_ratio, which is 0: no warmup
+      lr_warmup_steps_ratio: 0.0
+asr:
+  expected_training_steps: 512
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_ft_opt
+  nnodes: 2
+  n_gpus_per_node: 8
+  total_training_steps: 512
+  test_freq: 100
+  save_freq: 100
+  val_at_end: true
+  val_before_train: true
+  max_actor_ckpt_to_keep: null
+  resume_mode: auto
+  resume_from_path: null

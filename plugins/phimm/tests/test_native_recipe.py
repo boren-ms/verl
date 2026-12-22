@@ -1062,3 +1062,33 @@ def test_full_dec_trainable_parameters_are_decoder_layers_and_final_norm(compose
     assert any(name.startswith("model.embed_tokens_extend.encoder.") for name in frozen)
     assert any(name.startswith("model.embed_tokens_extend.audio_projection") for name in frozen)
     assert {"model.embed_tokens.weight", "lm_head.weight"} <= frozen
+
+
+MIXED = "remax_v2s3a_v4_ab_eur_fisher_mixed"
+CJKCHAR_KEYS = {
+    "data.train_data",
+    "data.mix",
+    *(f"_ml1k_{split}_{group}_train" for split in ("org", "sc23") for group in ("cjk", "noncjk")),
+    *(f"reward_map.ml1k_{split}_{group}" for split in ("org", "sc23") for group in ("cjk", "noncjk")),
+}
+
+
+@pytest.mark.parametrize("suffix", ["_ft_opt", "_ft_opt_full_dec"])
+def test_mixed_cjkchar_ft_opt_differs_from_mixed_ft_opt_only_by_cjkchar_data(compose_recipe, suffix):
+    """The cjkchar fine-tunes are the mixed fine-tunes plus exactly mixed -> mixed_cjkchar's data/reward delta."""
+    mixed_arm = compose_recipe(kind="v2_release", name=MIXED + suffix)
+    cjk_arm = compose_recipe(kind="v2_release", name=MIXED + "_cjkchar" + suffix)
+    cjkchar = _flatten(OmegaConf.to_container(compose_recipe(kind="v2_release", name=MIXED + "_cjkchar"), resolve=True))
+    before = _flatten(OmegaConf.to_container(mixed_arm, resolve=True))
+    after = _flatten(OmegaConf.to_container(cjk_arm, resolve=True))
+    assert cjk_arm.trainer.experiment_name == MIXED + "_cjkchar" + suffix
+    name = cjk_arm.trainer.experiment_name
+    differing = {
+        key
+        for key in before.keys() | after.keys()
+        if before.get(key) != after.get(key) and name not in str(after.get(key))
+    }
+    assert differing == CJKCHAR_KEYS, sorted(differing ^ CJKCHAR_KEYS)
+    for key in CJKCHAR_KEYS:
+        assert after[key] == cjkchar[key], key
+    assert after["reward_map.ml1k_org_cjk"] == after["reward_map.ml1k_sc23_cjk"] == "train_aishell1_char"
