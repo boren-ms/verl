@@ -1,0 +1,36 @@
+# @package _global_
+# OPD group with the x4 speed settings (exp/opd2b-x4-speed). Same math as opd.yaml up to bf16
+# noise; only where the work runs changes.
+defaults:
+  - opd@_global_
+  - _self_
+
+opd:
+  # No separate old log-prob forward: one update per step, so pi_old = pi_theta and the update
+  # forward gives it (recipe.phimm.agentic.opd.opd_ppo_loss).
+  fused_old_log_prob: true
+
+actor_rollout_ref:
+  actor:
+    # actor/entropy now comes from the update forward (detached; entropy_coeff stays 0).
+    calculate_entropy: true
+    entropy_checkpointing: true
+    entropy_from_logits_with_chunking: true
+  rollout:
+    agent:
+      # The ASR agent loop (audio loading, features, scoring) is CPU-bound; 8 workers left the
+      # GPUs at about 30% during generation on a 128-core node.
+      num_workers: 32
+
+asr:
+  # Poll TransferQueue for the finished batch every 0.2 s instead of verl's 2 s.
+  replay_buffer_poll_interval: 0.2
+
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        PHIMM_GC_FREEZE: '1'  # gc.freeze() in the actor worker after init: cheaper weight-sync cleanup
+
+trainer:
+  experiment_name: opd2b_opd_fast_v1
