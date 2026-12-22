@@ -1,5 +1,8 @@
 """Single-update ReMax preserves advantages, policy loss and log-prob gradients."""
 
+import inspect
+from functools import partial
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -7,7 +10,13 @@ import torch
 from omegaconf import OmegaConf
 from tensordict import NonTensorData, TensorDict
 
-from recipe.phimm.agentic.fused_remax import FUSED_REMAX_KEY, fused_remax_enabled, fused_remax_loss
+from recipe.phimm.agentic.fused_remax import (
+    FUSED_REMAX_KEY,
+    FusedReMaxWorker,
+    fused_remax_batch_metrics,
+    fused_remax_enabled,
+    fused_remax_loss,
+)
 from recipe.phimm.agentic.opd import IS_LEVEL_KEY, IS_THRESHOLD_KEY
 from verl.trainer.ppo.rollout_corr_helper import compute_rollout_correction_weights
 from verl.workers.config import ActorConfig
@@ -72,13 +81,63 @@ def test_fused_remax_keeps_advantages_and_matches_loss_gradients(all_masked):
     fused.backward()
     torch.testing.assert_close(fused, reference, atol=0, rtol=0)
     torch.testing.assert_close(values.grad, reference_gradient, atol=0, rtol=0)
-    assert metrics == reference_metrics
+    assert metrics.keys() == reference_metrics.keys()
+    for key in metrics:
+        assert metrics[key].aggregation == reference_metrics[key].aggregation
+        assert metrics[key].values == reference_metrics[key].values
     validate.assert_called_once()
     assert "old_log_probs" not in data and "rollout_is_weights" not in data
 
 
 def test_fused_remax_default_is_off():
     assert not fused_remax_enabled(OmegaConf.create({"asr": {}}))
+
+
+def test_worker_entry_checks_actual_dp_batch_and_one_optimizer_step(monkeypatch):
+    from recipe.phimm.agentic.fused_remax import ActorRolloutRefWorker
+
+    config = SimpleNamespace(loss_agg_mode="seq-mean-token-mean", loss_scale_factor=None)
+    worker = object.__new__(FusedReMaxWorker)
+    worker.actor = SimpleNamespace(engine=Mock())
+    worker.actor.engine.get_data_parallel_size.return_value = 8
+    worker.actor.engine.get_data_parallel_group.return_value = None
+    worker._fused_remax_diagnostics = []
+    worker.loss_fn = partial(fused_remax_loss, config=config)
+    original = Mock(return_value=None)
+    monkeypatch.setattr(ActorRolloutRefWorker, "update_actor", original)
+    data = TensorDict({"epochs": NonTensorData(1), "mini_batch_size": NonTensorData(2048)}, batch_size=[256])
+    update = inspect.unwrap(FusedReMaxWorker.update_actor)
+    update(worker, data)
+    original.assert_called_once_with(data)
+    data["epochs"] = NonTensorData(2)
+    with pytest.raises(ValueError, match="one 2048-row"):
+        update(worker, data)
+
+
+def test_entropy_diagnostic_excludes_padding_across_unequal_micro_batches():
+    config = SimpleNamespace(loss_agg_mode="seq-mean-token-mean", loss_scale_factor=None)
+    first_mask = torch.tensor([[1.0, 1.0], [1.0, 0.0]])
+    second_mask = torch.tensor([[0.0], [1.0]])
+    chunks = [
+        (
+            torch.zeros_like(first_mask),
+            torch.zeros_like(first_mask),
+            first_mask,
+            None,
+            None,
+            torch.tensor([[2.0, 4.0], [7.0, 99.0]]),
+        ),
+        (
+            torch.zeros_like(second_mask),
+            torch.zeros_like(second_mask),
+            second_mask,
+            None,
+            None,
+            torch.tensor([[99.0], [5.0]]),
+        ),
+    ]
+    metrics = fused_remax_batch_metrics(chunks, config)
+    assert metrics["entropy"] == 5.0  # (3 + 7 + 5) / 3 valid sequences; not / 4 padded rows
 
 
 def test_skip_empty_cache_preserves_gc_and_sync(monkeypatch):

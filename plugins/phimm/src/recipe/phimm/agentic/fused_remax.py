@@ -3,6 +3,7 @@
 from functools import partial
 
 import numpy as np
+import torch
 import transfer_queue as tq
 from omegaconf import OmegaConf
 from tensordict import TensorDict
@@ -17,6 +18,7 @@ from recipe.phimm.agentic.opd import (
 )
 from verl.protocol import DataProto
 from verl.single_controller.base.decorator import Dispatch, make_nd_compute_dataproto_dispatch_fn, register
+from verl.trainer.ppo.core_algos import agg_loss
 from verl.trainer.ppo.v1.utils import compute_advantage_for_multi_trajectories
 from verl.utils import tensordict_utils as tu
 from verl.workers.engine_workers import ActorRolloutRefWorker
@@ -78,8 +80,34 @@ def fused_remax_loss(config, model_output, data, dp_group=None, diagnostics=None
         model_output = {**model_output, "entropy": model_output["entropy"].detach()}
     loss, metrics = ppo_loss(config, model_output, fused, dp_group)
     if diagnostics is not None:
-        diagnostics.append((old.cpu(), padded["rollout_log_probs"].detach().cpu(), mask.cpu(), level, threshold))
+        entropy = no_padding_2_padding(model_output["entropy"], data).detach().float().cpu()
+        diagnostics.append(
+            (old.cpu(), padded["rollout_log_probs"].detach().cpu(), mask.cpu(), level, threshold, entropy)
+        )
     return loss, metrics
+
+
+def fused_remax_batch_metrics(chunks, config, dp_group=None):
+    """Use the old-forward entropy denominator, excluding fully masked rows."""
+    if dp_group is not None:
+        gathered = [None] * torch.distributed.get_world_size(dp_group)
+        torch.distributed.all_gather_object(gathered, chunks, group=dp_group)
+        chunks = [chunk for rank_chunks in gathered for chunk in rank_chunks]
+    if not chunks:
+        return {}
+    metrics = fused_batch_metrics([chunk[:5] for chunk in chunks])
+    width = max(chunk[2].shape[1] for chunk in chunks)
+    mask, entropy = [
+        torch.cat([torch.nn.functional.pad(chunk[i].float(), (0, width - chunk[i].shape[1])) for chunk in chunks])
+        for i in (2, 5)
+    ]
+    metrics["entropy"] = agg_loss(
+        loss_mat=entropy,
+        loss_mask=mask,
+        loss_agg_mode=config.loss_agg_mode,
+        loss_scale_factor=config.loss_scale_factor,
+    ).item()
+    return metrics
 
 
 class FusedReMaxWorker(ActorRolloutRefWorker):
@@ -107,16 +135,18 @@ class FusedReMaxWorker(ActorRolloutRefWorker):
     def update_actor(self, data):
         dp_size = self.actor.engine.get_data_parallel_size()
         if (
-            tu.get_non_tensor_data(data, "epochs") != 1
-            or tu.get_non_tensor_data(data, "mini_batch_size") != 2048
+            tu.get_non_tensor_data(data, "epochs", None) != 1
+            or tu.get_non_tensor_data(data, "mini_batch_size", None) != 2048
             or len(data) * dp_size != 2048
         ):
             raise ValueError("fused ReMax requires exactly one 2048-row optimizer update")
         self._fused_remax_diagnostics.clear()
         try:
             output = super().update_actor(data)
-            diagnostics = fused_batch_metrics(
-                self._fused_remax_diagnostics, self.actor.engine.get_data_parallel_group()
+            diagnostics = fused_remax_batch_metrics(
+                self._fused_remax_diagnostics,
+                self.loss_fn.keywords["config"],
+                self.actor.engine.get_data_parallel_group(),
             )
             if output is not None:
                 tu.get(output, "metrics").update({key: [value] for key, value in diagnostics.items()})

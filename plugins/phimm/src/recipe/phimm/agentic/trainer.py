@@ -95,7 +95,7 @@ class ASRTrainerMixin:
             # training/rollout_probs_diff_*, rollout_corr/* (see recipe.phimm.agentic.opd.opd_ppo_loss).
             for key in [k for k in metrics if k.startswith(("actor/training/", "actor/rollout_corr/"))]:
                 metrics[key.removeprefix("actor/")] = metrics.pop(key)
-            if "actor/entropy_loss" in metrics:
+            if not fused_remax_enabled(self.config) and "actor/entropy_loss" in metrics:
                 metrics["actor/entropy"] = metrics["actor/entropy_loss"]
         return batch
 
