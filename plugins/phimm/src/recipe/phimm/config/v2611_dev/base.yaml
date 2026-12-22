@@ -253,12 +253,6 @@ reward_map:
 
 asr:
   full_batch_actor_update: false
-  advantage_floor: null
-  advantage_monitor: false
-  rollout_monitor:
-    enable: false
-    max_capped_segments: 10
-    patience: 10
   segment_cf:
     enable: false
     alpha: 1.0

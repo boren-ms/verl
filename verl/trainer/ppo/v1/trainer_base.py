@@ -1751,8 +1751,6 @@ class PPOTrainer(ABC):
             config=self.config.algorithm,
         )
 
-        data = self._postprocess_advantages(data, batch, metrics)
-
         # 4. write nested advantages and returns back to TransferQueue
         fields = ["advantages", "returns"]
         if self.config.algorithm.use_kl_in_reward:
@@ -1793,10 +1791,6 @@ class PPOTrainer(ABC):
         metrics.update(critic_metrics)
 
         return batch
-
-    def _postprocess_advantages(self, data, batch: KVBatchMeta, metrics: dict):
-        """Allow recipe-specific advantage transforms before TransferQueue publication."""
-        return data
 
     def _get_actor_mini_batch_size(self, batch: KVBatchMeta) -> int:
         """Return the global actor mini-batch size, including rollout samples."""
