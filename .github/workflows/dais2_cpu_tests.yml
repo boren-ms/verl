@@ -1,0 +1,39 @@
+name: dais2_cpu_tests
+
+on:
+  pull_request:
+    branches: [boren/main_2611_dev]
+    paths:
+      - scripts/dais2/**
+      - tests/special_standalone/test_dais2_on_cpu.py
+      - tests/special_sanity/check_license.py
+      - .github/workflows/dais2_cpu_tests.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+      - name: Install pinned public scoring toolkit, without dataset access
+        run: |
+          uv venv --python 3.12 /tmp/dais2-ci
+          uv pip install --python /tmp/dais2-ci/bin/python pytest ruff==0.12.2 meeteval==0.4.3 "dai-asr-i18n[audio,speaker] @ git+https://github.com/withdavid-ai/dai-asr-i18n.git@8b142ae2115a8f70785efc42d492034170a578f5"
+      - name: Lint and test synthetic CPU fixtures
+        env:
+          PYTHONPATH: .
+          OMP_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+        run: |
+          /tmp/dais2-ci/bin/ruff check scripts/dais2 tests/special_standalone/test_dais2_on_cpu.py
+          /tmp/dais2-ci/bin/ruff format --check scripts/dais2 tests/special_standalone/test_dais2_on_cpu.py
+          /tmp/dais2-ci/bin/python -m pytest tests/special_standalone/test_dais2_on_cpu.py -q
+          /tmp/dais2-ci/bin/python -m scripts.dais2.validate_synthetic --output /tmp/dais2-synthetic
