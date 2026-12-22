@@ -378,11 +378,13 @@ def main(args):
                         "temperature": temperature,
                         "n": count,
                         "variant": variant,
-                        "DER_gain_at_least_3pct": aggregate["vs_greedy"]["DER"]["gain_percent"] >= 3,
+                        "DER_gain_at_least_3pct": bool(aggregate["vs_greedy"]["DER"]["gain_percent"] >= 3),
                         "text_gain_percent": guards,
                         "three_text_guards": all(value >= -1 for value in guards.values()),
-                        "pass": aggregate["vs_greedy"]["DER"]["gain_percent"] >= 3
-                        and all(value >= -1 for value in guards.values()),
+                        "pass": bool(
+                            aggregate["vs_greedy"]["DER"]["gain_percent"] >= 3
+                            and all(value >= -1 for value in guards.values())
+                        ),
                     }
                 )
     save(args.output / "gates.json", gates)
