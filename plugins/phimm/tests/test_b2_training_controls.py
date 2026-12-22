@@ -16,7 +16,6 @@
 
 import ast
 import math
-from collections import defaultdict
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -84,7 +83,6 @@ def trainer_runtime():
     core.bases = []
     namespace = {
         "KVBatchMeta": object,
-        "TensorDict": dict,
         "math": math,
         "is_distillation_enabled": lambda config: False,
         "rename_dict": lambda metrics, prefix: {prefix + key: value for key, value in metrics.items()},
@@ -98,8 +96,6 @@ def trainer_runtime():
         for node in ast.parse(trainer_path.read_text()).body
         if isinstance(node, ast.ClassDef) and node.name == "ASRTrainerMixin"
     )
-    queue_get = Mock()
-    namespace.update(tq=SimpleNamespace(kv_batch_get=queue_get), defaultdict=defaultdict)
     exec(compile(ast.Module(body=[mixin], type_ignores=[]), str(trainer_path), "exec"), namespace)
     trainer_type = type("TestTrainer", (namespace["ASRTrainerMixin"], namespace["PPOTrainer"]), {})
     trainer = trainer_type()
@@ -107,14 +103,8 @@ def trainer_runtime():
     trainer.trainer_mode = "sync"
     trainer.parameter_sync_step = 1
     trainer.use_critic = False
-    trainer.global_steps = 1
-    trainer.total_training_steps = 426
     trainer.actor_rollout_wg = SimpleNamespace(update_actor=Mock(return_value={"metrics": {"mfu": 1.0}}))
-    trainer.logger = Mock()
-    trainer._save_checkpoint = Mock()
-    trainer._shutdown_dump_executor = Mock()
-    trainer._log_rollout_data = Mock()
-    return trainer, queue_get
+    return trainer
 
 
 class Batch:
@@ -130,7 +120,7 @@ class Batch:
 
 @pytest.mark.parametrize("real_rows,padded_rows", [(1792, 0), (1800, 0), (1793, 7)])
 def test_full_batch_production_update_is_once_and_uses_real_denominator(trainer_runtime, real_rows, padded_rows):
-    trainer, _ = trainer_runtime
+    trainer = trainer_runtime
     batch = Batch(real_rows, padded_rows)
     trainer._update_actor(batch, {})
     trainer.actor_rollout_wg.update_actor.assert_called_once_with(batch)
@@ -141,7 +131,7 @@ def test_full_batch_production_update_is_once_and_uses_real_denominator(trainer_
 
 
 def test_disabled_full_batch_uses_original_sizes(trainer_runtime):
-    trainer, _ = trainer_runtime
+    trainer = trainer_runtime
     trainer.config.asr.full_batch_actor_update = False
     batch = Batch(1800)
     trainer._update_actor(batch, {})
@@ -151,7 +141,7 @@ def test_disabled_full_batch_uses_original_sizes(trainer_runtime):
 
 @pytest.mark.parametrize("change", ["async", "critic", "epochs", "sync_step", "warmup"])
 def test_full_batch_rejects_multiple_updates_or_incompatible_mode(trainer_runtime, change):
-    trainer, _ = trainer_runtime
+    trainer = trainer_runtime
     if change == "async":
         trainer.trainer_mode = "async"
     elif change == "critic":
