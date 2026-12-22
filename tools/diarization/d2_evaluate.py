@@ -17,18 +17,20 @@ BLOB = (
 
 
 def main(args):
+    root = ROOT / "lr1e6" if getattr(args, "lr1e6_rerun", False) else ROOT
+    blob = BLOB + "lr1e6/" if getattr(args, "lr1e6_rerun", False) else BLOB
     if os.environ.get("RCALL_JOB_NAME") != "diar-d123-n1-critical":
         raise ValueError("Wrong pool")
-    stop = json.loads((ROOT / "train/stop.json").read_text())
+    stop = json.loads((root / "train/stop.json").read_text())
     approved_s12 = args.quality_check_s12 and args.step == 12 and args.repeats == 1 and stop["reason"] == "KL"
     if stop["step"] != args.step or (stop["reason"] not in ("offline_evaluation", "complete") and not approved_s12):
         raise ValueError("Evaluation requires the requested complete training-stage receipt")
-    directory = ROOT / f"evaluation/s{args.step:03d}"
+    directory = root / f"evaluation/s{args.step:03d}"
     directory.mkdir(parents=True, exist_ok=True)
     marker = directory / "complete.json"
     if marker.exists():
         raise FileExistsError("Evaluation already complete")
-    model = ROOT / f"exports/s{args.step:03d}"
+    model = root / f"exports/s{args.step:03d}"
     if not (model / "d2-export-complete.json").exists():
         child(
             [
@@ -38,7 +40,7 @@ def main(args):
                 sys.executable,
                 str(CODE / "tools/diarization/d2_export.py"),
                 "--checkpoint",
-                str(ROOT / f"train/global_step_{args.step}"),
+                str(root / f"train/global_step_{args.step}"),
                 "--model",
                 "/root/data/bmc/models/moss-10304d92",
                 "--output",
@@ -49,7 +51,8 @@ def main(args):
         )
     runs = []
     for repeat in range(1, args.repeats + 1):
-        run = f"d2-rft-s{args.step:03d}-w600-m2vllm-r{repeat}-20261222"
+        variant = "-lr1e6" if getattr(args, "lr1e6_rerun", False) else ""
+        run = f"d2-rft{variant}-s{args.step:03d}-w600-m2vllm-r{repeat}-20261222"
         runs.append(run)
         decoded = directory / f"r{repeat}-complete.json"
         if decoded.exists():
@@ -118,7 +121,7 @@ def main(args):
         + "\n"
     )
     subprocess.run(
-        ["bbb", "sync", "--quiet", "--concurrency", "2", str(directory) + "/", BLOB + f"evaluation/s{args.step:03d}/"],
+        ["bbb", "sync", "--quiet", "--concurrency", "2", str(directory) + "/", blob + f"evaluation/s{args.step:03d}/"],
         check=True,
     )
     print("D2_EVALUATION_COMPLETE", marker.read_text(), flush=True)
@@ -129,4 +132,5 @@ if __name__ == "__main__":
     parser.add_argument("--step", type=int, required=True)
     parser.add_argument("--repeats", type=int, choices=(1, 2), default=2)
     parser.add_argument("--quality-check-s12", action="store_true", help="Researcher 批准的 s12 KL 停机后单次质量检查")
+    parser.add_argument("--lr1e6-rerun", action="store_true")
     main(parser.parse_args())

@@ -30,6 +30,19 @@ def used_budget(path):
     return state["prior_gpu_h"] + 8 * (time.time() - state["allocation_epoch"]) / 3600
 
 
+def restore_constant_lr(engine, step):
+    """获批的 s5 分叉保留优化器矩，只覆盖恢复状态中的 constant lr。"""
+    if step == 5:
+        for group in engine.optimizer.param_groups:
+            group["lr"] = group["initial_lr"] = 1e-6
+        engine.lr_scheduler.base_lrs = [1e-6] * len(engine.optimizer.param_groups)
+        engine.lr_scheduler._last_lr = [1e-6] * len(engine.optimizer.param_groups)
+    if any(group["lr"] != 1e-6 for group in engine.optimizer.param_groups):
+        raise ValueError("Resumed lr1e-6 branch has incorrect optimizer learning rate")
+    if any(value != 1e-6 for value in engine.lr_scheduler.base_lrs):
+        raise ValueError("Resumed lr1e-6 branch has incorrect scheduler base learning rate")
+
+
 class D2Trainer(SFTTrainer):
     def _build_dataset(self):
         # native 工厂尚不支持 MOSS；与冻结 v2 一样显式加载官方音频 processor。
@@ -137,6 +150,8 @@ class D2Trainer(SFTTrainer):
         expected_resume_step = self.config.trainer.expected_resume_step
         if expected_resume_step is not None and global_step != expected_resume_step:
             raise ValueError(f"Resume gate failed: expected {expected_resume_step}, got {global_step}")
+        if getattr(self.config.trainer, "lr1e6_rerun", False):
+            restore_constant_lr(self.engine, global_step)
         # 必须在创建迭代器之前检查；恢复的 checkpoint 可能已经位于中检点，
         # 而此前进程在写 stop 回执前退出。
         budget = self._budget()
@@ -201,7 +216,7 @@ class D2Trainer(SFTTrainer):
             del output, reference_output, reference, data
             reason = (
                 "KL"
-                if kl > self.config.trainer.kl_limit
+                if self.config.trainer.kl_limit is not None and kl > self.config.trainer.kl_limit
                 else "budget"
                 if metrics["budget/gpu_h"] >= 60
                 else "complete"
@@ -240,12 +255,18 @@ def config_for(args):
         use_remove_padding=False,
         use_fused_kernels=False,
     )
+    optim = dict(launch["actor"]["optim"])
+    rerun = getattr(args, "lr1e6_rerun", False)
+    if rerun:
+        if optim["lr_scheduler_type"] != "constant":
+            raise ValueError("Approved lr1e-6 rerun requires constant schedule")
+        optim["lr"] = 1e-6
     return OmegaConf.merge(
         base,
         {
             "model": model,
             "engine": engine,
-            "optim": launch["actor"]["optim"],
+            "optim": optim,
             "data": {
                 "train_files": str(args.targets),
                 "val_files": None,
@@ -274,7 +295,8 @@ def config_for(args):
                 "resume_from_path": args.resume,
                 "pause_at": args.pause_at,
                 "budget_file": str(args.budget),
-                "kl_limit": 2e-2,
+                "kl_limit": None if rerun else 2e-2,
+                "lr1e6_rerun": rerun,
                 "expected_resume_step": getattr(args, "expected_resume_step", None),
             },
         },
@@ -292,6 +314,7 @@ if __name__ == "__main__":
     parser.add_argument("--resume")
     parser.add_argument("--pause-at", type=int, required=True)
     parser.add_argument("--expected-resume-step", type=int)
+    parser.add_argument("--lr1e6-rerun", action="store_true")
     parser.add_argument("--budget", type=Path, default=Path("/root/data/d123/budget-limit.json"))
     configuration = config_for(parser.parse_args())
     initialize_global_process_group()

@@ -59,8 +59,26 @@ def main(args):
     if summary["retained"] < 400 or not summary["training_allowed"]:
         raise ValueError("Fewer than 400 retained windows: report before training")
     run = "d2-rft-seed0-20261222"
-    directory = ROOT / "train"
-    directory.mkdir(exist_ok=True)
+    rerun = getattr(args, "lr1e6_rerun", False)
+    stage_root = ROOT / "lr1e6" if rerun else ROOT
+    stage_blob = BLOB + "lr1e6/" if rerun else BLOB
+    directory = stage_root / "train"
+    directory.mkdir(parents=True, exist_ok=True)
+    if rerun:
+        run += "-lr1e6"
+        quality = json.loads((ROOT / "analysis/s012/comparisons.json").read_text())
+        if quality["step"] != 12 or quality["quality_guard"]["stop"] is not False:
+            raise ValueError("lr1e-6 rerun requires passed s12 quality guard")
+        if not (directory / "stop.json").exists():
+            if args.pause_at != 25:
+                raise ValueError("lr1e-6 first stage must stop at s25")
+            source = ROOT / "train/global_step_5"
+            if not (directory / "global_step_5").exists():
+                (directory / "global_step_5").symlink_to(source, target_is_directory=True)
+            tracker = directory / "latest_checkpointed_iteration.txt"
+            if not tracker.exists():
+                tracker.write_text("5\n")
+            validate_s5_resume(directory)
     marker = directory / "stop.json"
     if marker.is_file():
         previous = json.loads(marker.read_text())
@@ -109,7 +127,7 @@ def main(args):
         "--output",
         str(directory),
         "--remote",
-        BLOB + "checkpoints",
+        stage_blob + "checkpoints",
         "--run",
         run,
         "--pause-at",
@@ -119,6 +137,10 @@ def main(args):
         raise ValueError("Unfinished prior checkpoint requires inspection")
     if args.resume_kl_s5:
         command.extend(["--expected-resume-step", "5"])
+    if rerun:
+        command.append("--lr1e6-rerun")
+        if not marker.exists():
+            command.extend(["--expected-resume-step", "5"])
     process = subprocess.Popen(command, env=env, cwd=CODE, start_new_session=True)
     supervise(process, directory, marker)
     if process.returncode:
@@ -129,11 +151,12 @@ def main(args):
     # checkpoint 已由 native handler 持久化；这里只补日志，避免再次上传全部 shards。
     for path in directory.iterdir():
         if path.is_file() and path.suffix in (".json", ".jsonl", ".yaml", ".txt"):
-            subprocess.run(["bbb", "cp", "--quiet", str(path), BLOB + "train/" + path.name], check=True)
+            subprocess.run(["bbb", "cp", "--quiet", str(path), stage_blob + "train/" + path.name], check=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pause-at", type=int, required=True)
     parser.add_argument("--resume-kl-s5", action="store_true")
+    parser.add_argument("--lr1e6-rerun", action="store_true")
     main(parser.parse_args())

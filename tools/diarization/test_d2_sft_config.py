@@ -35,3 +35,10 @@ def test_effective_config_matches_v2():
     assert config.model.override_config.attn_implementation == "flash_attention_2"
     assert config.trainer.total_epochs == 1 and config.trainer.seed == 0 and config.trainer.save_freq == 25
     assert config.data.train_batch_size == 8 and config.data.micro_batch_size_per_gpu == 1
+    args.lr1e6_rerun = True
+    rerun = config_for(args)
+    assert rerun.optim.lr == 1e-6 and rerun.trainer.kl_limit is None
+    assert rerun.trainer.lr1e6_rerun
+    unchanged = dict(rerun.optim)
+    unchanged["lr"] = original["actor"]["optim"]["lr"]
+    assert unchanged == dict(config.optim)
