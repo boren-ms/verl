@@ -31,6 +31,12 @@ def test_b2_recipe_preserves_training_controls():
     assert baseline.algorithm.get("adv_baseline_override") is None
     assert baseline.asr.full_batch_actor_update and baseline.opd.mask_format_tokens
     assert not baseline.actor_rollout_ref.model.lora.merge
+    assert baseline.actor_rollout_ref.model.lora_rank == 320
+    assert baseline.actor_rollout_ref.model.lora_alpha == 640
+    assert baseline.actor_rollout_ref.model.target_modules == (
+        "model.layers.*(gate_proj|up_proj|down_proj|q_proj|k_proj|v_proj|o_proj|in_proj_qkv|out_proj).*"
+    )
+    assert baseline.actor_rollout_ref.model.exclude_modules == "model.embed_tokens_extend.*"
     assert baseline.actor_rollout_ref.rollout.n == 16
     assert baseline.data.max_response_length == 768
     assert baseline.actor_rollout_ref.actor.optim.lr == 2.4e-6

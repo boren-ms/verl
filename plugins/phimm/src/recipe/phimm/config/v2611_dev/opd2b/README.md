@@ -11,6 +11,8 @@ Last updated: 2026-12-22 PST
 
 正文 mask 复用 base 中已有的 `distill.format_header_split` 和 `agent_loop`，删除重复的 `training_response_mask`；B2 使用的 regex 和边界 token 语义相同。上述开关的默认行为保持不变。B2 所用模型、数据源、quota、奖励、优化器和验证配置一并保留。
 
+base `7a98efdf73ca394141c871c71dc028f362ca61c6` 的 `opt_speed` 改为 LoRA merge=true 且 target 排除 in_proj_qkv；B2 显式锁定原 merge=false、含 in_proj_qkv 的完整 target、rank320、alpha640 和 exclude，避免继承新默认改变实验。
+
 负侧 advantage cap、优势统计、cap768 看门狗及其重复率监控、B1 配方已移除；B2 未使用负侧 cap，看门狗在原 B2 全程未触发，这些代码不参与正常训练结果。没有新增 B3 配方或训练前文逻辑。
 
 PR #57 和 #64 已在 base 中，包含 rollout LoRA 语义及 GDN 修复。首次回放应使用包含新代码标识的独立 `VLLM_CACHE_ROOT`。B2 与 A1/F6/M1 有多项差异，不能据此作单因素比较。
