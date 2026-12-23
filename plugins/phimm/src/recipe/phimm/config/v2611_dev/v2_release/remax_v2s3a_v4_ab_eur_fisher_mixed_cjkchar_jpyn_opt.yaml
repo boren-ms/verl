@@ -1,0 +1,20 @@
+# @package _global_
+# Owner-approved 2026-12-23 PST (plan: asr-exp-results prod/mixed-cjkchar-jpyntrain-opt-20261223/PLAN_opt.md). A' baseline: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyn (stage 1, seed s3,
+# 1200 steps, validation incl. jpyn_test) on the opt_base speed settings. As in
+# remax_v2s3a_v4_ab_eur_fisher_mixed_ft_opt, the shared /v2611_dev/opt_speed overlay is added after the mixed chain
+# (whose chain already has base); opt_base itself is not stacked because its base would override mixed's settings.
+# opt_speed: LoRA targets without in_proj_qkv, lora.merge=true, no actor/ref offload, vLLM compile + 128 sequences,
+# val_batch_size 512, P3-A env vars. Data, rewards, seed, lr, batch, steps and save/test frequency are inherited.
+# Topology 2 x 8 GPUs (measured basis: cjkchar-fullparam 2A, mixed_cjkchar + opt_speed on 2 x 8); global batch 128.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyn@_global_
+- /v2611_dev/opt_speed@_global_
+- _self_
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyn_opt
+  nnodes: 2
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /tmp/vllm_cache/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyn_opt_128acc8b7
