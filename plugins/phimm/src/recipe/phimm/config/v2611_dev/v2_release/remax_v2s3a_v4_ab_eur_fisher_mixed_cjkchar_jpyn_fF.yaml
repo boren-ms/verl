@@ -1,0 +1,18 @@
+# @package _global_
+# Reward fix F, arm B of option (a2) (asr-exp-results reports/2026-12/prod-reward-fix-F-plan-20261223/PLAN.md):
+# remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyn from seed s3, 1200 steps, 4 x 8 GPUs, with lang/fmt scored as
+# deltas vs greedy on the three training routes (fragments/lang_fmt_delta). Arm A is the finished PROD stage 1
+# run of the parent recipe (experiment remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_rui, W&B eendh1z9).
+# Only the reward fragment, experiment_name (output dirs follow it) and a fresh VLLM_CACHE_ROOT change;
+# use_fused_kernels stays off (inherited).
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyn@_global_
+- fragments/lang_fmt_delta@_global_
+- _self_
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyn_fF
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /tmp/vllm_cache/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyn_fF_128acc8b7

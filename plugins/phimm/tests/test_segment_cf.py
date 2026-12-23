@@ -417,6 +417,8 @@ def test_port_matches_frozen_sc4_rewards_and_diagnostics(agent_loop, historical_
             extra.pop("segcf_extra_score_calls", None)
             for key in ("segcf_alpha", "segcf_adv_global", "segcf_adv_segment"):
                 extra.pop(key, None)
+            # Rollout diagnostics postdate the frozen sc4 port.
+            extra = {key: value for key, value in extra.items() if not key.startswith("rollout/")}
             if count == 1:
                 detail = json.loads(extra["asr_detail"])
                 detail["extra_info"]["greedy_reward"].pop("segcf_greedy_texts", None)

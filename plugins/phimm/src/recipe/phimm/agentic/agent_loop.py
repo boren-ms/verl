@@ -323,6 +323,14 @@ class ASRAgentLoop(AgentLoopBase):
                 ensure_ascii=False,
             ),
         }
+        if not validate:
+            # Rollout diagnostics per reward route; W&B logs them as reward-core/rollout/<route>/<name>/mean.
+            route = self.config.get("reward_map", {}).get(rows[0]["data_source"], rows[0]["data_source"])
+            reward_info |= {
+                f"rollout/{route}/empty": float(not get_hyp_text(texts, version=self.config.data.version)),
+                f"rollout/{route}/nonspeech": float(any("<nonspeech>" in text.lower() for text in texts)),
+                f"rollout/{route}/tokens": float(sum(len(o.response_ids) for o in outputs)),
+            }
         if validate:
             # Aggregate text is only for validation display, after raw scoring.
             response = get_hyp_text(texts, version=self.config.data.version)
