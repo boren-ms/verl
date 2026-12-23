@@ -1,5 +1,7 @@
 # Base3a on main: training comparison
 
+Last updated: 12/22/2026 PST
+
 Collected: 2026-11-13T19:08:30.341406+00:00
 
 optimizer 868/868; SUCCEEDED. Training868, final validation/checkpoint/export868 and all three full35 evaluations complete. Validation868 and full35 regression gates are assessed separately; completed execution does not imply parity.

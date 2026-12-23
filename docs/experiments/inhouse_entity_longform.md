@@ -1,5 +1,7 @@
 # EN-US inhouse evaluation: dtest_enus_eer and dtest_enus_ter
 
+Last updated: 12/22/2026 PST
+
 The EER presets evaluate only the five en-US EER datasets selected by
 MoE's `scripts/audio_eval/result_orders/2611_eval_rows.tsv`. The adjacent
 [data inventory](../../plugins/phimm/src/recipe/phimm/config/data/val_data/inhouse/eer.md)

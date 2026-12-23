@@ -1,5 +1,7 @@
 # Base3a Main integration: report and code walkthrough
 
+Last updated: 12/22/2026 PST
+
 This directory packages the completed experiment and implementation explanation
 for branch `boren/main_2611_dev`. The report was collected on 2026-11-13 at
 19:08 UTC. Packaging the artifacts did not rerun training or inference.

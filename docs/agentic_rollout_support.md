@@ -1,5 +1,7 @@
 # Agentic rollout support: source walkthrough
 
+Last updated: 12/22/2026 PST
+
 Inspected on 2026-11-12 at `origin/main`, commit
 `662507f9582e16d09c12484387f27727b5d0f947` in `boren-ms/verl`.
 This is a source review, not an end-to-end training validation.

@@ -1,5 +1,7 @@
 # Base3a Qwen ASR integration into Main: code and execution workflow
 
+Last updated: 12/22/2026 PST
+
 This walkthrough describes the Base3a implementation on branch
 `boren/main_2611_dev`. All code paths below are relative to the repository
 root. It explains the completed experiment and the model integration workflow.
