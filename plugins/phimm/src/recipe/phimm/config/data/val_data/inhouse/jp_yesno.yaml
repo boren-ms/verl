@@ -1,6 +1,7 @@
 # @package data.val_data
-# ja_short_replies_for_rui.zip: 8 clips (いいえ/いや x 4 TTS voices) x 0/150/300/600/1000 ms zero padding.
-# 24k = original_24k PCM16; 8k = pcm8k_test_input (8 kHz mu-law round trip, PCM16). Prompt = MoE default + use_lid=2/lid_format=2.
+# jp_yesno: ja_short_replies_rui 24k (40 rows) + 8k (40 rows) as ONE dataset (80 rows, ids end in _24k / _8k).
+# Same manifests, prompt and task info as ja_short_replies_rui.yaml; only data_source differs, so validation pools
+# the two rates: val-core/jp_yesno/p_err = sum(n_err) / sum(n_ref) over all 80 rows (scored with cer_ja).
 - dataset_name: jsonl
   jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/ja_short_replies_rui_20261221_v1/manifests/ja_short_replies_rui_24k.jsonl
   add_task_info:
@@ -11,7 +12,7 @@
   post_process:
     add_field:
       fields:
-        data_source: ja_short_replies_rui_24k
+        data_source: jp_yesno
     verl_format:
       prompt_key: prompt
       extra_keys:
@@ -26,7 +27,7 @@
   post_process:
     add_field:
       fields:
-        data_source: ja_short_replies_rui_8k
+        data_source: jp_yesno
     verl_format:
       prompt_key: prompt
       extra_keys:

@@ -24,11 +24,10 @@
 # Empty outputs vs a correct greedy: -0.9 (empty after the style tag, or "。"), -0.95 (<nonspeech>),
 # -2.0 (header-only EOS); correct +0.1; いいえ->いえ -0.233.
 #
-# Validation: ja_short_replies_rui only (24k + 8k, 40 + 40 rows), cer_ja (reward/asr_eval.py cer_eval).
+# Validation: jp_yesno only (rui 24k + 8k, 40 + 40 rows pooled), cer_ja (reward/asr_eval.py cer_eval).
 # rui is TTS too (4 voices, not VOICEVOX) and training now includes TTS, so judge rui gains against the CV17
 # real-speech set after training (post-training evals: rui + CV17 real speech + OpenASR EN-LB7/ML-LB/LF).
 # Validation prompt: verl newline prompt "Transcribe the audio clip into text.<audio>\nThe language is Japanese.".
-# cer_eval (reward/asr_eval.py) and val_data/inhouse/ja_short_replies_rui.yaml land in the same PR as this file.
 #
 # Runtime: first run on new code uses a fresh VLLM_CACHE_ROOT (set below); use_fused_kernels stays off.
 # Code baseline: origin/boren/main_2611_dev e0af7357ff36 (#62; includes #57 4a7ff177d983 and #64
@@ -37,7 +36,7 @@
 defaults:
 - remax_v2s3a_v4_ab_eur_fisher_mixed@_global_
 - /data/train_data/offline_audio/split/ja_yesno_ft_v2@_ja_yesno_ft
-- /data/val_data/inhouse/ja_short_replies_rui@_ja_short_replies_rui
+- /data/val_data/inhouse/jp_yesno@_jp_yesno
 - _self_
 actor_rollout_ref:
   model:
@@ -62,9 +61,9 @@ data:
     - {name: ja_yesno, epoch: 1, shuffle: true, shuffle_seed: 71}
     - {name: ja_yesno_display, epoch: 1, shuffle: true, shuffle_seed: 72}
   val_data:
-  - ${_ja_short_replies_rui}
+  - ${_jp_yesno}
 asr:
-  # Single-segment rows only: context has nothing to carry; off matches the ja_short_replies_rui eval config.
+  # Single-segment rows only: context has nothing to carry; off matches the eval_jp_yesno config.
   context_aware:
     enable: false
   expected_training_rows: 24830  # 2 views x 12,415 clips (v2 plan B, ja_yesno_train_B.jsonl)
@@ -91,8 +90,7 @@ rewards:
 reward_map:
   ja_yesno: train_aishell1_char
   ja_yesno_display: train_aishell1_char
-  ja_short_replies_rui_24k: cer_ja
-  ja_short_replies_rui_8k: cer_ja
+  jp_yesno: cer_ja
 ray_kwargs:
   ray_init:
     runtime_env:
