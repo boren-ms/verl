@@ -14,7 +14,7 @@
 # with a fresh LoRA (B=0), so step 0 == mixed@1200 and the KL reference is mixed@1200. Optimizer, LR schedule,
 # step counter and dataloader start from zero. Do NOT pass resume_from_path.
 #
-# Data (v2 plan B): ja_yesno (Verb view) + ja_yesno_display (Display view) of the same 12,415 clips (12,334 real
+# Data (v2 plan B): jp_yesno_train (Verb view) + jp_yesno_train_display (Display view) of the same 12,415 clips (12,334 real
 # speech + 81 VOICEVOX TTS), 1 epoch (each clip once per view). Single-segment org rows only; no sc23 chains,
 # so the CJK sc23 word-reward bug cannot fire.
 #
@@ -24,7 +24,7 @@
 # Empty outputs vs a correct greedy: -0.9 (empty after the style tag, or "。"), -0.95 (<nonspeech>),
 # -2.0 (header-only EOS); correct +0.1; いいえ->いえ -0.233.
 #
-# Validation: jp_yesno only (rui 24k + 8k, 40 + 40 rows pooled), cer_ja (reward/asr_eval.py cer_eval).
+# Validation: jp_yesno_test only (rui 24k + 8k, 40 + 40 rows pooled), cer_ja (reward/asr_eval.py cer_eval).
 # rui is TTS too (4 voices, not VOICEVOX) and training now includes TTS, so judge rui gains against the CV17
 # real-speech set after training (post-training evals: rui + CV17 real speech + OpenASR EN-LB7/ML-LB/LF).
 # Validation prompt: verl newline prompt "Transcribe the audio clip into text.<audio>\nThe language is Japanese.".
@@ -36,7 +36,7 @@
 defaults:
 - remax_v2s3a_v4_ab_eur_fisher_mixed@_global_
 - /data/train_data/offline_audio/split/ja_yesno_ft_v2@_ja_yesno_ft
-- /data/val_data/inhouse/jp_yesno@_jp_yesno
+- /data/val_data/inhouse/jp_yesno_test@_jp_yesno_test
 - _self_
 actor_rollout_ref:
   model:
@@ -58,12 +58,12 @@ data:
   mix:
   - shuffle: true
     datasource:
-    - {name: ja_yesno, epoch: 1, shuffle: true, shuffle_seed: 71}
-    - {name: ja_yesno_display, epoch: 1, shuffle: true, shuffle_seed: 72}
+    - {name: jp_yesno_train, epoch: 1, shuffle: true, shuffle_seed: 71}
+    - {name: jp_yesno_train_display, epoch: 1, shuffle: true, shuffle_seed: 72}
   val_data:
-  - ${_jp_yesno}
+  - ${_jp_yesno_test}
 asr:
-  # Single-segment rows only: context has nothing to carry; off matches the eval_jp_yesno config.
+  # Single-segment rows only: context has nothing to carry; off matches the eval_jp_yesno_test config.
   context_aware:
     enable: false
   expected_training_rows: 24830  # 2 views x 12,415 clips (v2 plan B, ja_yesno_train_B.jsonl)
@@ -88,9 +88,9 @@ rewards:
     name: cer_eval
     reward_kwargs: {}
 reward_map:
-  ja_yesno: train_aishell1_char
-  ja_yesno_display: train_aishell1_char
-  jp_yesno: cer_ja
+  jp_yesno_train: train_aishell1_char
+  jp_yesno_train_display: train_aishell1_char
+  jp_yesno_test: cer_ja
 ray_kwargs:
   ray_init:
     runtime_env:

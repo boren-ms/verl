@@ -4,12 +4,12 @@
 # 1200 isolates the ml1k CJK reward routing from the code changes since mixed@1200 was trained (#57, #64,
 # b95a1f169 openasr_en training normalizer, #27 FSDP2 offload).
 # Only additions vs mixed (training data, rewards, model, optimizer, schedule, topology unchanged):
-# - validation: mixed's val (OpenLong, zh AISHELL urgent, es MLS) + jp_yesno (rui 24k + 8k, 40 + 40 rows pooled,
+# - validation: mixed's val (OpenLong, zh AISHELL urgent, es MLS) + jp_yesno_test (rui 24k + 8k, 40 + 40 rows pooled,
 #   cer_ja). Each rui row has its own audio path, so context_aware validation sees no history.
 # - runtime: fresh VLLM_CACHE_ROOT for the first run on this code; use_fused_kernels stays off (explicit).
 defaults:
 - remax_v2s3a_v4_ab_eur_fisher_mixed@_global_
-- /data/val_data/inhouse/jp_yesno@_jp_yesno
+- /data/val_data/inhouse/jp_yesno_test@_jp_yesno_test
 - _self_
 actor_rollout_ref:
   model:
@@ -19,7 +19,7 @@ data:
   - ${_openlong_gspo}
   - ${_zh_urgent_val}
   - ${_es_mls_val}
-  - ${_jp_yesno}
+  - ${_jp_yesno_test}
 trainer:
   experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_rui
 rewards:
@@ -28,7 +28,7 @@ rewards:
     name: cer_eval
     reward_kwargs: {}
 reward_map:
-  jp_yesno: cer_ja
+  jp_yesno_test: cer_ja
 ray_kwargs:
   ray_init:
     runtime_env:

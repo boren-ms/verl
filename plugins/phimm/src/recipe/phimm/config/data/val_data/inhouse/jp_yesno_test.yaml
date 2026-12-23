@@ -1,7 +1,7 @@
 # @package data.val_data
-# jp_yesno: ja_short_replies_rui 24k (40 rows) + 8k (40 rows) as ONE dataset (80 rows, ids end in _24k / _8k).
+# jp_yesno_test: ja_short_replies_rui 24k (40 rows) + 8k (40 rows) as ONE dataset (80 rows, ids end in _24k / _8k).
 # Same manifests, prompt and task info as ja_short_replies_rui.yaml; only data_source differs, so validation pools
-# the two rates: val-core/jp_yesno/p_err = sum(n_err) / sum(n_ref) over all 80 rows (scored with cer_ja).
+# the two rates: val-core/jp_yesno_test/p_err = sum(n_err) / sum(n_ref) over all 80 rows (scored with cer_ja).
 - dataset_name: jsonl
   jsonl_paths: az://orngwus2cresco/data/boren/data/Evaluation/ja_short_replies_rui_20261221_v1/manifests/ja_short_replies_rui_24k.jsonl
   add_task_info:
@@ -12,7 +12,7 @@
   post_process:
     add_field:
       fields:
-        data_source: jp_yesno
+        data_source: jp_yesno_test
     verl_format:
       prompt_key: prompt
       extra_keys:
@@ -27,7 +27,7 @@
   post_process:
     add_field:
       fields:
-        data_source: jp_yesno
+        data_source: jp_yesno_test
     verl_format:
       prompt_key: prompt
       extra_keys:

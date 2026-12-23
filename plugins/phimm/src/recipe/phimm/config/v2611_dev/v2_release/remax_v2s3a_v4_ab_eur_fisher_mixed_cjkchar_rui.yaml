@@ -3,13 +3,13 @@
 # first stage (mixed@1200 = W&B y93uwnwg). Stage 2 (remax_v2s3a_v4a_mixed_cjkchar_rui) resumes global_step_1200
 # with a 2289-step cosine, as remax_v2s3a_v4a_mixed did for mixed.
 # Only additions vs mixed_cjkchar (training data, rewards, model, optimizer, schedule, topology unchanged):
-# - validation: mixed's val (OpenLong, zh AISHELL urgent, es MLS) + jp_yesno (rui 24k + 8k, 40 + 40 rows pooled,
+# - validation: mixed's val (OpenLong, zh AISHELL urgent, es MLS) + jp_yesno_test (rui 24k + 8k, 40 + 40 rows pooled,
 #   cer_ja) so every validation shows Japanese short-reply empty outputs (hyp_empty). Each rui row has its own
 #   audio path, so context_aware validation sees no history and the prompt is unchanged.
 # - runtime: fresh VLLM_CACHE_ROOT for the first run on this code; use_fused_kernels stays off (explicit).
 defaults:
 - remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar@_global_
-- /data/val_data/inhouse/jp_yesno@_jp_yesno
+- /data/val_data/inhouse/jp_yesno_test@_jp_yesno_test
 - _self_
 actor_rollout_ref:
   model:
@@ -19,7 +19,7 @@ data:
   - ${_openlong_gspo}
   - ${_zh_urgent_val}
   - ${_es_mls_val}
-  - ${_jp_yesno}
+  - ${_jp_yesno_test}
 trainer:
   experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_rui
 rewards:
@@ -28,7 +28,7 @@ rewards:
     name: cer_eval
     reward_kwargs: {}
 reward_map:
-  jp_yesno: cer_ja
+  jp_yesno_test: cer_ja
 ray_kwargs:
   ray_init:
     runtime_env:

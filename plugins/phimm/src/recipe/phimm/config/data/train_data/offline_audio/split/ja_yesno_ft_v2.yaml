@@ -9,11 +9,11 @@
 # TTS: the 81 ja_short_replies_tts clips voiced by the 16 VOICEVOX characters whose terms allow this use
 # (credit "VOICEVOX:<character>"; list in the README), one random padding (0/150/300/600/1000 ms) and one random
 # rate (24k or 8k mu-law round trip) per clip. ja_short_replies_tts is no longer a test set.
-# Real speech is speaker/audio disjoint from jp_yesno (rui TTS) and ja_short_replies (CV17).
+# Real speech is speaker/audio disjoint from jp_yesno_test (rui TTS) and ja_short_replies (CV17).
 # Real-speech clips are 16 kHz PCM16 or (50%) an 8 kHz mu-law round trip decoded to PCM16, with 0-1 s random
 # digital-zero padding on each side. Each clip appears once per view.
-# 0: ja_yesno          Verb view (the style ml1k ja was trained with; mixed@1200 empties most here).
-# 1: ja_yesno_display  Display view (the eval prompt of jp_yesno).
+# 0: jp_yesno_train          Verb view (the style ml1k ja was trained with; mixed@1200 empties most here).
+# 1: jp_yesno_train_display  Display view (the eval prompt of jp_yesno_test).
 - dataset_name: jsonl
   jsonl_paths: az://orngwus2cresco/data/boren/data/Training/ja_yesno_ft_20261221_v2/manifests/ja_yesno_train_B.jsonl
   add_task_info:
@@ -22,7 +22,7 @@
   post_process:
     add_field:
       fields:
-        data_source: ja_yesno
+        data_source: jp_yesno_train
     verl_format:
       prompt_key: prompt
 - dataset_name: jsonl
@@ -33,6 +33,6 @@
   post_process:
     add_field:
       fields:
-        data_source: ja_yesno_display
+        data_source: jp_yesno_train_display
     verl_format:
       prompt_key: prompt
