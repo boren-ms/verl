@@ -128,6 +128,10 @@ if __name__ == "__main__":
         with open(path_in_str, encoding="utf-8") as f:
             file_content = f.read()
 
+            # Empty package markers contain no source to attribute.
+            if path.name == "__init__.py" and not file_content.strip():
+                continue
+
             has_license = has_directory_license(path)
             for lh in license_headers:
                 if lh in file_content:
