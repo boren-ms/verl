@@ -103,13 +103,12 @@ def test_eurs_fast_recipe_preserves_p3a_settings(compose_recipe):
     assert "concurrent_greedy_baseline" not in baseline.asr
     assert baseline.trainer.test_freq == 200
     fast = compose_recipe(kind="earnings/prompt_ctx", name=name + "_fast")
-    assert_p3a_speed_defaults(fast, merge=False)
+    assert_p3a_speed_defaults(fast)
     assert fast.trainer.experiment_name == name + "_fast"
     assert fast.trainer.test_freq == 400
     normalized = OmegaConf.create(OmegaConf.to_container(fast))
     expected = OmegaConf.create(OmegaConf.to_container(baseline))
     for key in (
-        "actor_rollout_ref.model.lora.merge",
         "trainer.experiment_name",
         "trainer.test_freq",
     ):

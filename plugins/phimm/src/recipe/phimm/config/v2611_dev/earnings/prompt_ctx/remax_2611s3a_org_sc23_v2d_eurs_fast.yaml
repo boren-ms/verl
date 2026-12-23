@@ -1,13 +1,10 @@
 # @package _global_
-# P3-A speed settings with LoRA merging disabled, matching the no-merge ablation.
+# P3-A speed settings inheriting the L1 LoRA merging defaults from opt_speed.
 defaults:
   - remax_2611s3a_org_sc23_v2d_eurs@_global_
   - _self_
 
 actor_rollout_ref:
-  model:
-    lora:
-      merge: false
   actor:
     fsdp_config:
       param_offload: false
