@@ -1,0 +1,68 @@
+# @package _global_
+# Owner-approved 2026-12-23 PST (same plan as A'). J': the A' baseline (remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyn_opt) plus
+# ONE factor: jpyn_train (data/train_data/offline_audio/split/jpyn_train_v2.yaml, 12,415 clips x Verb/Display views
+# = 24,830 rows, each view once) mixed into the training data, rewarded with train_aishell1_char as in the jpyn-only ft.
+# The jpyn entries are appended at the end of data.mix[0].datasource, so every existing source keeps its index and
+# its per-source shuffle seed; only the group shuffle order changes. Everything else is inherited from A'.
+# Changes forced by the extra rows: experiment_name (output paths), expected_training_rows, fresh VLLM_CACHE_ROOT.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyn_opt@_global_
+- /data/train_data/offline_audio/split/jpyn_train_v2@_jpyn_train
+- _self_
+data:
+  train_data:
+  - ${_eur_full_org_train.0}
+  - ${_fisher_snr_org_train}
+  - ${_eur_full_sc23_train.0}
+  - ${_fisher_snr_sc23_train}
+  - ${_split_fl_train}
+  - ${_noisy_ls_train}
+  - ${_aishell_train}
+  - ${_ml1k_org_cjk_train}
+  - ${_ml1k_org_noncjk_train}
+  - ${_ml1k_sc23_cjk_train}
+  - ${_ml1k_sc23_noncjk_train}
+  - ${_eur_full_quartr_org_train}
+  - ${_eur_full_quartr_sc23_train}
+  - ${_split_display_train}
+  - ${_quartr_b2_sc23_display_train}
+  - ${_quartr_b2_org_display_train}
+  - ${_jpyn_train}
+  mix:
+  - shuffle: true
+    datasource:
+    - {name: earnings_org, sample: 24868, shuffle: true}
+    - {name: earnings_sc23, sample: 22481, shuffle: true}
+    - {name: fl_org, sample: 2712, shuffle: true}
+    - {name: fl_sc23, sample: 1928, shuffle: true}
+    - {name: fisher_org, sample: 25995, shuffle: true}
+    - {name: fisher_sc23, sample: 25994, shuffle: true}
+    - {name: noisy_ls, sample: 20424, shuffle: true}
+    - {name: aishell1_train_top10k, sample: 10000, shuffle: true}
+    - {name: ml1k_org_cjk, sample: 2000, shuffle: true}
+    - {name: ml1k_org_noncjk, sample: 9000, shuffle: true}
+    - {name: ml1k_sc23_cjk, sample: 2000, shuffle: true}
+    - {name: ml1k_sc23_noncjk, sample: 9000, shuffle: true}
+    - {name: quartr_b2_1st74_org, sample: 9435, shuffle: true}
+    - {name: quartr_b2_1st74_sc23, sample: 9219, shuffle: true}
+    - {name: quartr_b2_1st74_sc23_display, sample: 9219, shuffle: true}
+    - {name: quartr_b2_1st74_org_display, sample: 9435, shuffle: true}
+    - {name: earnings_org_display, sample: 24868, shuffle: true}
+    - {name: earnings_sc23_display, sample: 22481, shuffle: true}
+    - {name: fisher_org_display, sample: 25995, shuffle: true}
+    - {name: fisher_sc23_display, sample: 25994, shuffle: true}
+    # Quota option 1 (owner-approved recommendation): each view once per epoch, 24,830 rows (7.81%).
+    - {name: jpyn_train, sample: 12415, shuffle: true}
+    - {name: jpyn_train_display, sample: 12415, shuffle: true}
+asr:
+  expected_training_rows: 317878  # 293,048 + 24,830; 1 epoch = floor(317,878 / 128) = 2,483 steps; stage 1 stops at 1200
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt
+reward_map:
+  jpyn_train: train_aishell1_char
+  jpyn_train_display: train_aishell1_char
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /tmp/vllm_cache/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_128acc8b7
