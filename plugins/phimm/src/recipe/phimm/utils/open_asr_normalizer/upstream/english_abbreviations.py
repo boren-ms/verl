@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Source: https://github.com/huggingface/open_asr_leaderboard/tree/50e55c29b5 (repository LICENSE; original notices retained).
+
 # Vendored from huggingface/open_asr_leaderboard@50e55c29b5 (evaluation only).
 english_spelling_normalizer = {
   "ok": "okay",

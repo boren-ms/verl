@@ -58,6 +58,8 @@ license_headers = [
     "Copyright 2025 The Qwen Team and The HuggingFace Inc. team. All rights reserved.",
     "Copyright 2022 The OpenAI team and The HuggingFace Team. All rights reserved.",
     "SPDX-FileCopyrightText: Copyright contributors to the vLLM project",
+    "# SPDX-License-Identifier: Apache-2.0",
+    "Copyright (c) 2020 SpeechIO",
 ]
 
 # This vendored distribution licenses its Python files through its root MIT
