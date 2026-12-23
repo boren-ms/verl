@@ -1,0 +1,17 @@
+# @package _global_
+# Reward fix F (asr-exp-results reports/2026-12/prod-reward-fix-F-plan-20261223/PLAN.md): score lang and fmt
+# against the greedy baseline (vote: delta) instead of as absolute values (vote: abs) on the three training
+# routes. Under ReMax the greedy reward is always 0, so the absolute lang/fmt terms were never subtracted and
+# added a constant +0.05 (train_aishell1_char +0.1) to every sample's advantage. This changes the design intent
+# documented in reward/asr_vote.py (absolute measures are deliberately not subtracted by ReMax).
+# Only `vote` changes; beta, clip, score and every other measure are inherited.
+rewards:
+  train_librispeech:
+    reward_kwargs:
+      measures: {lang: {vote: delta}, fmt: {vote: delta}}
+  train_formatted_identity:
+    reward_kwargs:
+      measures: {lang: {vote: delta}, fmt: {vote: delta}}
+  train_aishell1_char:
+    reward_kwargs:
+      measures: {lang: {vote: delta}, fmt: {vote: delta}}

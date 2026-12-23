@@ -291,6 +291,46 @@ def test_both_modes_score_raw_headers_and_parent_reference(agent_loop, validate,
         assert output.metrics.generate_sequences == 2
 
 
+@pytest.mark.parametrize("validate", [False, True])
+@pytest.mark.parametrize(
+    ("texts", "empty", "nonspeech"),
+    [
+        (["<NONSPEECH>", ""], 1.0, 1.0),
+        (["<src=English><tgt=English>\nhello", "<src=English><tgt=English>\n<nonspeech>"], 0.0, 1.0),
+        (["<src=English><tgt=English>\nhello", "<src=English><tgt=English>\nworld"], 0.0, 0.0),
+    ],
+)
+def test_training_logs_rollout_diagnostics_per_reward_route(agent_loop, validate, texts, empty, nonspeech):
+    outputs = [
+        SimpleNamespace(response_ids=ids, extra_fields={}, metrics=SimpleNamespace(generate_sequences=1.0))
+        for ids in ([1, 2, 3], [4, 5])
+    ]
+    loop = agent_loop["ASRAgentLoop"]()
+    loop.config = OmegaConf.create({"data": {"version": 2609}, "reward_map": {"src": "route"}})
+    loop.generate_segments = AsyncMock(return_value=(outputs, texts))
+    loop.tokenizer = SimpleNamespace(eos_token_id=9, encode=lambda text, **kwargs: [7])
+    loop.run.__globals__["score_response"] = Mock(return_value={"score": 0.0})
+    rows = [{"data_source": "src", "reward_model": {"ground_truth": "hello world"}, "extra_info": {}} for _ in texts]
+
+    result = asyncio.run(loop.run({}, asr_validate=validate, asr_segments=rows, extra_info={}))
+
+    infos = (
+        [result.extra_fields["reward_extra_info"]]
+        if validate
+        else [o.extra_fields["reward_extra_info"] for o in result]
+    )
+    for info in infos:
+        rollout = {key: value for key, value in info.items() if key.startswith("rollout/")}
+        if validate:
+            assert rollout == {}
+        else:
+            assert rollout == {
+                "rollout/route/empty": empty,
+                "rollout/route/nonspeech": nonspeech,
+                "rollout/route/tokens": 5.0,
+            }
+
+
 @pytest.fixture
 def multi_turn_loop(agent_loop):
     class Tokenizer:
