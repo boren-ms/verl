@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-# Source: https://github.com/huggingface/open_asr_leaderboard/tree/7696cace21 (repository LICENSE; original notices retained).
+# Source: https://github.com/huggingface/open_asr_leaderboard/tree/7696cace21
+# Repository LICENSE applies; original notices retained.
 
 # Vendored from huggingface/open_asr_leaderboard@7696cace21 (evaluation only).
 import re

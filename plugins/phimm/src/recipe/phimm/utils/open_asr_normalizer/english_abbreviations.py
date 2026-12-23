@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-# Source: https://github.com/huggingface/open_asr_leaderboard/tree/dfd99741ada137dabe3bdbf9d183e481f5066cda (repository LICENSE; original notices retained).
+# Source: https://github.com/huggingface/open_asr_leaderboard/tree/dfd99741ada137dabe3bdbf9d183e481f5066cda
+# Repository LICENSE applies; original notices retained.
 
 # english_spelling_normalizer synced from huggingface/open_asr_leaderboard
 # normalizer/english_abbreviations.py @ dfd99741ada137dabe3bdbf9d183e481f5066cda
