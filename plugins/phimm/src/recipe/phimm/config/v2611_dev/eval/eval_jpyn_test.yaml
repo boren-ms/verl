@@ -1,0 +1,32 @@
+# @package _global_
+# jpyn_test: Japanese short replies (いいえ/いや, rui 24k + ulaw-8k, 80 rows) as one dataset, CER via cer_ja,
+# pooled over both rates (val-core/jpyn_test/p_err).
+# Usage: --config-name eval_jpyn_test actor_rollout_ref.model.path=<checkpoint>
+defaults:
+- eval_base
+- /data/val_data/inhouse/jpyn_test@_jpyn_test
+- _self_
+data:
+  max_audio_dur: 30
+  max_prompt_length: 2048
+  dataloader_num_workers: 0
+  val_data:
+  - ${_jpyn_test}
+asr:
+  context_aware:
+    enable: false
+rewards: ${_jpyn_test_rewards}
+_jpyn_test_rewards:
+  cer_ja:
+    path: recipe/phimm/reward/asr_eval.py
+    name: cer_eval
+    reward_kwargs: {}
+reward_map: ${_jpyn_test_reward_map}
+_jpyn_test_reward_map:
+  jpyn_test: cer_ja
+trainer:
+  experiment_name: jpyn_test
+  nnodes: 1
+  n_gpus_per_node: 8
+  resume_mode: disable
+  val_only: true
