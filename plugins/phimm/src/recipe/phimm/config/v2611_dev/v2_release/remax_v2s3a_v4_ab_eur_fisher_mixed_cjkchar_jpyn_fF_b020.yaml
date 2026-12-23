@@ -1,0 +1,28 @@
+# @package _global_
+# Reward fix F lang/fmt weight sweep (asr-exp-results reports/2026-12/prod-reward-fix-F-plan-20261223/PLAN.md):
+# remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyn_fF (lang/fmt vote: delta, beta 0.05) with lang and fmt beta
+# set to 0.2 on the three training routes. Votes stay deltas in [-1, 1], so clip [-2, 2] never binds; each
+# route still divides by its average total (2 for train_librispeech / train_formatted_identity, 1 for
+# train_aishell1_char). Only beta, 2 x 8 GPUs (owner, 2026-12-23; global batch, rollout n and micro batch
+# unchanged; fF runs on 4 x 8), experiment_name (output dirs follow it) and VLLM_CACHE_ROOT change.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyn_fF@_global_
+- _self_
+rewards:
+  train_librispeech:
+    reward_kwargs:
+      measures: {lang: {beta: 0.2}, fmt: {beta: 0.2}}
+  train_formatted_identity:
+    reward_kwargs:
+      measures: {lang: {beta: 0.2}, fmt: {beta: 0.2}}
+  train_aishell1_char:
+    reward_kwargs:
+      measures: {lang: {beta: 0.2}, fmt: {beta: 0.2}}
+trainer:
+  nnodes: 2
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyn_fF_b020
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /tmp/vllm_cache/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyn_fF_b020_8a3323e3c
