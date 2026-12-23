@@ -11,6 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import hashlib
 import subprocess
 from argparse import ArgumentParser
 from pathlib import Path
@@ -58,6 +59,23 @@ license_headers = [
     "Copyright 2022 The OpenAI team and The HuggingFace Team. All rights reserved.",
     "SPDX-FileCopyrightText: Copyright contributors to the vLLM project",
 ]
+
+# This vendored distribution licenses its Python files through its root MIT
+# license. Pin the original notice rather than adding our copyright to it.
+directory_licenses = {
+    Path(".github/skills/ppt-master"): "80cefc234c1ec12a8cece4344f16300c634fa03df7891686fcf979e3828f0921",
+}
+
+
+def has_directory_license(path: Path) -> bool:
+    for root, expected_digest in directory_licenses.items():
+        if root in path.parents:
+            license_path = root / "LICENSE"
+            if not license_path.is_file():
+                return False
+            data = license_path.read_bytes().replace(b"\r\n", b"\n")
+            return hashlib.sha256(data).hexdigest() == expected_digest
+    return False
 
 
 def _git_tracked_py_files() -> set[Path]:
@@ -110,7 +128,7 @@ if __name__ == "__main__":
         with open(path_in_str, encoding="utf-8") as f:
             file_content = f.read()
 
-            has_license = False
+            has_license = has_directory_license(path)
             for lh in license_headers:
                 if lh in file_content:
                     has_license = True
