@@ -16,6 +16,7 @@
 import importlib
 
 import pytest
+
 from recipe.phimm.reward.asr_measure import _parse_response, check_lang, compute_score, lang_score
 from recipe.phimm.reward.asr_response import get_hyp_text, parse_task_output
 from recipe.phimm.reward.asr_vote import compute_score as vote_score
@@ -322,6 +323,35 @@ def test_only_2609_parser_defaults_and_explicit_version(version):
     assert get_hyp_text(response("hello"), version=version) == "hello"
     assert get_hyp_text("<src=English><tgt=English>\n<TXT>hello</TXT>", version=version) == "hello"
     assert get_hyp_text("<nonspeech>", version=version) == ""
+
+
+@pytest.mark.parametrize("suffix", ["", "\n", " \t", " \t\n"])
+def test_header_only_response_has_empty_text(suffix):
+    from recipe.phimm.reward.asr_eval import non_speech_eval
+
+    output = "<src=English><tgt=English>" + suffix
+    assert parse_task_output(output) == [{"src": "English", "tgt": "English", "text": ""}]
+    assert get_hyp_text(output) == ""
+    assert non_speech_eval(output, "")["n_err"] == 0
+
+
+@pytest.mark.parametrize(
+    ("output", "expected"),
+    [
+        ("<src=English><tgt=French>\nbonjour", [{"src": "English", "tgt": "French", "text": "bonjour"}]),
+        (
+            "<src=English><tgt=English>\nhello\n<src=French><tgt=French>\nbonjour",
+            [
+                {"src": "English", "tgt": "English", "text": "hello"},
+                {"src": "French", "tgt": "French", "text": "bonjour"},
+            ],
+        ),
+        ("<nonspeech>", [{"src": None, "tgt": None, "text": "<nonspeech>"}]),
+        ("", [{"src": None, "tgt": None, "text": None}]),
+    ],
+)
+def test_response_parser_preserves_existing_segments(output, expected):
+    assert parse_task_output(output) == expected
 
 
 @pytest.mark.parametrize("version", [2607, "2607", 1234])

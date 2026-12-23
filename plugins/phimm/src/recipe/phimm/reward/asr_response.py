@@ -15,7 +15,7 @@ import re
 from typing import TypedDict
 
 _SEGMENT_RE = re.compile(
-    r"(?:\A|\n)<src=(?P<src>[^>\n]+)><tgt=(?P<tgt>[^>\n]+)>[^\S\n]*\n"
+    r"(?:\A|\n)<src=(?P<src>[^>\n]+)><tgt=(?P<tgt>[^>\n]+)>[^\S\n]*(?:\n|\Z)"
     r"(?P<text>.*?)(?=\n<src=|\Z)",
     re.DOTALL,
 )
