@@ -57,6 +57,40 @@ class ASRCheckpointCallback(CheckpointCallback):
 class ASRTrainerMixin:
     """Share ASR metrics and artifact handling without overriding V1 scheduling."""
 
+    def _validate_full_batch_actor_update(self):
+        """限制可变物理片 full-batch 更新仅用于同步、每步一次 actor 更新。"""
+        if (
+            self.trainer_mode != "sync"
+            or self.use_critic
+            or self.parameter_sync_step != 1
+            or self.config.actor_rollout_ref.actor.ppo_epochs != 1
+            or self.config.trainer.critic_warmup > 0
+        ):
+            raise ValueError("ASR full-batch update requires sync, no critic, one PPO epoch and parameter sync step 1")
+
+    def _get_required_batch_multiple(self, dp_size):
+        if not self.config.asr.get("full_batch_actor_update", False):
+            return super()._get_required_batch_multiple(dp_size)
+        self._validate_full_batch_actor_update()
+        return dp_size
+
+    def _get_actor_mini_batch_size(self, batch):
+        if not self.config.asr.get("full_batch_actor_update", False):
+            return super()._get_actor_mini_batch_size(batch)
+        self._validate_full_batch_actor_update()
+        if not len(batch):
+            raise ValueError("Full-batch actor update requires a nonempty batch")
+        return len(batch)
+
+    def _get_actor_loss_batch_size(self, batch, mini_batch_size):
+        if not self.config.asr.get("full_batch_actor_update", False):
+            return super()._get_actor_loss_batch_size(batch, mini_batch_size)
+        self._validate_full_batch_actor_update()
+        real_samples = sum(not tag.get("is_padding", False) for tag in batch.tags)
+        if real_samples == 0:
+            raise ValueError("Full-batch actor update requires non-padding samples")
+        return real_samples
+
     def _compute_metrics(self, batch, metrics, timing_raw, global_steps, epoch):
         super()._compute_metrics(batch, metrics, timing_raw, global_steps, epoch)
         if opd_fused_old_log_prob(self.config):
@@ -117,6 +151,8 @@ class ASRTrainerMixin:
     def _init_dataloader(self):
         super()._init_dataloader()
         if not self.config.trainer.val_only:
+            if self.config.asr.get("full_batch_actor_update", False):
+                self._validate_full_batch_actor_update()
             expected_rows = self.config.asr.get("expected_training_rows")
             expected_steps = self.config.asr.get("expected_training_steps")
             if expected_rows is not None and len(self.train_dataset) != expected_rows:
