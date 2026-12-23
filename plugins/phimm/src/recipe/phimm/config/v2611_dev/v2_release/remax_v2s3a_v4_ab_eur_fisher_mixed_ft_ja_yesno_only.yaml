@@ -35,7 +35,7 @@
 # compare against step 0.
 defaults:
 - remax_v2s3a_v4_ab_eur_fisher_mixed@_global_
-- /data/train_data/offline_audio/split/ja_yesno_ft_v2@_ja_yesno_ft
+- /data/train_data/offline_audio/split/jpyn_train_v2@_ja_yesno_ft
 - /data/val_data/inhouse/jp_yesno_test@_jp_yesno_test
 - _self_
 actor_rollout_ref:
