@@ -1,15 +1,17 @@
 # @package _global_
 # PROD (stage 1 of 2): remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar from seed s3, 1200 steps, mirroring mixed's
-# first stage (mixed@1200 = W&B y93uwnwg). Stage 2 (remax_v2s3a_v4a_mixed_cjkchar_rui) resumes global_step_1200
+# first stage (mixed@1200 = W&B y93uwnwg). Stage 2 (remax_v2s3a_v4a_mixed_cjkchar_jpyn) resumes global_step_1200
 # with a 2289-step cosine, as remax_v2s3a_v4a_mixed did for mixed.
 # Only additions vs mixed_cjkchar (training data, rewards, model, optimizer, schedule, topology unchanged):
-# - validation: mixed's val (OpenLong, zh AISHELL urgent, es MLS) + ja_short_replies_rui (24k + 8k, 40 + 40 rows,
+# - validation: mixed's val (OpenLong, zh AISHELL urgent, es MLS) + jpyn_test (rui 24k + 8k, 40 + 40 rows pooled,
 #   cer_ja) so every validation shows Japanese short-reply empty outputs (hyp_empty). Each rui row has its own
 #   audio path, so context_aware validation sees no history and the prompt is unchanged.
 # - runtime: fresh VLLM_CACHE_ROOT for the first run on this code; use_fused_kernels stays off (explicit).
+# File renamed from remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_rui.yaml (2026-12-23 PST). experiment_name,
+# VLLM_CACHE_ROOT and output paths keep the old name so running/resumed jobs keep the same output directory.
 defaults:
 - remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar@_global_
-- /data/val_data/inhouse/ja_short_replies_rui@_ja_short_replies_rui
+- /data/val_data/inhouse/jpyn_test@_jpyn_test
 - _self_
 actor_rollout_ref:
   model:
@@ -19,7 +21,7 @@ data:
   - ${_openlong_gspo}
   - ${_zh_urgent_val}
   - ${_es_mls_val}
-  - ${_ja_short_replies_rui}
+  - ${_jpyn_test}
 trainer:
   experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_rui
 rewards:
@@ -28,8 +30,7 @@ rewards:
     name: cer_eval
     reward_kwargs: {}
 reward_map:
-  ja_short_replies_rui_24k: cer_ja
-  ja_short_replies_rui_8k: cer_ja
+  jpyn_test: cer_ja
 ray_kwargs:
   ray_init:
     runtime_env:

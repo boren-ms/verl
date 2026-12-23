@@ -1,11 +1,14 @@
 # @package _global_
-# PROD (stage 2 of 2): continue remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_rui from its global_step_1200 to 2289
+# PROD (stage 2 of 2): continue remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyn (experiment
+# remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_rui) from its global_step_1200 to 2289
 # steps, exactly as remax_v2s3a_v4a_mixed continued mixed (same budget, 2289-step cosine, keep 2 checkpoints,
 # separate output root so the stage-1 checkpoints stay read-only).
 # The 2289 schedule starts from the restored optimizer state: step 1201 applies the stage-1 final lr (2.4e-7),
 # step 1202 onwards follows the 2289-step cosine, the same as mixed's continuation.
+# File renamed from remax_v2s3a_v4a_mixed_cjkchar_rui.yaml (2026-12-23 PST). experiment_name,
+# VLLM_CACHE_ROOT and output paths keep the old name so running/resumed jobs keep the same output directory.
 defaults:
-- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_rui@_global_
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyn@_global_
 - _self_
 asr:
   expected_training_steps: 2289

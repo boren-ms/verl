@@ -1,8 +1,9 @@
 # @package _global_
 # Japanese-only fine-tune of remax_v2s3a_v4_ab_eur_fisher_mixed@1200: train ONLY on Japanese yes/no short
 # replies to fix mixed@1200's ja short-reply regression (empty outputs on いや, いいえ->いえ).
-# Owner-approved 2026-12-21 PST (plan B, defaults below); to be launched via ExpManager. Plan doc (not in repo):
-# ja_yesno_ft_mixed1200_plan_20261221_PST.md.
+# Owner-approved 2026-12-21 PST (plan B, defaults below).
+# Renamed from remax_v2s3a_v4_ab_eur_fisher_mixed_ft_ja_yesno_only (2026-12-23 PST); runs already trained
+# under the old name (ft50/ft250/ft387) keep their old output dir and W&B name.
 #
 # Inheritance (all layers read): ppo_trainer -> v2611_dev/base -> v2_release/v2s3a_base -> remax_v2s3a_v4
 #   -> remax_v2s3a_v4_ab_eur_fisher -> remax_v2s3a_v4_ab_eur_fisher_mixed -> this file.
@@ -14,9 +15,10 @@
 # with a fresh LoRA (B=0), so step 0 == mixed@1200 and the KL reference is mixed@1200. Optimizer, LR schedule,
 # step counter and dataloader start from zero. Do NOT pass resume_from_path.
 #
-# Data (v2 plan B): ja_yesno (Verb view) + ja_yesno_display (Display view) of the same 12,415 clips (12,334 real
-# speech + 81 VOICEVOX TTS), 1 epoch (each clip once per view). Single-segment org rows only; no sc23 chains,
-# so the CJK sc23 word-reward bug cannot fire.
+# Data (v2 plan B, data/train_data/offline_audio/split/jpyn_train_v2.yaml): jpyn_train (Verb view) +
+# jpyn_train_display (Display view) of the same 12,415 clips (12,334 real speech + 81 VOICEVOX TTS), 1 epoch
+# (each clip once per view). Single-segment org rows only; no sc23 chains, so the CJK sc23 word-reward bug
+# cannot fire.
 #
 # Reward: train_aishell1_char (existing in mixed's reward set): char accuracy delta vs greedy (beta 1.0) +
 # lang 0.05 + fmt 0.05, average total 1. Char units drop whitespace; default ja text_norm is openasr_ml,
@@ -24,11 +26,10 @@
 # Empty outputs vs a correct greedy: -0.9 (empty after the style tag, or "。"), -0.95 (<nonspeech>),
 # -2.0 (header-only EOS); correct +0.1; いいえ->いえ -0.233.
 #
-# Validation: ja_short_replies_rui only (24k + 8k, 40 + 40 rows), cer_ja (reward/asr_eval.py cer_eval).
+# Validation: jpyn_test only (rui 24k + 8k, 40 + 40 rows pooled), cer_ja (reward/asr_eval.py cer_eval).
 # rui is TTS too (4 voices, not VOICEVOX) and training now includes TTS, so judge rui gains against the CV17
 # real-speech set after training (post-training evals: rui + CV17 real speech + OpenASR EN-LB7/ML-LB/LF).
 # Validation prompt: verl newline prompt "Transcribe the audio clip into text.<audio>\nThe language is Japanese.".
-# cer_eval (reward/asr_eval.py) and val_data/inhouse/ja_short_replies_rui.yaml land in the same PR as this file.
 #
 # Runtime: first run on new code uses a fresh VLLM_CACHE_ROOT (set below); use_fused_kernels stays off.
 # Code baseline: origin/boren/main_2611_dev e0af7357ff36 (#62; includes #57 4a7ff177d983 and #64
@@ -36,8 +37,8 @@
 # compare against step 0.
 defaults:
 - remax_v2s3a_v4_ab_eur_fisher_mixed@_global_
-- /data/train_data/offline_audio/split/ja_yesno_ft_v2@_ja_yesno_ft
-- /data/val_data/inhouse/ja_short_replies_rui@_ja_short_replies_rui
+- /data/train_data/offline_audio/split/jpyn_train_v2@_jpyn_train
+- /data/val_data/inhouse/jpyn_test@_jpyn_test
 - _self_
 actor_rollout_ref:
   model:
@@ -55,22 +56,22 @@ actor_rollout_ref:
 data:
   train_batch_size: 64
   train_data:
-  - ${_ja_yesno_ft}
+  - ${_jpyn_train}
   mix:
   - shuffle: true
     datasource:
-    - {name: ja_yesno, epoch: 1, shuffle: true, shuffle_seed: 71}
-    - {name: ja_yesno_display, epoch: 1, shuffle: true, shuffle_seed: 72}
+    - {name: jpyn_train, epoch: 1, shuffle: true, shuffle_seed: 71}
+    - {name: jpyn_train_display, epoch: 1, shuffle: true, shuffle_seed: 72}
   val_data:
-  - ${_ja_short_replies_rui}
+  - ${_jpyn_test}
 asr:
-  # Single-segment rows only: context has nothing to carry; off matches the ja_short_replies_rui eval config.
+  # Single-segment rows only: context has nothing to carry; off matches the eval_jpyn_test config.
   context_aware:
     enable: false
   expected_training_rows: 24830  # 2 views x 12,415 clips (v2 plan B, ja_yesno_train_B.jsonl)
   expected_training_steps: 387  # floor(24,830 / 64) = 1 epoch
 trainer:
-  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_ft_ja_yesno_only
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_ft_jpyn_only
   nnodes: 1
   n_gpus_per_node: 8
   total_epochs: 1
@@ -89,12 +90,11 @@ rewards:
     name: cer_eval
     reward_kwargs: {}
 reward_map:
-  ja_yesno: train_aishell1_char
-  ja_yesno_display: train_aishell1_char
-  ja_short_replies_rui_24k: cer_ja
-  ja_short_replies_rui_8k: cer_ja
+  jpyn_train: train_aishell1_char
+  jpyn_train_display: train_aishell1_char
+  jpyn_test: cer_ja
 ray_kwargs:
   ray_init:
     runtime_env:
       env_vars:
-        VLLM_CACHE_ROOT: /tmp/vllm_cache/remax_v2s3a_v4_ab_eur_fisher_mixed_ft_ja_yesno_only_e0af7357f
+        VLLM_CACHE_ROOT: /tmp/vllm_cache/remax_v2s3a_v4_ab_eur_fisher_mixed_ft_jpyn_only_e0af7357f
