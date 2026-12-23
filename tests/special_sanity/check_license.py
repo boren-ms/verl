@@ -50,6 +50,13 @@ license_headers = [
     license_head_nvidia,
     license_head_nvidia_26,
     license_head_baai,
+    "Copyright 2026 Bo Ren",
+    "Copyright 2026 Individual Contributor: Boren",
+    "Copyright (c) Microsoft Corporation.",
+    "Copyright 2026 Microsoft Corporation",
+    "Copyright 2025 The Qwen Team and The HuggingFace Inc. team. All rights reserved.",
+    "Copyright 2022 The OpenAI team and The HuggingFace Team. All rights reserved.",
+    "SPDX-FileCopyrightText: Copyright contributors to the vLLM project",
 ]
 
 
