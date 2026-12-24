@@ -94,6 +94,42 @@ def test_teacher_prefix_is_native_header_and_reencoded_leftover(leftover):
     assert teacher_prefix_ids(tok, leftover) == tok.encode(NATIVE_TEACHER_PREFIX) + tok.encode(leftover)
 
 
+@pytest.mark.parametrize(
+    "language,locale,label",
+    [
+        ("en", None, "English"),
+        ("zh-CN", None, "Chinese"),
+        ("fr", None, "French"),
+        ("English Chinese", None, "English Chinese"),
+        (None, "sr-Cyrl-RS", "Serbian"),
+        ("Serbian", "sr-Cyrl-RS", "Serbian"),
+        (None, "zh-HK", "Cantonese"),
+        (None, None, "English"),
+    ],
+)
+def test_teacher_prefix_resolves_sample_language_and_locale(language, locale, label):
+    tok = _CharTokenizer()
+    assert tok.decode(teacher_prefix_ids(tok, "body", language=language, locale=locale)) == (
+        f"<src={label}><tgt={label}>\n<VERBATIM>\nbody"
+    )
+
+
+def test_serbian_script_survives_dataset_formatting():
+    import datasets
+
+    from recipe.phimm.data.dataset import add_task_info, verl_format_ds
+
+    ds = datasets.Dataset.from_list([{"id": "sr", "audio_path": "unused.wav", "text": "пример"}])
+    row = verl_format_ds(add_task_info(ds, language="sr-Cyrl-RS", style="verb", lang_hint=True))[0]
+    assert row["extra_info"]["task_locale"] == "sr-Cyrl-RS"
+    assert "Serbian Cyrillic script" in row["prompt"][0]["content"]
+    tok = _CharTokenizer()
+    info = row["extra_info"]
+    assert tok.decode(teacher_prefix_ids(tok, "", language=info["language"], locale=info["task_locale"])) == (
+        "<src=Serbian><tgt=Serbian>\n<VERBATIM>\n"
+    )
+
+
 def _fused_config(**overrides):
     from omegaconf import OmegaConf
 

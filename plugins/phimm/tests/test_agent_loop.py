@@ -1419,3 +1419,11 @@ def test_without_opd_config_response_mask_is_unchanged(agent_loop):
     loop, row = _distill_loop(agent_loop)
     output = asyncio.run(loop.generate_row(row, {}, validate=False))
     assert output.response_mask == [1, 1] and "asr_format_len" not in output.extra_fields
+
+
+@pytest.mark.parametrize("language,locale", [("Chinese", "zh-CN"), ("Serbian", "sr-Cyrl-RS"), ("French", None)])
+def test_opd_teacher_receives_each_rows_language_and_script(agent_loop, language, locale):
+    loop, row = _distill_loop(agent_loop, opd={"mask_format_tokens": True})
+    row["extra_info"] = {"language": language, "locale": locale}
+    asyncio.run(loop.generate_row(row, {}, validate=False))
+    loop.tokenizer.encode.assert_any_call(f"<src={language}><tgt={language}>\n<VERBATIM>\n", add_special_tokens=False)

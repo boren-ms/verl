@@ -168,7 +168,13 @@ class ASRAgentLoop(AgentLoopBase):
             response_mask[:format_len] = [0] * format_len
             extra_fields["asr_format_len"] = format_len
             if opd_teacher_path(self.config):
-                extra_fields["opd_teacher_prefix"] = teacher_prefix_ids(self.tokenizer, leftover)
+                info = row.get("extra_info") or {}
+                extra_fields["opd_teacher_prefix"] = teacher_prefix_ids(
+                    self.tokenizer,
+                    leftover,
+                    language=info.get("language") or row.get("language"),
+                    locale=info.get("task_locale") or info.get("locale") or row.get("locale"),
+                )
         return AgentLoopOutput(
             prompt_ids=prompt_ids,
             response_ids=output.token_ids,

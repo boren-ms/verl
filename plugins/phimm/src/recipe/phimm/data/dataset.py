@@ -15,6 +15,7 @@
 
 import gzip
 import json
+import math
 import os
 import random
 import re
@@ -328,7 +329,7 @@ def _extra_info_value(egs, key):
 def verl_format_ds(ds, **kwargs):
     """Format the dataset for verl training."""
     prompt_key = kwargs.get("prompt_key", "prompt")
-    default_extra_keys = ["id", "language", "keywords"]
+    default_extra_keys = ["id", "language", "locale", "task_locale", "keywords"]
     configured_extra_keys = kwargs.get("extra_keys", []) or []
     extra_keys = list(dict.fromkeys(default_extra_keys + list(configured_extra_keys)))
 
@@ -359,13 +360,18 @@ def add_field_ds(ds, **kwargs):
     return ds.map(map_fn, **pop_map_kwargs(kwargs))
 
 
-def random_split(ds, *, count=(2, 3), seed=42, mode="uniform", jitter=0.2, enabled=True, num_proc=None):
+def random_split(
+    ds, *, count=(2, 3), seed=42, mode="uniform", jitter=0.2, duration_guard=False, enabled=True, num_proc=None
+):
     """Replace audio_path with random percentage ranges during dataset loading.
 
-    Sample an inclusive uniform count without inspecting duration. All other
+    By default sample an inclusive uniform count without inspecting duration. All other
     fields stay unchanged. Partitions are fixed by seed and source-row index.
     Uniform cuts preserve the original sampling order. Even-jitter cuts vary
     equally spaced boundaries by at most jitter times the average length.
+    With duration_guard, actual source durations override count: <8s keeps one
+    part, [8,12)s uses two, [12,16)s draws 2-3, and >=16s draws 2-4 uniformly.
+    This requires even_jitter with jitter <= 0.2, ensuring >=2.4s split parts.
     """
     if not enabled:
         return ds
@@ -385,13 +391,25 @@ def random_split(ds, *, count=(2, 3), seed=42, mode="uniform", jitter=0.2, enabl
         isinstance(jitter, bool) or not isinstance(jitter, int | float) or not 0 <= jitter < 0.5
     ):
         raise ValueError("random_split jitter must be in [0, 0.5)")
+    if not isinstance(duration_guard, bool):
+        raise ValueError("random_split duration_guard must be a boolean")
+    if duration_guard and (mode != "even_jitter" or jitter > 0.2):
+        raise ValueError("random_split duration_guard requires even_jitter with jitter <= 0.2")
 
     def split(row, index):
         source = row.get("audio_path")
         if not isinstance(source, str) or not source:
             raise ValueError("random_split requires a non-empty scalar audio_path")
         rng = random.Random(seed + index)
-        n = rng.randint(count[0], count[1])
+        if duration_guard:
+            from recipe.phimm.utils.audio import get_audio_duration
+
+            duration = get_audio_duration(source)
+            if not math.isfinite(duration) or duration <= 0:
+                raise ValueError("random_split duration_guard requires a positive finite audio duration")
+            n = 1 if duration < 8 else rng.randint(2, 2 if duration < 12 else 3 if duration < 16 else 4)
+        else:
+            n = rng.randint(count[0], count[1])
         if mode == "uniform":
             cuts = sorted(rng.uniform(0, 100) for _ in range(n - 1))
         else:
@@ -558,15 +576,16 @@ def add_task_info(
         # here unless an explicit target-language-only prompt is requested.
         merged_list = row.get("random_merge_count") is not None and isinstance(row.get("audio_path"), list)
         hint = row.get("language") if merged_list and not target_only else language
-        identifier = hint or row.get("language") or "English"
+        identifier = hint or row.get("language") or locale or row.get("locale") or "English"
         lang = resolve_language(identifier)
+        resolved_locale = locale or (identifier if "-" in identifier else None)
         return {
             "prompt": get_task_prompt(
                 style=style,
                 language=lang,
                 lang_hint=lang_hint,
                 target_only=target_only,
-                locale=locale or (identifier if "-" in identifier else None),
+                locale=resolved_locale,
             ),
             "gt_output": get_task_output(
                 style=style,
@@ -576,6 +595,7 @@ def add_task_info(
                 locale=output_locale,
             ),
             "language": lang,
+            "task_locale": resolved_locale,
         }
 
     return ds.map(add_info, **pop_map_kwargs(kwargs))

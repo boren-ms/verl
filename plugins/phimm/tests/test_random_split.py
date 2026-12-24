@@ -23,10 +23,10 @@ import pytest
 import soundfile as sf
 import yaml
 from omegaconf import OmegaConf
+
 from recipe.phimm.agentic.dataset import ASRDataset
 from recipe.phimm.data.dataset import augment, process_ds
 from recipe.phimm.utils.audio import load_audio
-
 from verl.audio_source import audio_spec_source, parse_audio_spec
 
 
@@ -202,3 +202,49 @@ def test_invalid_mode_and_jitter_fail(options):
     dataset = datasets.Dataset.from_list([{"audio_path": "a.wav"}])
     with pytest.raises(ValueError, match="random_split (mode|jitter)"):
         process_ds(dataset, random_split=options)
+
+
+@pytest.mark.parametrize(
+    "duration,counts",
+    [(2, {1}), (5, {1}), (7.999, {1}), (8, {2}), (11.999, {2}), (12, {2, 3}), (15.999, {2, 3}), (16, {2, 3, 4})],
+)
+def test_duration_guard_bins_reproducibility_and_lower_bound(tmp_path, duration, counts):
+    path = tmp_path / "audio.wav"
+    sf.write(path, np.zeros(round(duration * 1000)), 1000)
+    # Deliberately wrong metadata: the source waveform determines the bin.
+    ds = datasets.Dataset.from_list([{"audio_path": str(path), "audio_length": 100, "text": "ref"}] * 120)
+    options = {"mode": "even_jitter", "duration_guard": True}
+    first = process_ds(ds, random_split=options).to_list()
+    assert first == process_ds(ds, random_split=options, num_proc=2).to_list()
+    assert {len(row["audio_path"]) for row in first} == counts
+    for row in first:
+        partitions = ranges(row)
+        assert partitions[0][0] == 0 and partitions[-1][1] == 100
+        if duration >= 8:
+            assert min((end - start) * duration / 100 for start, end in partitions) >= 2.4 - 1e-8
+        assert row["text"] == "ref" and row["audio_length"] == 100
+
+
+def test_duration_guard_uses_selected_audio_range(tmp_path):
+    path = tmp_path / "audio.wav"
+    sf.write(path, np.zeros(20000), 1000)
+    ds = datasets.Dataset.from_list([{"audio_path": f"{path}#3:8"}])
+    row = process_ds(ds, random_split={"mode": "even_jitter", "duration_guard": True})[0]
+    assert len(row["audio_path"]) == 1
+    audio, rate = load_audio({"audio_path": row["audio_path"][0]}, min_dur=0)
+    assert len(audio) / rate == 5
+
+
+@pytest.mark.parametrize("options", [{"mode": "uniform"}, {"mode": "even_jitter", "jitter": 0.21}])
+def test_duration_guard_rejects_unsafe_cut_settings(options):
+    ds = datasets.Dataset.from_list([{"audio_path": "unused.wav"}])
+    with pytest.raises(ValueError, match="duration_guard requires"):
+        process_ds(ds, random_split={"duration_guard": True, **options})
+
+
+def test_duration_guard_count_sampling_is_uniform(monkeypatch):
+    monkeypatch.setattr("recipe.phimm.utils.audio.get_audio_duration", lambda source: 16)
+    ds = datasets.Dataset.from_list([{"audio_path": "unused.wav"}] * 900)
+    rows = process_ds(ds, random_split={"mode": "even_jitter", "duration_guard": True})
+    counts = [len(row["audio_path"]) for row in rows]
+    assert all(240 < counts.count(n) < 360 for n in (2, 3, 4))

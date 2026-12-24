@@ -26,6 +26,8 @@ import re
 
 from omegaconf import OmegaConf
 
+from recipe.phimm.data.prompts import resolve_language
+
 # Teacher-native format header of the 2609 ASR output (see recipe.phimm.data.prompts).
 NATIVE_TEACHER_PREFIX = "<src=English><tgt=English>\n<VERBATIM>\n"
 # A leading output header: optional language tags, then one style tag, then an optional newline.
@@ -131,11 +133,14 @@ def format_header_split(tokenizer, response_ids) -> tuple[int, str]:
     return best[0], best[1]
 
 
-def teacher_prefix_ids(tokenizer, leftover: str) -> list[int]:
+def teacher_prefix_ids(tokenizer, leftover: str, *, language=None, locale=None) -> list[int]:
     """Option (d): the tokens the teacher sees in place of the student's format header.
 
     Its native header, then the body text inside the last header token (e.g. "In" of '>In'),
-    re-encoded; the student's body tokens follow.
+    re-encoded; the student's body tokens follow. Missing metadata retains English.
+    Locale IDs resolve to native language labels (e.g. sr-Cyrl-RS to Serbian);
+    script instructions remain in the shared input prompt, not invented header tags.
     """
-    prefix = tokenizer.encode(NATIVE_TEACHER_PREFIX, add_special_tokens=False)
+    language = resolve_language(language or locale or "English")
+    prefix = tokenizer.encode(f"<src={language}><tgt={language}>\n<VERBATIM>\n", add_special_tokens=False)
     return prefix + (tokenizer.encode(leftover, add_special_tokens=False) if leftover else [])
