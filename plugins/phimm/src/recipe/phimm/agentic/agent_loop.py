@@ -20,7 +20,13 @@ from recipe.phimm.agentic.context_prompt import (
 from recipe.phimm.agentic.details import expand_segments, validation_detail
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
-from recipe.phimm.agentic.segment_cf import cf_alpha, cf_beta, counterfactual_scores
+from recipe.phimm.agentic.segment_cf import (
+    cf_alpha,
+    cf_beta,
+    cf_duration_scale_cap,
+    counterfactual_scores,
+    duration_scales,
+)
 from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
 from verl.audio_source import AUDIO_AUGMENT_FIELDS, audio_spec_source, parse_audio_spec
@@ -317,7 +323,7 @@ class ASRAgentLoop(AgentLoopBase):
             return output
         # Main's multi-output contract keeps independent prompts/features under
         # uid_session_segment, and applies the same outcome reward to every segment.
-        counterfactual = None
+        counterfactual = scales = None
         if beta is not None and len(outputs) > 1:
             alpha = cf_alpha(self.config)
             greedy = info.get("greedy_reward") or {}
@@ -336,21 +342,26 @@ class ASRAgentLoop(AgentLoopBase):
                 timeout_seconds=float(self.config.asr.segment_cf.get("timeout_seconds", 60.0)),
                 uid=kwargs.get("uid"),
             )
+            cap = cf_duration_scale_cap(self.config)
+            scales = None if cap is None else duration_scales([row["audio_path"] for row in rows], cap)
         for index, output in enumerate(outputs):
             output.reward_score = float(result["score"])
             output.extra_fields["reward_extra_info"] = reward_info
             if counterfactual is not None:
                 delta = counterfactual["d"][index]
+                scale = 1.0 if scales is None else scales[index]
                 output.reward_score *= alpha
-                output.reward_score += beta * delta
+                output.reward_score += beta * delta * scale
                 extra = {
                     **reward_info,
                     "segcf_d": delta,
                     "segcf_reward": output.reward_score,
                     "segcf_alpha": alpha,
                     "segcf_adv_global": alpha * (float(result["score"]) - float(greedy["score"])),
-                    "segcf_adv_segment": beta * delta,
+                    "segcf_adv_segment": beta * delta * scale,
                 }
+                if scales is not None:
+                    extra.update(segcf_scale=scale, segcf_scale_clipped=float(scale >= cap))
                 if index == 0:
                     extra.update(
                         segcf_K=len(outputs),

@@ -37,6 +37,29 @@ def cf_beta(config):
     return beta
 
 
+def cf_duration_scale_cap(config):
+    """Return the cap for scaling d_i by parent / segment audio duration, or None when off (default)."""
+    cap = ((config.get("asr") or {}).get("segment_cf") or {}).get("duration_scale_cap")
+    if cap is None:
+        return None
+    cap = float(cap)
+    if not math.isfinite(cap) or cap < 1:
+        raise ValueError("asr.segment_cf.duration_scale_cap must be a finite number >= 1")
+    return cap
+
+
+def duration_scales(paths, cap):
+    """Return min(cap, parent duration / segment duration) from random_split's trailing #start%:end% ranges."""
+    fractions = []
+    for path in paths:
+        start, _, end = (path.rpartition("#")[2] if isinstance(path, str) else "").partition(":")
+        if not (start.endswith("%") and end.endswith("%")):
+            raise ValueError(f"duration_scale_cap needs random_split percentage ranges, got {path!r}")
+        fractions.append(float(end[:-1]) - float(start[:-1]))
+    total = sum(fractions)
+    return [min(cap, total / fraction) for fraction in fractions]
+
+
 def counterfactual_scores(score, sampled, greedy, *, reward=None, timeout_seconds=None, uid=None):
     """Score whole-parent replacements with a cooperative deadline between scorer calls."""
     if not isinstance(sampled, list | tuple) or not isinstance(greedy, list | tuple):

@@ -1,0 +1,24 @@
+# @package _global_
+# Segment-count sweep: lf_only with K=10 segments per parent and about the same segments per step.
+defaults:
+  - remax_2611s3a_b2_2nd33_lf_only@_global_
+  - /data/train_data/offline_audio/split/quartr_b2_2nd33_lf_k10_rs@_quartr2_lf_k_train
+  - _self_
+
+data:
+  train_batch_size: 22
+  train_data:
+    - ${_quartr2_lf_k_train}
+  mix:
+    - shuffle: true
+      datasource:
+        - {name: quartr_b2_2nd33_lf_k10_rs, sample: 787, shuffle: true}
+
+reward_map:
+  quartr_b2_2nd33_lf_k10_rs: train_librispeech
+
+asr:
+  expected_training_rows: 787
+
+trainer:
+  experiment_name: remax_2611s3a_b2_2nd33_lf_k10

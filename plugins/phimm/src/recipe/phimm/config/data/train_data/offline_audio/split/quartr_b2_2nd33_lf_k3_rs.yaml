@@ -1,0 +1,16 @@
+# quartr_b2_2nd33_lf10m parents re-cut at transcription boundaries into K=3-segment parents
+# (plugins/phimm/scripts/prepare_quartr_b2_lf_kparents.py); texts joined per parent equal the originals.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/quartr_b2_2nd33_lfk_20261223_v1/quartr_b2_2nd33_lf_k3.jsonl
+  pre_process:
+    random_split:
+      count: [3, 3]
+      mode: even_jitter
+      jitter: 0.2
+      seed: 42
+  add_task_info: {style: verb, language: English, lang_hint: true}
+  post_process:
+    add_field: {fields: {data_source: quartr_b2_2nd33_lf_k3_rs}}
+    verl_format:
+      prompt_key: prompt
+      extra_keys: [event_id, chunk_index, audio_length, source_subset, source_warnings]
