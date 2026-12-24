@@ -456,9 +456,7 @@ class PPOTrainer(ABC):
                 self._stop_profiling()
 
                 # 2. save checkpoint
-                if self.config.trainer.save_freq > 0 and (
-                    is_last_step or self.global_steps % self.config.trainer.save_freq == 0
-                ):
+                if self._should_save_checkpoint(is_last_step):
                     with marked_timer("save_checkpoint", self.timing_raw, color="green"):
                         self._save_checkpoint()
 
@@ -733,10 +731,14 @@ class PPOTrainer(ABC):
         try:
             OmegaConf.set_struct(self.config, True)
             with open_dict(self.config):
-                if OmegaConf.select(self.config, "actor_rollout_ref.actor.optim"):
-                    self.config.actor_rollout_ref.actor.optim.total_training_steps = optim_total_training_steps
-                if OmegaConf.select(self.config, "critic.optim"):
-                    self.config.critic.optim.total_training_steps = optim_total_training_steps
+                for path in ("actor_rollout_ref.actor.optim", "critic.optim"):
+                    optim = OmegaConf.select(self.config, path)
+                    if optim is not None:
+                        # Explicit horizons may intentionally outlive this run and
+                        # already count local optimizer updates.
+                        horizon = optim.get("total_training_steps")
+                        if horizon is None or horizon <= 0:
+                            optim.total_training_steps = optim_total_training_steps
         except Exception as e:
             logger.warning(f"Warning: Could not set total_training_steps in config. Structure missing? Error: {e}")
 
@@ -891,6 +893,13 @@ class PPOTrainer(ABC):
             f"cleared {len(old_trajectory_keys)} old trajectories from partition {partition_id}"
         )
         return len(inflight_uids)
+
+    def _should_save_checkpoint(self, is_last_step):
+        save_steps = self.config.trainer.get("save_steps") or ()
+        return self.global_steps in save_steps or (
+            self.config.trainer.save_freq > 0
+            and (is_last_step or self.global_steps % self.config.trainer.save_freq == 0)
+        )
 
     def _save_checkpoint(self):
         """Save actor, critic, and dataloader checkpoints to local (and optionally remote) storage."""

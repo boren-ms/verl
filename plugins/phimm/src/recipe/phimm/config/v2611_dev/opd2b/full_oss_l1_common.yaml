@@ -1,0 +1,38 @@
+# @package _global_
+# 完整开源池与原 M1 共用 L1、B1792/n1 和动态多语言教师前缀。
+defaults:
+  - opd_fast@_global_
+  - _self_
+
+actor_rollout_ref:
+  actor:
+    ppo_mini_batch_size: 1792
+    kl_loss_coef: 0.0
+  rollout:
+    n: 1
+    engine_kwargs:
+      vllm:
+        lora_target_modules: [gate_proj, up_proj, down_proj, q_proj, k_proj, v_proj, o_proj, out_proj]
+algorithm:
+  kl_ctrl:
+    kl_coef: 0.0
+data:
+  train_batch_size: 1792
+asr:
+  full_batch_actor_update: true
+  context_aware:
+    enable: false
+trainer:
+  project_name: v2611
+  nnodes: 1
+  n_gpus_per_node: 8
+  max_actor_ckpt_to_keep: null
+  val_before_train: true
+  v1:
+    sync:
+      parameter_sync_step: 1
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /tmp/vllm-opd2b-full-oss-L1-${oc.env:OPD2B_CODE_SHA}-${trainer.experiment_name}
