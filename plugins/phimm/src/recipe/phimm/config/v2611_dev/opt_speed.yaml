@@ -27,6 +27,9 @@ actor_rollout_ref:
         compilation_config:
           mode: 3  # B1: vLLM torch.compile + CUDA graph
 
+asr:
+  full_batch_actor_update: true
+
 data:
   val_batch_size: 512  # Validation: all 440 OpenLong recordings in one wave
 

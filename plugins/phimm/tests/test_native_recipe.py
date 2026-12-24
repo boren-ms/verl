@@ -77,6 +77,8 @@ def test_opt_base_adds_only_p3a_speed_settings(compose_recipe):
     base = compose_recipe(kind=".", name="base")
     optimized = compose_recipe(kind=".", name="opt_base")
     assert_p3a_speed_defaults(optimized)
+    assert optimized.asr.full_batch_actor_update is True
+    assert base.asr.full_batch_actor_update is False
     assert base.actor_rollout_ref.model.target_modules == (
         "model.layers.*(gate_proj|up_proj|down_proj|q_proj|k_proj|v_proj|o_proj|in_proj_qkv|out_proj).*"
     )
@@ -89,6 +91,7 @@ def test_opt_base_adds_only_p3a_speed_settings(compose_recipe):
         rollout.rollout.max_num_seqs = rollout.rollout.max_num_batched_tokens = None
         rollout.rollout.engine_kwargs.vllm.compilation_config.mode = None
         config.data.val_batch_size = None
+        config.asr.full_batch_actor_update = None
         with open_dict(config):
             for key in P3A_ENV:
                 config.ray_kwargs.ray_init.runtime_env.env_vars.pop(key, None)
@@ -891,6 +894,7 @@ def _flatten(node, prefix=""):
 
 
 OPT_SPEED_KEYS = {
+    "asr.full_batch_actor_update",
     "actor_rollout_ref.model.lora.merge",
     "actor_rollout_ref.model.target_modules",
     "actor_rollout_ref.actor.fsdp_config.param_offload",
