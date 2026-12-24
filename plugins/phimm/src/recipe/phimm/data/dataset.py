@@ -27,7 +27,7 @@ import blobfile as bf
 import numpy as np
 import pyarrow as pa
 import pyarrow.json as pjson
-from datasets import Dataset, Sequence, Value, concatenate_datasets
+from datasets import Dataset, Features, Sequence, Value, concatenate_datasets
 from omegaconf import OmegaConf
 
 from recipe.phimm.data.prompts import get_task_output, get_task_prompt, resolve_language
@@ -346,7 +346,31 @@ def verl_format_ds(ds, **kwargs):
     col_names = [x for x in ds.column_names if not x.startswith("audio")]
     map_kwargs = pop_map_kwargs(kwargs)
     map_kwargs["remove_columns"] = list(set(map_kwargs.get("remove_columns", []) + col_names))
-    ds = ds.map(map_fn, **map_kwargs, desc="RL formatting")
+    # Moving nullable columns into a new struct loses their input schema unless
+    # it is declared again. A null-only first writer batch must not freeze later
+    # locale strings (or configured nested metadata) to the Arrow null type.
+    defaults = {
+        **dict.fromkeys(("id", "language", "locale", "task_locale"), Value("string")),
+        "keywords": Sequence(Value("string")),
+    }
+    extra_features = {key: ds.features.get(key, defaults.get(key, Value("null"))) for key in extra_keys}
+    for key, default in defaults.items():
+        if extra_features[key] == Value("null"):
+            extra_features[key] = default
+    prompt_feature = ds.features[prompt_key]
+    if isinstance(prompt_feature, Value) and prompt_feature.dtype in {"string", "large_string"}:
+        prompt_feature = [{"role": Value("string"), "content": prompt_feature}]
+    text_feature = ds.features.get("text", Value("string"))
+    features = Features({key: value for key, value in ds.features.items() if key not in map_kwargs["remove_columns"]})
+    features.update(
+        {
+            prompt_key: prompt_feature,
+            "reward_model": {"ground_truth": text_feature, "gt_output": ds.features.get("gt_output", text_feature)},
+            "extra_info": extra_features,
+            "data_source": ds.features.get("data_source", Value("string")),
+        }
+    )
+    ds = ds.map(map_fn, features=features, **map_kwargs, desc="RL formatting")
     return ds
 
 

@@ -14,7 +14,7 @@
 import pytest
 from datasets import Dataset
 
-from recipe.phimm.data.dataset import add_task_info, augment, mask_foreign_language
+from recipe.phimm.data.dataset import add_task_info, augment, mask_foreign_language, verl_format_ds
 from recipe.phimm.data.prompts import get_task_output, get_task_prompt, resolve_language
 
 TASK = {"style": "verb", "lang_hint": True, "language": "English"}
@@ -60,6 +60,52 @@ def test_task_locale_survives_null_first_arrow_writer_batches(num_proc):
     assert result[1000]["language"] == "Serbian"
     assert result[1000]["text"] == "здраво"
     assert "Cyrillic" in result[1000]["prompt"]
+
+
+@pytest.mark.parametrize("num_proc", [None, 2])
+@pytest.mark.parametrize("message_prompt", [False, True])
+def test_rl_formatting_preserves_nullable_nested_metadata(num_proc, message_prompt):
+    # Formatting creates a new struct: it must retain the input column schemas,
+    # including custom nested fields, across writer batches and worker shards.
+    common = {"id": "first", "text": "hello", "language": "en", "audio_path": ["a.wav"]}
+    rows = (
+        [{**common, "locale": None, "metadata": {"speaker": None}, "keywords": None}] * 1000
+        + [
+            {
+                **common,
+                "id": "last",
+                "language": "sr-Cyrl-RS",
+                "locale": "sr-RS",
+                "metadata": {"speaker": "s1"},
+                "keywords": ["здраво"],
+            }
+        ]
+    ) * 2
+    prepared = add_task_info(Dataset.from_list(rows), lang_hint=True)
+    if message_prompt:
+        prepared = prepared.map(lambda row: {"prompt": [{"role": "user", "content": row["prompt"]}]})
+    result = verl_format_ds(prepared, extra_keys=["metadata", "missing"], num_proc=num_proc)
+    assert len(result) == len(prepared)
+    assert result[0]["extra_info"]["task_locale"] is None
+    assert result[0]["extra_info"]["keywords"] == [""]
+    for index in (1000, 2001):
+        row = result[index]
+        assert row["extra_info"] == {
+            "id": "last",
+            "language": "Serbian",
+            "locale": "sr-RS",
+            "task_locale": "sr-Cyrl-RS",
+            "keywords": ["здраво"],
+            "metadata": {"speaker": "s1"},
+            "missing": None,
+        }
+        assert row["audio_path"] == ["a.wav"]
+        assert row["reward_model"] == {
+            "ground_truth": prepared[index]["text"],
+            "gt_output": prepared[index]["gt_output"],
+        }
+        prompt = prepared[index]["prompt"]
+        assert row["prompt"] == (prompt if message_prompt else [{"role": "user", "content": prompt}])
 
 
 def test_config_language_overrides_audio_language():
