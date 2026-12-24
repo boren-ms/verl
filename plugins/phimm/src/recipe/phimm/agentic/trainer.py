@@ -26,7 +26,12 @@ from omegaconf import OmegaConf
 
 from recipe.phimm.agentic.distill import opd_fused_old_log_prob, opd_teacher_path
 from recipe.phimm.agentic.opd import OPDActorRolloutRefWorker, compute_advantage
-from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
+from recipe.phimm.agentic.scoring import (
+    _compute_reward_metrics,
+    aggregate_error_rates,
+    baseline_error_rates,
+    validate_score_sources,
+)
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
 from verl.trainer.ppo.utils import Role
 from verl.trainer.ppo.v1.trainer_base import _tq_supports_checkpoint
@@ -151,6 +156,7 @@ class ASRTrainerMixin:
     def _init_dataloader(self):
         super()._init_dataloader()
         if not self.config.trainer.val_only:
+            validate_score_sources(self.config, self.train_dataset.ds.unique("data_source"))
             if self.config.asr.get("full_batch_actor_update", False):
                 self._validate_full_batch_actor_update()
             expected_rows = self.config.asr.get("expected_training_rows")

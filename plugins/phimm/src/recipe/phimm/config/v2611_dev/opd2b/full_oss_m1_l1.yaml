@@ -215,3 +215,9 @@ reward_map:
   earnings_sc23: train_formatted_identity
   quartr_b2_1st74_sc23: train_formatted_identity
   fisher_sc23: train_librispeech
+  fl_org: train_librispeech
+  fl_sc23: train_librispeech
+  noisy_ls: train_librispeech
+  aishell1_train_top10k: train_aishell1_char
+  ml1k_org: train_librispeech
+  ml1k_sc23: train_librispeech

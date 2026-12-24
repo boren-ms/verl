@@ -598,7 +598,12 @@ def add_task_info(
             "task_locale": resolved_locale,
         }
 
-    return ds.map(add_info, **pop_map_kwargs(kwargs))
+    # A writer batch can contain only null locales before a later script hint.
+    # Declare nullable strings instead of letting that first batch infer null.
+    features = ds.features.copy()
+    for field in ("prompt", "gt_output", "language", "task_locale"):
+        features[field] = Value("string")
+    return ds.map(add_info, features=features, **pop_map_kwargs(kwargs))
 
 
 def augment(ds, **kwargs):

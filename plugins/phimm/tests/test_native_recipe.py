@@ -37,6 +37,21 @@ def compose_recipe():
     return load
 
 
+def test_full_oss_m1_routes_every_original_mix_source_to_a_scorer(compose_recipe):
+    from recipe.phimm.agentic.scoring import score_response
+    from recipe.phimm.data.prompts import get_task_output
+
+    config = compose_recipe(kind="opd2b", name="full_oss_m1_l1")
+    sources = {item.name for group in config.data.mix for item in group.datasource}
+    assert len(sources) == 9
+    for source in sources:
+        language, text = ("Chinese", "你好世界") if source == "aishell1_train_top10k" else ("English", "hello world")
+        output = get_task_output("verb", language=language, text=text)
+        row = {"data_source": source, "reward_model": {"ground_truth": output}, "extra_info": {"language": language}}
+        result = score_response(config, row, [output])
+        assert "score" in result, source
+
+
 P3A_ENV = ("VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES", "VERL_FUSE_OLD_LOG_PROB_REF", "ASR_PREPROCESS_CACHE")
 L1_TARGET_MODULES = "model.layers.*(gate_proj|up_proj|down_proj|q_proj|k_proj|v_proj|o_proj|out_proj).*"
 

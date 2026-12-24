@@ -32,6 +32,15 @@ def load_score_function(path, name):
     return getattr(module, name)
 
 
+def validate_score_sources(config, data_sources):
+    """Reject missing scorer routes before any training trajectories are produced."""
+    registrations = config.get("rewards", {})
+    mapping = config.get("reward_map", {})
+    missing = [source for source in set(data_sources) if mapping.get(source, source) not in registrations]
+    if missing:
+        raise ValueError(f"No scorer for data sources: {sorted(missing, key=repr)!r}")
+
+
 def score_response(config, row, response, *, extra_info=None):
     """Dispatch through the shared reward map and registry in both modes."""
     registrations = config.get("rewards", {})

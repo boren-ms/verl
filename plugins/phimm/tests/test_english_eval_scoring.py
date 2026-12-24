@@ -20,9 +20,22 @@ from pathlib import Path
 import pytest
 from omegaconf import OmegaConf
 
-from recipe.phimm.agentic.scoring import CORAAL_SUBSETS, aggregate_error_rates, coraal_subset, score_response
+from recipe.phimm.agentic.scoring import (
+    CORAAL_SUBSETS,
+    aggregate_error_rates,
+    coraal_subset,
+    score_response,
+    validate_score_sources,
+)
 from recipe.phimm.reward.asr_eval import measure_openasr_en_wer
 from recipe.phimm.utils.open_asr_normalizer.eval_utils import measure_wer
+
+
+def test_missing_training_scorers_are_rejected_together():
+    config = {"reward_map": {"mapped": "train"}, "rewards": {"train": {}}}
+    validate_score_sources(config, ["mapped", "train", "mapped"])
+    with pytest.raises(ValueError, match=r"No scorer for data sources: \['fl_org', 'ml1k_org'\]"):
+        validate_score_sources(config, ["mapped", "ml1k_org", "fl_org", "ml1k_org"])
 
 
 def test_upstream_spelling_and_compounds():

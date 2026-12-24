@@ -49,6 +49,19 @@ def test_configured_script_hint_preserves_reference_and_row_locale():
     assert row["language"] == original["language"] == "Chinese"
 
 
+@pytest.mark.parametrize("num_proc", [None, 2])
+def test_task_locale_survives_null_first_arrow_writer_batches(num_proc):
+    # Each worker first writes a complete batch without a locale, then a script hint.
+    rows = ([{"text": "hello", "language": "en"}] * 1000 + [{"text": "здраво", "language": "sr-Cyrl-RS"}]) * 2
+    result = add_task_info(Dataset.from_list(rows), lang_hint=True, num_proc=num_proc)
+    assert len(result) == len(rows)
+    assert result[0]["task_locale"] is None
+    assert result[1000]["task_locale"] == result[2001]["task_locale"] == "sr-Cyrl-RS"
+    assert result[1000]["language"] == "Serbian"
+    assert result[1000]["text"] == "здраво"
+    assert "Cyrillic" in result[1000]["prompt"]
+
+
 def test_config_language_overrides_audio_language():
     ds = Dataset.from_list([{"text": "Hello", "language": "en_fr"}])
     row = add_task_info(ds, **TASK)[0]
