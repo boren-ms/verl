@@ -384,6 +384,35 @@ def add_field_ds(ds, **kwargs):
     return ds.map(map_fn, **pop_map_kwargs(kwargs))
 
 
+def _row_audio_duration(row, source):
+    """Use exact manifest durations for unmodified sources, otherwise read the source."""
+    # Metadata from a parent recording need not describe an audio selector or an
+    # augmentation. Preserve the existing source-aware calculation for those.
+    if parse_audio_spec(source) is None and "#" not in source and ";" not in source:
+        frames, rate = row.get("num_samples"), row.get("sample_rate")
+        if frames is not None and rate is not None:
+            if any(
+                isinstance(v, bool) or not isinstance(v, int | float) or not math.isfinite(v) or v <= 0
+                for v in (frames, rate)
+            ):
+                raise ValueError("random_split duration_guard requires positive finite num_samples/sample_rate")
+            return frames / rate
+        for field in ("duration", "audio_duration"):
+            value = row.get(field)
+            if value is not None:
+                if (
+                    isinstance(value, bool)
+                    or not isinstance(value, int | float)
+                    or not math.isfinite(value)
+                    or value <= 0
+                ):
+                    raise ValueError("random_split duration_guard requires a positive finite audio duration")
+                return value
+    from recipe.phimm.utils.audio import get_audio_duration
+
+    return get_audio_duration(source)
+
+
 def random_split(
     ds, *, count=(2, 3), seed=42, mode="uniform", jitter=0.2, duration_guard=False, enabled=True, num_proc=None
 ):
@@ -393,7 +422,9 @@ def random_split(
     fields stay unchanged. Partitions are fixed by seed and source-row index.
     Uniform cuts preserve the original sampling order. Even-jitter cuts vary
     equally spaced boundaries by at most jitter times the average length.
-    With duration_guard, actual source durations override count: <8s keeps one
+    With duration_guard, exact manifest frames/rate (then duration/audio_duration)
+    avoid rereading remote headers. Missing metadata and selected/augmented sources
+    retain the source-aware duration lookup. Durations override count: <8s keeps one
     part, [8,12)s uses two, [12,16)s draws 2-3, and >=16s draws 2-4 uniformly.
     This requires even_jitter with jitter <= 0.2, ensuring >=2.4s split parts.
     """
@@ -426,9 +457,7 @@ def random_split(
             raise ValueError("random_split requires a non-empty scalar audio_path")
         rng = random.Random(seed + index)
         if duration_guard:
-            from recipe.phimm.utils.audio import get_audio_duration
-
-            duration = get_audio_duration(source)
+            duration = _row_audio_duration(row, source)
             if not math.isfinite(duration) or duration <= 0:
                 raise ValueError("random_split duration_guard requires a positive finite audio duration")
             n = 1 if duration < 8 else rng.randint(2, 2 if duration < 12 else 3 if duration < 16 else 4)
@@ -453,7 +482,25 @@ def random_split(
             paths.append(path)
         return {"audio_path": paths}
 
-    return ds.map(split, with_indices=True, num_proc=num_proc, desc="Random percentage audio splitting")
+    # Only materialize the inputs used by the transform. Batch Arrow conversion
+    # and writes while keeping every row's RNG seed, calls and output unchanged.
+    input_columns = ["audio_path"] + [
+        key for key in ("num_samples", "sample_rate", "duration", "audio_duration") if key in ds.column_names
+    ]
+
+    def split_batch(*columns_and_indices):
+        *columns, indices = columns_and_indices
+        rows = (dict(zip(input_columns, values, strict=True)) for values in zip(*columns, strict=True))
+        return {"audio_path": [split(row, index)["audio_path"] for row, index in zip(rows, indices, strict=True)]}
+
+    return ds.map(
+        split_batch,
+        input_columns=input_columns,
+        with_indices=True,
+        batched=True,
+        num_proc=num_proc,
+        desc="Random percentage audio splitting",
+    )
 
 
 def voice_code_bench_canonical_ds(ds, **kwargs):

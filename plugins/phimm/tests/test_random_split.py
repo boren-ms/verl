@@ -248,3 +248,63 @@ def test_duration_guard_count_sampling_is_uniform(monkeypatch):
     rows = process_ds(ds, random_split={"mode": "even_jitter", "duration_guard": True})
     counts = [len(row["audio_path"]) for row in rows]
     assert all(240 < counts.count(n) < 360 for n in (2, 3, 4))
+
+
+@pytest.mark.parametrize("duration", [7.999, 8, 11.999, 12, 15.999, 16, 24])
+def test_duration_guard_frozen_frames_match_source_without_header_reads(tmp_path, monkeypatch, duration):
+    path = tmp_path / "audio.wav"
+    frames, rate = round(duration * 1000), 1000
+    sf.write(path, np.zeros(frames), rate)
+    rows = [{"audio_path": str(path), "text": str(i)} for i in range(37)]
+    options = {"mode": "even_jitter", "duration_guard": True, "seed": 42}
+    expected = process_ds(datasets.Dataset.from_list(rows), random_split=options).to_list()
+    frozen = [{**row, "num_samples": frames, "sample_rate": rate, "duration": 999} for row in rows]
+
+    def forbidden_header(source):
+        raise AssertionError(f"unexpected header read: {source}")
+
+    monkeypatch.setattr("recipe.phimm.utils.audio.get_audio_duration", forbidden_header)
+    actual = process_ds(datasets.Dataset.from_list(frozen), random_split=options).to_list()
+    assert [row["audio_path"] for row in actual] == [row["audio_path"] for row in expected]
+    assert [{k: v for k, v in row.items() if k != "audio_path"} for row in actual] == [
+        {k: v for k, v in row.items() if k != "audio_path"} for row in frozen
+    ]
+
+
+@pytest.mark.parametrize("field", ["duration", "audio_duration"])
+def test_duration_guard_duration_metadata_avoids_missing_source(field):
+    ds = datasets.Dataset.from_list([{"audio_path": "does-not-exist.wav", field: 16.0}] * 1001)
+    options = {"mode": "even_jitter", "duration_guard": True}
+    single = process_ds(ds, random_split=options)
+    assert single.to_list() == process_ds(ds, random_split={**options, "num_proc": 2}).to_list()
+    assert {len(row["audio_path"]) for row in single} == {2, 3, 4}
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {"duration": 0},
+        {"duration": float("nan")},
+        {"audio_duration": True},
+        {"num_samples": 16, "sample_rate": 0},
+        {"num_samples": -1, "sample_rate": 1000},
+    ],
+)
+def test_duration_guard_invalid_metadata_fails_without_header_fallback(metadata):
+    ds = datasets.Dataset.from_list([{"audio_path": "does-not-exist.wav", **metadata}])
+    with pytest.raises(ValueError, match="positive finite"):
+        process_ds(ds, random_split={"mode": "even_jitter", "duration_guard": True})
+
+
+@pytest.mark.parametrize("source", ["a.wav#3:8", "a.wav;b.wav", '{"audio_path":"a.wav","atempo":2}'])
+def test_duration_guard_selectors_and_augmentations_keep_source_aware_lookup(monkeypatch, source):
+    calls = []
+
+    def duration(path):
+        calls.append(path)
+        return 5
+
+    monkeypatch.setattr("recipe.phimm.utils.audio.get_audio_duration", duration)
+    ds = datasets.Dataset.from_list([{"audio_path": source, "num_samples": 20000, "sample_rate": 1000, "duration": 20}])
+    row = process_ds(ds, random_split={"mode": "even_jitter", "duration_guard": True})[0]
+    assert calls == [source] and len(row["audio_path"]) == 1
