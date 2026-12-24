@@ -297,7 +297,7 @@ actor_rollout_ref:
     optim:
       total_training_steps: 15185
 asr:
-  expected_training_rows: 27211631
+  expected_training_rows: 27211625
   expected_training_steps: 15185
 trainer:
   experiment_name: opd2b_full_oss_l1_20261223
