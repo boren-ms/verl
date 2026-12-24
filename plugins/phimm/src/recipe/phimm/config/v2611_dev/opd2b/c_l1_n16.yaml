@@ -1,0 +1,91 @@
+# @package _global_
+defaults:
+- c_l1_common@_global_
+- _self_
+data:
+  train_data:
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/earnings_sc23.jsonl
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: earnings_sc23
+      verl_format:
+        prompt_key: prompt
+        extra_keys:
+        - audio_length
+        - random_segment_count
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/quartr_b2_1st74_sc23.jsonl
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: quartr_b2_1st74_sc23
+      verl_format:
+        prompt_key: prompt
+        extra_keys:
+        - audio_length
+        - random_segment_count
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/fisher_sc23.jsonl
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: true
+    post_process:
+      add_field:
+        fields:
+          data_source: fisher_sc23
+      verl_format:
+        prompt_key: prompt
+        extra_keys:
+        - audio_length
+        - random_segment_count
+  - dataset_name: jsonl
+    jsonl_paths: az://orngwus2cresco/data/boren/outputs/opd_2b/train_data/mixed_v1/fisher_sc23.jsonl
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: true
+    post_process:
+      audio_augment:
+        seed: 43
+        snr:
+        - -5
+        - 5
+      add_field:
+        fields:
+          data_source: fisher_sc23
+      verl_format:
+        prompt_key: prompt
+        extra_keys:
+        - audio_length
+        - random_segment_count
+  mix:
+  - shuffle: true
+    datasource:
+    - name: earnings_sc23
+      sample: 78736
+      shuffle: true
+      shuffle_seed: 42
+    - name: fisher_sc23
+      sample: 82304
+      shuffle: true
+      shuffle_seed: 43
+    - name: quartr_b2_1st74_sc23
+      sample: 29872
+      shuffle: true
+      shuffle_seed: 44
+asr:
+  context_aware:
+    enable: false
+trainer:
+  experiment_name: opd2b_c_l1_n16_20261223

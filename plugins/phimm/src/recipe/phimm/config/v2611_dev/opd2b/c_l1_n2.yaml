@@ -1,0 +1,9 @@
+# @package _global_
+defaults:
+  - c_l1_n16@_global_
+  - _self_
+actor_rollout_ref:
+  rollout:
+    n: 2
+trainer:
+  experiment_name: opd2b_c_l1_n2_20261223

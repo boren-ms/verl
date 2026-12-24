@@ -1,0 +1,43 @@
+# @package _global_
+# OPD C 的 L1 rollout.n 对照；数据池和 cosine 分母与原 C 一致。
+defaults:
+  - opd_fast@_global_
+  - _self_
+
+actor_rollout_ref:
+  actor:
+    kl_loss_coef: 0.0
+    optim:
+      total_training_steps: 1704
+  rollout:
+    engine_kwargs:
+      vllm:
+        lora_target_modules: [gate_proj, up_proj, down_proj, q_proj, k_proj, v_proj, o_proj, out_proj]
+
+algorithm:
+  kl_ctrl:
+    kl_coef: 0.0
+
+asr:
+  full_batch_actor_update: true
+  expected_training_rows: 190912
+  expected_training_steps: 852
+
+trainer:
+  project_name: v2611
+  total_epochs: 9
+  total_training_steps: 852
+  v1:
+    sync:
+      parameter_sync_step: 1
+
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /tmp/vllm-opd2b-L1-${oc.env:OPD2B_CODE_SHA}-${trainer.experiment_name}
+
+reward_map:
+  earnings_sc23: train_formatted_identity
+  quartr_b2_1st74_sc23: train_formatted_identity
+  fisher_sc23: train_librispeech

@@ -153,6 +153,47 @@ def test_sync_failure_refill_overrides_dataloader_generation_batch_size():
     warning.assert_any_call("data.gen_batch_size=8 is overridden to 1.")
 
 
+@pytest.mark.parametrize("parameter_sync_step", [1, 3])
+@pytest.mark.parametrize("horizon", ["missing", None, -1, 0, -2, 1704])
+@pytest.mark.parametrize("optim_path", ["actor_rollout_ref.actor.optim", "critic.optim"])
+def test_optimizer_schedule_preserves_explicit_positive_horizon(horizon, parameter_sync_step, optim_path):
+    trainer = _trainer_with_filter_groups({"enable": False})
+    trainer.config.data.update(
+        {
+            "train_files": [],
+            "val_files": [],
+            "train_max_samples": -1,
+            "val_max_samples": -1,
+            "dataloader_num_workers": 0,
+            "val_batch_size": 1,
+        }
+    )
+    trainer.config.trainer.total_epochs = 1
+    trainer.config.trainer.total_training_steps = 852
+    optim = {"lr": 2.4e-6}
+    if horizon != "missing":
+        optim["total_training_steps"] = horizon
+    trainer.config.actor_rollout_ref = {"actor": {"optim": {"total_training_steps": 1234}}}
+    trainer.config.critic = {"optim": {"total_training_steps": 1234}}
+    OmegaConf.update(trainer.config, optim_path, optim, merge=False)
+    trainer.parameter_sync_step = parameter_sync_step
+    trainer.tokenizer = None
+    trainer.processor = None
+
+    with (
+        patch("verl.trainer.ppo.v1.trainer_base.create_rl_dataset", side_effect=[[{}, {}], [{}]]),
+        patch("verl.trainer.ppo.v1.trainer_base.create_rl_sampler", return_value=None),
+        patch("verl.trainer.ppo.v1.trainer_base.StatefulDataLoader"),
+    ):
+        trainer._init_dataloader()
+
+    assert trainer.total_training_steps == 852
+    expected = 1704 if horizon == 1704 else 852 * parameter_sync_step
+    assert OmegaConf.select(trainer.config, optim_path).total_training_steps == expected
+    other_path = "critic.optim" if optim_path.startswith("actor") else "actor_rollout_ref.actor.optim"
+    assert OmegaConf.select(trainer.config, other_path).total_training_steps == 1234
+
+
 def test_builtin_filter_groups_warns_when_total_generation_limit_is_configured():
     trainer = _trainer_with_filter_groups({"enable": True, "metric": "acc", "max_num_gen_batches": 10})
 

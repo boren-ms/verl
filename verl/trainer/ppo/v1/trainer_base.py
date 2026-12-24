@@ -733,10 +733,14 @@ class PPOTrainer(ABC):
         try:
             OmegaConf.set_struct(self.config, True)
             with open_dict(self.config):
-                if OmegaConf.select(self.config, "actor_rollout_ref.actor.optim"):
-                    self.config.actor_rollout_ref.actor.optim.total_training_steps = optim_total_training_steps
-                if OmegaConf.select(self.config, "critic.optim"):
-                    self.config.critic.optim.total_training_steps = optim_total_training_steps
+                for path in ("actor_rollout_ref.actor.optim", "critic.optim"):
+                    optim = OmegaConf.select(self.config, path)
+                    if optim is not None:
+                        # Explicit horizons may intentionally outlive this run and
+                        # already count local optimizer updates.
+                        horizon = optim.get("total_training_steps")
+                        if horizon is None or horizon <= 0:
+                            optim.total_training_steps = optim_total_training_steps
         except Exception as e:
             logger.warning(f"Warning: Could not set total_training_steps in config. Structure missing? Error: {e}")
 

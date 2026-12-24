@@ -1,0 +1,13 @@
+# @package _global_
+defaults:
+  - c_l1_n1@_global_
+  - _self_
+data:
+  train_batch_size: 1792
+actor_rollout_ref:
+  actor:
+    ppo_mini_batch_size: 1792
+trainer:
+  experiment_name: opd2b_c_l1_b1792_n1_20261223
+  # 另外保留第一个完整数据 epoch 的 checkpoint。
+  save_freq: 106
