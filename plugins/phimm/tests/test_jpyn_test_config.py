@@ -48,3 +48,56 @@ def test_pooled_cer_is_sum_of_errors_over_sum_of_references():
     assert separate["val-core/rui_24k/p_err/mean@1"] == 0.1
     assert separate["val-core/rui_8k/p_err/mean@1"] == 0.3
     assert pooled["val-core/jpyn_test/p_err/mean@1"] == 0.25
+
+
+def _flatten_config(node, prefix=""):
+    if isinstance(node, dict):
+        return {k: v for key, value in node.items() for k, v in _flatten_config(value, f"{prefix}{key}.").items()}
+    if isinstance(node, list):
+        return {
+            k: v for index, value in enumerate(node) for k, v in _flatten_config(value, f"{prefix}{index}.").items()
+        }
+    return {prefix[:-1]: node}
+
+
+def test_jpyntrain_half_opt_changes_only_half_quota_and_run_names():
+    """J'' inherits J' (incl. opt_speed full_batch_actor_update=true) and halves jpyn_train quota (12415 -> 6207)."""
+    release_dir = Path(recipe.phimm.__file__).parent / "config/v2611_dev/v2_release"
+    OmegaConf.register_new_resolver("eval", lambda t: eval(t, {"__builtins__": {}}, {}), replace=True)
+    with initialize_config_dir(config_dir=str(release_dir), version_base=None):
+        j_prime = OmegaConf.to_container(
+            compose(config_name="remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt"), resolve=True
+        )
+        j_half = OmegaConf.to_container(
+            compose(config_name="remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_half_opt"), resolve=True
+        )
+    assert j_half["actor_rollout_ref"]["model"]["use_fused_kernels"] is False
+    assert j_half["asr"]["full_batch_actor_update"] is True
+    assert j_half["asr"]["expected_training_rows"] == 305462
+    sources_j = j_prime["data"]["mix"][0]["datasource"]
+    sources_h = j_half["data"]["mix"][0]["datasource"]
+    assert len(sources_h) == 22
+    assert sources_h[:20] == sources_j[:20]
+    assert sources_h[20] == {"name": "jpyn_train", "sample": 6207, "shuffle": True}
+    assert sources_h[21] == {"name": "jpyn_train_display", "sample": 6207, "shuffle": True}
+    assert sum(entry["sample"] for entry in sources_h) == j_half["asr"]["expected_training_rows"]
+    flat_j, flat_h = _flatten_config(j_prime), _flatten_config(j_half)
+    assert flat_j.keys() == flat_h.keys()
+    changed = {key for key in flat_j if flat_j[key] != flat_h[key]}
+    expected_changed = {
+        "data.mix.0.datasource.20.sample",
+        "data.mix.0.datasource.21.sample",
+        "asr.expected_training_rows",
+        "trainer.experiment_name",
+        "trainer.default_local_dir",
+        "trainer.default_hdfs_dir",
+        "trainer.validation_data_dir",
+        "asr.validation_remote_dir",
+        "actor_rollout_ref.rollout.trace.experiment_name",
+        "ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT",
+    }
+    assert changed == expected_changed, sorted(changed ^ expected_changed)
+    assert (
+        flat_h["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
+        != flat_j["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
+    )

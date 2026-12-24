@@ -1,0 +1,52 @@
+# @package _global_
+# Owner-approved 2026-12-24 14:49 PST (plan: asr-exp-results prod/mixed-cjkchar-jpyntrain-half-opt-20261224/PLAN_half_opt.md).
+# J'' (half jpyn quota): inherits J' (remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt) and halves
+# jpyn_train's per-view sample budget from 12,415 to 6,207 (Verb 6,207 + Display 6,207 = 12,414 rows, 4.06% of
+# 305,462 epoch rows; floor(12415/2)).
+# Inherits opt_speed.yaml's latest default asr.full_batch_actor_update=true (introduced in 797b95a78 after A'
+# h0qqdlui and J' ksb18asz ran on ca7bff0fb2a6 with full_batch_actor_update=false), so comparisons against those
+# completed A'/J' runs are multifactor (half jpyn quota + full_batch_actor_update false -> true) and must not be
+# attributed to either factor alone.
+# Existing 20 sources keep their exact order, sample budgets, and per-source shuffle seeds; jpyn entries stay at
+# indices 20 and 21. Everything else (seed s3, LoRA r320/alpha640 L1 merge=true, lr 2.4e-6 cosine 1200 steps,
+# batch 128, n=16, 2x8 topology, test_freq 200, save_freq 100, validation incl. jpyn_test, use_fused_kernels=false)
+# is inherited unchanged.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt@_global_
+- _self_
+data:
+  mix:
+  - shuffle: true
+    datasource:
+    - {name: earnings_org, sample: 24868, shuffle: true}
+    - {name: earnings_sc23, sample: 22481, shuffle: true}
+    - {name: fl_org, sample: 2712, shuffle: true}
+    - {name: fl_sc23, sample: 1928, shuffle: true}
+    - {name: fisher_org, sample: 25995, shuffle: true}
+    - {name: fisher_sc23, sample: 25994, shuffle: true}
+    - {name: noisy_ls, sample: 20424, shuffle: true}
+    - {name: aishell1_train_top10k, sample: 10000, shuffle: true}
+    - {name: ml1k_org_cjk, sample: 2000, shuffle: true}
+    - {name: ml1k_org_noncjk, sample: 9000, shuffle: true}
+    - {name: ml1k_sc23_cjk, sample: 2000, shuffle: true}
+    - {name: ml1k_sc23_noncjk, sample: 9000, shuffle: true}
+    - {name: quartr_b2_1st74_org, sample: 9435, shuffle: true}
+    - {name: quartr_b2_1st74_sc23, sample: 9219, shuffle: true}
+    - {name: quartr_b2_1st74_sc23_display, sample: 9219, shuffle: true}
+    - {name: quartr_b2_1st74_org_display, sample: 9435, shuffle: true}
+    - {name: earnings_org_display, sample: 24868, shuffle: true}
+    - {name: earnings_sc23_display, sample: 22481, shuffle: true}
+    - {name: fisher_org_display, sample: 25995, shuffle: true}
+    - {name: fisher_sc23_display, sample: 25994, shuffle: true}
+    # Half quota of J' (12,415 -> floor(12415/2) = 6,207 per view; 12,414 rows = 4.06% of epoch).
+    - {name: jpyn_train, sample: 6207, shuffle: true}
+    - {name: jpyn_train_display, sample: 6207, shuffle: true}
+asr:
+  expected_training_rows: 305462  # 293,048 + 12,414; 1 epoch = floor(305,462 / 128) = 2,386 steps; stage 1 stops at 1200
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_half_opt
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /tmp/vllm_cache/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_half_opt_797b95a78
