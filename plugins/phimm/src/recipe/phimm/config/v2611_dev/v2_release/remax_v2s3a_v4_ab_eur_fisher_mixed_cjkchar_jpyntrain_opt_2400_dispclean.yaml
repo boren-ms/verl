@@ -1,0 +1,23 @@
+# @package _global_
+# Owner-approved 2026-12-25 14:06 PST (plan: asr-exp-results reports/2026-12/prod-jprime-spgi-display-plan-20261225/PLAN.md).
+# Arm B (single-factor display reference cleaning v3): inherits Route A (D_2400 =
+# remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400) and ONLY replaces the 6 English display
+# training jsonl paths with their deterministic delete-only rule-v3 cleaned counterparts under
+# az://orngwus2cresco/data/boren/data/Training/prod_jprime_dispclean_v3_20261225/, plus a distinct
+# experiment_name and fresh VLLM_CACHE_ROOT.
+# Inherited unchanged from D_2400: asr.full_batch_actor_update=false, use_fused_kernels=false,
+# resume_mode=resume_path from J'@1200 global_step_1200, total_training_steps=2400, save_freq=200,
+# reward_map, text_norm (identity on Earnings/Quartr, openasr_en on Fisher), mix budgets and seed=42.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400@_global_
+- /data/train_data/offline_audio/split/train_org_sc23_display_additional_dispclean_v3@_split_display_train
+- /data/train_data/offline_audio/split/quartr_b2_1st74_sc23_display_dispclean_v3@_quartr_b2_sc23_display_train
+- /data/train_data/offline_audio/split/quartr_b2_1st74_org_display_dispclean_v3@_quartr_b2_org_display_train
+- _self_
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400_dispclean
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /tmp/vllm_cache/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400_dispclean_fca480abd

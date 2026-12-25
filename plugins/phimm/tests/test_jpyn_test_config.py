@@ -155,3 +155,64 @@ def test_jpyntrain_opt_2400_extends_j_prime_to_2400_steps_with_locked_full_batch
         flat_2400["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
         != flat_j["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
     )
+
+
+def test_jpyntrain_opt_2400_dispclean_single_factor_vs_2400():
+    """Arm B differs from D_2400 ONLY on the 6 English display jsonl paths, experiment_name, and cache root."""
+    release_dir = Path(recipe.phimm.__file__).parent / "config/v2611_dev/v2_release"
+    OmegaConf.register_new_resolver("eval", lambda t: eval(t, {"__builtins__": {}}, {}), replace=True)
+    with initialize_config_dir(config_dir=str(release_dir), version_base=None):
+        arm_a = OmegaConf.to_container(
+            compose(config_name="remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400"), resolve=True
+        )
+        arm_b = OmegaConf.to_container(
+            compose(config_name="remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400_dispclean"),
+            resolve=True,
+        )
+    assert arm_b["actor_rollout_ref"]["model"]["use_fused_kernels"] is False
+    assert arm_b["asr"]["full_batch_actor_update"] is False
+    assert arm_b["asr"]["expected_training_rows"] == 317878
+    assert arm_b["asr"]["expected_training_steps"] == 2400
+    assert arm_b["trainer"]["total_training_steps"] == 2400
+    assert arm_b["trainer"]["save_freq"] == 200
+    assert arm_b["trainer"]["resume_mode"] == "resume_path"
+    assert arm_b["trainer"]["resume_from_path"] == arm_a["trainer"]["resume_from_path"]
+    assert arm_b["data"]["mix"] == arm_a["data"]["mix"]
+    assert arm_b["reward_map"] == arm_a["reward_map"]
+    assert arm_b["rewards"] == arm_a["rewards"]
+
+    prefix = "az://orngwus2cresco/data/boren/data/Training/prod_jprime_dispclean_v3_20261225/"
+    expected_paths = {
+        "data.train_data.13.0.jsonl_paths": prefix + "earnings_org.jsonl",
+        "data.train_data.13.1.jsonl_paths": prefix + "fisher_org.jsonl",
+        "data.train_data.13.2.jsonl_paths": prefix + "earnings_sc23.jsonl",
+        "data.train_data.13.3.jsonl_paths": prefix + "fisher_sc23.jsonl",
+        "data.train_data.14.0.jsonl_paths": prefix + "quartr_b2_1st74_sc23.jsonl",
+        "data.train_data.15.0.jsonl_paths": prefix + "quartr_b2_1st74_org.jsonl",
+        "_split_display_train.0.jsonl_paths": prefix + "earnings_org.jsonl",
+        "_split_display_train.1.jsonl_paths": prefix + "fisher_org.jsonl",
+        "_split_display_train.2.jsonl_paths": prefix + "earnings_sc23.jsonl",
+        "_split_display_train.3.jsonl_paths": prefix + "fisher_sc23.jsonl",
+        "_quartr_b2_sc23_display_train.0.jsonl_paths": prefix + "quartr_b2_1st74_sc23.jsonl",
+        "_quartr_b2_org_display_train.0.jsonl_paths": prefix + "quartr_b2_1st74_org.jsonl",
+    }
+    flat_a, flat_b = _flatten_config(arm_a), _flatten_config(arm_b)
+    assert flat_a.keys() == flat_b.keys()
+    for key, val in expected_paths.items():
+        assert flat_b[key] == val
+        assert flat_b[key] != flat_a[key]
+    changed = {key for key in flat_a if flat_a[key] != flat_b[key]}
+    expected_changed = set(expected_paths) | {
+        "trainer.experiment_name",
+        "trainer.default_local_dir",
+        "trainer.default_hdfs_dir",
+        "trainer.validation_data_dir",
+        "asr.validation_remote_dir",
+        "actor_rollout_ref.rollout.trace.experiment_name",
+        "ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT",
+    }
+    assert changed == expected_changed, sorted(changed ^ expected_changed)
+    assert (
+        flat_b["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
+        != flat_a["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
+    )

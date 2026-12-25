@@ -1,0 +1,64 @@
+# Additional display-prompt Earnings/Fisher views (rule v3 cleaned references) for mixing alongside verb views.
+# Generated from earnings_fl_fisher_split_20261130_v1 with deterministic delete-only rule v3; row count, order,
+# id, and audio_path are identical to the originals so mix_datasets(..., seed=42) draws identical sample sequences.
+# Distinct source names keep each prompt style on its own sampling/reward route.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/prod_jprime_dispclean_v3_20261225/earnings_org.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_org_display
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/prod_jprime_dispclean_v3_20261225/fisher_org.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fisher_org_display
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/prod_jprime_dispclean_v3_20261225/earnings_sc23.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_sc23_display
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/prod_jprime_dispclean_v3_20261225/fisher_sc23.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fisher_sc23_display
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
