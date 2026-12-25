@@ -259,6 +259,8 @@ asr:
     timeout_seconds: 60.0
     # Scale d_i by min(cap, parent duration / segment duration); null keeps d_i unscaled.
     duration_scale_cap: null
+    # Standardize each segment's d_i across the n samples of its prompt (mean/std, eps 1e-6).
+    normalize_per_segment: false
   validation_baseline:
     suites:
       agent:

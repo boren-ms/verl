@@ -8,8 +8,10 @@ import blobfile as bf
 import numpy as np
 import torch
 import transfer_queue as tq
+from tensordict import TensorDict
 
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
+from recipe.phimm.agentic.segment_cf import cf_segment_normalize, segment_group_stats
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
 from verl.trainer.ppo.v1.trainer_base import _tq_supports_checkpoint
 from verl.trainer.ppo.v1.trainer_colocate_async import PPOTrainerColocateAsync
@@ -50,6 +52,35 @@ class ASRTrainerMixin:
             for key, value in record.get("reward_extra_info", {}).items():
                 reward_infos[key].append(value)
         metrics.update(_compute_reward_metrics(reward_infos))
+
+    def _compute_advantage(self, batch, metrics):
+        batch = super()._compute_advantage(batch, metrics)
+        if not cf_segment_normalize(self.config):
+            return batch
+        # ReMax outcome advantages are d_i per segment row; standardize each segment across
+        # the n samples of its prompt. Padding rows keep their no-op advantages.
+        data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=["advantages"])
+        advantages = data["advantages"]
+        if not advantages.is_nested:
+            raise ValueError("Per-segment normalization expects nested advantages")
+        rows = list(advantages.unbind())
+        skip = [tag.get("is_padding", False) for tag in batch.tags]
+        scores = [row.mean().item() if row.numel() else 0.0 for row in rows]
+        stats = segment_group_stats(batch.keys, scores, skip)
+        rows = [row if stat is None else (row - stat[0]) / stat[1] for row, stat in zip(rows, stats, strict=True)]
+        real = [i for i, stat in enumerate(stats) if stat is not None]
+        if real:
+            metrics.update(
+                {
+                    "segnorm/abs_before": float(np.mean([abs(scores[i]) for i in real])),
+                    "segnorm/abs_after": float(np.mean([abs((scores[i] - stats[i][0]) / stats[i][1]) for i in real])),
+                    "segnorm/zero_std_frac": float(np.mean([stats[i][1] <= 1e-6 for i in real])),
+                }
+            )
+        fields = TensorDict(
+            {"advantages": torch.nested.as_nested_tensor(rows, layout=torch.jagged)}, batch_size=len(batch)
+        )
+        return tq.kv_batch_put(keys=batch.keys, partition_id=batch.partition_id, fields=fields)
 
     def _init_dataloader(self):
         super()._init_dataloader()

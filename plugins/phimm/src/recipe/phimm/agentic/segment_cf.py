@@ -60,6 +60,44 @@ def duration_scales(paths, cap):
     return [min(cap, total / fraction) for fraction in fractions]
 
 
+def cf_segment_normalize(config):
+    """Return True when per-segment d_i is standardized across the n samples of a prompt (default off)."""
+    options = (config.get("asr") or {}).get("segment_cf") or {}
+    enabled = options.get("normalize_per_segment", False)
+    if not isinstance(enabled, bool):
+        raise ValueError("asr.segment_cf.normalize_per_segment must be a boolean")
+    if enabled and cf_beta(config) is None:
+        raise ValueError("asr.segment_cf.normalize_per_segment requires asr.segment_cf.enable=true")
+    return enabled
+
+
+def segment_group_stats(keys, scores, skip, epsilon=1e-6):
+    """Standardize scalar scores within (uid, segment) groups across sessions, GRPO-style.
+
+    Keys follow the V1 multi-output contract ``{uid}_{session}_{segment}``. Groups of one keep
+    mean 0 / std 1 and zero-variance groups map to 0, matching compute_grpo_outcome_advantage.
+    Returns the per-row (mean, std + epsilon) pair, or None for skipped (padding) rows.
+    """
+    import torch
+
+    groups = {}
+    for row, (key, ignore) in enumerate(zip(keys, skip, strict=True)):
+        if ignore:
+            continue
+        uid, _session, segment = key.rsplit("_", 2)
+        groups.setdefault((uid, segment), []).append(row)
+    stats = [None] * len(keys)
+    for rows in groups.values():
+        if len(rows) == 1:
+            mean, std = 0.0, 1.0
+        else:
+            values = torch.tensor([scores[row] for row in rows], dtype=torch.float64)
+            mean, std = values.mean().item(), values.std().item()
+        for row in rows:
+            stats[row] = (mean, std + epsilon)
+    return stats
+
+
 def counterfactual_scores(score, sampled, greedy, *, reward=None, timeout_seconds=None, uid=None):
     """Score whole-parent replacements with a cooperative deadline between scorer calls."""
     if not isinstance(sampled, list | tuple) or not isinstance(greedy, list | tuple):
