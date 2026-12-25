@@ -17,7 +17,7 @@ import ast
 import asyncio
 import logging
 from pathlib import Path
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 from typing import Any, Optional
 from unittest.mock import AsyncMock, Mock
 
@@ -27,7 +27,7 @@ import torch
 from pydantic import BaseModel
 from tensordict import TensorDict
 from test_agent_loop import agent_loop, multi_turn_loop  # noqa: F401
-from test_segment_cf import cf_loop, options, run_training  # noqa: F401
+from test_segment_cf import cf_loop, historical_scores, options, run_training  # noqa: F401
 
 from recipe.phimm.agentic.scoring import _compute_reward_metrics
 from verl import DataProto
@@ -105,17 +105,29 @@ def run_worker_training(loop, rows, asr, baseline_score=0.375):
     worker = loop.run.__globals__["ASRWorker"]()
     worker.config = loop.config
     worker.make_agent = lambda: loop
+    base_worker = type(worker).__mro__[1]
+    original_dispatch = base_worker._run_prompt
+
+    async def dispatch(self, prompt, sampling_params, trajectory, trace=False):
+        fields = await prompt["asr_resolve_greedy"]()
+        forwarded = {**prompt, **fields}
+        forwarded.pop("asr_resolve_greedy", None)
+        result = await loop.run({"logprobs": True}, asr_validate=False, **forwarded)
+        return forwarded, result
+
     parent = {
         **rows[0],
         "asr_segments": rows,
         "reward_model": {"ground_truth": "the cat sat on the mat"},
         "uid": "parent",
+        "agent_name": "asr",
     }
     try:
-        forwarded = asyncio.run(worker._run_prompt(parent, {}, {"validate": False}))
+        base_worker._run_prompt = dispatch
+        forwarded, result = asyncio.run(worker._run_prompt(parent, {}, {"validate": False}))
     finally:
+        base_worker._run_prompt = original_dispatch
         loop.greedy_baseline = original
-    result = asyncio.run(loop.run({"logprobs": True}, asr_validate=False, **forwarded))
     return forwarded, result if isinstance(result, list) else [result]
 
 
@@ -181,12 +193,90 @@ def test_mixed_k_batch_through_production_remax_dispatch(request, tq_runtime, ad
     assert torch.equal(torch.stack(baselines), torch.tensor([baseline, alpha * baseline, alpha * baseline]))
 
 
+@pytest.mark.parametrize("counterfactual", [False, True])
+def test_rs6_frozen_rewards_bridge_mixed_parent_tq_advantages(request, tq_runtime, advantage_pipeline, counterfactual):
+    loop, rows = request.getfixturevalue("cf_loop")
+    frozen_scores = request.getfixturevalue("historical_scores")
+    frozen = Path(__file__).with_name("fixtures") / "segcf_152a26f3c_agent_loop.txt"
+    source = next(
+        node
+        for node in ast.parse(frozen.read_text()).body
+        if isinstance(node, ast.ClassDef) and node.name == "ASRAgentLoop"
+    )
+    methods = [
+        node
+        for node in source.body
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        and node.name in {"greedy_baseline", "_counterfactual", "run"}
+    ]
+    namespace = dict(loop.run.__globals__)
+    namespace.update(
+        cf_beta=lambda config: config["asr"]["segment_cf"]["beta"] if config["asr"]["segment_cf"]["enable"] else 0.0,
+        cf_single_segment=lambda config: False,
+        counterfactual_scores=frozen_scores,
+        credit_beta=lambda config: 0.0,
+        credit_reward=lambda config: "shared",
+    )
+    exec(compile(ast.Module(body=methods, type_ignores=[]), str(frozen), "exec"), namespace)
+    original = {name: getattr(loop, name, None) for name in ("greedy_baseline", "_counterfactual", "run")}
+    packed = []
+    for legacy in (True, False):
+        rewards, baselines, masks, identities, keys = [], [], [], [], []
+        for count, baseline in ((1, 0.125), (2, 0.375)):
+            try:
+                for name, method in original.items():
+                    if legacy:
+                        setattr(loop, name, MethodType(namespace[name], loop))
+                    elif method is not None:
+                        setattr(loop, name, method)
+                    elif hasattr(loop, name):
+                        delattr(loop, name)
+                asr = {"segment_cf": {"enable": counterfactual, "alpha": 1.0 if legacy else 0.0, "beta": 1.0}}
+                forwarded, results = run_worker_training(loop, rows[:count], asr, baseline)
+                if legacy and counterfactual and count > 1:
+                    for output in results:
+                        output.reward_score -= output.extra_fields["reward_extra_info"]["score"]
+                    forwarded["reward_baselines"] = torch.tensor(0.0)
+                output_class = tq_runtime[0]["AgentLoopOutput"]
+                outputs = [output_class(**{**vars(output), "metrics": vars(output.metrics)}) for output in results]
+                tq_runtime[1].reset_mock()
+                fields = postprocess(tq_runtime, outputs, reward_baselines=forwarded["reward_baselines"])
+                for index in range(count):
+                    rewards.append(fields["rm_scores"][index])
+                    baselines.append(fields["reward_baselines"][index])
+                    masks.append(fields["response_mask"][index])
+                    identities.append(f"parent{count}")
+                    keys.append(f"parent{count}_3_{index}")
+            finally:
+                for name, method in original.items():
+                    if method is not None:
+                        setattr(loop, name, method)
+                    elif hasattr(loop, name):
+                        delattr(loop, name)
+        data = DataProto(
+            batch=TensorDict(
+                {
+                    "token_level_rewards": torch.nn.utils.rnn.pad_sequence(rewards, batch_first=True),
+                    "reward_baselines": torch.stack(baselines),
+                    "response_mask": torch.nn.utils.rnn.pad_sequence(masks, batch_first=True),
+                },
+                batch_size=[3],
+            ),
+            non_tensor_batch={"uid": np.array(identities, dtype=object)},
+        )
+        result = advantage_pipeline(data, keys, core_algos.AdvantageEstimator.REMAX)
+        packed.append(result.batch)
+    for name in ("token_level_rewards", "reward_baselines", "response_mask", "advantages"):
+        assert torch.allclose(packed[0][name], packed[1][name], atol=1e-7, rtol=1e-6)
+
+
 @pytest.mark.parametrize("alpha", [0.0, 0.5, 1.0, 2.0])
 @pytest.mark.parametrize("count", [1, 2])
 @pytest.mark.parametrize("enabled", [False, True])
-def test_weighted_rewards_baselines_and_remax_advantages_through_tq(cf_loop, tq_runtime, alpha, count, enabled):  # noqa: F811
+@pytest.mark.parametrize("beta", [0.5, 1.0])
+def test_weighted_rewards_baselines_and_remax_advantages_through_tq(cf_loop, tq_runtime, alpha, count, enabled, beta):  # noqa: F811
     loop, rows = cf_loop
-    asr = {"segment_cf": {"enable": enabled, "alpha": alpha, "beta": 0.5}}
+    asr = {"segment_cf": {"enable": enabled, "alpha": alpha, "beta": beta}}
     forwarded, results = run_worker_training(loop, rows[:count], asr)
     baseline = 0.375
     weight = alpha if enabled and count > 1 else 1.0
@@ -199,20 +289,20 @@ def test_weighted_rewards_baselines_and_remax_advantages_through_tq(cf_loop, tq_
         extra = fields["extra_fields"][index]["reward_extra_info"]
         global_reward = extra["score"]
         delta = extra.get("segcf_d", 0.0)
-        expected = weight * (global_reward - baseline) + 0.5 * delta
+        expected = weight * (global_reward - baseline) + beta * delta
         mask = fields["response_mask"][index].unsqueeze(0)
         advantages, _ = compute_remax_outcome_advantage(
             fields["rm_scores"][index].unsqueeze(0), fields["reward_baselines"][index].unsqueeze(0), mask
         )
         assert torch.allclose(advantages, expected * mask, atol=1e-7, rtol=1e-6)
-        assert output.reward_score == weight * global_reward + 0.5 * delta
+        assert output.reward_score == weight * global_reward + beta * delta
         if enabled and count > 1:
             assert extra["segcf_alpha"] == alpha
             assert extra["segcf_adv_global"] == weight * (global_reward - baseline)
-            assert extra["segcf_adv_segment"] == 0.5 * delta
+            assert extra["segcf_adv_segment"] == beta * delta
             assert extra["segcf_adv_global"] + extra["segcf_adv_segment"] == expected
             if alpha == 0:
-                assert torch.allclose(advantages, 0.5 * delta * mask, atol=1e-7, rtol=1e-6)
+                assert torch.allclose(advantages, beta * delta * mask, atol=1e-7, rtol=1e-6)
         else:
             assert "segcf_alpha" not in extra
 

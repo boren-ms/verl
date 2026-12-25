@@ -1,0 +1,20 @@
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/random_merge_long_segcf_20261218_v1/ml1k_rml_org.jsonl.gz
+  add_task_info:
+    style: verb
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: ml1k_rmlrs20
+    verl_format:
+      prompt_key: prompt
+  pre_process:
+    random_split:
+      count:
+      - 20
+      - 20
+      seed: 42
+      mode: even_jitter
+      jitter: 0.2
+      num_proc: 1
