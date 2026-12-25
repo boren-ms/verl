@@ -75,7 +75,12 @@ def _hook_run(monkeypatch, normalize):
 
     trainer = Trainer()
     trainer.config = OmegaConf.create(config(normalize_per_segment=normalize))
-    batch = SimpleNamespace(keys=keys, partition_id="train", tags=[{}] * 4 + [{"is_padding": True}])
+
+    class Batch(SimpleNamespace):
+        def __len__(self):
+            return len(self.keys)
+
+    batch = Batch(keys=keys, partition_id="train", tags=[{}] * 4 + [{"is_padding": True}])
     metrics = {}
     out = trainer._compute_advantage(batch, metrics)
     return out, [row.tolist() for row in store["advantages"].unbind()], metrics
