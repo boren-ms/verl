@@ -1,0 +1,33 @@
+# @package _global_
+# Owner-approved 2026-12-25 14:34 PST (plan: asr-exp-results prod/jprime-plan-f-b020-opt-20261225/PLAN.md).
+# PROD J' (remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt) + reward fix F (fragments/lang_fmt_delta:
+# lang/fmt vote abs -> delta on all three training routes, covering all 22 training sources including both
+# jpyn_train Verb and jpyn_train_display Display views via train_aishell1_char) at best beta=0.2, retaining
+# opt_speed.yaml's default asr.full_batch_actor_update=true (inherited).
+# Multifactor vs actual PROD J'@1200 (W&B ksb18asz, commit ca7bff0fb2a6): combines lang/fmt vote abs -> delta,
+# beta 0.05 -> 0.2, asr.full_batch_actor_update false -> true, plus final-eval export precision difference.
+# Keeps seed s3, 1200 steps, 2 x 8 GPUs, test_freq=200, use_fused_kernels=false (inherited); sets save_freq=200
+# (6 checkpoints ~279 GB vs 12 checkpoints ~557 GB at save_freq=100; max_actor_ckpt_to_keep=null inherited) and
+# a fresh VLLM_CACHE_ROOT (PR #57).
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt@_global_
+- fragments/lang_fmt_delta@_global_
+- _self_
+rewards:
+  train_librispeech:
+    reward_kwargs:
+      measures: {lang: {beta: 0.2}, fmt: {beta: 0.2}}
+  train_formatted_identity:
+    reward_kwargs:
+      measures: {lang: {beta: 0.2}, fmt: {beta: 0.2}}
+  train_aishell1_char:
+    reward_kwargs:
+      measures: {lang: {beta: 0.2}, fmt: {beta: 0.2}}
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_fF_b020_opt
+  save_freq: 200
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /tmp/vllm_cache/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_fF_b020_opt_4cb66242a
