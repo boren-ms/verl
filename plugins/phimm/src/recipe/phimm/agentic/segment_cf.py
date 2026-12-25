@@ -18,8 +18,14 @@ import time
 
 
 def cf_alpha(config):
-    """Return the whole-chain reward and baseline weight (only used for enabled K>=2)."""
+    """Return the whole-chain reward and baseline weight for applicable samples."""
     return float(((config.get("asr") or {}).get("segment_cf") or {}).get("alpha", 1.0))
+
+
+def cf_applies(config, count):
+    """Keep K=1 unchanged unless the explicit opt-in switch is enabled."""
+    options = (config.get("asr") or {}).get("segment_cf") or {}
+    return cf_beta(config) is not None and (count > 1 or (count == 1 and options.get("apply_to_single_segment", False)))
 
 
 def cf_beta(config):
@@ -33,7 +39,9 @@ def cf_beta(config):
             "Counterfactual credit and aligner segcredit (asr.segment_credit.enable) are mutually exclusive"
         )
     if options.get("single_segment", False):
-        raise ValueError("asr.segment_cf.single_segment=true is unsupported: K=1 must keep its shared reward")
+        raise ValueError("asr.segment_cf.single_segment=true is unsupported; use apply_to_single_segment instead")
+    if not isinstance(options.get("apply_to_single_segment", False), bool):
+        raise ValueError("asr.segment_cf.apply_to_single_segment must be a boolean")
     if (config.get("algorithm") or {}).get("adv_estimator") != "remax":
         raise ValueError("Counterfactual segment credit requires algorithm.adv_estimator=remax")
     beta = float(options.get("beta", 0.5))

@@ -255,6 +255,7 @@ asr:
   full_batch_actor_update: false
   segment_cf:
     enable: false
+    apply_to_single_segment: false
     alpha: 1.0
     beta: 0.5
     timeout_seconds: 60.0
