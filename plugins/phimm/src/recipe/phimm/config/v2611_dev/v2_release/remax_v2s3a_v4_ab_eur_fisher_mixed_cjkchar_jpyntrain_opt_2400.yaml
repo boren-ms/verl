@@ -1,0 +1,33 @@
+# @package _global_
+# Owner-approved 2026-12-25 12:42 PST (plan: asr-exp-results prod/mixed-cjkchar-jpyntrain-opt-2400-20261225/PLAN_2400.md).
+# D_2400 (Route A: continue PROD D = J'@1200 from global_step_1200 to 2400 steps):
+# Inherits J' (remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt), locks asr.full_batch_actor_update=false
+# to match J'@1200's actual training setting on ca7bff0fb2a6 (single-factor continuation from step 1200), extends
+# total_training_steps / expected_training_steps to 2400 (< 1 epoch = 2483 steps, so total_epochs stays 1), and
+# resumes from J'@1200's read-only Azure checkpoint into a separate output root.
+# Resume LR behavior (matching remax_v2s3a_v4a_mixed and remax_v2s3a_v4a_mixed_cjkchar_jpyn):
+# step 1201 applies J'@1200's saved final lr (2.4e-7), then step 1202 onwards follows the 2400-step cosine
+# (1.3186e-6 -> 2.4e-7 at step 2400). Dataloader state restores at sample 153,600 (step 1200) and consumes rows
+# 153,600..307,199 without repeating the first 1200 steps.
+# Checkpoint retention: save_freq=200 (6 new checkpoints at 1400/1600/1800/2000/2200/2400, aligned with test_freq=200,
+# ~279 GB total vs ~557 GB at save_freq=100) and max_actor_ckpt_to_keep=null so intermediate checkpoints stay available.
+# If interrupted mid-run (e.g., at step 1600), resume the new output root with CLI overrides
+# trainer.resume_mode=auto trainer.resume_from_path=null so the read-only step-1200 source is not re-loaded.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt@_global_
+- _self_
+asr:
+  expected_training_steps: 2400
+  full_batch_actor_update: false
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400
+  total_training_steps: 2400
+  save_freq: 200
+  max_actor_ckpt_to_keep: null
+  resume_mode: resume_path
+  resume_from_path: az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt/global_step_1200
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /tmp/vllm_cache/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400_66e96103c
