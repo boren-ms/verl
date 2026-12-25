@@ -28,7 +28,7 @@ logger = logging.getLogger(__file__)
 logger.setLevel(os.getenv("VERL_LOGGING_LEVEL", "WARN"))
 
 
-def aggressive_empty_cache(force_sync: bool = True, max_retries: int = 3) -> None:
+def aggressive_empty_cache(force_sync: bool = True, max_retries: int = 3, skip_empty_cache: bool = False) -> None:
     """
     More aggressive GPU memory cleanup function, tries to release PyTorch reserved
     but unallocated memory.
@@ -36,6 +36,7 @@ def aggressive_empty_cache(force_sync: bool = True, max_retries: int = 3) -> Non
     Args:
         force_sync: Whether to force device synchronization
         max_retries: Maximum number of retries
+        skip_empty_cache: Keep allocator caches while retaining collection and synchronization.
     """
     device = get_torch_device()
     if not device.is_available():
@@ -50,7 +51,8 @@ def aggressive_empty_cache(force_sync: bool = True, max_retries: int = 3) -> Non
         gc.collect()
 
         # Clear PyTorch cache
-        device.empty_cache()
+        if not skip_empty_cache:
+            device.empty_cache()
 
         # Force synchronization (optional)
         if force_sync:
