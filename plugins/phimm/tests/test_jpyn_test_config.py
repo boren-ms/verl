@@ -101,3 +101,57 @@ def test_jpyntrain_half_opt_changes_only_half_quota_and_run_names():
         flat_h["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
         != flat_j["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
     )
+
+
+def test_jpyntrain_opt_2400_extends_j_prime_to_2400_steps_with_locked_full_batch():
+    """D_2400 continues J'@1200 to 2400 steps (<1 epoch=2483), locks full_batch=false, and uses a fresh cache root."""
+    release_dir = Path(recipe.phimm.__file__).parent / "config/v2611_dev/v2_release"
+    OmegaConf.register_new_resolver("eval", lambda t: eval(t, {"__builtins__": {}}, {}), replace=True)
+    with initialize_config_dir(config_dir=str(release_dir), version_base=None):
+        j_prime = OmegaConf.to_container(
+            compose(config_name="remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt"), resolve=True
+        )
+        j_2400 = OmegaConf.to_container(
+            compose(config_name="remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400"), resolve=True
+        )
+    assert j_2400["actor_rollout_ref"]["model"]["use_fused_kernels"] is False
+    assert j_2400["asr"]["full_batch_actor_update"] is False
+    assert j_2400["asr"]["expected_training_rows"] == 317878
+    assert j_2400["asr"]["expected_training_steps"] == 2400
+    assert j_2400["trainer"]["total_epochs"] == 1
+    assert j_2400["trainer"]["total_training_steps"] == 2400
+    assert j_2400["actor_rollout_ref"]["actor"]["optim"]["total_training_steps"] == 2400
+    assert j_2400["trainer"]["test_freq"] == 200
+    assert j_2400["trainer"]["save_freq"] == 200
+    assert j_2400["trainer"]["max_actor_ckpt_to_keep"] is None
+    assert j_2400["trainer"]["resume_mode"] == "resume_path"
+    assert j_2400["trainer"]["resume_from_path"] == (
+        "az://orngwus2cresco/data/boren/outputs/v2611/"
+        "remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt/global_step_1200"
+    )
+    assert j_2400["data"] == j_prime["data"]
+    assert j_2400["reward_map"] == j_prime["reward_map"]
+    flat_j, flat_2400 = _flatten_config(j_prime), _flatten_config(j_2400)
+    assert flat_j.keys() == flat_2400.keys()
+    changed = {key for key in flat_j if flat_j[key] != flat_2400[key]}
+    expected_changed = {
+        "asr.expected_training_steps",
+        "asr.full_batch_actor_update",
+        "actor_rollout_ref.actor.optim.total_training_steps",
+        "trainer.total_training_steps",
+        "trainer.save_freq",
+        "trainer.resume_mode",
+        "trainer.resume_from_path",
+        "trainer.experiment_name",
+        "trainer.default_local_dir",
+        "trainer.default_hdfs_dir",
+        "trainer.validation_data_dir",
+        "asr.validation_remote_dir",
+        "actor_rollout_ref.rollout.trace.experiment_name",
+        "ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT",
+    }
+    assert changed == expected_changed, sorted(changed ^ expected_changed)
+    assert (
+        flat_2400["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
+        != flat_j["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
+    )
