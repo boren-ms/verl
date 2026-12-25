@@ -1,0 +1,17 @@
+# Display-prompt view of the 9,435 Quartr original records (rule v3 cleaned references).
+# Row count, order, id, and audio_path are identical to quartr_b2_1st74_org.jsonl.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/prod_jprime_dispclean_v3_20261225/quartr_b2_1st74_org.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: quartr_b2_1st74_org_display
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
