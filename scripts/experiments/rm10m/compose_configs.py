@@ -60,7 +60,13 @@ def main():
             "reward_map": {name: reward for name, reward in old["reward_map"].items() if f"rmlrs{count}" in name},
             "asr": {
                 "full_batch_actor_update": True,
-                "segment_cf": {"enable": True, "alpha": 0.0, "beta": 1.0},
+                "segment_cf": {
+                    "enable": True,
+                    "alpha": 0.0,
+                    "beta": 1.0,
+                    "duration_scale_cap": None,
+                    "timeout_seconds": 1800.0,
+                },
                 "expected_training_rows": 175056,
                 "expected_training_steps": 1367,
             },
@@ -77,6 +83,14 @@ def main():
                 "val_before_train": False,
                 "default_local_dir": f"/root/checkpoints/v2611/{run}",
                 "default_hdfs_dir": f"az://orngwus2cresco/data/boren/outputs/v2611/{run}",
+            },
+            "actor_rollout_ref": {"rollout": {"agent": {"num_workers": 64}}},
+            "ray_kwargs": {
+                "ray_init": {
+                    "runtime_env": {
+                        "env_vars": {"VLLM_CACHE_ROOT": f"/root/.cache/vllm-rm10m-k{count}-formal-20261225"}
+                    }
+                }
             },
         }
         path = CFG / "v2611_dev/experiments" / f"rm10m_k{count}.yaml"

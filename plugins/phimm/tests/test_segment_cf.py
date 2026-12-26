@@ -26,7 +26,7 @@ from omegaconf import OmegaConf
 from test_agent_loop import agent_loop, multi_turn_loop  # noqa: F401
 
 from recipe.phimm.agentic.scoring import _compute_reward_metrics
-from recipe.phimm.agentic.segment_cf import cf_beta, counterfactual_scores
+from recipe.phimm.agentic.segment_cf import cf_beta, cf_duration_scale_cap, counterfactual_scores, duration_scales
 from recipe.phimm.reward.asr_vote import compute_score
 
 REWARD = {
@@ -277,6 +277,47 @@ def test_per_segment_reward_and_diagnostics(cf_loop, beta):
     assert "segcf_extra_seconds" not in second
 
 
+def test_duration_scales_and_cap_validation():
+    paths = ["a.wav#0%:20%", "a.wav#20%:30%", "a.wav!1:9#30%:99%", "a.wav#99%:100%"]
+    assert duration_scales(paths, 30) == pytest.approx([5, 10, 100 / 69, 30])
+    with pytest.raises(ValueError, match="percentage ranges"):
+        duration_scales(["a.wav#0:2.5"], 30)
+    assert cf_duration_scale_cap({"asr": options()}) is None
+    assert cf_duration_scale_cap({"asr": {"segment_cf": {"duration_scale_cap": 30}}}) == 30
+    for cap in [0.5, float("nan")]:
+        with pytest.raises(ValueError, match="duration_scale_cap"):
+            cf_duration_scale_cap({"asr": {"segment_cf": {"duration_scale_cap": cap}}})
+
+
+def test_duration_scale_multiplies_segment_credit_only(cf_loop):
+    loop, rows = cf_loop
+    rows = [{**row, "audio_path": f"a.wav#{a}%:{b}%"} for row, (a, b) in zip(rows, [(0, 25), (25, 100)], strict=True)]
+    asr = {"segment_cf": {"enable": True, "alpha": 0, "beta": 1}}
+    _, plain = run_training(loop, rows, asr)
+    _, scaled = run_training(loop, rows, {"segment_cf": {**asr["segment_cf"], "duration_scale_cap": 3}})
+    for before, after, scale in zip(plain, scaled, [3, 4 / 3], strict=True):
+        extra = after.extra_fields["reward_extra_info"]
+        assert extra["segcf_scale"] == pytest.approx(scale) and extra["segcf_scale_clipped"] == float(scale == 3)
+        assert extra["segcf_d"] == before.extra_fields["reward_extra_info"]["segcf_d"]
+        assert after.reward_score == pytest.approx(scale * before.reward_score)
+    assert "segcf_scale" not in plain[0].extra_fields["reward_extra_info"]
+
+
+def test_duration_scale_null_preserves_original_rewards(cf_loop):
+    loop, rows = cf_loop
+    asr = {"segment_cf": {"enable": True, "alpha": 0, "beta": 1}}
+    _, original = run_training(loop, rows, asr)
+    _, disabled = run_training(loop, rows, {"segment_cf": {**asr["segment_cf"], "duration_scale_cap": None}})
+    for before, after in zip(original, disabled, strict=True):
+        assert struct.pack("!d", before.reward_score) == struct.pack("!d", after.reward_score)
+        before_info = before.extra_fields["reward_extra_info"]
+        after_info = after.extra_fields["reward_extra_info"]
+        assert {k: v for k, v in before_info.items() if k != "segcf_extra_seconds"} == {
+            k: v for k, v in after_info.items() if k != "segcf_extra_seconds"
+        }
+        assert "segcf_scale" not in after_info
+
+
 def test_single_segment_is_unchanged(cf_loop):
     loop, rows = cf_loop
     baseline_off, shared = run_training(loop, rows[:1], {})
@@ -323,10 +364,17 @@ def test_validation_never_applies_counterfactual_credit(cf_loop):
 
 def test_metrics_record_population_variance_and_step_cost():
     metrics = _compute_reward_metrics(
-        {"segcf_d": [-0.5, 0.5], "segcf_extra_seconds": [1, 2], "segcf_extra_score_calls": [3, 4], "old_seconds": [5]}
+        {
+            "segcf_d": [-0.5, 0.5],
+            "segcf_adv_segment": [-0.75, 0.25],
+            "segcf_extra_seconds": [1, 2],
+            "segcf_extra_score_calls": [3, 4],
+            "old_seconds": [5],
+        }
     )
     assert metrics["reward-core/segcf_d/mean"] == 0
     assert metrics["reward-aux/segcf_d/var"] == 0.25
+    assert metrics["reward-aux/segcf_adv_segment/abs_mean"] == 0.5
     assert metrics["reward-aux/segcf_extra_seconds/sum"] == 3
     assert metrics["reward-aux/segcf_extra_score_calls/sum"] == 7
     assert "reward-aux/old_seconds/sum" not in metrics

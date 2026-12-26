@@ -258,6 +258,8 @@ asr:
     alpha: 1.0
     beta: 0.5
     timeout_seconds: 60.0
+    # Scale d_i by min(cap, parent duration / segment duration); null keeps d_i unscaled.
+    duration_scale_cap: null
   validation_baseline:
     suites:
       agent:

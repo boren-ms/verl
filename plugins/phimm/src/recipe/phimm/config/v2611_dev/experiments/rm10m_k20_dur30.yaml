@@ -1,0 +1,16 @@
+# @package _global_
+defaults:
+- /v2611_dev/experiments/rm10m_k20@_global_
+- _self_
+asr:
+  segment_cf:
+    duration_scale_cap: 30
+trainer:
+  experiment_name: RM10M-K20-dur30-20261225
+  default_local_dir: /root/checkpoints/v2611/RM10M-K20-dur30-20261225
+  default_hdfs_dir: az://orngwus2cresco/data/boren/outputs/v2611/RM10M-K20-dur30-20261225
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /root/.cache/vllm-rm10m-k20-dur30-formal-20261225

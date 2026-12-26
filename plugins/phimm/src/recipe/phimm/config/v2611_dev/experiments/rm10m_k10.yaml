@@ -277,6 +277,8 @@ asr:
     enable: true
     alpha: 0.0
     beta: 1.0
+    duration_scale_cap: null
+    timeout_seconds: 1800.0
   expected_training_rows: 175056
   expected_training_steps: 1367
 trainer:
@@ -292,3 +294,12 @@ trainer:
   val_before_train: false
   default_local_dir: /root/checkpoints/v2611/RM10M-K10-20261225
   default_hdfs_dir: az://orngwus2cresco/data/boren/outputs/v2611/RM10M-K10-20261225
+actor_rollout_ref:
+  rollout:
+    agent:
+      num_workers: 64
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /root/.cache/vllm-rm10m-k10-formal-20261225
