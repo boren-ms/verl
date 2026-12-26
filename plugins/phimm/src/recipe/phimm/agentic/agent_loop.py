@@ -34,7 +34,7 @@ from recipe.phimm.agentic.details import expand_segments, validation_detail
 from recipe.phimm.agentic.distill import format_header_split, mask_format_tokens, opd_teacher_path, teacher_prefix_ids
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
-from recipe.phimm.agentic.segment_cf import cf_alpha, cf_beta, counterfactual_scores
+from recipe.phimm.agentic.segment_cf import cf_alpha, cf_beta, cf_min_segments, counterfactual_scores
 from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
 from verl.audio_source import AUDIO_AUGMENT_FIELDS, audio_spec_source, parse_audio_spec
@@ -283,7 +283,7 @@ class ASRAgentLoop(AgentLoopBase):
         info.pop("greedy_reward", None)
         info["greedy_hyp"] = text
         result = await asyncio.to_thread(score_response, self.config, row, texts, extra_info=info)
-        if beta is not None and len(rows) > 1:
+        if beta is not None and len(rows) >= cf_min_segments(self.config):
             result["segcf_greedy_texts"] = texts
         return text, result
 
@@ -349,7 +349,7 @@ class ASRAgentLoop(AgentLoopBase):
         # Main's multi-output contract keeps independent prompts/features under
         # uid_session_segment, and applies the same outcome reward to every segment.
         counterfactual = None
-        if beta is not None and len(outputs) > 1:
+        if beta is not None and len(outputs) >= cf_min_segments(self.config):
             alpha = cf_alpha(self.config)
             greedy = info.get("greedy_reward") or {}
             if "segcf_greedy_texts" not in greedy:
@@ -421,7 +421,7 @@ class ASRWorker(AgentLoopWorkerTQBase):
         extra_info = copy.deepcopy(prompt.get("extra_info") or {})
         extra_info.update(greedy_hyp=text, greedy_reward=result)
         baseline = float(result["score"])
-        if cf_beta(self.config) is not None and len(expand_segments(prompt)) > 1:
+        if cf_beta(self.config) is not None and len(expand_segments(prompt)) >= cf_min_segments(self.config):
             baseline *= cf_alpha(self.config)
         return {"extra_info": extra_info, "reward_baselines": torch.tensor(baseline, dtype=torch.float32)}
 

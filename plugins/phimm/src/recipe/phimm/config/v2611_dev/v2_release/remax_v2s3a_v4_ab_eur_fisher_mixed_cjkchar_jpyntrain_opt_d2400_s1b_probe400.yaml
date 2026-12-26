@@ -1,0 +1,114 @@
+# @package _global_
+# Owner-approved 2026-12-26 13:29 PST (plan: asr-exp-results prod/d2400-s1b-probe400-20261226/PLAN.md).
+# Plan 1 (Route C2) 400-step lightweight probe on top of current PROD D_2400@2400 (hvzt70u5):
+# - Initialization: NEW run from D_2400@2400 merged HF export (fresh r320 LoRA, B=0; KL ref = D_2400@2400;
+#   fresh optimizer/LR/dataloader starting from step 0) so appending the 23rd longform source does not collide
+#   with D_2400's FSDP data.pt cursor or decayed 2400-step cosine tail.
+# - Isolation: all 22 existing PROD sources (K=1 and sc23 K=2-3, 317,878 rows) stay untouched on original
+#   ReMax shared rewards and scale via asr.segment_cf.min_segments=4. Only the appended 23rd longform source
+#   (quartr_b2_2nd33_lf10m_rs2030, 311 10-minute calls x 4 = 1,244 rows, ~0.39% parents, K=20-30 avg 24.8,
+#   ~0.50 longform parent/step -> ~200 longform parents / ~3,193 trajectories across 400 steps, ~5.7% segments,
+#   ~46% effective gradient share at 14x amplitude) runs segment_cf (alpha=0.0, beta=1.0) + scheme 1b per-segment
+#   z-score normalization across rollout.n=16 samples (timeout_seconds=660).
+# - Reward route for quartr_b2_2nd33_lf10m_rs2030: train_librispeech (openasr_en), matching Researcher 1b
+#   because lf10m keeps 283 raw EUR literals (not EUR-rewritten to euros, so identity would pull E22 currency
+#   spelling away from PROD's EUR-rewritten Verb sources).
+# - Schedule & locks: 400 steps, peak lr=1.2e-6 cosine to 0.1x (1.2e-7) with 20-step warmup (5%), test_freq=100
+#   (100/200/300/400 dense monitoring for early E22/CORAAL/jpyn detection), save_freq=200 (200/400 only),
+#   full_batch_actor_update=false, use_fused_kernels=false, fresh unique VLLM_CACHE_ROOT.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400@_global_
+- /data/train_data/offline_audio/split/quartr_b2_2nd33_lf10m_rs2030@_quartr_b2_2nd33_lf10m_train
+- _self_
+
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400/global_step_2400/qwen_hf/
+    use_fused_kernels: false
+  actor:
+    optim:
+      lr: 1.2e-06
+      lr_scheduler_type: cosine
+      min_lr_ratio: 0.1
+      lr_warmup_steps: 20
+      lr_warmup_steps_ratio: 0.0
+
+data:
+  train_data:
+  - ${_eur_full_org_train.0}
+  - ${_fisher_snr_org_train}
+  - ${_eur_full_sc23_train.0}
+  - ${_fisher_snr_sc23_train}
+  - ${_split_fl_train}
+  - ${_noisy_ls_train}
+  - ${_aishell_train}
+  - ${_ml1k_org_cjk_train}
+  - ${_ml1k_org_noncjk_train}
+  - ${_ml1k_sc23_cjk_train}
+  - ${_ml1k_sc23_noncjk_train}
+  - ${_eur_full_quartr_org_train}
+  - ${_eur_full_quartr_sc23_train}
+  - ${_split_display_train}
+  - ${_quartr_b2_sc23_display_train}
+  - ${_quartr_b2_org_display_train}
+  - ${_jpyn_train}
+  - ${_quartr_b2_2nd33_lf10m_train}
+  mix:
+  - shuffle: true
+    datasource:
+    - {name: earnings_org, sample: 24868, shuffle: true}
+    - {name: earnings_sc23, sample: 22481, shuffle: true}
+    - {name: fl_org, sample: 2712, shuffle: true}
+    - {name: fl_sc23, sample: 1928, shuffle: true}
+    - {name: fisher_org, sample: 25995, shuffle: true}
+    - {name: fisher_sc23, sample: 25994, shuffle: true}
+    - {name: noisy_ls, sample: 20424, shuffle: true}
+    - {name: aishell1_train_top10k, sample: 10000, shuffle: true}
+    - {name: ml1k_org_cjk, sample: 2000, shuffle: true}
+    - {name: ml1k_org_noncjk, sample: 9000, shuffle: true}
+    - {name: ml1k_sc23_cjk, sample: 2000, shuffle: true}
+    - {name: ml1k_sc23_noncjk, sample: 9000, shuffle: true}
+    - {name: quartr_b2_1st74_org, sample: 9435, shuffle: true}
+    - {name: quartr_b2_1st74_sc23, sample: 9219, shuffle: true}
+    - {name: quartr_b2_1st74_sc23_display, sample: 9219, shuffle: true}
+    - {name: quartr_b2_1st74_org_display, sample: 9435, shuffle: true}
+    - {name: earnings_org_display, sample: 24868, shuffle: true}
+    - {name: earnings_sc23_display, sample: 22481, shuffle: true}
+    - {name: fisher_org_display, sample: 25995, shuffle: true}
+    - {name: fisher_sc23_display, sample: 25994, shuffle: true}
+    - {name: jpyn_train, sample: 12415, shuffle: true}
+    - {name: jpyn_train_display, sample: 12415, shuffle: true}
+    # Isolated longform source: 4x 311 = 1,244 rows (0.39% parents, ~0.50 longform parent/step).
+    - {name: quartr_b2_2nd33_lf10m_rs2030, sample: 1244, shuffle: true}
+
+reward_map:
+  quartr_b2_2nd33_lf10m_rs2030: train_librispeech
+
+asr:
+  expected_training_rows: 319122  # 317,878 + 1,244; 400 steps = 51,200 rows (< 1 epoch)
+  expected_training_steps: 400
+  full_batch_actor_update: false
+  segment_cf:
+    enable: true
+    alpha: 0.0
+    beta: 1.0
+    min_segments: 4
+    normalize_per_segment: true
+    timeout_seconds: 660.0
+
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_s1b_probe400
+  total_training_steps: 400
+  test_freq: 100
+  save_freq: 200
+  val_at_end: true
+  val_before_train: false
+  max_actor_ckpt_to_keep: null
+  resume_mode: auto
+  resume_from_path: null
+
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /tmp/vllm_cache/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_s1b_probe400_67b49bde0
