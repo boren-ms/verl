@@ -48,7 +48,9 @@ from verl.experimental.agent_loop.agent_loop import AgentLoopBase, AgentLoopOutp
 from verl.trainer.ppo.v1.agent_loop_tq import AgentLoopManagerTQ, AgentLoopWorkerTQBase
 from verl.utils.profiler import simple_timer
 
-_PREPROCESS_CACHE_SIZE = 1024
+_PREPROCESS_CACHE_SIZE = int(os.environ.get("ASR_PREPROCESS_CACHE_SIZE", "1024"))
+if _PREPROCESS_CACHE_SIZE <= 0:
+    raise ValueError("ASR_PREPROCESS_CACHE_SIZE must be a positive integer")
 _preprocess_cache: "OrderedDict[tuple, asyncio.Task]" = OrderedDict()
 
 

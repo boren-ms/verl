@@ -52,6 +52,8 @@ def main():
             assert current["actor_rollout_ref"]["rollout"]["n"] == 8
             assert current["trainer"]["total_training_steps"] == 1367 and current["trainer"]["test_freq"] == 200
             env_vars = current["ray_kwargs"]["ray_init"]["runtime_env"]["env_vars"]
+            assert env_vars["ASR_PREPROCESS_CACHE"] == "1"
+            assert env_vars["ASR_PREPROCESS_CACHE_SIZE"] == "128"
             assert env_vars["TOKENIZERS_PARALLELISM"] == "false"
             for variable in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "RAYON_NUM_THREADS"):
                 assert env_vars[variable] == "1", variable

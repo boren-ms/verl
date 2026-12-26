@@ -89,6 +89,8 @@ def main():
                 "ray_init": {
                     "runtime_env": {
                         "env_vars": {
+                            "ASR_PREPROCESS_CACHE": "1",
+                            "ASR_PREPROCESS_CACHE_SIZE": "128",
                             "VLLM_CACHE_ROOT": f"/root/.cache/vllm-rm10m-k{count}-formal-20261225",
                             "TOKENIZERS_PARALLELISM": "false",
                             "OMP_NUM_THREADS": "1",

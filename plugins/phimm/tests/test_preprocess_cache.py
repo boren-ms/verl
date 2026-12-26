@@ -28,6 +28,72 @@ def agent_loop(loop_namespace):  # noqa: F811
     return SimpleNamespace(**loop_namespace)
 
 
+@pytest.mark.parametrize("value,expected", [(None, 1024), ("128", 128), ("1", 1)])
+def test_cache_capacity_environment(request, monkeypatch, value, expected):
+    if value is None:
+        monkeypatch.delenv("ASR_PREPROCESS_CACHE_SIZE", raising=False)
+    else:
+        monkeypatch.setenv("ASR_PREPROCESS_CACHE_SIZE", value)
+    namespace = request.getfixturevalue("loop_namespace")
+    assert namespace["_PREPROCESS_CACHE_SIZE"] == expected
+
+
+@pytest.mark.parametrize("value", ["", "0", "-1", "1.5", "nan", "invalid"])
+def test_cache_capacity_rejects_invalid_values(request, monkeypatch, value):
+    monkeypatch.setenv("ASR_PREPROCESS_CACHE_SIZE", value)
+    with pytest.raises(ValueError):
+        request.getfixturevalue("loop_namespace")
+
+
+def test_cache_capacity_evicts_least_recently_used(request, monkeypatch):
+    monkeypatch.setenv("ASR_PREPROCESS_CACHE", "1")
+    monkeypatch.setenv("ASR_PREPROCESS_CACHE_SIZE", "2")
+    namespace = request.getfixturevalue("loop_namespace")
+    calls = []
+
+    async def compute(key):
+        calls.append(key)
+        return key
+
+    async def main():
+        async def get(key):
+            return await namespace["_shared"]((key,), lambda: compute(key))
+
+        for key in ["a", "b", "a", "c"]:
+            assert await get(key) == key
+        assert [key[-1] for key in namespace["_preprocess_cache"]] == ["a", "c"]
+        assert await get("b") == "b"
+        assert len(namespace["_preprocess_cache"]) == 2
+
+    asyncio.run(main())
+    assert calls == ["a", "b", "c", "b"]
+
+
+def test_capacity_128_preserves_concurrent_values(request, monkeypatch):
+    monkeypatch.setenv("ASR_PREPROCESS_CACHE", "1")
+    monkeypatch.setenv("ASR_PREPROCESS_CACHE_SIZE", "128")
+    namespace = request.getfixturevalue("loop_namespace")
+    expected = torch.arange(80 * 16, dtype=torch.float32).reshape(1, 16, 80)
+    calls = []
+
+    async def compute():
+        calls.append(1)
+        await asyncio.sleep(0)
+        return {"input_audio_embeds": expected.clone()}
+
+    async def main():
+        outputs = await asyncio.gather(*(namespace["_shared"](("k",), compute) for _ in range(9)))
+        copies = [namespace["_copy_features"](output) for output in outputs]
+        for output in outputs + copies:
+            assert torch.equal(output["input_audio_embeds"], expected)
+        copies[0]["input_audio_embeds"].add_(1)
+        for output in outputs + copies[1:]:
+            assert torch.equal(output["input_audio_embeds"], expected)
+
+    asyncio.run(main())
+    assert calls == [1]
+
+
 def test_plain_and_selector_sources_are_keyed(agent_loop):
     assert agent_loop._audio_source_key({"audio_path": "/a.wav"}) is not None
     assert agent_loop._audio_source_key({"audio_path": '{"audio_path": "/a.wav", "start": 1, "end": 2}'}) is not None
