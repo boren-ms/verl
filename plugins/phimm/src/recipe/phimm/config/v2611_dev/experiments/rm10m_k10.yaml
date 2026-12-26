@@ -1,0 +1,294 @@
+# @package _global_
+defaults:
+- /v2611_dev/earnings/prompt_ctx/remax_2611s3a_org_sc23_v2d_eurs_segcf_noctx@_global_
+- _self_
+data:
+  train_data:
+  - - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Training/2611v2s3a_eur_full_verb_v1/earnings_org.jsonl
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+      post_process:
+        verl_format:
+          extra_keys:
+          - audio_length
+          - random_segment_count
+          prompt_key: prompt
+        add_field:
+          fields:
+            data_source: earnings_org
+    - add_task_info:
+        lang_hint: true
+        style: verb
+        language: English
+      post_process:
+        add_field:
+          fields:
+            data_source: fisher_org
+        verl_format:
+          extra_keys:
+          - audio_length
+          - random_segment_count
+          prompt_key: prompt
+      dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fisher_org.jsonl
+  - - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Training/random_merge_10m_segcf_20261225_v1/earnings_rml_org.jsonl.gz
+      add_task_info:
+        lang_hint: true
+        style: verb
+        language: English
+      post_process:
+        verl_format:
+          extra_keys:
+          - audio_length
+          prompt_key: prompt
+        add_field:
+          fields:
+            data_source: earnings_rmlrs10
+      pre_process:
+        random_split:
+          num_proc: 1
+          count:
+          - 10
+          - 10
+          seed: 42
+          mode: even_jitter
+          jitter: 0.2
+    - post_process:
+        add_field:
+          fields:
+            data_source: fisher_rmlrs10
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_length
+      pre_process:
+        random_split:
+          jitter: 0.2
+          num_proc: 1
+          count:
+          - 10
+          - 10
+          seed: 42
+          mode: even_jitter
+      dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Training/random_merge_10m_segcf_20261225_v1/fisher_rml_org.jsonl.gz
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+  - - post_process:
+        add_field:
+          fields:
+            data_source: fl_org
+        verl_format:
+          extra_keys:
+          - audio_length
+          prompt_key: prompt
+      dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/fl_org.jsonl
+      add_task_info:
+        lang_hint: true
+        target_only: false
+        style: verb
+        language: English
+    - jsonl_paths: az://orngwus2cresco/data/boren/data/Training/random_merge_10m_segcf_20261225_v1/fl_rml_org.jsonl.gz
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+        target_only: false
+      post_process:
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_length
+        add_field:
+          fields:
+            data_source: fl_rmlrs10
+      pre_process:
+        random_split:
+          seed: 42
+          mode: even_jitter
+          jitter: 0.2
+          num_proc: 1
+          count:
+          - 10
+          - 10
+      dataset_name: jsonl
+  - jsonl_paths: az://orngwus2cresco/data/boren/data/verl/gen_cached/ls_raw_rp_edge_nodigits_aug_audio_rir_but_v1/data.jsonl
+    add_task_info:
+      style: verb
+      language: English
+      lang_hint: true
+    post_process:
+      verl_format:
+        prompt_key: prompt
+      add_field:
+        fields:
+          data_source: noisy_ls
+    dataset_name: jsonl
+  - - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/aishell1_refine_2611r2_20261110/train_top20000.jsonl
+      add_task_info:
+        style: verb
+        language: Chinese
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: aishell1_train_top10k
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - data_source
+          - source_row
+          - source_split
+          - selection_rank
+          - selection_n_err
+          - selection_n_ref
+          - source_manifest_sha256
+          - source_chunk
+          - source_chunk_index
+          - source_filename
+          - diagnostic_subset
+        input_egs_limit: 10000
+  - - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/speech/users/boren/foreign_language_1k_09e24427354c1064/train_1k.jsonl
+      add_task_info:
+        style: verb
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: ml1k_org
+        verl_format:
+          prompt_key: prompt
+  - - jsonl_paths: az://orngwus2cresco/data/boren/data/Training/random_merge_10m_segcf_20261225_v1/ml1k_rml_org.jsonl.gz
+      add_task_info:
+        style: verb
+        lang_hint: true
+      post_process:
+        verl_format:
+          prompt_key: prompt
+        add_field:
+          fields:
+            data_source: ml1k_rmlrs10
+      pre_process:
+        random_split:
+          num_proc: 1
+          count:
+          - 10
+          - 10
+          seed: 42
+          mode: even_jitter
+          jitter: 0.2
+      dataset_name: jsonl
+  - - add_task_info:
+        lang_hint: true
+        style: verb
+        language: English
+      post_process:
+        add_field:
+          fields:
+            data_source: quartr_b2_1st74_org
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_length
+          - random_segment_count
+      dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Training/2611v2s3a_eur_full_verb_v1/quartr_b2_1st74_org.jsonl
+  - - dataset_name: jsonl
+      jsonl_paths: az://orngwus2cresco/data/boren/data/Training/random_merge_10m_segcf_20261225_v1/quartr_rml_org.jsonl.gz
+      add_task_info:
+        style: verb
+        language: English
+        lang_hint: true
+      post_process:
+        add_field:
+          fields:
+            data_source: quartr_b2_1st74_rmlrs10
+        verl_format:
+          prompt_key: prompt
+          extra_keys:
+          - audio_length
+      pre_process:
+        random_split:
+          count:
+          - 10
+          - 10
+          seed: 42
+          mode: even_jitter
+          jitter: 0.2
+          num_proc: 1
+  mix:
+  - shuffle: true
+    datasource:
+    - name: earnings_org
+      sample: 24868
+      shuffle: true
+    - shuffle: true
+      name: earnings_rmlrs10
+      sample: 22481
+    - name: fl_org
+      sample: 2712
+      shuffle: true
+    - sample: 1928
+      shuffle: true
+      name: fl_rmlrs10
+    - name: fisher_org
+      sample: 25995
+      shuffle: true
+    - shuffle: true
+      name: fisher_rmlrs10
+      sample: 25994
+    - name: noisy_ls
+      sample: 20424
+      shuffle: true
+    - shuffle: true
+      name: aishell1_train_top10k
+      sample: 10000
+    - name: ml1k_org
+      sample: 11000
+      shuffle: true
+    - name: ml1k_rmlrs10
+      sample: 11000
+      shuffle: true
+    - shuffle: true
+      name: quartr_b2_1st74_org
+      sample: 9435
+    - shuffle: true
+      name: quartr_b2_1st74_rmlrs10
+      sample: 9219
+  train_batch_size: 128
+reward_map:
+  earnings_rmlrs10: train_librispeech
+  fisher_rmlrs10: train_librispeech
+  fl_rmlrs10: train_librispeech
+  ml1k_rmlrs10: train_librispeech
+  quartr_b2_1st74_rmlrs10: train_librispeech
+asr:
+  full_batch_actor_update: true
+  segment_cf:
+    enable: true
+    alpha: 0.0
+    beta: 1.0
+  expected_training_rows: 175056
+  expected_training_steps: 1367
+trainer:
+  experiment_name: RM10M-K10-20261225
+  project_name: v2611
+  nnodes: 1
+  n_gpus_per_node: 8
+  total_epochs: 1
+  total_training_steps: 1367
+  test_freq: 200
+  save_freq: 100
+  resume_mode: disable
+  val_before_train: false
+  default_local_dir: /root/checkpoints/v2611/RM10M-K10-20261225
+  default_hdfs_dir: az://orngwus2cresco/data/boren/outputs/v2611/RM10M-K10-20261225
