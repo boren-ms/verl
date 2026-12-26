@@ -340,7 +340,8 @@ def _load_time_chunk(spec):
     if wav_layout is not None:
         return read_chunk_wav_frames(wav_layout, start_frame, stop_frame)
     if chunk_audio is not None:
-        return chunk_audio[start_frame:stop_frame], sr
+        # Cached segments must not retain an entire decoded long parent through a view.
+        return chunk_audio[start_frame:stop_frame].copy(), sr
     audio, sr = sf.read(readable_path, start=start_frame, stop=stop_frame)
     return audio, sr
 

@@ -51,6 +51,10 @@ def main():
             assert current["data"]["train_batch_size"] == 128
             assert current["actor_rollout_ref"]["rollout"]["n"] == 8
             assert current["trainer"]["total_training_steps"] == 1367 and current["trainer"]["test_freq"] == 200
+            env_vars = current["ray_kwargs"]["ray_init"]["runtime_env"]["env_vars"]
+            assert env_vars["TOKENIZERS_PARALLELISM"] == "false"
+            for variable in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "RAYON_NUM_THREADS"):
+                assert env_vars[variable] == "1", variable
             configs[name] = current
             path = args.output / f"{name}-effective.yaml"
             path.write_text(yaml.safe_dump(current, sort_keys=True, allow_unicode=True))

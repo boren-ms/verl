@@ -63,12 +63,23 @@ def cf_duration_scale_cap(config):
 
 def duration_scales(paths, cap):
     """Return min(cap, parent duration / segment duration) from random_split's trailing #start%:end% ranges."""
+    if not math.isfinite(cap) or cap < 1:
+        raise ValueError("duration_scale_cap must be a finite number >= 1")
     fractions = []
+    previous_end = 0.0
     for path in paths:
         start, _, end = (path.rpartition("#")[2] if isinstance(path, str) else "").partition(":")
         if not (start.endswith("%") and end.endswith("%")):
             raise ValueError(f"duration_scale_cap needs random_split percentage ranges, got {path!r}")
-        fractions.append(float(end[:-1]) - float(start[:-1]))
+        start, end = float(start[:-1]), float(end[:-1])
+        if not (math.isfinite(start) and math.isfinite(end) and 0 <= start < end <= 100):
+            raise ValueError(f"Invalid duration_scale_cap percentage range: {path!r}")
+        if start != previous_end:
+            raise ValueError("duration_scale_cap ranges must cover the parent contiguously from 0% to 100%")
+        fractions.append(end - start)
+        previous_end = end
+    if previous_end != 100:
+        raise ValueError("duration_scale_cap ranges must cover the parent contiguously from 0% to 100%")
     total = sum(fractions)
     return [min(cap, total / fraction) for fraction in fractions]
 

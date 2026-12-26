@@ -14,3 +14,8 @@ ray_kwargs:
     runtime_env:
       env_vars:
         VLLM_CACHE_ROOT: /root/.cache/vllm-rm10m-k10-dur30-formal-20261225
+        TOKENIZERS_PARALLELISM: "false"
+        OMP_NUM_THREADS: "1"
+        MKL_NUM_THREADS: "1"
+        OPENBLAS_NUM_THREADS: "1"
+        RAYON_NUM_THREADS: "1"

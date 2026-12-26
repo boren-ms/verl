@@ -88,7 +88,14 @@ def main():
             "ray_kwargs": {
                 "ray_init": {
                     "runtime_env": {
-                        "env_vars": {"VLLM_CACHE_ROOT": f"/root/.cache/vllm-rm10m-k{count}-formal-20261225"}
+                        "env_vars": {
+                            "VLLM_CACHE_ROOT": f"/root/.cache/vllm-rm10m-k{count}-formal-20261225",
+                            "TOKENIZERS_PARALLELISM": "false",
+                            "OMP_NUM_THREADS": "1",
+                            "MKL_NUM_THREADS": "1",
+                            "OPENBLAS_NUM_THREADS": "1",
+                            "RAYON_NUM_THREADS": "1",
+                        }
                     }
                 }
             },

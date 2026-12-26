@@ -289,6 +289,33 @@ def test_duration_scales_and_cap_validation():
             cf_duration_scale_cap({"asr": {"segment_cf": {"duration_scale_cap": cap}}})
 
 
+@pytest.mark.parametrize(
+    "ranges",
+    [
+        [],
+        ["0%:0%", "0%:100%"],
+        ["0%:60%", "60%:50%", "50%:100%"],
+        ["0%:nan%", "nan%:100%"],
+        ["0%:inf%"],
+        ["-1%:100%"],
+        ["0%:101%"],
+        ["1%:100%"],
+        ["0%:99%"],
+        ["0%:40%", "50%:100%"],
+        ["0%:60%", "50%:100%"],
+    ],
+)
+def test_duration_scales_reject_invalid_coverage(ranges):
+    with pytest.raises(ValueError, match="duration_scale_cap"):
+        duration_scales([f"a.wav#{interval}" for interval in ranges], 30)
+
+
+@pytest.mark.parametrize("cap", [0, -1, float("nan"), float("inf")])
+def test_duration_scales_reject_invalid_cap(cap):
+    with pytest.raises(ValueError, match="duration_scale_cap"):
+        duration_scales(["a.wav#0%:100%"], cap)
+
+
 def test_duration_scale_multiplies_segment_credit_only(cf_loop):
     loop, rows = cf_loop
     rows = [{**row, "audio_path": f"a.wav#{a}%:{b}%"} for row, (a, b) in zip(rows, [(0, 25), (25, 100)], strict=True)]
