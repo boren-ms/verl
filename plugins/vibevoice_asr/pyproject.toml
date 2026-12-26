@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77.0.3", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "verl-vibevoice-asr"
+version = "0.1.0"
+description = "MOSS diarization runtime for controlled experiments"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.entry-points."vllm.general_plugins"]
+moss_td = "vllm_moss_td:register"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+extend = "../../pyproject.toml"
+force-exclude = true
+extend-exclude = ["src/vllm_moss_td/__init__.py","src/vllm_moss_td/model.py","src/vibevoice_asr/meeting_eval.py","src/vibevoice_asr/__init__.py","src/vibevoice_asr/transcription.py","src/vibevoice_asr/moss/rl_score.py","src/vibevoice_asr/moss/__init__.py","src/vibevoice_asr/moss/speaker_link.py","src/vibevoice_asr/campplus/DTDNN.py","src/vibevoice_asr/campplus/__init__.py","src/vibevoice_asr/campplus/layers.py","src/vibevoice_asr/moss/transcript_parser.py","src/vibevoice_asr/loop_recovery.py","src/vibevoice_asr/moss/convert.py","src/vibevoice_asr/moss/prefix_control.py","src/vibevoice_asr/moss/memory.py","src/vibevoice_asr/moss/format_fallback.py","src/vibevoice_asr/moss/session_merge.py","src/vibevoice_asr/moss/rl_data.py","src/vibevoice_asr/moss/rl_export.py"]
