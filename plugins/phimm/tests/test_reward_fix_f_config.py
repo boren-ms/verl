@@ -108,3 +108,54 @@ def test_jpyntrain_fF_b020_opt_changes_only_lang_fmt_delta_beta_save_freq_and_ru
         measures = cfg["rewards"][route]["reward_kwargs"]["measures"]
         assert measures["lang"]["vote"] == "delta" and measures["lang"]["beta"] == 0.2
         assert measures["fmt"]["vote"] == "delta" and measures["fmt"]["beta"] == 0.2
+
+
+def test_jpyntrain_fF_b005_opt_is_single_factor_plan_f_with_locked_full_batch():
+    """J'+F(beta=0.05) locks full_batch=false, changes only the six lang/fmt votes, save_freq=200, and run names."""
+    j_prime = _load("remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt")
+    j_prime_ff = _load("remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_fF_b005_opt")
+    assert j_prime.keys() == j_prime_ff.keys()
+    changed = {key for key in j_prime if j_prime[key] != j_prime_ff[key]}
+    votes = {
+        f"rewards.{route}.reward_kwargs.measures.{measure}.vote"
+        for route in ("train_librispeech", "train_formatted_identity", "train_aishell1_char")
+        for measure in ("lang", "fmt")
+    }
+    assert {key: (j_prime[key], j_prime_ff[key]) for key in votes} == {key: ("abs", "delta") for key in votes}
+    expected_extra = {
+        "asr.full_batch_actor_update",
+        "trainer.save_freq",
+        "trainer.experiment_name",
+        "trainer.default_local_dir",
+        "trainer.default_hdfs_dir",
+        "trainer.validation_data_dir",
+        "asr.validation_remote_dir",
+        "actor_rollout_ref.rollout.trace.experiment_name",
+        "ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT",
+    }
+    assert changed == votes | expected_extra, sorted(changed ^ (votes | expected_extra))
+    assert j_prime_ff["asr.full_batch_actor_update"] is False
+    assert j_prime_ff["trainer.save_freq"] == 200
+    assert j_prime_ff["trainer.test_freq"] == 200
+    assert j_prime_ff["trainer.nnodes"] == 2
+    assert j_prime_ff["trainer.total_training_steps"] == 1200
+    assert j_prime_ff["asr.expected_training_rows"] == 317878
+    assert j_prime_ff["actor_rollout_ref.model.use_fused_kernels"] is False
+    # Verify every active training source maps to one of the three updated routes.
+    with initialize_config_dir(config_dir=str(RELEASE_DIR), version_base=None):
+        cfg = OmegaConf.to_container(
+            compose(
+                config_name="remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_fF_b005_opt",
+                overrides=["actor_rollout_ref.model.path=dummy"],
+            ),
+            resolve=True,
+        )
+    active_routes = {cfg["reward_map"][src["name"]] for src in cfg["data"]["mix"][0]["datasource"]}
+    assert active_routes == {"train_librispeech", "train_formatted_identity", "train_aishell1_char"}
+    assert len(cfg["data"]["mix"][0]["datasource"]) == 22
+    assert cfg["reward_map"]["jpyn_train"] == "train_aishell1_char"
+    assert cfg["reward_map"]["jpyn_train_display"] == "train_aishell1_char"
+    for route in active_routes:
+        measures = cfg["rewards"][route]["reward_kwargs"]["measures"]
+        assert measures["lang"]["vote"] == "delta" and measures["lang"]["beta"] == 0.05
+        assert measures["fmt"]["vote"] == "delta" and measures["fmt"]["beta"] == 0.05

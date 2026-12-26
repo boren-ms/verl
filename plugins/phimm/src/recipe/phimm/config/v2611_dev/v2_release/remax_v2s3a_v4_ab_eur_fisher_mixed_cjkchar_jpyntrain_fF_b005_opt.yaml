@@ -1,0 +1,29 @@
+# @package _global_
+# Owner-approved 2026-12-26 12:32 PST (plan: asr-exp-results prod/jprime-plan-f-b005-opt-20261226/PLAN.md):
+# single-factor isolation of reward fix F (beta=0.05) on PROD J'
+# (remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt).
+# Diagnostics on t4bwgfap (J'+F beta=0.2 + full_batch=true) revealed that:
+# - Agent DT-TER8 (-7.87%) and EN-US TER5 (-3.03%) regressions are 85% / 87% punctuation + capitalization
+#   errors (punc_none_2_comma, punc_none_2_period, punc_question_2_period, cap_upper_2_lower), while lexical
+#   errors barely moved (+1.7% / +0.8%).
+# - Both beta=0.2 runs (old e8ydqc0j and t4bwgfap) suffered an early actor/kl_loss jump (0.04->0.20 / 0.04->0.28),
+#   which did NOT occur at beta=0.05 (old fF izxlh3im, KL ~0.050) or beta=0.1 (old b010 txn8ilfo, KL ~0.050).
+# - Locking asr.full_batch_actor_update=false aligns strictly with actual J'@1200 (ksb18asz, ca7bff0fb2a6)
+#   and new PROD D_2400@2400 (hvzt70u5, 4cb66242a), making this a clean single-factor test of plan F
+#   (six lang/fmt vote: abs -> delta at beta=0.05) against J'@1200.
+# Keeps seed s3, 1200 steps, 2 x 8 GPUs, test_freq=200, save_freq=200 (6 ckpts ~279 GB),
+# use_fused_kernels=false (inherited), and a fresh VLLM_CACHE_ROOT (PR #57).
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt@_global_
+- fragments/lang_fmt_delta@_global_
+- _self_
+asr:
+  full_batch_actor_update: false
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_fF_b005_opt
+  save_freq: 200
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /tmp/vllm_cache/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_fF_b005_opt_bfe9d12c7
