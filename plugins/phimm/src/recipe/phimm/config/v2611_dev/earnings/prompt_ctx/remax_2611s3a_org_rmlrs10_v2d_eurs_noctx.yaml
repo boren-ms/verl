@@ -1,0 +1,74 @@
+# @package _global_
+defaults:
+- remax_2611s3a_org_sc23_v2d_eurs@_global_
+- /data/train_data/offline_audio/split/segcf_rmlrs10/earnings_fisher@_eur_full_sc23_train
+- /data/train_data/offline_audio/split/segcf_rmlrs10/fl_org_rmlrs10@_split_fl_train
+- /data/train_data/offline_audio/split/segcf_rmlrs10/ml1k_rmlrs10@_ml1k_sc23_train
+- /data/train_data/offline_audio/split/segcf_rmlrs10/quartr_rmlrs10@_eur_full_quartr_sc23_train
+- _self_
+data:
+  mix:
+  - shuffle: true
+    datasource:
+    - name: earnings_org
+      sample: 24868
+      shuffle: true
+    - name: earnings_rmlrs10
+      sample: 22481
+      shuffle: true
+    - name: fl_org
+      sample: 2712
+      shuffle: true
+    - name: fl_rmlrs10
+      sample: 1928
+      shuffle: true
+    - name: fisher_org
+      sample: 25995
+      shuffle: true
+    - name: fisher_rmlrs10
+      sample: 25994
+      shuffle: true
+    - name: noisy_ls
+      sample: 20424
+      shuffle: true
+    - name: aishell1_train_top10k
+      sample: 10000
+      shuffle: true
+    - name: ml1k_org
+      sample: 11000
+      shuffle: true
+    - name: ml1k_rmlrs10
+      sample: 11000
+      shuffle: true
+    - name: quartr_b2_1st74_org
+      sample: 9435
+      shuffle: true
+    - name: quartr_b2_1st74_rmlrs10
+      sample: 9219
+      shuffle: true
+  train_batch_size: 80
+reward_map:
+  earnings_rmlrs10: train_librispeech
+  fl_rmlrs10: train_librispeech
+  fisher_rmlrs10: train_librispeech
+  ml1k_rmlrs10: train_librispeech
+  quartr_b2_1st74_rmlrs10: train_librispeech
+asr:
+  context_aware:
+    training_source: none
+  expected_training_steps: 1367
+  segment_cf:
+    enable: false
+trainer:
+  total_epochs: 1
+  total_training_steps: 1367
+  nnodes: 1
+  experiment_name: remax_2611s3a_org_rmlrs10_v2d_eurs_noctx
+actor_rollout_ref:
+  actor:
+    ppo_mini_batch_size: 128
+    optim:
+      lr: 2.4e-06
+      lr_scheduler_type: constant
+  rollout:
+    n: 8
