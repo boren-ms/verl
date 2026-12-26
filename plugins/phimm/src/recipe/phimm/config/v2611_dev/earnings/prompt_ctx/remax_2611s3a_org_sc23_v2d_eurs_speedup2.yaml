@@ -1,0 +1,21 @@
+# @package _global_
+# Research recipe: L1 targets, one optimizer update, then fused old log-probs.
+# Scheduling and allocator experiments are enabled only by measured-run overrides.
+defaults:
+  - remax_2611s3a_org_sc23_v2d_eurs_fast@_global_
+  - _self_
+
+actor_rollout_ref:
+  model:
+    target_modules: model.layers.*(gate_proj|up_proj|down_proj|q_proj|k_proj|v_proj|o_proj|out_proj).*
+    lora:
+      merge: true
+  actor:
+    ppo_mini_batch_size: 256
+    calculate_entropy: true
+
+asr:
+  fused_old_log_prob: false
+
+trainer:
+  experiment_name: remax_2611s3a_org_sc23_v2d_eurs_speedup2

@@ -25,6 +25,7 @@ import transfer_queue as tq
 from omegaconf import OmegaConf
 
 from recipe.phimm.agentic.distill import opd_fused_old_log_prob, opd_teacher_path
+from recipe.phimm.agentic.fused_remax import FusedReMaxWorker, compute_remax_advantage, fused_remax_enabled
 from recipe.phimm.agentic.opd import OPDActorRolloutRefWorker, compute_advantage
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
@@ -119,24 +120,35 @@ class ASRTrainerMixin:
         super()._init_resource_pool_mgr()
         if opd_teacher_path(self.config):
             self.role_worker_mapping[Role.ActorRollout] = ray.remote(OPDActorRolloutRefWorker)
+        elif fused_remax_enabled(self.config):
+            self.role_worker_mapping[Role.ActorRollout] = ray.remote(FusedReMaxWorker)
+
+    def _fuse_old_log_prob_and_ref(self):
+        if fused_remax_enabled(self.config):
+            return False  # ref keeps its ordinary independent forward
+        return super()._fuse_old_log_prob_and_ref()
 
     def _compute_old_log_prob(self, batch, metrics):
-        if opd_fused_old_log_prob(self.config):
+        if opd_fused_old_log_prob(self.config) or fused_remax_enabled(self.config):
             return batch  # the actor update computes it (recipe.phimm.agentic.opd.opd_ppo_loss)
         return super()._compute_old_log_prob(batch, metrics)
 
     def _update_actor(self, batch, metrics):
+        if fused_remax_enabled(self.config) and len(batch) != 2048:
+            raise ValueError("fused ReMax requires one actual 2048-row mini-batch")
         batch = super()._update_actor(batch, metrics)
-        if opd_fused_old_log_prob(self.config):
+        if opd_fused_old_log_prob(self.config) or fused_remax_enabled(self.config):
             # The fused loss reports what the old log-prob stage used to: actor/entropy,
             # training/rollout_probs_diff_*, rollout_corr/* (see recipe.phimm.agentic.opd.opd_ppo_loss).
             for key in [k for k in metrics if k.startswith(("actor/training/", "actor/rollout_corr/"))]:
                 metrics[key.removeprefix("actor/")] = metrics.pop(key)
-            if "actor/entropy_loss" in metrics:
+            if not fused_remax_enabled(self.config) and "actor/entropy_loss" in metrics:
                 metrics["actor/entropy"] = metrics["actor/entropy_loss"]
         return batch
 
     def _compute_advantage(self, batch, metrics):
+        if fused_remax_enabled(self.config):
+            return compute_remax_advantage(self.config, batch)
         if opd_fused_old_log_prob(self.config):
             # The actor update computes the advantage and the token IS weights.
             correction = self.config.algorithm.get("rollout_correction", None) or {}

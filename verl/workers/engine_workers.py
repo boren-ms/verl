@@ -450,7 +450,10 @@ class TrainingWorker(Worker, DistProfilerExtension):
 
 def _sync_empty_cache_kwargs() -> dict:
     """Opt in to fewer weight-sync cleanup rounds; keep the stock three rounds by default."""
-    return {"max_retries": int(os.environ.get("VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES", "3"))}
+    return {
+        "max_retries": int(os.environ.get("VERL_WEIGHT_SYNC_EMPTY_CACHE_RETRIES", "3")),
+        "skip_empty_cache": os.environ.get("VERL_WEIGHT_SYNC_SKIP_EMPTY_CACHE", "0") == "1",
+    }
 
 
 class ActorRolloutRefWorker(Worker, DistProfilerExtension):
