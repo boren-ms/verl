@@ -23,10 +23,12 @@ import ray
 import torch
 import transfer_queue as tq
 from omegaconf import OmegaConf
+from tensordict import TensorDict
 
 from recipe.phimm.agentic.distill import opd_fused_old_log_prob, opd_teacher_path
 from recipe.phimm.agentic.opd import OPDActorRolloutRefWorker, compute_advantage
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
+from recipe.phimm.agentic.segment_cf import cf_min_segments, cf_segment_normalize, segment_group_stats
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
 from verl.trainer.ppo.utils import Role
 from verl.trainer.ppo.v1.trainer_base import _tq_supports_checkpoint
@@ -137,6 +139,10 @@ class ASRTrainerMixin:
         return batch
 
     def _compute_advantage(self, batch, metrics):
+        segnorm = cf_segment_normalize(self.config)
+        opd_teacher = bool(opd_teacher_path(self.config))
+        if segnorm and opd_teacher:
+            raise ValueError("asr.segment_cf.normalize_per_segment and OPD distillation are mutually exclusive")
         if opd_fused_old_log_prob(self.config):
             # The actor update computes the advantage and the token IS weights.
             correction = self.config.algorithm.get("rollout_correction", None) or {}
@@ -144,9 +150,45 @@ class ASRTrainerMixin:
             return batch
         # Keeps the rollout-correction (token IS) weights; OPD then replaces the advantages.
         batch = super()._compute_advantage(batch, metrics)
-        if opd_teacher_path(self.config):
+        if opd_teacher:
             compute_advantage(self.actor_rollout_wg, batch)
-        return batch
+            return batch
+        if not segnorm:
+            return batch
+        # ReMax outcome advantages are d_i on rows with K >= min_segments; standardize each
+        # segment across the n samples of its prompt. Padding and K < min_segments rows keep
+        # their original ReMax advantages untouched.
+        data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=["advantages"])
+        advantages = data["advantages"]
+        if not advantages.is_nested:
+            raise ValueError("Per-segment normalization expects nested advantages")
+        rows = list(advantages.unbind())
+        skip = [tag.get("is_padding", False) for tag in batch.tags]
+        scores = [row.mean().item() if row.numel() else 0.0 for row in rows]
+        min_segments = cf_min_segments(self.config)
+        stats = segment_group_stats(batch.keys, scores, skip, min_segments=min_segments)
+        rows = [row if stat is None else (row - stat[0]) / stat[1] for row, stat in zip(rows, stats, strict=True)]
+        real = [i for i, ignore in enumerate(skip) if not ignore]
+        applied = [i for i in real if stats[i] is not None]
+        unapplied = [i for i in real if stats[i] is None]
+        if real:
+            metrics["segnorm/applied_frac"] = float(len(applied) / len(real))
+        if applied:
+            metrics.update(
+                {
+                    "segnorm/abs_before": float(np.mean([abs(scores[i]) for i in applied])),
+                    "segnorm/abs_after": float(
+                        np.mean([abs((scores[i] - stats[i][0]) / stats[i][1]) for i in applied])
+                    ),
+                    "segnorm/zero_std_frac": float(np.mean([stats[i][1] <= 1e-6 for i in applied])),
+                }
+            )
+        if unapplied:
+            metrics["segnorm/unapplied_abs"] = float(np.mean([abs(scores[i]) for i in unapplied]))
+        fields = TensorDict(
+            {"advantages": torch.nested.as_nested_tensor(rows, layout=torch.jagged)}, batch_size=len(batch)
+        )
+        return tq.kv_batch_put(keys=batch.keys, partition_id=batch.partition_id, fields=fields)
 
     def _init_dataloader(self):
         super()._init_dataloader()

@@ -258,6 +258,10 @@ asr:
     alpha: 1.0
     beta: 0.5
     timeout_seconds: 60.0
+    # Minimum segment count K to apply counterfactual credit and per-segment normalization.
+    min_segments: 2
+    # Standardize each segment's d_i across the n samples of its prompt (mean/std, eps 1e-6).
+    normalize_per_segment: false
   validation_baseline:
     suites:
       agent:
