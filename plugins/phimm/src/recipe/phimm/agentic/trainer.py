@@ -11,7 +11,7 @@ import transfer_queue as tq
 from tensordict import TensorDict
 
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
-from recipe.phimm.agentic.segment_cf import cf_segment_normalize, segment_group_stats
+from recipe.phimm.agentic.segment_cf import cf_segment_center, cf_segment_normalize, segment_group_stats
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
 from verl.trainer.ppo.v1.trainer_base import _tq_supports_checkpoint
 from verl.trainer.ppo.v1.trainer_colocate_async import PPOTrainerColocateAsync
@@ -58,7 +58,9 @@ class ASRTrainerMixin:
         if not cf_segment_normalize(self.config):
             return batch
         # ReMax outcome advantages are d_i per segment row; standardize each segment across
-        # the n samples of its prompt. Padding rows keep their no-op advantages.
+        # the n samples of its prompt (or divide by its RMS when center=false). Padding rows
+        # keep their no-op advantages.
+        center = cf_segment_center(self.config)
         data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=["advantages"])
         advantages = data["advantages"]
         if not advantages.is_nested:
@@ -66,17 +68,23 @@ class ASRTrainerMixin:
         rows = list(advantages.unbind())
         skip = [tag.get("is_padding", False) for tag in batch.tags]
         scores = [row.mean().item() if row.numel() else 0.0 for row in rows]
-        stats = segment_group_stats(batch.keys, scores, skip)
+        stats = segment_group_stats(batch.keys, scores, skip, center=center)
         rows = [row if stat is None else (row - stat[0]) / stat[1] for row, stat in zip(rows, stats, strict=True)]
         real = [i for i, stat in enumerate(stats) if stat is not None]
         if real:
+            after = [(scores[i] - stats[i][0]) / stats[i][1] for i in real]
             metrics.update(
                 {
                     "segnorm/abs_before": float(np.mean([abs(scores[i]) for i in real])),
-                    "segnorm/abs_after": float(np.mean([abs((scores[i] - stats[i][0]) / stats[i][1]) for i in real])),
+                    "segnorm/abs_after": float(np.mean([abs(value) for value in after])),
                     "segnorm/zero_std_frac": float(np.mean([stats[i][1] <= 1e-6 for i in real])),
                 }
             )
+            if not center:
+                nonzero = [(scores[i], value) for i, value in zip(real, after, strict=True) if value != 0]
+                metrics["segnorm/sign_kept_frac"] = (
+                    float(np.mean([(before > 0) == (value > 0) for before, value in nonzero])) if nonzero else 1.0
+                )
         fields = TensorDict(
             {"advantages": torch.nested.as_nested_tensor(rows, layout=torch.jagged)}, batch_size=len(batch)
         )

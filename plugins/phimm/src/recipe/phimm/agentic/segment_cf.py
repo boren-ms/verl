@@ -71,12 +71,25 @@ def cf_segment_normalize(config):
     return enabled
 
 
-def segment_group_stats(keys, scores, skip, epsilon=1e-6):
+def cf_segment_center(config):
+    """Return False to scale per-segment d_i by its RMS without subtracting the mean (default True)."""
+    options = (config.get("asr") or {}).get("segment_cf") or {}
+    center = options.get("normalize_per_segment_center", True)
+    if not isinstance(center, bool):
+        raise ValueError("asr.segment_cf.normalize_per_segment_center must be a boolean")
+    if not center and not cf_segment_normalize(config):
+        raise ValueError("asr.segment_cf.normalize_per_segment_center=false requires normalize_per_segment=true")
+    return center
+
+
+def segment_group_stats(keys, scores, skip, epsilon=1e-6, center=True):
     """Standardize scalar scores within (uid, segment) groups across sessions, GRPO-style.
 
     Keys follow the V1 multi-output contract ``{uid}_{session}_{segment}``. Groups of one keep
     mean 0 / std 1 and zero-variance groups map to 0, matching compute_grpo_outcome_advantage.
-    Returns the per-row (mean, std + epsilon) pair, or None for skipped (padding) rows.
+    With ``center=False`` the scale is the group RMS and the shift is 0, so signs never flip;
+    groups of one map to 0 (infinite scale) and all-zero groups stay 0.
+    Returns the per-row (shift, scale + epsilon) pair, or None for skipped (padding) rows.
     """
     import torch
 
@@ -88,7 +101,10 @@ def segment_group_stats(keys, scores, skip, epsilon=1e-6):
         groups.setdefault((uid, segment), []).append(row)
     stats = [None] * len(keys)
     for rows in groups.values():
-        if len(rows) == 1:
+        if not center:
+            values = torch.tensor([scores[row] for row in rows], dtype=torch.float64)
+            mean, std = 0.0, math.inf if len(rows) == 1 else values.square().mean().sqrt().item()
+        elif len(rows) == 1:
             mean, std = 0.0, 1.0
         else:
             values = torch.tensor([scores[row] for row in rows], dtype=torch.float64)

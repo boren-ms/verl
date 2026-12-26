@@ -261,6 +261,9 @@ asr:
     duration_scale_cap: null
     # Standardize each segment's d_i across the n samples of its prompt (mean/std, eps 1e-6).
     normalize_per_segment: false
+    # false: divide each segment's d_i by its RMS over the n samples without subtracting the mean
+    # (sign-preserving); true keeps the mean/std standardization above.
+    normalize_per_segment_center: true
   validation_baseline:
     suites:
       agent:

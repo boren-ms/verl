@@ -1,9 +1,9 @@
-"""Per-segment d_i standardization across the n samples of a prompt (asr.segment_cf.normalize_per_segment)."""
+"""Per-segment d_i normalization across the n samples of a prompt (asr.segment_cf.normalize_per_segment[_center])."""
 
 import pytest
 import torch
 
-from recipe.phimm.agentic.segment_cf import cf_segment_normalize, segment_group_stats
+from recipe.phimm.agentic.segment_cf import cf_segment_center, cf_segment_normalize, segment_group_stats
 from verl.trainer.ppo.core_algos import compute_grpo_outcome_advantage
 
 
@@ -51,7 +51,50 @@ def test_single_and_constant_groups_and_padding():
     assert stats[4] is None  # padding untouched
 
 
-def _hook_run(monkeypatch, normalize):
+def test_center_flag_defaults_true_and_validates():
+    assert cf_segment_center(config()) is True
+    assert cf_segment_center(config(normalize_per_segment=True)) is True
+    assert cf_segment_center(config(normalize_per_segment=True, normalize_per_segment_center=False)) is False
+    with pytest.raises(ValueError, match="boolean"):
+        cf_segment_center(config(normalize_per_segment=True, normalize_per_segment_center="no"))
+    with pytest.raises(ValueError, match="normalize_per_segment=true"):
+        cf_segment_center(config(normalize_per_segment_center=False))
+
+
+def test_rms_keeps_sign_and_unit_rms():
+    values = {0: [0.3, -0.1, 0.0, 0.6, -0.05, 0.2, 0.0, 0.1], 1: [-0.2, -0.4, -0.1, -0.3, -0.2, -0.6, -0.1, -0.5]}
+    keys = [f"a_b_{session}_{segment}" for session in range(8) for segment in range(2)]
+    scores = [values[segment][session] for session in range(8) for segment in range(2)]
+    stats = segment_group_stats(keys, scores, [False] * len(keys), center=False)
+    after = [(score - shift) / scale for score, (shift, scale) in zip(scores, stats, strict=True)]
+    assert all(shift == 0.0 for shift, _ in stats)
+    assert all((a > 0) == (s > 0) and (a < 0) == (s < 0) for a, s in zip(after, scores, strict=True))
+    for segment in range(2):
+        group = torch.tensor(after[segment::2], dtype=torch.float64)
+        rms = torch.tensor(values[segment], dtype=torch.float64).square().mean().sqrt().item()
+        assert group.square().mean().sqrt().item() == pytest.approx(rms / (rms + 1e-6), abs=1e-12)
+        assert group.tolist() == pytest.approx([v / (rms + 1e-6) for v in values[segment]], abs=1e-12)
+    assert all(a < 0 for a in after[1::2])  # all-negative segment stays all-negative (no centering)
+
+
+def test_rms_single_zero_and_padding_guards():
+    keys = ["u_0_0", "v_0_0", "v_1_0", "w_0_0", "w_1_0", "pad_0_0"]
+    scores = [0.7, 0.0, 0.0, 0.5, -0.5, 9.0]
+    stats = segment_group_stats(keys, scores, [False] * 5 + [True], center=False)
+    after = [None if st is None else (sc - st[0]) / st[1] for sc, st in zip(scores, stats, strict=True)]
+    assert after[0] == 0.0  # fewer than two samples -> 0
+    assert after[1] == 0.0 and after[2] == 0.0  # RMS 0 -> 0, never NaN/Inf
+    assert after[3] == pytest.approx(0.5 / (0.5 + 1e-6)) and after[4] == pytest.approx(-0.5 / (0.5 + 1e-6))
+    assert stats[5] is None  # padding untouched
+
+
+def test_default_center_matches_explicit_standardization():
+    keys = ["u_0_0", "u_1_0", "u_2_0", "v_0_0"]
+    scores = [0.1, -0.3, 0.5, 0.2]
+    assert segment_group_stats(keys, scores, [False] * 4) == segment_group_stats(keys, scores, [False] * 4, center=True)
+
+
+def _hook_run(monkeypatch, normalize, **extra):
     pytest.importorskip("transfer_queue")
     from types import SimpleNamespace
 
@@ -74,7 +117,7 @@ def _hook_run(monkeypatch, normalize):
         pass
 
     trainer = Trainer()
-    trainer.config = OmegaConf.create(config(normalize_per_segment=normalize))
+    trainer.config = OmegaConf.create(config(normalize_per_segment=normalize, **extra))
 
     class Batch(SimpleNamespace):
         def __len__(self):
@@ -99,3 +142,20 @@ def test_hook_normalizes_each_segment_across_samples(monkeypatch):
     assert rows[1] == pytest.approx([-0.4 / (s + 1e-6)] * 2) and rows[3] == pytest.approx([0.4 / (s + 1e-6)])
     assert rows[4] == [5.0]  # padding untouched
     assert metrics["segnorm/abs_before"] == pytest.approx(0.4) and metrics["segnorm/zero_std_frac"] == 0.0
+
+
+def test_hook_rms_divides_without_centering(monkeypatch):
+    out, rows, metrics = _hook_run(monkeypatch, True, normalize_per_segment_center=False)
+    r0 = (0.4**2 + 0.4**2) / 2  # segment 0: (0.4, -0.4); segment 1: (-0.2, 0.6)
+    r1 = (0.2**2 + 0.6**2) / 2
+    s0, s1 = r0**0.5 + 1e-6, r1**0.5 + 1e-6
+    assert out == "meta"
+    assert rows[0] == pytest.approx([0.4 / s0] * 3) and rows[2] == pytest.approx([-0.4 / s0] * 4)
+    assert rows[1] == pytest.approx([-0.2 / s1] * 2) and rows[3] == pytest.approx([0.6 / s1])
+    assert rows[4] == [5.0]  # padding untouched
+    assert metrics["segnorm/sign_kept_frac"] == 1.0 and metrics["segnorm/zero_std_frac"] == 0.0
+
+
+def test_hook_center_default_has_no_sign_metric(monkeypatch):
+    _, _, metrics = _hook_run(monkeypatch, True)
+    assert "segnorm/sign_kept_frac" not in metrics
