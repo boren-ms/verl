@@ -55,12 +55,13 @@ class ASRTrainerMixin:
 
     def _compute_advantage(self, batch, metrics):
         batch = super()._compute_advantage(batch, metrics)
+        # Validate both switches before the early return so invalid combinations fail closed.
+        center = cf_segment_center(self.config)
         if not cf_segment_normalize(self.config):
             return batch
         # ReMax outcome advantages are d_i per segment row; standardize each segment across
         # the n samples of its prompt (or divide by its RMS when center=false). Padding rows
         # keep their no-op advantages.
-        center = cf_segment_center(self.config)
         data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=["advantages"])
         advantages = data["advantages"]
         if not advantages.is_nested:
@@ -69,6 +70,7 @@ class ASRTrainerMixin:
         skip = [tag.get("is_padding", False) for tag in batch.tags]
         scores = [row.mean().item() if row.numel() else 0.0 for row in rows]
         stats = segment_group_stats(batch.keys, scores, skip, center=center)
+        original = rows
         rows = [row if stat is None else (row - stat[0]) / stat[1] for row, stat in zip(rows, stats, strict=True)]
         real = [i for i, stat in enumerate(stats) if stat is not None]
         if real:
@@ -81,10 +83,13 @@ class ASRTrainerMixin:
                 }
             )
             if not center:
-                nonzero = [(scores[i], value) for i, value in zip(real, after, strict=True) if value != 0]
-                metrics["segnorm/sign_kept_frac"] = (
-                    float(np.mean([(before > 0) == (value > 0) for before, value in nonzero])) if nonzero else 1.0
-                )
+                # Check the tensors actually written back: every nonzero element keeps its sign.
+                kept = [
+                    bool(torch.equal(torch.sign(rows[i])[rows[i] != 0], torch.sign(original[i])[rows[i] != 0]))
+                    for i in real
+                    if bool((rows[i] != 0).any())
+                ]
+                metrics["segnorm/sign_kept_frac"] = float(np.mean(kept)) if kept else 1.0
         fields = TensorDict(
             {"advantages": torch.nested.as_nested_tensor(rows, layout=torch.jagged)}, batch_size=len(batch)
         )

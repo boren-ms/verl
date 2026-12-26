@@ -88,13 +88,37 @@ def test_rms_single_zero_and_padding_guards():
     assert stats[5] is None  # padding untouched
 
 
+def test_rms_all_positive_and_tiny_values_keep_sign():
+    keys = [f"p_{s}_0" for s in range(4)] + [f"t_{s}_0" for s in range(4)]
+    scores = [0.1, 0.4, 0.2, 0.3] + [1e-9, -2e-9, 3e-9, 0.0]
+    stats = segment_group_stats(keys, scores, [False] * 8, center=False)
+    after = [(score - shift) / scale for score, (shift, scale) in zip(scores, stats, strict=True)]
+    assert all(a > 0 for a in after[:4])  # all-positive segment stays all-positive
+    assert [a > 0 for a in after[4:]] == [True, False, True, False] and after[5] < 0 and after[7] == 0.0
+    assert all(abs(a) < 1e-2 for a in after[4:])  # epsilon dominates a near-zero RMS; no blow-up
+
+
+def test_rms_padding_in_same_group_is_excluded():
+    keys = ["u_0_0", "u_1_0", "u_2_0"]
+    scores = [0.3, -0.4, 100.0]
+    with_pad = segment_group_stats(keys, scores, [False, False, True], center=False)
+    without = segment_group_stats(keys[:2], scores[:2], [False, False], center=False)
+    assert with_pad[:2] == without and with_pad[2] is None
+    assert without[0][1] == pytest.approx(((0.3**2 + 0.4**2) / 2) ** 0.5 + 1e-6)
+
+
 def test_default_center_matches_explicit_standardization():
     keys = ["u_0_0", "u_1_0", "u_2_0", "v_0_0"]
     scores = [0.1, -0.3, 0.5, 0.2]
     assert segment_group_stats(keys, scores, [False] * 4) == segment_group_stats(keys, scores, [False] * 4, center=True)
 
 
-def _hook_run(monkeypatch, normalize, **extra):
+HOOK_KEYS = ["u_0_0", "u_0_1", "u_1_0", "u_1_1", "pad_x_0"]
+HOOK_ROWS = [(3, 0.4), (2, -0.2), (4, -0.4), (1, 0.6), (1, 5.0)]
+HOOK_TAGS = [{}] * 4 + [{"is_padding": True}]
+
+
+def _hook_run(monkeypatch, normalize, keys=HOOK_KEYS, values=HOOK_ROWS, tags=HOOK_TAGS, **extra):
     pytest.importorskip("transfer_queue")
     from types import SimpleNamespace
 
@@ -103,8 +127,7 @@ def _hook_run(monkeypatch, normalize, **extra):
 
     from recipe.phimm.agentic import trainer as module
 
-    keys = ["u_0_0", "u_0_1", "u_1_0", "u_1_1", "pad_x_0"]
-    rows = [torch.full((n,), v) for n, v in [(3, 0.4), (2, -0.2), (4, -0.4), (1, 0.6), (1, 5.0)]]
+    rows = [torch.full((n,), v) for n, v in values]
     store = {"advantages": torch.nested.as_nested_tensor(rows, layout=torch.jagged)}
     monkeypatch.setattr(module.tq, "kv_batch_get", lambda **kw: TensorDict(dict(store), batch_size=len(keys)))
     monkeypatch.setattr(module.tq, "kv_batch_put", lambda **kw: store.update(kw["fields"]) or "meta")
@@ -123,7 +146,7 @@ def _hook_run(monkeypatch, normalize, **extra):
         def __len__(self):
             return len(self.keys)
 
-    batch = Batch(keys=keys, partition_id="train", tags=[{}] * 4 + [{"is_padding": True}])
+    batch = Batch(keys=keys, partition_id="train", tags=tags)
     metrics = {}
     out = trainer._compute_advantage(batch, metrics)
     return out, [row.tolist() for row in store["advantages"].unbind()], metrics
@@ -159,3 +182,22 @@ def test_hook_rms_divides_without_centering(monkeypatch):
 def test_hook_center_default_has_no_sign_metric(monkeypatch):
     _, _, metrics = _hook_run(monkeypatch, True)
     assert "segnorm/sign_kept_frac" not in metrics
+
+
+@pytest.mark.parametrize("bad", [{"normalize_per_segment_center": False}, {"normalize_per_segment_center": "no"}])
+def test_hook_rejects_invalid_center_even_when_normalize_off(monkeypatch, bad):
+    with pytest.raises(ValueError, match="normalize_per_segment"):
+        _hook_run(monkeypatch, False, **bad)
+
+
+def test_hook_rms_single_and_all_zero_groups(monkeypatch):
+    keys = ["s_0_0", "z_0_0", "z_1_0", "pad_0_0"]
+    values = [(2, 0.7), (3, 0.0), (2, 0.0), (1, 4.0)]
+    tags = [{}, {}, {}, {"is_padding": True}]
+    _, rows, metrics = _hook_run(
+        monkeypatch, True, keys=keys, values=values, tags=tags, normalize_per_segment_center=False
+    )
+    assert rows[0] == [0.0, 0.0]  # single sample -> 0
+    assert rows[1] == [0.0] * 3 and rows[2] == [0.0] * 2  # RMS 0 -> 0, no NaN/Inf
+    assert rows[3] == [4.0]  # padding untouched (upstream zero-padding contract)
+    assert metrics["segnorm/sign_kept_frac"] == 1.0  # no nonzero rows -> vacuously kept
