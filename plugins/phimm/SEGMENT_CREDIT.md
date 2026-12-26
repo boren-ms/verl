@@ -182,3 +182,28 @@ asr:
 | plugins/phimm/tests/test_native_recipe.py | resolved 配置完整 diff 测试 |
 | plugins/phimm/SEGMENT_CREDIT.md | 中文方法、配置、差异与验证报告 |
 | plugins/phimm/README.md | 文档入口 |
+
+## K1 显式开关（2026-12-19，PST）
+
+新增 `asr.segment_cf.apply_to_single_segment`，默认 `false`，保持 N0–N3 和既有 K1 的 reward、baseline、输出字段不变；仅在 `segment_cf.enable=true` 且本开关为 `true` 时应用 K1 反事实奖励。旧的 `single_segment=true` 仍拒绝，并提示使用新开关。
+
+设 K1 的 sampled 整链分数为 `R_s`，固定 greedy 整链重新打分值为 `R_g`。唯一一段替换后就是 sampled 整链，因此 `d_1 = R_s - R_g`，reward 为 `alpha*R_s + beta*d_1`。为准确实现 ReMax advantage `=(alpha+beta)*(R_s-R_g)`，开关开启的 K1 使用 `alpha*R_g` 作为 baseline。`asr_vote` 首次收集 greedy 时的 `score=0` 可能只是 sentinel，不能冒充这里的 `R_g`：实现保留原始 greedy measurement，额外对 greedy 整链打分一次并保存真实 `R_g`，随后复用 sampled 的已有分数，不再额外重打 sampled。额外 scorer 调用数为 1，耗时记录到既有 segcf 成本字段；超时仍为调用返回后的协作式检查，不能强杀正在执行的 scorer。
+
+K6 的现有行为不变，baseline 仍按原收集值 `b` 乘 `alpha`，不是将 K6 baseline 改为重新打分的 `R_g`。验证阶段始终不应用本开关；功能整体关闭时也不产生新字段或额外打分。上述纯 outcome advantage 公式以前提 `algorithm.use_kl_in_reward=false` 为准。
+
+N4（`alpha=0.5,beta=1`）与 N5（`alpha=1,beta=2`）均打开开关后，在同样本、同输出下，所有 K1/K6 的 reward、baseline、纯 ReMax advantage 都是 N5=N4×2；N4/N5 的 K1 系数分别为 1.5/3。N0–N3 保持关闭，K1 系数仍为原来的 1；与旧组比较同时改变 K1 处理，其中 legacy baseline 与真实 `R_g` 的区别也必须披露，不能声称只有多段奖励系数变化。Adam 更新、KL 正则和训练轨迹不保证整体等比。
+
+```yaml
+asr:
+  segment_cf:
+    enable: true
+    alpha: 0.5
+    beta: 1.0
+    apply_to_single_segment: true
+```
+
+上文历史章节中“K1始终不变”的描述仅适用于默认关闭该新开关的原行为。
+
+本次开关回归包含 K1 on/off 的 reward、baseline、TQ 后的 ReMax advantage、验证期旁路、scorer 错误与协作式 deadline，以及同一 K1/K6 混合 batch 经生产 dispatcher 后的 N5=N4×2 数值检查。PR #23 改变 `_run_prompt` 返回协议后，原奖励测试夹具同步改用生产并发任务收集，不筛除原 21 项用例。
+
+K1 的 fixed-greedy 重打分由同一 parent 的全部 sampled sessions 共享，仅在 `session_id=0` 的输出上记录一次额外调用和耗时，其余 session 的这两个成本字段为零；直接调用未提供 session_id 时按单 session 记账。K6 仍记录每个 sampled session 自己的 replacement 成本。永久回归以真实 `asr_vote`、`n=3/8` 经生产并发调度和 TQ 后处理，核验实际 scorer 调用为 `n+2`、新增成本 sum 为 1 且耗时 sum 不乘 n，所有 session 的真实 `R_g` baseline 不变。
