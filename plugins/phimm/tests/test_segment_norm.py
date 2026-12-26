@@ -220,11 +220,46 @@ def _import_trainer_with_fake_tq(monkeypatch):
     return module
 
 
-def _hook_run(monkeypatch, *, normalize, min_segments=2, extra_cfg=None):
+def _run_hook_custom(monkeypatch, *, keys, rows, masks, tags, normalize, min_segments=2, extra_cfg=None):
     from tensordict import TensorDict
 
     module = _import_trainer_with_fake_tq(monkeypatch)
+    store = {
+        "advantages": torch.nested.as_nested_tensor(rows, layout=torch.jagged),
+        "response_mask": torch.nested.as_nested_tensor(masks, layout=torch.jagged),
+    }
 
+    def fake_get(**kw):
+        selected = {field: store[field] for field in kw["select_fields"]}
+        return TensorDict(selected, batch_size=len(keys))
+
+    monkeypatch.setattr(module.tq, "kv_batch_get", fake_get)
+    monkeypatch.setattr(module.tq, "kv_batch_put", lambda **kw: store.update(kw["fields"]) or "meta")
+
+    class Base:
+        def _compute_advantage(self, batch, metrics):
+            return batch
+
+    class Trainer(module.ASRTrainerMixin, Base):
+        pass
+
+    trainer = Trainer()
+    cfg = config(normalize_per_segment=normalize, min_segments=min_segments)
+    if extra_cfg:
+        cfg.update(extra_cfg)
+    trainer.config = OmegaConf.create(cfg)
+
+    class Batch(SimpleNamespace):
+        def __len__(self):
+            return len(self.keys)
+
+    batch = Batch(keys=keys, partition_id="train", tags=tags)
+    metrics = {}
+    out = trainer._compute_advantage(batch, metrics)
+    return out, [row.tolist() for row in store["advantages"].unbind()], metrics
+
+
+def _hook_run(monkeypatch, *, normalize, min_segments=2, extra_cfg=None):
     # Mix: k1 (K=1), sc2 (K=2), lf4 (K=4), pad (padding).
     keys = [
         "k1_0_0",
@@ -261,31 +296,18 @@ def _hook_run(monkeypatch, *, normalize, min_segments=2, extra_cfg=None):
         (1, 5.0),
     ]
     rows = [torch.full((n,), v) for n, v in vals]
-    store = {"advantages": torch.nested.as_nested_tensor(rows, layout=torch.jagged)}
-    monkeypatch.setattr(module.tq, "kv_batch_get", lambda **kw: TensorDict(dict(store), batch_size=len(keys)))
-    monkeypatch.setattr(module.tq, "kv_batch_put", lambda **kw: store.update(kw["fields"]) or "meta")
-
-    class Base:
-        def _compute_advantage(self, batch, metrics):
-            return batch
-
-    class Trainer(module.ASRTrainerMixin, Base):
-        pass
-
-    trainer = Trainer()
-    cfg = config(normalize_per_segment=normalize, min_segments=min_segments)
-    if extra_cfg:
-        cfg.update(extra_cfg)
-    trainer.config = OmegaConf.create(cfg)
-
-    class Batch(SimpleNamespace):
-        def __len__(self):
-            return len(self.keys)
-
-    batch = Batch(keys=keys, partition_id="train", tags=[{}] * (len(keys) - 1) + [{"is_padding": True}])
-    metrics = {}
-    out = trainer._compute_advantage(batch, metrics)
-    return out, [row.tolist() for row in store["advantages"].unbind()], metrics
+    masks = [torch.ones(n, dtype=torch.int64) for n, _ in vals]
+    tags = [{}] * (len(keys) - 1) + [{"is_padding": True}]
+    return _run_hook_custom(
+        monkeypatch,
+        keys=keys,
+        rows=rows,
+        masks=masks,
+        tags=tags,
+        normalize=normalize,
+        min_segments=min_segments,
+        extra_cfg=extra_cfg,
+    )
 
 
 def test_hook_off_leaves_advantages(monkeypatch):
@@ -328,6 +350,118 @@ def test_hook_rejects_opd_and_segnorm_together(monkeypatch):
             normalize=True,
             extra_cfg={"distillation": {"teacher_models": {"teacher_model": {"model_path": "/tmp/teacher"}}}},
         )
+
+
+def test_hook_respects_leading_zero_response_mask(monkeypatch):
+    """ReMax with leading mask=0 (e.g. mask_format_tokens=true) carries unsubtracted returns on
+    masked prefix tokens ([1.0, 0.5] for reward=1, baseline=0.5). Standardization must read only
+    active mask==1 tokens and zero masked positions, never blowing up to +/-250000."""
+    from verl.trainer.ppo.core_algos import compute_remax_outcome_advantage
+
+    # Reproduce exact ReMax output for zero-variance group (reward=1.0, baseline=0.5) with different prefix lengths.
+    rewards = torch.tensor([[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+    mask_pad = torch.tensor([[0, 1, 0], [0, 0, 1]], dtype=torch.int64)
+    adv_pad, _ = compute_remax_outcome_advantage(rewards, torch.tensor([0.5, 0.5]), mask_pad)
+    # Row 0 (len 2): [1.0, 0.5], mask [0, 1]; Row 1 (len 3): [1.0, 1.0, 0.5], mask [0, 0, 1].
+    row_s0_seg0 = adv_pad[0, :2].clone()
+    row_s1_seg0 = adv_pad[1, :3].clone()
+    assert row_s0_seg0.tolist() == pytest.approx([1.0, 0.5])
+    assert row_s1_seg0.tolist() == pytest.approx([1.0, 1.0, 0.5])
+
+    # Segment 1 has non-zero variance (active advantages 0.4 and -0.4) with different leading mask=0 lengths.
+    keys = ["p_0_0", "p_0_1", "p_1_0", "p_1_1"]
+    rows = [
+        row_s0_seg0,
+        torch.tensor([9.0, 0.4, 0.4]),
+        row_s1_seg0,
+        torch.tensor([9.0, 9.0, -0.4]),
+    ]
+    masks = [
+        torch.tensor([0, 1], dtype=torch.int64),
+        torch.tensor([0, 1, 1], dtype=torch.int64),
+        torch.tensor([0, 0, 1], dtype=torch.int64),
+        torch.tensor([0, 0, 1], dtype=torch.int64),
+    ]
+    out, got, metrics = _run_hook_custom(
+        monkeypatch, keys=keys, rows=rows, masks=masks, tags=[{}] * 4, normalize=True, min_segments=2
+    )
+    assert out == "meta"
+    # Zero-variance segment 0: active token is 0.0 (not -250000), masked prefix tokens are 0.0.
+    assert got[0] == pytest.approx([0.0, 0.0])
+    assert got[2] == pytest.approx([0.0, 0.0, 0.0])
+    # Non-zero-variance segment 1: std of (0.4, -0.4) = sqrt(2)*0.4, unaffected by leading 9.0 prefix!
+    s1 = 2**0.5 * 0.4
+    assert got[1] == pytest.approx([0.0, 0.4 / (s1 + 1e-6), 0.4 / (s1 + 1e-6)])
+    assert got[3] == pytest.approx([0.0, 0.0, -0.4 / (s1 + 1e-6)])
+    assert metrics["segnorm/applied_frac"] == pytest.approx(1.0)
+    assert metrics["segnorm/zero_std_frac"] == pytest.approx(0.5)
+    assert metrics["segnorm/abs_before"] == pytest.approx((0.5 + 0.4 + 0.5 + 0.4) / 4)
+    assert metrics["segnorm/abs_after"] == pytest.approx((0.0 + 0.4 / (s1 + 1e-6) + 0.0 + 0.4 / (s1 + 1e-6)) / 4)
+
+
+def test_hook_excludes_empty_mask_rows_from_stats_without_lowering_k(monkeypatch):
+    """A real row with all-zero response_mask must not pollute peer sessions' mean/std,
+    and when it sits at the highest segment index (K-1) it must still preserve K >= min_segments."""
+    # Prompt lf has K=4 (segments 0..3), 3 sessions for seg 0..2, and ALL sessions of seg 3 are empty-mask
+    # (plus session 2 of seg 0 is empty-mask). With min_segments=4, K must remain 4!
+    keys = [
+        "lf_0_0",
+        "lf_0_1",
+        "lf_0_2",
+        "lf_0_3",
+        "lf_1_0",
+        "lf_1_1",
+        "lf_1_2",
+        "lf_1_3",
+        "lf_2_0",
+        "lf_2_1",
+        "lf_2_2",
+        "lf_2_3",
+    ]
+    rows = [
+        torch.tensor([0.4, 0.4]),  # lf_0_0 active=0.4
+        torch.tensor([0.2]),  # lf_0_1 active=0.2
+        torch.tensor([0.1]),  # lf_0_2 active=0.1
+        torch.tensor([7.0]),  # lf_0_3 ALL MASKED (highest seg idx = 3 -> K=4)
+        torch.tensor([-0.4]),  # lf_1_0 active=-0.4
+        torch.tensor([-0.2]),  # lf_1_1 active=-0.2
+        torch.tensor([-0.1]),  # lf_1_2 active=-0.1
+        torch.tensor([8.0]),  # lf_1_3 ALL MASKED
+        torch.tensor([99.0]),  # lf_2_0 ALL MASKED -> must NOT pollute seg 0 mean/std!
+        torch.tensor([0.0]),  # lf_2_1 active=0.0
+        torch.tensor([0.0]),  # lf_2_2 active=0.0
+        torch.tensor([9.0]),  # lf_2_3 ALL MASKED
+    ]
+    masks = [
+        torch.tensor([1, 1], dtype=torch.int64),
+        torch.tensor([1], dtype=torch.int64),
+        torch.tensor([1], dtype=torch.int64),
+        torch.tensor([0], dtype=torch.int64),
+        torch.tensor([1], dtype=torch.int64),
+        torch.tensor([1], dtype=torch.int64),
+        torch.tensor([1], dtype=torch.int64),
+        torch.tensor([0], dtype=torch.int64),
+        torch.tensor([0], dtype=torch.int64),
+        torch.tensor([1], dtype=torch.int64),
+        torch.tensor([1], dtype=torch.int64),
+        torch.tensor([0], dtype=torch.int64),
+    ]
+    out, got, metrics = _run_hook_custom(
+        monkeypatch, keys=keys, rows=rows, masks=masks, tags=[{}] * len(keys), normalize=True, min_segments=4
+    )
+    assert out == "meta"
+    # Segment 0: only sessions 0 (0.4) and 1 (-0.4) participate; empty-mask session 2 (99.0) is excluded and untouched!
+    s0 = 2**0.5 * 0.4
+    assert got[0] == pytest.approx([0.4 / (s0 + 1e-6)] * 2)
+    assert got[4] == pytest.approx([-0.4 / (s0 + 1e-6)])
+    assert got[8] == pytest.approx([99.0])
+    # All empty-mask trailing segment 3 rows stay untouched, yet K=4 was preserved so segs 0..2 were normalized.
+    assert got[3] == pytest.approx([7.0])
+    assert got[7] == pytest.approx([8.0])
+    assert got[11] == pytest.approx([9.0])
+    # Applied = 8 active rows out of 12 real rows; no active unapplied rows so unapplied_abs is omitted.
+    assert metrics["segnorm/applied_frac"] == pytest.approx(8 / 12)
+    assert "segnorm/unapplied_abs" not in metrics
 
 
 def test_d2400_s1b_probe400_config_diff_and_isolation():

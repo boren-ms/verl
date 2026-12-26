@@ -70,31 +70,37 @@ def cf_segment_normalize(config):
     return enabled
 
 
-def segment_group_stats(keys, scores, skip, epsilon=1e-6, min_segments=2):
+def segment_group_stats(keys, scores, skip, epsilon=1e-6, min_segments=2, exclude=None):
     """Standardize scalar scores within (uid, segment) groups across sessions, GRPO-style.
 
-    Keys follow the V1 multi-output contract ``{uid}_{session}_{segment}``. Prompts whose
-    non-padding segment count (max segment index + 1) is below ``min_segments`` are skipped
-    (returning ``None``) so short/single-segment rows keep their original ReMax advantages.
-    Groups of one keep mean 0 / std 1 and zero-variance groups map to 0, matching
-    compute_grpo_outcome_advantage. Returns the per-row (mean, std + epsilon) pair, or None
-    for skipped (padding or K < min_segments) rows.
+    Keys follow the V1 multi-output contract ``{uid}_{session}_{segment}``. ``skip`` marks
+    synthetic padding rows (excluded from both segment-count determination and group stats).
+    Optional ``exclude`` marks real rows with no active response tokens (e.g., all-zero
+    ``response_mask``): they still count toward their prompt's segment count ``K`` so a
+    masked trailing segment never lowers ``K``, but they are excluded from the group's
+    mean/std and receive ``None``. Prompts whose non-padding segment count
+    ``max(segment_idx) + 1`` is below ``min_segments`` are also skipped (returning ``None``)
+    so short/single-segment rows keep their original ReMax advantages. Groups of one keep
+    mean 0 / std 1 and zero-variance groups map to 0, matching compute_grpo_outcome_advantage.
     """
     import torch
 
     if isinstance(min_segments, bool) or not isinstance(min_segments, int) or min_segments < 2:
         raise ValueError("min_segments must be an integer >= 2")
+    if exclude is None:
+        exclude = [False] * len(keys)
 
     parsed = []
     uid_max_segment = {}
-    for row, (key, ignore) in enumerate(zip(keys, skip, strict=True)):
-        if ignore:
+    for row, (key, is_pad, is_excluded) in enumerate(zip(keys, skip, exclude, strict=True)):
+        if is_pad:
             continue
         uid, _session, segment = key.rsplit("_", 2)
         seg_idx = int(segment)
         if seg_idx > uid_max_segment.get(uid, -1):
             uid_max_segment[uid] = seg_idx
-        parsed.append((row, uid, segment))
+        if not is_excluded:
+            parsed.append((row, uid, segment))
 
     groups = {}
     for row, uid, segment in parsed:

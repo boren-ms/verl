@@ -155,38 +155,51 @@ class ASRTrainerMixin:
             return batch
         if not segnorm:
             return batch
-        # ReMax outcome advantages are d_i on rows with K >= min_segments; standardize each
-        # segment across the n samples of its prompt. Padding and K < min_segments rows keep
-        # their original ReMax advantages untouched.
-        data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=["advantages"])
+        # ReMax outcome advantages are d_i on active response_mask tokens for rows with
+        # K >= min_segments; standardize each segment across the n samples of its prompt.
+        # Synthetic padding, K < min_segments, and empty-mask rows keep their advantages untouched.
+        data = tq.kv_batch_get(
+            keys=batch.keys, partition_id=batch.partition_id, select_fields=["advantages", "response_mask"]
+        )
         advantages = data["advantages"]
-        if not advantages.is_nested:
-            raise ValueError("Per-segment normalization expects nested advantages")
+        response_mask = data["response_mask"]
+        if not advantages.is_nested or not response_mask.is_nested:
+            raise ValueError("Per-segment normalization expects nested advantages and response_mask")
         rows = list(advantages.unbind())
-        skip = [tag.get("is_padding", False) for tag in batch.tags]
-        scores = [row.mean().item() if row.numel() else 0.0 for row in rows]
+        masks = [m > 0 for m in response_mask.unbind()]
+        is_padding = [tag.get("is_padding", False) for tag in batch.tags]
+        empty_mask = [not bool(mask.any()) for mask in masks]
+        scores = [
+            row[mask].mean().item() if not is_empty else 0.0
+            for row, mask, is_empty in zip(rows, masks, empty_mask, strict=True)
+        ]
         min_segments = cf_min_segments(self.config)
-        stats = segment_group_stats(batch.keys, scores, skip, min_segments=min_segments)
-        rows = [row if stat is None else (row - stat[0]) / stat[1] for row, stat in zip(rows, stats, strict=True)]
-        real = [i for i, ignore in enumerate(skip) if not ignore]
+        stats = segment_group_stats(batch.keys, scores, is_padding, min_segments=min_segments, exclude=empty_mask)
+        new_rows = []
+        for row, mask, stat in zip(rows, masks, stats, strict=True):
+            if stat is None:
+                new_rows.append(row)
+            else:
+                normed = (row - stat[0]) / stat[1]
+                new_rows.append(torch.where(mask, normed, torch.zeros_like(normed)))
+        real = [i for i, pad in enumerate(is_padding) if not pad]
         applied = [i for i in real if stats[i] is not None]
-        unapplied = [i for i in real if stats[i] is None]
+        unapplied = [i for i in real if stats[i] is None and not empty_mask[i]]
         if real:
             metrics["segnorm/applied_frac"] = float(len(applied) / len(real))
         if applied:
+            after_abs = [new_rows[i][masks[i]].abs().mean().item() for i in applied]
             metrics.update(
                 {
                     "segnorm/abs_before": float(np.mean([abs(scores[i]) for i in applied])),
-                    "segnorm/abs_after": float(
-                        np.mean([abs((scores[i] - stats[i][0]) / stats[i][1]) for i in applied])
-                    ),
+                    "segnorm/abs_after": float(np.mean(after_abs)),
                     "segnorm/zero_std_frac": float(np.mean([stats[i][1] <= 1e-6 for i in applied])),
                 }
             )
         if unapplied:
             metrics["segnorm/unapplied_abs"] = float(np.mean([abs(scores[i]) for i in unapplied]))
         fields = TensorDict(
-            {"advantages": torch.nested.as_nested_tensor(rows, layout=torch.jagged)}, batch_size=len(batch)
+            {"advantages": torch.nested.as_nested_tensor(new_rows, layout=torch.jagged)}, batch_size=len(batch)
         )
         return tq.kv_batch_put(keys=batch.keys, partition_id=batch.partition_id, fields=fields)
 
