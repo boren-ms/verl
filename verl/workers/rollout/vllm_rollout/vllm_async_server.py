@@ -49,6 +49,7 @@ from verl.utils.profiler import (
 )
 from verl.utils.tokenizer import normalize_token_ids
 from verl.utils.tracking import RLInsightLogger
+from verl.utils.vllm.replica_ports import preflight_replica_ports, replica_port_env
 from verl.utils.vllm.vllm_quant_utils import apply_vllm_quant_patches
 from verl.workers.config import HFModelConfig, RolloutConfig
 from verl.workers.rollout.replica import RolloutMode, RolloutReplica, TokenOutput
@@ -136,6 +137,7 @@ class vLLMHttpServer:
         # with EADDRINUSE; a stale socket from a crashed run trips the same
         # error on restart.
         os.environ["VERL_RAY_JOB_ID"] = ray.get_runtime_context().get_job_id()
+        preflight_replica_ports()
 
         self.config = self._init_config(config)
         self.model_config = self._init_model_config(model_config)
@@ -1199,6 +1201,15 @@ class vLLMReplica(RolloutReplica):
                 **{var: "1" for var in get_platform().ray_noset_envvars()},
                 **get_platform().rollout_env_vars(),
             }
+            env_vars.update(
+                replica_port_env(
+                    self.replica_rank,
+                    world_size=self.world_size,
+                    nnodes=nnodes,
+                    role="reward" if self.is_reward_model else "teacher" if self.is_teacher_model else "rollout",
+                    name_suffix=self.name_suffix,
+                )
+            )
 
             server = self.server_class.options(
                 scheduling_strategy=ray.util.scheduling_strategies.NodeAffinitySchedulingStrategy(
