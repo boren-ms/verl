@@ -1,0 +1,65 @@
+# Additional display-prompt Earnings/Fisher views (Fisher-only rule v3 cleaned references) for Iter 2 R1.
+# Only fisher_org_display and fisher_sc23_display point to the deterministic delete-only rule v3 cleaned
+# manifests under prod_jprime_dispclean_v3_20261225/ (identical row count, order, id, and audio_path so
+# mix_datasets(..., seed=42) draws identical sample sequences). earnings_org_display and earnings_sc23_display
+# remain on the original uncleaned manifests to avoid Earnings21 verb style crosstalk and identity format drift.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/earnings_org.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_org_display
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/prod_jprime_dispclean_v3_20261225/fisher_org.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fisher_org_display
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/earnings_sc23.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_sc23_display
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/prod_jprime_dispclean_v3_20261225/fisher_sc23.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fisher_sc23_display
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
