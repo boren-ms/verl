@@ -18,7 +18,7 @@
 import asyncio
 import logging
 import os
-from functools import partial
+import time
 from typing import Any
 
 import ray
@@ -33,7 +33,11 @@ from verl.experimental.agent_loop import (
     get_trajectory_info,
 )
 from verl.trainer.ppo.v1.rollout_stall import (
+    MAX_BYTES,
     MAX_GROUPS,
+    WORKER_BYTES,
+    JsonBudget,
+    bounded_payload,
     exception_info,
     metadata,
     persist_evidence,
@@ -110,52 +114,58 @@ class AgentLoopWorkerTQBase(AgentLoopWorker):
                 else:
                     logger.exception(f"Unsupported type {type(v)} for key {k}")
 
-            # “fire-and-forget” background tasks
+            # Keep the original callback: never consume asyncio's unhandled exception state.
+            run_prompt = self._diagnosed_run_prompt if diagnostics_enabled else self._run_prompt
             task = asyncio.create_task(
-                self._run_prompt(prompt, sampling_params, trajectory=trajectory_info[i], trace=trace_this_sample)
+                run_prompt(prompt, sampling_params, trajectory=trajectory_info[i], trace=trace_this_sample)
             )
             self.background_tasks.add(task)
-            if diagnostics_enabled:
-                try:
-                    prompt_metadata = metadata(prompt)
-                except Exception as error:
-                    prompt_metadata = {"uid": prompt.get("uid"), "metadata_error": type(error).__name__}
-                task.add_done_callback(partial(self._record_stall_exception, prompt_metadata))
-            else:
-                task.add_done_callback(self.background_tasks.discard)
+            task.add_done_callback(self.background_tasks.discard)
 
-    def _record_stall_exception(self, prompt_metadata, task):
-        self.background_tasks.discard(task)
+    async def _diagnosed_run_prompt(self, prompt, *args, **kwargs):
         try:
-            error = asyncio.CancelledError() if task.cancelled() else task.exception()
-            if error is not None:
+            return await self._run_prompt(prompt, *args, **kwargs)
+        except Exception as error:
+            try:
                 if not hasattr(self, "_stall_exceptions"):
                     self._stall_exceptions = []
-                self._stall_exceptions.append({"prompt": prompt_metadata, "exception": exception_info(error)})
+                self._stall_exceptions.append(
+                    bounded_payload({"prompt": metadata(prompt), "exception": exception_info(error)}, 4096)
+                )
                 del self._stall_exceptions[:-MAX_GROUPS]
-        except Exception:
-            logger.exception("Could not record rollout task exception")
+            except Exception:
+                pass
+            raise
 
     async def diagnose_stall(self, uids):
         """Snapshot existing tasks only; never await, cancel or retry rollout work."""
-        groups = []
+        budget, groups = JsonBudget(WORKER_BYTES - 4096), []
         for task in self.background_tasks:
+            if len(groups) >= MAX_GROUPS or budget.remaining < 512:
+                budget.truncated = True
+                break
             frame = getattr(task.get_coro(), "cr_frame", None)
             prompt = frame.f_locals.get("prompt", {}) if frame is not None else {}
             if prompt.get("uid") in uids:
                 try:
-                    groups.append({"prompt": metadata(prompt), **task_snapshot(task)})
+                    group = {"prompt": budget.copy(metadata(prompt)), **task_snapshot(task, budget)}
                 except Exception as error:
-                    groups.append({"prompt": metadata(prompt), "snapshot_error": exception_info(error)})
-            if len(groups) >= MAX_GROUPS:
-                break
-        report = {
-            "worker": {"host": os.uname().nodename, "pid": os.getpid()},
-            "requested_uids": uids,
-            "groups": groups,
-            "recent_exceptions": getattr(self, "_stall_exceptions", []),
-            "missing_uids": sorted(set(uids) - {group["prompt"].get("uid") for group in groups}),
-        }
+                    group = bounded_payload({"snapshot_error": exception_info(error)}, 2048)
+                groups.append(group)
+        report = bounded_payload(
+            {
+                "worker": {"host": os.uname().nodename, "pid": os.getpid()},
+                "requested_uids": uids[:MAX_GROUPS],
+                "groups": groups,
+                "recent_exceptions": getattr(self, "_stall_exceptions", []),
+                "truncated": budget.truncated,
+            },
+            WORKER_BYTES,
+        )
+        report["missing_uids"] = [
+            uid for uid in uids[:MAX_GROUPS] if not any(group.get("prompt", {}).get("uid") == uid for group in groups)
+        ]
+        report = bounded_payload(report, WORKER_BYTES)
         persist_evidence("rollout-worker", report)
         return report
 
@@ -301,15 +311,30 @@ class AgentLoopManagerTQ(AgentLoopManager):
 
     def collect_stall_diagnostics(self, uids):
         """One bounded read-only RPC round; unavailable workers cannot delay fail-closed exit."""
+        cutoff = time.monotonic() + 5.0
         requests = [worker.diagnose_stall.remote(uids) for worker in self.agent_loop_workers]
-        ready, pending = ray.wait(requests, num_returns=len(requests), timeout=5.0)
-        reports = []
-        for request in ready:
+        ready, pending = ray.wait(requests, num_returns=len(requests), timeout=2.0)
+        budget, reports = JsonBudget(MAX_BYTES - 32 * 1024), []
+        uncollected_ready = 0
+        for index, request in enumerate(ready):
+            remaining = cutoff - time.monotonic()
+            if remaining <= 0 or budget.remaining < 256:
+                uncollected_ready = len(ready) - index
+                break
             try:
-                reports.append(ray.get(request))
+                value = ray.get(request, timeout=min(2.0, remaining))
+                reports.append(budget.copy(value))
             except Exception as error:
-                reports.append({"collection_error": exception_info(error)})
-        return {"reports": reports, "unresponsive_workers": len(pending)}
+                reports.append(budget.copy({"collection_error": exception_info(error)}))
+        return bounded_payload(
+            {
+                "reports": reports,
+                "unresponsive_workers": len(pending),
+                "uncollected_ready_workers": uncollected_ready,
+                "truncated": budget.truncated,
+            },
+            MAX_BYTES - 32 * 1024,
+        )
 
     def generate_sequences(self, prompts: TensorDict) -> None:
         """

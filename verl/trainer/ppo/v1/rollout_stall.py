@@ -16,22 +16,25 @@
 import asyncio
 import itertools
 import json
-import logging
 import math
 import os
 import socket
 import time
-import traceback
 from datetime import datetime
 from pathlib import Path
+from threading import Thread
 from zoneinfo import ZoneInfo
 
-logger = logging.getLogger(__name__)
 ENV = "VERL_ROLLOUT_STALL_TIMEOUT_SECONDS"
 MAX_GROUPS = 16
 MAX_TASKS = 64
 MAX_FRAMES = 48
 MAX_BYTES = 512 * 1024
+WORKER_BYTES = 64 * 1024
+TAG_BYTES = 16 * 1024
+FAIL_CLOSED_SECONDS = 8.0
+IO_SECONDS = 2.0
+_OMIT = object()
 # Never serialize tensor/audio buffers, arbitrary repr(), prompts or credentials.
 FIELDS = {
     "uid",
@@ -101,24 +104,120 @@ def metadata(value, depth=0, budget=None):
     return f"<{type(value).__name__}; not read>"
 
 
-def exception_info(error):
-    """Return bounded exception text and traceback without serializing frame locals."""
-    return {
-        "type": type(error).__name__,
-        "message": str(error)[:2048],
-        "traceback": traceback.format_tb(error.__traceback__, limit=MAX_FRAMES),
-    }
+class JsonBudget:
+    """Bound the tree during construction, counting exact escaped JSON scalar bytes.
 
-
-def task_snapshot(task):
-    """Walk suspended coroutines and asyncio gather children, using no extra awaits.
-
-    Task._fut_waiter / gather._children are best-effort CPython diagnostics only;
-    their absence is safe and explicitly recorded through the available stack.
+    Container punctuation is reserved before descending. No full input encoding,
+    arbitrary repr(), tensor copies or unbounded collection materialization occurs.
     """
+
+    def __init__(self, limit):
+        self.remaining = max(0, limit - 128)  # Final envelope/truncation flags.
+        self.truncated = False
+
+    def copy(self, value, depth=0):
+        if self.remaining < 16:
+            self.truncated = True
+            return _OMIT
+        if depth >= 16:
+            self.truncated = True
+            value = "<depth limit>"
+        if isinstance(value, dict):
+            self.remaining -= 2
+            result = {}
+            for i, (key, item) in enumerate(value.items()):
+                if i >= 64 or self.remaining < 32:
+                    self.truncated = True
+                    break
+                key = key[:128] if isinstance(key, str) else "<non-string key>"
+                encoded_key = json.dumps(key, ensure_ascii=True)
+                if len(encoded_key) + 32 > self.remaining:
+                    self.truncated = True
+                    break
+                self.remaining -= len(encoded_key) + 2
+                copied = self.copy(item, depth + 1)
+                if copied is not _OMIT:
+                    result[key] = copied
+            return result
+        if isinstance(value, list | tuple):
+            self.remaining -= 2
+            result = []
+            for i, item in enumerate(value):
+                if i >= 64 or self.remaining < 32:
+                    self.truncated = True
+                    break
+                self.remaining -= 1
+                copied = self.copy(item, depth + 1)
+                if copied is not _OMIT:
+                    result.append(copied)
+            return result
+        if isinstance(value, str):
+            length = min(len(value), 1024, max(0, (self.remaining - 2) // 6))
+            self.truncated |= length < len(value)
+            value = value[:length]
+        elif type(value) is int and value.bit_length() > 128:
+            value = "<large int>"
+        elif type(value) is float and not math.isfinite(value):
+            value = "<non-finite float>"
+        elif value is not None and type(value) not in (int, float, bool):
+            value = f"<{type(value).__name__[:64]}; not read>"
+        cost = len(json.dumps(value, ensure_ascii=True))
+        if cost > self.remaining:
+            self.truncated = True
+            return _OMIT
+        self.remaining -= cost
+        return value
+
+
+def bounded_payload(value, limit=MAX_BYTES):
+    """Return a JSON-ready bounded mapping before RPC/serialization."""
+    budget = JsonBudget(limit)
+    result = budget.copy(value)
+    if not isinstance(result, dict):
+        result = {"unavailable": True}
+    result["truncated"] = budget.truncated or result.get("truncated", False)
+    return result
+
+
+def trajectory_tags(tags, running):
+    """Copy only matching tags under a shared byte/entry budget, before cleanup."""
+    budget, result = JsonBudget(TAG_BYTES), []
+    for key, tag in tags.items():
+        if key[:1024].split("_", 1)[0] not in running:
+            continue
+        if len(result) >= 64 or budget.remaining < 32:
+            budget.truncated = True
+            break
+        item = budget.copy({"key": key, "tag": tag})
+        if item is not _OMIT:
+            result.append(item)
+    return {"items": result, "truncated": budget.truncated}
+
+
+def exception_info(error):
+    """Read bounded existing args/traceback; never call task result APIs or exception __str__."""
+    frames, tb = [], error.__traceback__
+    for _ in range(16):
+        if tb is None:
+            break
+        code = tb.tb_frame.f_code
+        frames.append(f"{code.co_filename[:512]}:{tb.tb_lineno}:{code.co_name[:128]}")
+        tb = tb.tb_next
+    message = error.args[0][:1024] if error.args and isinstance(error.args[0], str) else "<not formatted>"
+    return bounded_payload({"type": type(error).__name__, "message": message, "traceback": frames}, 4096)
+
+
+def task_snapshot(task, budget=None):
+    """Inspect suspended tasks without consuming exceptions or _log_traceback.
+
+    Private CPython wait/gather links are read-only and optional. A shared budget
+    limits construction across every task, frame and worker group.
+    """
+    if budget is None:
+        budget = JsonBudget(24 * 1024)
     records, queue, seen = [], [task], set()
     frames_left = MAX_FRAMES
-    while queue and len(records) < MAX_TASKS:
+    while queue and len(records) < MAX_TASKS and len(seen) < MAX_TASKS * 2 and budget.remaining >= 256:
         current = queue.pop(0)
         if id(current) in seen:
             continue
@@ -126,19 +225,20 @@ def task_snapshot(task):
         if not isinstance(current, asyncio.Task):
             queue.extend(itertools.islice(getattr(current, "_children", ()), MAX_TASKS))
             continue
-        record = {"name": current.get_name(), "done": current.done(), "frames": []}
-        if current.done():
-            if current.cancelled():
-                record["exception"] = {"type": "CancelledError"}
-            elif (error := current.exception()) is not None:
-                record["exception"] = exception_info(error)
+        record = budget.copy(
+            {"name": current.get_name(), "done": current.done(), "cancelled": current.cancelled(), "frames": []}
+        )
+        if record is _OMIT:
+            break
         coro = current.get_coro()
         for _ in range(frames_left):
+            if budget.remaining < 256:
+                budget.truncated = True
+                break
             frame = getattr(coro, "cr_frame", None) or getattr(coro, "gi_frame", None)
             if frame is None:
                 break
             local = frame.f_locals
-            # _shared() shields preprocessing; its existing local task is not a gather child.
             if isinstance(local.get("task"), asyncio.Task):
                 queue.append(local["task"])
             info = {
@@ -147,37 +247,57 @@ def task_snapshot(task):
                 "stage": frame.f_code.co_name,
                 "metadata": metadata(local),
             }
+            # Copy one field at a time; do not build a multi-frame metadata tree first.
+            info = budget.copy(info)
+            if info is _OMIT:
+                break
             for name in ("prompt", "kwargs", "row", "trajectory"):
-                if isinstance(local.get(name), dict):
-                    info[name] = metadata(local[name])
+                if isinstance(local.get(name), dict) and budget.remaining >= 256:
+                    budget.remaining -= len(name) + 4
+                    value = budget.copy(metadata(local[name]))
+                    if value is not _OMIT:
+                        info[name] = value
+            budget.remaining -= 1
             record["frames"].append(info)
             frames_left -= 1
             coro = getattr(coro, "cr_await", None) or getattr(coro, "gi_yieldfrom", None)
         waiter = getattr(current, "_fut_waiter", None)
         if waiter is not None:
             queue.append(waiter)
+        budget.remaining -= 1
         records.append(record)
-    return {"tasks": records, "truncated": bool(queue) or frames_left == 0}
+    return {"tasks": records, "truncated": budget.truncated or bool(queue) or frames_left == 0}
+
+
+def run_bounded(function, seconds):
+    """Run diagnostics only on a daemon; a blocked RPC/filesystem/stdout cannot hold the caller."""
+
+    def run():
+        try:
+            function()
+        except Exception:
+            pass
+
+    worker = Thread(target=run, daemon=True, name="rollout-stall-evidence")
+    worker.start()
+    worker.join(timeout=seconds)
+    return not worker.is_alive()
 
 
 def persist_evidence(kind, evidence):
-    """Atomically replace one bounded file per role/PID and print the same JSON.
+    """Bound construction before encoding; cap filesystem and stdout wall time together."""
 
-    Disk/log errors are isolated. The caller must still fail closed after this returns.
-    Artifacts are local to the node; the launcher must retain/upload them before pool release.
-    """
-    try:
-        evidence = {
-            "kind": kind,
-            "host": socket.gethostname(),
-            "pid": os.getpid(),
-            "observed_at": datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d %H:%M:%S %Z"),
-            **evidence,
-        }
-        payload = json.dumps(evidence, ensure_ascii=True)
-        if len(payload) > MAX_BYTES:
-            # Keep valid JSON and explicit truncation; never emit a cut JSON document.
-            payload = json.dumps({"kind": kind, "truncated": True, "prefix": payload[: MAX_BYTES // 4]})
+    def write():
+        report = bounded_payload(
+            {
+                "kind": kind,
+                "host": socket.gethostname(),
+                "pid": os.getpid(),
+                "observed_at": datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d %H:%M:%S %Z"),
+                **evidence,
+            }
+        )
+        payload = json.dumps(report, ensure_ascii=True)
         try:
             directory = Path(os.environ.get("VERL_ROLLOUT_STALL_DIAG_DIR", "/tmp/verl-rollout-stall"))
             directory.mkdir(parents=True, exist_ok=True)
@@ -185,12 +305,11 @@ def persist_evidence(kind, evidence):
             temporary = target.with_suffix(".tmp")
             temporary.write_text(payload)
             temporary.replace(target)
-        except Exception as error:
-            logger.error("Rollout stall evidence persistence failed: %s", type(error).__name__)
+        except Exception:
+            pass  # Still attempt stdout; never block on a secondary logger handler.
         print("VERL_ROLLOUT_STALL_EVIDENCE=" + payload, flush=True)
-    except Exception:
-        # Evidence must never mask RolloutStallError, including broken stdout/logging.
-        pass
+
+    return run_bounded(write, IO_SECONDS)
 
 
 class RolloutStallError(RuntimeError):
@@ -204,13 +323,20 @@ class StallWatch:
         self.seconds = seconds
         self.collect = collect
         self.last_progress = time.monotonic()
-        self.seen_terminal = set()
+        self.previous_terminal = set()
+        self.previous_running = set()
+        self.previous_pending = set()
 
-    def observe(self, running, terminal, evidence):
+    def observe(self, running, terminal, evidence, pending=()):
         now = time.monotonic()
-        new_terminal = terminal - self.seen_terminal
-        self.seen_terminal.update(terminal)
-        if new_terminal or not running:
+        pending = set(pending)
+        progress = (
+            terminal - self.previous_terminal or running - self.previous_running or self.previous_pending - pending
+        )
+        self.previous_terminal = set(terminal)
+        self.previous_running = set(running)
+        self.previous_pending = pending
+        if progress or not running:
             self.last_progress = now
         if not running or now - self.last_progress < self.seconds:
             return
@@ -222,19 +348,23 @@ class StallWatch:
             "running_count": len(running),
             "groups_truncated": len(running) > MAX_GROUPS,
         }
-        try:
-            report.update(evidence())
-            if self.collect is not None:
-                report["workers"] = self.collect(report["running_uids"])
-            else:
-                report["collection_error"] = "No rollout diagnostic collector configured"
-        except Exception as error:
-            report["collection_error"] = exception_info(error)
-        finally:
+
+        def diagnose():
             try:
-                persist_evidence("replay-buffer", report)
+                report.update(bounded_payload(evidence(), 32 * 1024))
+                if self.collect is not None:
+                    report["workers"] = self.collect(report["running_uids"])
+                else:
+                    report["collection_error"] = "No rollout diagnostic collector configured"
+            except Exception as error:
+                report["collection_error"] = exception_info(error)
             finally:
-                raise RolloutStallError(
-                    f"Rollout stalled for {now - self.last_progress:.1f}s; "
-                    "evidence attempted; aborting without retry or sample replacement"
-                )
+                persist_evidence("replay-buffer", bounded_payload(report))
+
+        try:
+            run_bounded(diagnose, FAIL_CLOSED_SECONDS)
+        finally:
+            raise RolloutStallError(
+                f"Rollout stalled for {now - self.last_progress:.1f}s; "
+                "evidence attempted; aborting without retry or sample replacement"
+            )

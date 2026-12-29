@@ -21,6 +21,8 @@ import asyncio
 import importlib.util
 import json
 import sys
+import threading
+import time
 import types
 from pathlib import Path
 
@@ -260,6 +262,7 @@ def test_collection_failures_never_mask_fail_closed(modules, monkeypatch, tmp_pa
         path.write_text("occupied")
         monkeypatch.setenv("VERL_ROLLOUT_STALL_DIAG_DIR", str(path))
     watch = helper.StallWatch(600, unavailable if failure == "rpc_error" else lambda uids: {})
+    watch.observe({"u"}, set(), lambda: {})
     clock[0] = 600
     evidence = (
         (lambda: (_ for _ in ()).throw(ValueError("bad metadata"))) if failure == "evidence_error" else lambda: {}
@@ -271,26 +274,68 @@ def test_collection_failures_never_mask_fail_closed(modules, monkeypatch, tmp_pa
         assert report["running_uids"] == ["u"]
 
 
-def test_worker_preserves_finished_background_exception_identifiers(modules):
+def test_worker_exceptions_are_unconsumed_after_snapshot_and_discard_callback(modules, monkeypatch):
     helper, _, agent, _ = modules
 
     async def run():
         worker = agent.AgentLoopWorkerTQBase.__new__(agent.AgentLoopWorkerTQBase)
         worker.background_tasks = set()
 
-        async def fail():
+        async def fail(*args, **kwargs):
             raise RuntimeError("injected callback failure")
 
-        task = asyncio.create_task(fail())
-        worker.background_tasks.add(task)
-        await asyncio.gather(task, return_exceptions=True)
-        worker._record_stall_exception({"uid": "u", "index": 22}, task)
-        report = await worker.diagnose_stall(["u"])
+        worker._run_prompt = fail
+        worker.config = types.SimpleNamespace(
+            actor_rollout_ref=types.SimpleNamespace(
+                rollout=types.SimpleNamespace(temperature=0.8, top_p=0.9, top_k=-1, calculate_log_probs=True)
+            )
+        )
+
+        async def trajectory_info(*args):
+            return [{"validate": False}] * 2
+
+        monkeypatch.setattr(agent, "get_trajectory_info", trajectory_info)
+        monkeypatch.setenv(helper.ENV, "600")
+
+        class Batch(dict):
+            def __len__(self):
+                return 2
+
+        batch = Batch()
+        for name, value in {"uid": "u", "index": 22, "global_steps": 7, "agent_name": "asr"}.items():
+            field = agent.NonTensorData()
+            field.data = value
+            batch[name] = field
+        await worker.generate_sequences(batch)
+        tasks = list(worker.background_tasks)
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
         assert not worker.background_tasks
-        error = report["recent_exceptions"][0]
-        assert error["prompt"] == {"uid": "u", "index": 22}
-        assert error["exception"]["type"] == "RuntimeError"
-        assert "fail" in "".join(error["exception"]["traceback"])
+        for task in tasks:
+            assert task._log_traceback is True
+            snapshot = helper.task_snapshot(task)
+            assert snapshot["tasks"][0]["done"]
+            assert task._log_traceback is True  # No task.exception()/result() consumed it.
+        report = await worker.diagnose_stall(["u"])
+        assert len(report["recent_exceptions"]) == 2
+        assert all(error["prompt"]["index"] == 22 for error in report["recent_exceptions"])
+        assert all(task._log_traceback for task in tasks)
+        # Only test teardown retrieves these failures, after asserting original asyncio state.
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+        never = asyncio.Event()
+        worker._run_prompt = lambda *a, **k: never.wait()
+        cancelled = asyncio.create_task(worker._diagnosed_run_prompt({"uid": "cancelled"}))
+        worker.background_tasks.add(cancelled)
+        cancelled.add_done_callback(worker.background_tasks.discard)
+        await asyncio.sleep(0)
+        cancelled.cancel()
+        cancelled.cancel()
+        await asyncio.gather(cancelled, return_exceptions=True)
+        await asyncio.sleep(0)
+        assert not worker.background_tasks
+        assert len(worker._stall_exceptions) == 2
+        assert helper.task_snapshot(cancelled)["tasks"][0]["cancelled"]
 
     asyncio.run(run())
 
@@ -307,8 +352,8 @@ def test_manager_collects_available_workers_with_one_bounded_wait(modules, monke
 
     monkeypatch.setattr(agent.ray, "wait", wait, raising=False)
     report = manager.collect_stall_diagnostics(["u"])
-    assert calls == [(["r"], 1, 5.0)]
-    assert report == {"reports": [], "unresponsive_workers": 1}
+    assert calls == [(["r"], 1, 2.0)]
+    assert report == {"reports": [], "unresponsive_workers": 1, "uncollected_ready_workers": 0, "truncated": False}
 
 
 def test_metadata_and_artifacts_are_bounded_and_do_not_read_audio_or_tensors(modules, tmp_path):
@@ -404,6 +449,7 @@ def test_broken_diagnostic_writer_cannot_replace_stall_error(modules, monkeypatc
         raise OSError("diagnostic writer failed")
 
     monkeypatch.setattr(helper, "persist_evidence", broken)
+    watch.observe({"u"}, set(), lambda: {})
     clock[0] = 600
     with pytest.raises(helper.RolloutStallError):
         watch.observe({"u"}, set(), lambda: {})
@@ -426,3 +472,169 @@ def test_escaped_oversize_evidence_remains_valid_json_under_file_limit(modules, 
     path = next(tmp_path.glob("escaped-*.json"))
     assert path.stat().st_size <= helper.MAX_BYTES
     assert json.loads(path.read_text())["truncated"]
+
+
+def test_raw_failure_progress_is_seen_before_sync_refill_continue(modules, monkeypatch):
+    helper, replay, _, tq = modules
+    monkeypatch.setenv(helper.ENV, "600")
+    clock, generation = [0.0], [0]
+    monkeypatch.setattr(helper, "time", types.SimpleNamespace(monotonic=lambda: clock[0]))
+    tq.rows = {"u": {"is_prompt": True, "status": "running", "global_steps": 7}}
+    calls = []
+
+    def refill(count):
+        calls.append(count)
+        tq.rows.pop(f"failed{generation[0]}")
+        generation[0] += 1
+        clock[0] += 500
+        if generation[0] < 5:
+            tq.rows[f"failed{generation[0]}"] = {"is_prompt": True, "status": "failure", "global_steps": 7}
+
+    rb = buffer(replay, refill_fn=refill, sync_refill_failed_groups=True, gen_batch_size=1)
+
+    def poll(*args):
+        if not calls:
+            # First record the long-lived running group before any failures/refills.
+            clock[0] = 500
+            tq.rows["failed0"] = {"is_prompt": True, "status": "failure", "global_steps": 7}
+        else:
+            # The last failure was 500s ago; completion arrives before its 600s deadline.
+            clock[0] += 100
+            tq.rows["u"]["status"] = "finished"
+            tq.rows["u_0_0"] = {"status": "success", "global_steps": 7}
+        return 0
+
+    monkeypatch.setattr(rb, "_wait_for_next_poll", poll)
+    batch, _ = rb.sample(7, "train", 1)
+    assert batch.keys == ["u_0_0"] and calls == [1] * 5
+    assert clock[0] == 3100
+
+
+def test_pending_declines_and_running_admission_are_real_first_step_progress(modules, monkeypatch):
+    helper, _, _, _ = modules
+    clock = [0.0]
+    monkeypatch.setattr(helper, "time", types.SimpleNamespace(monotonic=lambda: clock[0]))
+    watch = helper.StallWatch(600)
+    watch.observe(set(), set(), lambda: {}, pending={"a", "b", "c"})
+    for tick, pending, running in [(500, {"b", "c"}, {"a"}), (1000, {"c"}, {"a", "b"}), (1500, set(), {"a", "b", "c"})]:
+        clock[0] = tick
+        watch.observe(running, set(), lambda: {}, pending=pending)
+    clock[0] = 2099
+    watch.observe({"a", "b", "c"}, set(), lambda: {})
+    clock[0] = 2100
+    with pytest.raises(helper.RolloutStallError):
+        watch.observe({"a", "b", "c"}, set(), lambda: {})
+
+
+@pytest.mark.parametrize("blocked", ["stdout", "filesystem", "collector"])
+def test_blocked_diagnostics_have_hard_end_to_end_wall_bound(modules, monkeypatch, blocked):
+    helper, _, _, _ = modules
+    clock = [0.0]
+    monkeypatch.setattr(helper, "time", types.SimpleNamespace(monotonic=lambda: clock[0]))
+    assert helper.IO_SECONDS == 2.0 and helper.FAIL_CLOSED_SECONDS == 8.0
+    monkeypatch.setattr(helper, "IO_SECONDS", 0.05)
+    monkeypatch.setattr(helper, "FAIL_CLOSED_SECONDS", 0.15)
+    release, entered = threading.Event(), threading.Event()
+    watchdog = threading.Timer(1.0, release.set)  # Prevent a broken implementation from hanging pytest.
+    watchdog.daemon = True
+    watchdog.start()
+
+    def block(*args, **kwargs):
+        entered.set()
+        release.wait()  # Intentionally unbounded until test teardown.
+
+    if blocked == "stdout":
+        monkeypatch.setattr(helper, "print", block, raising=False)
+    elif blocked == "filesystem":
+        monkeypatch.setattr(helper.Path, "write_text", block)
+    watch = helper.StallWatch(600, block if blocked == "collector" else None)
+    watch.observe({"u"}, set(), lambda: {})
+    clock[0] = 600
+    start = time.monotonic()
+    try:
+        with pytest.raises(helper.RolloutStallError):
+            watch.observe({"u"}, set(), lambda: {})
+        assert entered.is_set()
+        assert time.monotonic() - start < 0.7
+    finally:
+        watchdog.cancel()
+        release.set()
+        watchdog.join(timeout=1)
+        for worker in threading.enumerate():
+            if worker.name == "rollout-stall-evidence":
+                worker.join(timeout=1)
+    assert not any(t.name == "rollout-stall-evidence" for t in threading.enumerate())
+
+
+def test_manager_ray_get_errors_are_isolated_and_explicitly_timed(modules, monkeypatch):
+    _, _, agent, _ = modules
+    manager = agent.AgentLoopManagerTQ.__new__(agent.AgentLoopManagerTQ)
+    manager.agent_loop_workers = [
+        types.SimpleNamespace(diagnose_stall=types.SimpleNamespace(remote=lambda uids: "r")) for _ in range(3)
+    ]
+    monkeypatch.setattr(agent.ray, "wait", lambda requests, **kwargs: (requests, []), raising=False)
+    calls = []
+
+    def get(request, timeout):
+        calls.append(timeout)
+        if len(calls) < 3:
+            raise RuntimeError("actor died")
+        return {"groups": []}
+
+    monkeypatch.setattr(agent.ray, "get", get, raising=False)
+    report = manager.collect_stall_diagnostics(["u"])
+    assert calls == [2.0] * 3
+    assert len(report["reports"]) == 3
+    assert all("collection_error" in r for r in report["reports"][:2])
+    assert report["reports"][2] == {"groups": []}
+
+
+def test_sixteen_groups_deep_stacks_large_tags_and_32_worker_aggregate_are_bounded(modules, monkeypatch, tmp_path):
+    helper, _, agent, _ = modules
+
+    async def run():
+        worker = agent.AgentLoopWorkerTQBase.__new__(agent.AgentLoopWorkerTQBase)
+        worker.background_tasks = set()
+        entered, never = [0], asyncio.Event()
+        huge = {"audio_path": "\u4e2d" * 100000, "extra_info": {"sample_id": "x" * 100000}}
+
+        async def deep(prompt, depth):
+            if depth:
+                return await deep(prompt, depth - 1)
+            entered[0] += 1
+            await never.wait()
+
+        uids = [f"uid{i}" for i in range(16)]
+        tasks = [asyncio.create_task(deep({**huge, "uid": uid, "index": i}, 11)) for i, uid in enumerate(uids)]
+        worker.background_tasks.update(tasks)
+        await asyncio.sleep(0)
+        assert entered[0] == 16
+        try:
+            report = await worker.diagnose_stall(uids)
+            size = len(json.dumps(report, ensure_ascii=True).encode())
+            assert size <= helper.WORKER_BYTES
+            assert report["truncated"]
+            assert any(g.get("tasks") for g in report["groups"])
+            return report
+        finally:
+            never.set()
+            await asyncio.gather(*tasks)
+
+    report = asyncio.run(run())
+    huge_tag = "x" * 100000
+    tags = {f"uid0_0_{i}": {"huge": huge_tag} for i in range(1000)}
+    tag_report = helper.trajectory_tags(tags, {"uid0"})
+    assert len(tag_report["items"]) <= 64
+    assert len(json.dumps(tag_report).encode()) <= helper.TAG_BYTES
+    manager = agent.AgentLoopManagerTQ.__new__(agent.AgentLoopManagerTQ)
+    manager.agent_loop_workers = [
+        types.SimpleNamespace(diagnose_stall=types.SimpleNamespace(remote=lambda uids: "r")) for _ in range(32)
+    ]
+    monkeypatch.setattr(agent.ray, "wait", lambda requests, **kwargs: (requests, []), raising=False)
+    monkeypatch.setattr(agent.ray, "get", lambda request, timeout: report, raising=False)
+    aggregate = manager.collect_stall_diagnostics(["uid0"])
+    assert len(json.dumps(aggregate, ensure_ascii=True).encode()) < helper.MAX_BYTES
+    helper.persist_evidence("stress-driver", {"workers": aggregate, "tq_trajectory_tags": tag_report})
+    file = next(tmp_path.glob("stress-driver-*.json"))
+    assert file.stat().st_size <= helper.MAX_BYTES
+    json.loads(file.read_text())

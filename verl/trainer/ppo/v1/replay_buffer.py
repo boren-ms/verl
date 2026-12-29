@@ -21,7 +21,7 @@ import transfer_queue as tq
 from omegaconf import DictConfig
 from transfer_queue import KVBatchMeta
 
-from verl.trainer.ppo.v1.rollout_stall import StallWatch, timeout_seconds
+from verl.trainer.ppo.v1.rollout_stall import StallWatch, timeout_seconds, trajectory_tags
 from verl.utils.skip import SkipManager
 
 logger = logging.getLogger(__name__)
@@ -438,6 +438,27 @@ class ReplayBuffer:
             # Eviction, gating, and selection below must all use this snapshot.
             self._sync_metadata_from_transfer_queue()
 
+            if stall_watch is not None:
+                stall_watch.observe(
+                    self.running_keys[partition_id],
+                    self.finished_keys[partition_id] | self.failure_keys[partition_id],
+                    lambda: {
+                        "global_steps": global_steps,
+                        "partition_id": partition_id,
+                        "batch_size": batch_size,
+                        "tq_counts": {
+                            "pending": len(self.pending_keys[partition_id]),
+                            "running": len(self.running_keys[partition_id]),
+                            "finished": len(self.finished_keys[partition_id]),
+                            "failure": len(self.failure_keys[partition_id]),
+                        },
+                        "tq_trajectory_tags": trajectory_tags(
+                            self.partitions[partition_id], self.running_keys[partition_id]
+                        ),
+                    },
+                    pending=self.pending_keys[partition_id],
+                )
+
             eviction_reasons = self._terminal_eviction_reasons(global_steps, partition_id)
             failed_count = len(eviction_reasons[2])
             evicted_uids, stale_count, dapo_count, metrics = self._evict_terminal_groups(
@@ -488,27 +509,6 @@ class ReplayBuffer:
                         eviction_metrics[key] = eviction_metrics.get(key, 0) + len(surplus_uids)
                 break
 
-            if stall_watch is not None:
-                stall_watch.observe(
-                    self.running_keys[partition_id],
-                    self.finished_keys[partition_id] | self.failure_keys[partition_id],
-                    lambda: {
-                        "global_steps": global_steps,
-                        "partition_id": partition_id,
-                        "batch_size": batch_size,
-                        "tq_counts": {
-                            "pending": len(self.pending_keys[partition_id]),
-                            "running": len(self.running_keys[partition_id]),
-                            "finished": len(self.finished_keys[partition_id]),
-                            "failure": len(self.failure_keys[partition_id]),
-                        },
-                        "tq_trajectory_tags": dict(
-                            (key, tag)
-                            for key, tag in self.partitions[partition_id].items()
-                            if key.split("_")[0] in self.running_keys[partition_id]
-                        ),
-                    },
-                )
             last_debug_time = self._wait_for_next_poll(partition_id, last_debug_time)
 
         selected_uids = set(selected_prompt_uids)
