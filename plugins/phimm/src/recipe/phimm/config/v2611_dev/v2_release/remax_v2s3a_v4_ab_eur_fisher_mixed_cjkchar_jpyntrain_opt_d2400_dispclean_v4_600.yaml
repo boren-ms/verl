@@ -1,0 +1,54 @@
+# @package _global_
+# Owner-approved 2026-12-29 03:10 PST (plan: asr-exp-results
+# reports/2026-12/prod-jprime-spgi-display-plan-20261225/ITER3_V4_VS_R2_PLAN.md, Candidate A).
+# Iter 3 Candidate A: start from current PROD D_2400@2400 merged HF export (fresh r320 LoRA, KL ref = D_2400@2400,
+# fresh optimizer/LR/dataloader starting from step 0 with resume_mode=disable), apply ultra-conservative rule v4
+# cleaning (mid-sentence comma-delimited "you know" + non-whitelist adjacent repeats only; zero uh/um/I mean/
+# partial-word/casing/period/ITN perturbation) to the 4 Earnings/Quartr identity display sources under
+# prod_d2400_dispclean_v4_20261229/, and reuse verified rule v3 for the 2 Fisher display sources under
+# prod_jprime_dispclean_v3_20261225/.
+# Schedule & locks: 600 steps (2x8 H100), peak lr=1.6e-6 cosine to 0.1x (1.6e-7) with 20-step warmup,
+# test_freq=200, save_freq=200 (200-step serial SPGI display -> EN-US dual gate), max_actor_ckpt_to_keep=null,
+# full_batch_actor_update=false, use_fused_kernels=false, segment_cf.enable=false, fresh unique VLLM_CACHE_ROOT.
+# If resuming after passing the 200-step gate (or interruption at >= global_step_200), pass CLI override
+# trainer.resume_mode=auto.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400@_global_
+- /data/train_data/offline_audio/split/train_org_sc23_display_additional_dispclean_v4@_split_display_train
+- /data/train_data/offline_audio/split/quartr_b2_1st74_sc23_display_dispclean_v4@_quartr_b2_sc23_display_train
+- /data/train_data/offline_audio/split/quartr_b2_1st74_org_display_dispclean_v4@_quartr_b2_org_display_train
+- _self_
+
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400/global_step_2400/qwen_hf/
+    use_fused_kernels: false
+  actor:
+    optim:
+      lr: 1.6e-06
+      lr_scheduler_type: cosine
+      min_lr_ratio: 0.1
+      lr_warmup_steps: 20
+      lr_warmup_steps_ratio: 0.0
+
+asr:
+  expected_training_rows: 317878
+  expected_training_steps: 600
+  full_batch_actor_update: false
+
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_dispclean_v4_600
+  nnodes: 2
+  n_gpus_per_node: 8
+  total_training_steps: 600
+  test_freq: 200
+  save_freq: 200
+  max_actor_ckpt_to_keep: null
+  resume_mode: disable
+  resume_from_path: null
+
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /tmp/vllm_cache/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_dispclean_v4_600_1b52b4336

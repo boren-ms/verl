@@ -305,3 +305,121 @@ def test_jpyntrain_opt_d2400_fisherclean_600_vs_d2400():
         flat_r1["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
         != flat_a["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
     )
+
+
+def _recursive_config_diff(left: object, right: object, prefix: str = "") -> dict[str, tuple[object, object]]:
+    """Recursive diff covering empty dicts/lists, type changes, and list length/order."""
+    diffs: dict[str, tuple[object, object]] = {}
+    if type(left) is not type(right):
+        diffs[prefix] = (left, right)
+        return diffs
+    if isinstance(left, dict):
+        assert isinstance(right, dict)
+        for key in sorted(set(left) | set(right)):
+            path = f"{prefix}.{key}" if prefix else str(key)
+            if key not in left:
+                diffs[path] = ("<MISSING>", right[key])
+            elif key not in right:
+                diffs[path] = (left[key], "<MISSING>")
+            else:
+                diffs.update(_recursive_config_diff(left[key], right[key], path))
+    elif isinstance(left, list):
+        assert isinstance(right, list)
+        if len(left) != len(right):
+            diffs[prefix] = (left, right)
+        else:
+            for idx, (lv, rv) in enumerate(zip(left, right, strict=True)):
+                path = f"{prefix}.{idx}" if prefix else str(idx)
+                diffs.update(_recursive_config_diff(lv, rv, path))
+    elif left != right:
+        diffs[prefix] = (left, right)
+    return diffs
+
+
+def test_jpyntrain_opt_d2400_dispclean_v4_600_vs_d2400():
+    """Iter 3 Candidate A: D_2400@2400 HF start, Earnings/Quartr v4 + Fisher v3, lr=1.6e-6, test_freq=200."""
+    release_dir = Path(recipe.phimm.__file__).parent / "config/v2611_dev/v2_release"
+    OmegaConf.register_new_resolver("eval", lambda t: eval(t, {"__builtins__": {}}, {}), replace=True)
+    with initialize_config_dir(config_dir=str(release_dir), version_base=None):
+        arm_a = OmegaConf.to_container(
+            compose(config_name="remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400"), resolve=True
+        )
+        arm_v4 = OmegaConf.to_container(
+            compose(config_name="remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_dispclean_v4_600"),
+            resolve=True,
+        )
+
+    expected_hf = (
+        "az://orngwus2cresco/data/boren/outputs/v2611/"
+        "remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400/global_step_2400/qwen_hf/"
+    )
+    assert arm_v4["actor_rollout_ref"]["model"]["path"] == expected_hf
+    assert arm_v4["actor_rollout_ref"]["model"]["use_fused_kernels"] is False
+    assert arm_v4["actor_rollout_ref"]["actor"]["optim"]["lr"] == 1.6e-6
+    assert arm_v4["actor_rollout_ref"]["actor"]["optim"]["lr_scheduler_type"] == "cosine"
+    assert arm_v4["actor_rollout_ref"]["actor"]["optim"]["min_lr_ratio"] == 0.1
+    assert arm_v4["actor_rollout_ref"]["actor"]["optim"]["lr_warmup_steps"] == 20
+    assert arm_v4["actor_rollout_ref"]["actor"]["optim"]["lr_warmup_steps_ratio"] == 0.0
+    assert arm_v4["actor_rollout_ref"]["actor"]["optim"]["total_training_steps"] == 600
+    assert arm_v4["asr"]["full_batch_actor_update"] is False
+    assert arm_v4["asr"]["segment_cf"]["enable"] is False
+    assert arm_v4["asr"]["segment_cf"] == arm_a["asr"]["segment_cf"]
+    assert arm_v4["asr"]["expected_training_rows"] == 317878
+    assert arm_v4["asr"]["expected_training_steps"] == 600
+    assert arm_v4["trainer"]["nnodes"] == 2
+    assert arm_v4["trainer"]["n_gpus_per_node"] == 8
+    assert arm_v4["trainer"]["total_training_steps"] == 600
+    assert arm_v4["trainer"]["test_freq"] == 200
+    assert arm_v4["trainer"]["save_freq"] == 200
+    assert arm_v4["trainer"]["max_actor_ckpt_to_keep"] is None
+    assert arm_v4["trainer"]["resume_mode"] == "disable"
+    assert arm_v4["trainer"]["resume_from_path"] is None
+    assert arm_v4["data"]["mix"] == arm_a["data"]["mix"]
+    assert arm_v4["reward_map"] == arm_a["reward_map"]
+    assert arm_v4["rewards"] == arm_a["rewards"]
+
+    v4_prefix = "az://orngwus2cresco/data/boren/data/Training/prod_d2400_dispclean_v4_20261229/"
+    v3_prefix = "az://orngwus2cresco/data/boren/data/Training/prod_jprime_dispclean_v3_20261225/"
+    expected_display_paths = {
+        "data.train_data.13.0.jsonl_paths": v4_prefix + "earnings_org.jsonl",
+        "data.train_data.13.1.jsonl_paths": v3_prefix + "fisher_org.jsonl",
+        "data.train_data.13.2.jsonl_paths": v4_prefix + "earnings_sc23.jsonl",
+        "data.train_data.13.3.jsonl_paths": v3_prefix + "fisher_sc23.jsonl",
+        "data.train_data.14.0.jsonl_paths": v4_prefix + "quartr_b2_1st74_sc23.jsonl",
+        "data.train_data.15.0.jsonl_paths": v4_prefix + "quartr_b2_1st74_org.jsonl",
+        "_split_display_train.0.jsonl_paths": v4_prefix + "earnings_org.jsonl",
+        "_split_display_train.1.jsonl_paths": v3_prefix + "fisher_org.jsonl",
+        "_split_display_train.2.jsonl_paths": v4_prefix + "earnings_sc23.jsonl",
+        "_split_display_train.3.jsonl_paths": v3_prefix + "fisher_sc23.jsonl",
+        "_quartr_b2_sc23_display_train.0.jsonl_paths": v4_prefix + "quartr_b2_1st74_sc23.jsonl",
+        "_quartr_b2_org_display_train.0.jsonl_paths": v4_prefix + "quartr_b2_1st74_org.jsonl",
+    }
+
+    diffs = _recursive_config_diff(arm_a, arm_v4)
+    for key, val in expected_display_paths.items():
+        assert key in diffs, f"Missing expected display path diff: {key}"
+        assert diffs[key][1] == val
+
+    expected_changed = set(expected_display_paths) | {
+        "actor_rollout_ref.model.path",
+        "actor_rollout_ref.rollout.prometheus.served_model_name",
+        "actor_rollout_ref.actor.optim.lr",
+        "actor_rollout_ref.actor.optim.lr_warmup_steps",
+        "actor_rollout_ref.actor.optim.total_training_steps",
+        "asr.expected_training_steps",
+        "trainer.total_training_steps",
+        "trainer.resume_mode",
+        "trainer.resume_from_path",
+        "trainer.experiment_name",
+        "trainer.default_local_dir",
+        "trainer.default_hdfs_dir",
+        "trainer.validation_data_dir",
+        "asr.validation_remote_dir",
+        "actor_rollout_ref.rollout.trace.experiment_name",
+        "ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT",
+    }
+    assert set(diffs) == expected_changed, sorted(set(diffs) ^ expected_changed)
+    assert (
+        diffs["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"][1]
+        != diffs["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"][0]
+    )

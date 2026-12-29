@@ -1,0 +1,66 @@
+# Additional display-prompt Earnings/Fisher views (Earnings rule v4 + Fisher rule v3) for Iter 3 Candidate A.
+# earnings_org_display and earnings_sc23_display point to the ultra-conservative delete-only rule v4
+# manifests under prod_d2400_dispclean_v4_20261229/ (deletes only mid-sentence comma-delimited "you know"
+# and non-whitelist adjacent repeats; preserves uh/um/I mean/partial words/casing/periods/ITN numbers).
+# fisher_org_display and fisher_sc23_display reuse the verified rule v3 manifests under
+# prod_jprime_dispclean_v3_20261225/. Row count, order, id, and audio_path are identical to the originals.
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/prod_d2400_dispclean_v4_20261229/earnings_org.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_org_display
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/prod_jprime_dispclean_v3_20261225/fisher_org.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fisher_org_display
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/prod_d2400_dispclean_v4_20261229/earnings_sc23.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: earnings_sc23_display
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
+- dataset_name: jsonl
+  jsonl_paths: az://orngwus2cresco/data/boren/data/Training/prod_jprime_dispclean_v3_20261225/fisher_sc23.jsonl
+  add_task_info:
+    style: display
+    language: English
+    lang_hint: true
+  post_process:
+    add_field:
+      fields:
+        data_source: fisher_sc23_display
+    verl_format:
+      prompt_key: prompt
+      extra_keys:
+      - audio_length
+      - random_segment_count
