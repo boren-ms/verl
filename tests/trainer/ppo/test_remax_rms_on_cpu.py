@@ -27,6 +27,7 @@ from verl.trainer.ppo.core_algos import (
     AdvantageEstimator,
     compute_remax_outcome_advantage,
     remax_norm_by_rms_enabled,
+    remax_rms_metrics,
     remax_rms_normalize,
 )
 from verl.trainer.ppo.v1.utils import compute_advantage, compute_advantage_for_multi_trajectories
@@ -132,7 +133,7 @@ def test_empty_mask_rows_excluded_from_stats():
     mask = torch.tensor([[1, 1], [1, 0], [0, 0]])
     out = remax_rms_normalize(adv, mask, ["g", "g", "g"])
     assert scalar(out[:2], mask[:2]) == pytest.approx(expected([0.3, -0.1]), rel=1e-6)
-    assert out[1, 1].item() == pytest.approx(-0.1)  # inactive token kept
+    assert out[1, 1].item() == 0.0  # inactive token of a valid row is written as advantages * response_mask
     assert torch.equal(out[2], adv[2])
 
 
@@ -210,3 +211,81 @@ def test_multi_trajectories_fail_closed():
             data, batch_keys=bad, adv_estimator=AdvantageEstimator.REMAX, config=ON
         )
     assert list(data.non_tensor_batch["uid"])[:1] == ["a"]
+
+
+def test_masked_prefix_tokens_are_zeroed():
+    # Prefix tokens with response_mask 0 carry the ReMax return; valid rows are written as adv * mask.
+    rewards = torch.tensor([[0.0, 0.0, 0.4], [0.0, 0.0, -0.2]])
+    mask = torch.tensor([[0, 1, 1], [0, 0, 1]])
+    adv, ret = compute_remax_outcome_advantage(
+        rewards, torch.zeros(2), mask, config=ON, index=np.array(["g", "g"], dtype=object)
+    )
+    assert ret[0, 0].item() == pytest.approx(0.4)  # returns untouched
+    assert adv[0, 0].item() == 0.0 and adv[1, :2].tolist() == [0.0, 0.0]
+    assert scalar(adv, mask) == pytest.approx(expected([0.4, -0.2]), rel=1e-6)
+
+
+@pytest.mark.parametrize("values", [[1e-6, -1e-6, 2e-6, -2e-6], [40000.0, -40000.0, 30000.0, 20000.0]])
+def test_float16_small_and_large_values_stay_finite(values):
+    adv = torch.tensor(values, dtype=torch.float16).unsqueeze(-1).repeat(1, 4)
+    mask = torch.ones(4, 4, dtype=torch.long)
+    out = remax_rms_normalize(adv, mask, ["g"] * 4)
+    assert out.dtype == torch.float16 and torch.isfinite(out).all()
+    want = expected([float(v) for v in adv[:, 0].double()])
+    assert out[:, 0].double().tolist() == pytest.approx(want, rel=2e-3, abs=2e-3)
+    m = remax_rms_metrics(adv, out, mask, ["g"] * 4)
+    assert m["remax_rms/sign_kept_frac"] == 1.0 and m["remax_rms/zero_rms_group_frac"] == 0.0
+
+
+def test_metrics_empty_singleton_and_zero_groups():
+    mask = torch.zeros(2, 3, dtype=torch.long)
+    assert remax_rms_metrics(torch.ones(2, 3), torch.ones(2, 3), mask, ["a", "b"]) == {}
+    before = torch.tensor([[0.5], [0.0], [0.0], [0.3], [-0.3]])
+    mask = torch.ones(5, 1, dtype=torch.long)
+    index = ["s", "z", "z", "g", "g"]
+    after = remax_rms_normalize(before, mask, index)
+    assert after[:3].abs().sum().item() == 0.0
+    m = remax_rms_metrics(before, after, mask, index)
+    assert m["remax_rms/zero_rms_group_frac"] == pytest.approx(1 / 3)  # only group z has RMS 0
+    assert m["remax_rms/singleton_group_frac"] == pytest.approx(1 / 3)  # group s (nonzero RMS, one row)
+    assert m["remax_rms/group_size_min"] == 1.0 and m["remax_rms/group_size_max"] == 2.0
+    assert m["remax_rms/sign_kept_frac"] == 1.0
+
+
+def test_multi_trajectories_k2_shuffled_order():
+    rng = np.random.default_rng(1)
+    entries = [(f"c_{s}_{seg}", "c", float(rng.normal()) * (seg + 1)) for s in range(8) for seg in range(2)]
+    order = rng.permutation(len(entries))
+    keys = [entries[i][0] for i in order]
+    values = [entries[i][2] for i in order]
+    rewards, mask, base = make_rows(values)
+    data = DataProto.from_dict(
+        tensors={"token_level_rewards": rewards, "response_mask": mask, "reward_baselines": base},
+        non_tensors={"uid": np.array(["c"] * len(keys), dtype=object)},
+    )
+    out = compute_advantage_for_multi_trajectories(
+        data, batch_keys=keys, adv_estimator=AdvantageEstimator.REMAX, num_repeat=8, config=ON
+    )
+    got = scalar(out.batch["advantages"], out.batch["response_mask"])
+    for seg in range(2):
+        rows = [i for i, key in enumerate(keys) if key.endswith(f"_{seg}")]
+        assert len(rows) == 8
+        assert [got[r] for r in rows] == pytest.approx(expected([values[r] for r in rows]), rel=1e-6)
+    assert out.meta_info["remax_rms_metrics"]["remax_rms/group_size_min"] == 8.0
+
+
+def test_multi_trajectories_missing_key_or_uid_fails_closed():
+    data, keys, _ = multi_batch()
+    with pytest.raises(ValueError):  # one key short
+        compute_advantage_for_multi_trajectories(
+            data, batch_keys=keys[:-1], adv_estimator=AdvantageEstimator.REMAX, config=ON
+        )
+    with pytest.raises(ValueError):  # key without session/segment fields
+        compute_advantage_for_multi_trajectories(
+            data, batch_keys=["a"] + keys[1:], adv_estimator=AdvantageEstimator.REMAX, config=ON
+        )
+    data.non_tensor_batch.pop("uid")
+    with pytest.raises(KeyError):
+        compute_advantage_for_multi_trajectories(
+            data, batch_keys=keys, adv_estimator=AdvantageEstimator.REMAX, config=ON
+        )
