@@ -216,3 +216,92 @@ def test_jpyntrain_opt_2400_dispclean_single_factor_vs_2400():
         flat_b["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
         != flat_a["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
     )
+
+
+def test_jpyntrain_opt_d2400_fisherclean_600_vs_d2400():
+    """Iter 2 Plan R1 starts from D_2400@2400 HF, cleans ONLY Fisher display 2 sources, and locks all other controls."""
+    release_dir = Path(recipe.phimm.__file__).parent / "config/v2611_dev/v2_release"
+    OmegaConf.register_new_resolver("eval", lambda t: eval(t, {"__builtins__": {}}, {}), replace=True)
+    with initialize_config_dir(config_dir=str(release_dir), version_base=None):
+        arm_a = OmegaConf.to_container(
+            compose(config_name="remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400"), resolve=True
+        )
+        arm_r1 = OmegaConf.to_container(
+            compose(config_name="remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_fisherclean_600"),
+            resolve=True,
+        )
+
+    expected_hf = (
+        "az://orngwus2cresco/data/boren/outputs/v2611/"
+        "remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400/global_step_2400/qwen_hf/"
+    )
+    assert arm_r1["actor_rollout_ref"]["model"]["path"] == expected_hf
+    assert arm_r1["actor_rollout_ref"]["model"]["use_fused_kernels"] is False
+    assert arm_r1["actor_rollout_ref"]["actor"]["optim"]["lr"] == 8e-7
+    assert arm_r1["actor_rollout_ref"]["actor"]["optim"]["lr_scheduler_type"] == "cosine"
+    assert arm_r1["actor_rollout_ref"]["actor"]["optim"]["min_lr_ratio"] == 0.1
+    assert arm_r1["actor_rollout_ref"]["actor"]["optim"]["lr_warmup_steps"] == 20
+    assert arm_r1["actor_rollout_ref"]["actor"]["optim"]["lr_warmup_steps_ratio"] == 0.0
+    assert arm_r1["actor_rollout_ref"]["actor"]["optim"]["total_training_steps"] == 600
+    assert arm_r1["asr"]["full_batch_actor_update"] is False
+    assert arm_r1["asr"]["segment_cf"]["enable"] is False
+    assert arm_r1["asr"]["segment_cf"] == arm_a["asr"]["segment_cf"]
+    assert arm_r1["asr"]["expected_training_rows"] == 317878
+    assert arm_r1["asr"]["expected_training_steps"] == 600
+    assert arm_r1["trainer"]["nnodes"] == 2
+    assert arm_r1["trainer"]["n_gpus_per_node"] == 8
+    assert arm_r1["trainer"]["total_training_steps"] == 600
+    assert arm_r1["trainer"]["test_freq"] == 100
+    assert arm_r1["trainer"]["save_freq"] == 200
+    assert arm_r1["trainer"]["max_actor_ckpt_to_keep"] is None
+    assert arm_r1["trainer"]["resume_mode"] == "disable"
+    assert arm_r1["trainer"]["resume_from_path"] is None
+    assert arm_r1["data"]["mix"] == arm_a["data"]["mix"]
+    assert arm_r1["reward_map"] == arm_a["reward_map"]
+    assert arm_r1["rewards"] == arm_a["rewards"]
+
+    # Confirm all 4 Earnings/Quartr display sources remain on original uncleaned manifests.
+    orig_split = "az://orngwus2cresco/data/boren/data/Training/earnings_fl_fisher_split_20261130_v1/"
+    clean_prefix = "az://orngwus2cresco/data/boren/data/Training/prod_jprime_dispclean_v3_20261225/"
+    flat_a, flat_r1 = _flatten_config(arm_a), _flatten_config(arm_r1)
+    assert flat_a.keys() == flat_r1.keys()
+    assert flat_r1["data.train_data.13.0.jsonl_paths"] == orig_split + "earnings_org.jsonl"
+    assert flat_r1["data.train_data.13.2.jsonl_paths"] == orig_split + "earnings_sc23.jsonl"
+    assert flat_r1["data.train_data.14.0.jsonl_paths"] == flat_a["data.train_data.14.0.jsonl_paths"]
+    assert flat_r1["data.train_data.15.0.jsonl_paths"] == flat_a["data.train_data.15.0.jsonl_paths"]
+
+    expected_fisher_paths = {
+        "data.train_data.13.1.jsonl_paths": clean_prefix + "fisher_org.jsonl",
+        "data.train_data.13.3.jsonl_paths": clean_prefix + "fisher_sc23.jsonl",
+        "_split_display_train.1.jsonl_paths": clean_prefix + "fisher_org.jsonl",
+        "_split_display_train.3.jsonl_paths": clean_prefix + "fisher_sc23.jsonl",
+    }
+    for key, val in expected_fisher_paths.items():
+        assert flat_r1[key] == val
+        assert flat_r1[key] != flat_a[key]
+
+    changed = {key for key in flat_a if flat_a[key] != flat_r1[key]}
+    expected_changed = set(expected_fisher_paths) | {
+        "actor_rollout_ref.model.path",
+        "actor_rollout_ref.rollout.prometheus.served_model_name",
+        "actor_rollout_ref.actor.optim.lr",
+        "actor_rollout_ref.actor.optim.lr_warmup_steps",
+        "actor_rollout_ref.actor.optim.total_training_steps",
+        "asr.expected_training_steps",
+        "trainer.total_training_steps",
+        "trainer.test_freq",
+        "trainer.resume_mode",
+        "trainer.resume_from_path",
+        "trainer.experiment_name",
+        "trainer.default_local_dir",
+        "trainer.default_hdfs_dir",
+        "trainer.validation_data_dir",
+        "asr.validation_remote_dir",
+        "actor_rollout_ref.rollout.trace.experiment_name",
+        "ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT",
+    }
+    assert changed == expected_changed, sorted(changed ^ expected_changed)
+    assert (
+        flat_r1["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
+        != flat_a["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
+    )

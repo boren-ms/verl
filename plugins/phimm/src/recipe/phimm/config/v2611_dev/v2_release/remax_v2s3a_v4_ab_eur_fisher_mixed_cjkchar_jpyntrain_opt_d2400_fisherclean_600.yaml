@@ -1,0 +1,51 @@
+# @package _global_
+# Owner-approved 2026-12-28 19:11 PST (plan: asr-exp-results
+# reports/2026-12/prod-jprime-spgi-display-plan-20261225/ITER1_REGRESSION_DIAGNOSIS_AND_ITER2_PLAN.md).
+# Iter 2 Plan R1: start from current PROD D_2400@2400 merged HF export (fresh r320 LoRA, KL ref = D_2400@2400,
+# fresh optimizer/LR/dataloader starting from step 0 with resume_mode=disable) and ONLY replace the 2 Fisher
+# English display manifests (fisher_org_display, fisher_sc23_display) with their verified rule-v3 cleaned
+# counterparts under az://orngwus2cresco/data/boren/data/Training/prod_jprime_dispclean_v3_20261225/.
+# All 4 Earnings/Quartr English display sources (which use train_formatted_identity) stay on their original
+# uncleaned references to prevent Earnings21 verb style crosstalk and EN-US shiproom/product punc/cap drift.
+# Schedule & locks: 600 steps (2x8 H100), peak lr=8.0e-7 cosine to 0.1x (8.0e-8) with 20-step warmup,
+# test_freq=100, save_freq=200 (200-step SPGI display + EN-US dual gate), max_actor_ckpt_to_keep=null,
+# full_batch_actor_update=false, use_fused_kernels=false, segment_cf.enable=false, fresh unique VLLM_CACHE_ROOT.
+# If interrupted after writing >= global_step_200, resume with CLI override trainer.resume_mode=auto.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400@_global_
+- /data/train_data/offline_audio/split/train_org_sc23_display_additional_fisherclean_v3@_split_display_train
+- _self_
+
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400/global_step_2400/qwen_hf/
+    use_fused_kernels: false
+  actor:
+    optim:
+      lr: 8.0e-07
+      lr_scheduler_type: cosine
+      min_lr_ratio: 0.1
+      lr_warmup_steps: 20
+      lr_warmup_steps_ratio: 0.0
+
+asr:
+  expected_training_rows: 317878
+  expected_training_steps: 600
+  full_batch_actor_update: false
+
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_fisherclean_600
+  nnodes: 2
+  n_gpus_per_node: 8
+  total_training_steps: 600
+  test_freq: 100
+  save_freq: 200
+  max_actor_ckpt_to_keep: null
+  resume_mode: disable
+  resume_from_path: null
+
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /tmp/vllm_cache/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_fisherclean_600_564c18a7b
