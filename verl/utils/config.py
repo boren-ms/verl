@@ -83,6 +83,15 @@ def validate_config(
         use_reference_policy (bool): is ref policy needed
         use_critic (bool): is critic needed
     """
+    baseline_override = config.algorithm.get("adv_baseline_override", None)
+    if baseline_override is not None:
+        if baseline_override != "group_mean":
+            raise ValueError(f"Unsupported algorithm.adv_baseline_override: {baseline_override}")
+        if not config.trainer.use_v1:
+            raise ValueError("algorithm.adv_baseline_override=group_mean requires trainer.use_v1=true")
+        if config.algorithm.adv_estimator != "remax":
+            raise ValueError("algorithm.adv_baseline_override=group_mean requires algorithm.adv_estimator=remax")
+
     # number of GPUs total
     n_gpus = config.trainer.n_gpus_per_node * config.trainer.nnodes
 
