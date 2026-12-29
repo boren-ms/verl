@@ -3,7 +3,7 @@
 import pytest
 import torch
 
-from recipe.phimm.agentic.segment_cf import cf_segment_center, cf_segment_normalize, segment_group_stats
+from recipe.phimm.agentic.segment_cf import cf_rms_floor, cf_segment_center, cf_segment_normalize, segment_group_stats
 from verl.trainer.ppo.core_algos import compute_grpo_outcome_advantage
 
 
@@ -201,3 +201,61 @@ def test_hook_rms_single_and_all_zero_groups(monkeypatch):
     assert rows[1] == [0.0] * 3 and rows[2] == [0.0] * 2  # RMS 0 -> 0, no NaN/Inf
     assert rows[3] == [4.0]  # padding untouched (upstream zero-padding contract)
     assert metrics["segnorm/sign_kept_frac"] == 1.0  # no nonzero rows -> vacuously kept
+
+
+def test_rms_floor_default_and_validation():
+    rms = {"normalize_per_segment": True, "normalize_per_segment_center": False}
+    assert cf_rms_floor(config()) == 0.0 and cf_rms_floor({"asr": {}}) == 0.0
+    assert cf_rms_floor(config(rms_floor=3e-4, **rms)) == 3e-4
+    assert cf_rms_floor(config(rms_floor=0, normalize_per_segment=True)) == 0.0  # 0 is allowed with center=true
+    for bad in [-1e-4, float("inf"), float("nan"), True, "1e-4", None]:
+        with pytest.raises(ValueError, match="finite number"):
+            cf_rms_floor(config(rms_floor=bad, **rms))
+    with pytest.raises(ValueError, match="center=false"):
+        cf_rms_floor(config(rms_floor=1e-4, normalize_per_segment=True))
+
+
+def test_rms_floor_raises_small_nonzero_rms_only():
+    # group a: RMS 0.1 (above floor); group b: RMS 1e-4 (clamped to 1e-3); group z: all zero; group s: one sample.
+    keys = ["a_0_0", "a_1_0", "b_0_0", "b_1_0", "z_0_0", "z_1_0", "s_0_0"]
+    scores = [0.1, -0.1, 1e-4, -1e-4, 0.0, 0.0, 0.5]
+    floored = segment_group_stats(keys, scores, [False] * 7, center=False, rms_floor=1e-3)
+    plain = segment_group_stats(keys, scores, [False] * 7, center=False)
+    assert floored[:2] == plain[:2] and floored[4:] == plain[4:]
+    assert floored[2][1] == pytest.approx(1e-3 + 1e-6) and plain[2][1] == pytest.approx(1e-4 + 1e-6)
+    after = [(sc - st[0]) / st[1] for sc, st in zip(scores, floored, strict=True)]
+    assert after[2] == pytest.approx(1e-4 / (1e-3 + 1e-6)) and after[3] < 0  # sign kept, magnitude shrunk
+    assert after[4:] == [0.0, 0.0, 0.0]
+
+
+def test_rms_floor_default_matches_previous_behavior():
+    keys = [f"u_{s}_{g}" for s in range(8) for g in range(2)]
+    scores = [((-1) ** s) * (s + 1) * 1e-4 * (g + 1) for s in range(8) for g in range(2)]
+    assert segment_group_stats(keys, scores, [False] * 16, center=False, rms_floor=0.0) == segment_group_stats(
+        keys, scores, [False] * 16, center=False
+    )
+
+
+def test_hook_rms_floor_metrics(monkeypatch):
+    keys = ["a_0_0", "a_1_0", "b_0_0", "b_1_0", "z_0_0", "z_1_0", "pad_0_0"]
+    values = [(2, 0.1), (2, -0.1), (3, 1e-4), (1, -1e-4), (2, 0.0), (2, 0.0), (1, 4.0)]
+    tags = [{}] * 6 + [{"is_padding": True}]
+    _, rows, metrics = _hook_run(
+        monkeypatch,
+        True,
+        keys=keys,
+        values=values,
+        tags=tags,
+        normalize_per_segment_center=False,
+        rms_floor=1e-3,
+    )
+    assert rows[2] == pytest.approx([1e-4 / (1e-3 + 1e-6)] * 3) and rows[3] == pytest.approx([-1e-4 / (1e-3 + 1e-6)])
+    assert rows[0] == pytest.approx([0.1 / (0.1 + 1e-6)] * 2) and rows[4] == [0.0, 0.0] and rows[6] == [4.0]
+    assert metrics["segnorm/rms_clamped_frac"] == 0.5  # rows of b out of rows with nonzero finite RMS (a, b)
+    assert metrics["segnorm/rms_p50"] == pytest.approx((0.1 + 1e-4) / 2)
+    assert metrics["segnorm/sign_kept_frac"] == 1.0 and metrics["segnorm/zero_std_frac"] == pytest.approx(2 / 6)
+
+
+def test_hook_rms_floor_rejected_with_center(monkeypatch):
+    with pytest.raises(ValueError, match="center=false"):
+        _hook_run(monkeypatch, True, rms_floor=1e-3)

@@ -264,6 +264,8 @@ asr:
     # false: divide each segment's d_i by its RMS over the n samples without subtracting the mean
     # (sign-preserving); true keeps the mean/std standardization above.
     normalize_per_segment_center: true
+    # With center=false, raise a nonzero per-segment RMS below this floor to the floor (0.0: off).
+    rms_floor: 0.0
   validation_baseline:
     suites:
       agent:

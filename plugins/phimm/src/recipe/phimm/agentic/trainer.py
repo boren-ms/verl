@@ -1,6 +1,7 @@
 """ASR corpus metrics and durable artifacts on the V1 trainers."""
 
 import json
+import math
 from collections import defaultdict
 from pathlib import Path
 
@@ -11,7 +12,7 @@ import transfer_queue as tq
 from tensordict import TensorDict
 
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
-from recipe.phimm.agentic.segment_cf import cf_segment_center, cf_segment_normalize, segment_group_stats
+from recipe.phimm.agentic.segment_cf import cf_rms_floor, cf_segment_center, cf_segment_normalize, segment_group_stats
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
 from verl.trainer.ppo.v1.trainer_base import _tq_supports_checkpoint
 from verl.trainer.ppo.v1.trainer_colocate_async import PPOTrainerColocateAsync
@@ -57,6 +58,7 @@ class ASRTrainerMixin:
         batch = super()._compute_advantage(batch, metrics)
         # Validate both switches before the early return so invalid combinations fail closed.
         center = cf_segment_center(self.config)
+        floor = cf_rms_floor(self.config)
         if not cf_segment_normalize(self.config):
             return batch
         # ReMax outcome advantages are d_i per segment row; standardize each segment across
@@ -69,7 +71,7 @@ class ASRTrainerMixin:
         rows = list(advantages.unbind())
         skip = [tag.get("is_padding", False) for tag in batch.tags]
         scores = [row.mean().item() if row.numel() else 0.0 for row in rows]
-        stats = segment_group_stats(batch.keys, scores, skip, center=center)
+        stats = segment_group_stats(batch.keys, scores, skip, center=center, rms_floor=floor)
         original = rows
         rows = [row if stat is None else (row - stat[0]) / stat[1] for row, stat in zip(rows, stats, strict=True)]
         real = [i for i, stat in enumerate(stats) if stat is not None]
@@ -90,6 +92,13 @@ class ASRTrainerMixin:
                     if bool((rows[i] != 0).any())
                 ]
                 metrics["segnorm/sign_kept_frac"] = float(np.mean(kept)) if kept else 1.0
+                # Raw (unfloored) RMS of rows in groups with >= 2 samples and nonzero RMS.
+                raw = segment_group_stats(batch.keys, scores, skip, epsilon=0.0, center=False)
+                rms = [raw[i][1] for i in real if 0 < raw[i][1] < math.inf]
+                if rms:
+                    metrics["segnorm/rms_clamped_frac"] = float(np.mean([value < floor for value in rms]))
+                    for q in (10, 25, 50, 75, 90):
+                        metrics[f"segnorm/rms_p{q}"] = float(np.percentile(rms, q))
         fields = TensorDict(
             {"advantages": torch.nested.as_nested_tensor(rows, layout=torch.jagged)}, batch_size=len(batch)
         )

@@ -82,13 +82,24 @@ def cf_segment_center(config):
     return center
 
 
-def segment_group_stats(keys, scores, skip, epsilon=1e-6, center=True):
+def cf_rms_floor(config):
+    """Lower bound on the per-segment RMS when normalize_per_segment_center=false (default 0.0: off)."""
+    floor = ((config.get("asr") or {}).get("segment_cf") or {}).get("rms_floor", 0.0)
+    if isinstance(floor, bool) or not isinstance(floor, int | float) or not 0 <= floor < math.inf:
+        raise ValueError("asr.segment_cf.rms_floor must be a finite number >= 0")
+    if floor > 0 and cf_segment_center(config):
+        raise ValueError("asr.segment_cf.rms_floor > 0 requires normalize_per_segment_center=false")
+    return float(floor)
+
+
+def segment_group_stats(keys, scores, skip, epsilon=1e-6, center=True, rms_floor=0.0):
     """Standardize scalar scores within (uid, segment) groups across sessions, GRPO-style.
 
     Keys follow the V1 multi-output contract ``{uid}_{session}_{segment}``. Groups of one keep
     mean 0 / std 1 and zero-variance groups map to 0, matching compute_grpo_outcome_advantage.
     With ``center=False`` the scale is the group RMS and the shift is 0, so signs never flip;
-    groups of one map to 0 (infinite scale) and all-zero groups stay 0.
+    groups of one map to 0 (infinite scale) and all-zero groups stay 0; a nonzero RMS below
+    ``rms_floor`` is raised to ``rms_floor``.
     Returns the per-row (shift, scale + epsilon) pair, or None for skipped (padding) rows.
     """
     import torch
@@ -104,6 +115,7 @@ def segment_group_stats(keys, scores, skip, epsilon=1e-6, center=True):
         if not center:
             values = torch.tensor([scores[row] for row in rows], dtype=torch.float64)
             mean, std = 0.0, math.inf if len(rows) == 1 else values.square().mean().sqrt().item()
+            std = max(std, rms_floor) if std > 0 else std
         elif len(rows) == 1:
             mean, std = 0.0, 1.0
         else:
