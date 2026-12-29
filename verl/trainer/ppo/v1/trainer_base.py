@@ -187,6 +187,13 @@ class PPOTrainer(ABC):
                     else (self.config.data.get("gen_batch_size", None) or train_batch_size),
                     max_inflight_gen_batches=max_inflight_gen_batches,
                 )
+        if not has_custom_sampler and sampler_cls is ReplayBuffer:
+            from verl.trainer.ppo.v1.rollout_stall import timeout_seconds
+
+            if timeout_seconds():
+                replay_buffer_kwargs["stall_diagnostics"] = lambda uids: (
+                    self.agent_loop_manager.collect_stall_diagnostics(uids)
+                )
         return sampler_cls(**replay_buffer_kwargs)
 
     def _resolve_filter_groups_metric(self) -> str | None:

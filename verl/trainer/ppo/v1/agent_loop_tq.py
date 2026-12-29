@@ -18,6 +18,7 @@
 import asyncio
 import logging
 import os
+from functools import partial
 from typing import Any
 
 import ray
@@ -30,6 +31,14 @@ from verl.experimental.agent_loop import (
     AgentLoopOutput,
     AgentLoopWorker,
     get_trajectory_info,
+)
+from verl.trainer.ppo.v1.rollout_stall import (
+    MAX_GROUPS,
+    exception_info,
+    metadata,
+    persist_evidence,
+    task_snapshot,
+    timeout_seconds,
 )
 from verl.utils.ray_utils import auto_await
 from verl.utils.tensordict_utils import list_of_dict_to_tensordict
@@ -85,6 +94,7 @@ class AgentLoopWorkerTQBase(AgentLoopWorker):
 
         trajectory_info = await get_trajectory_info(batch["global_steps"], batch["index"], validate)
 
+        diagnostics_enabled = bool(timeout_seconds())
         # create background tasks for each sample in the batch
         for i in range(len(batch)):
             # TODO(wuxibin): add trace support
@@ -105,7 +115,49 @@ class AgentLoopWorkerTQBase(AgentLoopWorker):
                 self._run_prompt(prompt, sampling_params, trajectory=trajectory_info[i], trace=trace_this_sample)
             )
             self.background_tasks.add(task)
-            task.add_done_callback(self.background_tasks.discard)
+            if diagnostics_enabled:
+                try:
+                    prompt_metadata = metadata(prompt)
+                except Exception as error:
+                    prompt_metadata = {"uid": prompt.get("uid"), "metadata_error": type(error).__name__}
+                task.add_done_callback(partial(self._record_stall_exception, prompt_metadata))
+            else:
+                task.add_done_callback(self.background_tasks.discard)
+
+    def _record_stall_exception(self, prompt_metadata, task):
+        self.background_tasks.discard(task)
+        try:
+            error = asyncio.CancelledError() if task.cancelled() else task.exception()
+            if error is not None:
+                if not hasattr(self, "_stall_exceptions"):
+                    self._stall_exceptions = []
+                self._stall_exceptions.append({"prompt": prompt_metadata, "exception": exception_info(error)})
+                del self._stall_exceptions[:-MAX_GROUPS]
+        except Exception:
+            logger.exception("Could not record rollout task exception")
+
+    async def diagnose_stall(self, uids):
+        """Snapshot existing tasks only; never await, cancel or retry rollout work."""
+        groups = []
+        for task in self.background_tasks:
+            frame = getattr(task.get_coro(), "cr_frame", None)
+            prompt = frame.f_locals.get("prompt", {}) if frame is not None else {}
+            if prompt.get("uid") in uids:
+                try:
+                    groups.append({"prompt": metadata(prompt), **task_snapshot(task)})
+                except Exception as error:
+                    groups.append({"prompt": metadata(prompt), "snapshot_error": exception_info(error)})
+            if len(groups) >= MAX_GROUPS:
+                break
+        report = {
+            "worker": {"host": os.uname().nodename, "pid": os.getpid()},
+            "requested_uids": uids,
+            "groups": groups,
+            "recent_exceptions": getattr(self, "_stall_exceptions", []),
+            "missing_uids": sorted(set(uids) - {group["prompt"].get("uid") for group in groups}),
+        }
+        persist_evidence("rollout-worker", report)
+        return report
 
     async def _run_prompt(self, prompt: dict, sampling_params: dict, trajectory: dict, trace: bool = False) -> None:
         """Spawn multiple agent loops in parallel according to rollout.n or rollout.val_kwargs.n."""
@@ -246,6 +298,18 @@ class AgentLoopManagerTQ(AgentLoopManager):
         instance = cls(*args, **kwargs)
         await instance._init_agent_loop_workers()
         return instance
+
+    def collect_stall_diagnostics(self, uids):
+        """One bounded read-only RPC round; unavailable workers cannot delay fail-closed exit."""
+        requests = [worker.diagnose_stall.remote(uids) for worker in self.agent_loop_workers]
+        ready, pending = ray.wait(requests, num_returns=len(requests), timeout=5.0)
+        reports = []
+        for request in ready:
+            try:
+                reports.append(ray.get(request))
+            except Exception as error:
+                reports.append({"collection_error": exception_info(error)})
+        return {"reports": reports, "unresponsive_workers": len(pending)}
 
     def generate_sequences(self, prompts: TensorDict) -> None:
         """

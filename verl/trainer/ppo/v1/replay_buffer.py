@@ -21,6 +21,7 @@ import transfer_queue as tq
 from omegaconf import DictConfig
 from transfer_queue import KVBatchMeta
 
+from verl.trainer.ppo.v1.rollout_stall import StallWatch, timeout_seconds
 from verl.utils.skip import SkipManager
 
 logger = logging.getLogger(__name__)
@@ -142,6 +143,7 @@ class ReplayBuffer:
         gen_batch_size: int | None = None,
         max_inflight_gen_batches: int = 1,
         sync_refill_failed_groups: bool = False,
+        stall_diagnostics=None,
     ):
         self.trainer_mode = trainer_mode
         self.trainer_config = trainer_config
@@ -155,6 +157,7 @@ class ReplayBuffer:
         self.gen_batch_size = gen_batch_size
         self.max_inflight_gen_batches = max_inflight_gen_batches
         self.sync_refill_failed_groups = sync_refill_failed_groups
+        self.stall_diagnostics = stall_diagnostics
 
         assert isinstance(self.max_off_policy_threshold, int) and self.max_off_policy_threshold > 0, (
             f"Invalid max off policy threshold: {self.max_off_policy_threshold}, must be an integer greater than 0"
@@ -421,6 +424,8 @@ class ReplayBuffer:
             dict: Auxiliary metrics.
         """
         last_debug_time = time.time()
+        deadline = timeout_seconds() if self.trainer_mode == "sync" else 0
+        stall_watch = StallWatch(deadline, self.stall_diagnostics) if deadline else None
         eviction_metrics: dict = {}
         dapo_enabled = partition_id != "val" and self.filter_groups_metric is not None
         refill_credit = 0
@@ -483,6 +488,27 @@ class ReplayBuffer:
                         eviction_metrics[key] = eviction_metrics.get(key, 0) + len(surplus_uids)
                 break
 
+            if stall_watch is not None:
+                stall_watch.observe(
+                    self.running_keys[partition_id],
+                    self.finished_keys[partition_id] | self.failure_keys[partition_id],
+                    lambda: {
+                        "global_steps": global_steps,
+                        "partition_id": partition_id,
+                        "batch_size": batch_size,
+                        "tq_counts": {
+                            "pending": len(self.pending_keys[partition_id]),
+                            "running": len(self.running_keys[partition_id]),
+                            "finished": len(self.finished_keys[partition_id]),
+                            "failure": len(self.failure_keys[partition_id]),
+                        },
+                        "tq_trajectory_tags": dict(
+                            (key, tag)
+                            for key, tag in self.partitions[partition_id].items()
+                            if key.split("_")[0] in self.running_keys[partition_id]
+                        ),
+                    },
+                )
             last_debug_time = self._wait_for_next_poll(partition_id, last_debug_time)
 
         selected_uids = set(selected_prompt_uids)
