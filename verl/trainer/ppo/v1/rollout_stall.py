@@ -112,7 +112,9 @@ class JsonBudget:
     """
 
     def __init__(self, limit):
-        self.remaining = max(0, limit - 128)  # Final envelope/truncation flags.
+        # Reserve the final bounded_payload flag/fallback (both less than 128 bytes).
+        # All other punctuation matches json.dumps' default separators exactly.
+        self.remaining = max(0, limit - 128)
         self.truncated = False
 
     def copy(self, value, depth=0):
@@ -134,7 +136,7 @@ class JsonBudget:
                 if len(encoded_key) + 32 > self.remaining:
                     self.truncated = True
                     break
-                self.remaining -= len(encoded_key) + 2
+                self.remaining -= len(encoded_key) + 2 + (2 if result else 0)
                 copied = self.copy(item, depth + 1)
                 if copied is not _OMIT:
                     result[key] = copied
@@ -146,7 +148,7 @@ class JsonBudget:
                 if i >= 64 or self.remaining < 32:
                     self.truncated = True
                     break
-                self.remaining -= 1
+                self.remaining -= 2 if result else 0
                 copied = self.copy(item, depth + 1)
                 if copied is not _OMIT:
                     result.append(copied)
@@ -168,6 +170,26 @@ class JsonBudget:
         self.remaining -= cost
         return value
 
+    def field(self, mapping, key, value):
+        """Append a copied field, paying the same key/colon/comma bytes as copy()."""
+        cost = len(json.dumps(key, ensure_ascii=True)) + 2 + (2 if mapping else 0)
+        if self.remaining < cost + 16:
+            self.truncated = True
+            return
+        self.remaining -= cost
+        copied = self.copy(value)
+        if copied is not _OMIT:
+            mapping[key] = copied
+
+    def append_copied(self, sequence, value):
+        """Append an already charged value; container brackets must be charged first."""
+        cost = 2 if sequence else 0
+        if self.remaining < cost:
+            self.truncated = True
+            return
+        self.remaining -= cost
+        sequence.append(value)
+
 
 def bounded_payload(value, limit=MAX_BYTES):
     """Return a JSON-ready bounded mapping before RPC/serialization."""
@@ -181,7 +203,9 @@ def bounded_payload(value, limit=MAX_BYTES):
 
 def trajectory_tags(tags, running):
     """Copy only matching tags under a shared byte/entry budget, before cleanup."""
-    budget, result = JsonBudget(TAG_BYTES), []
+    budget = JsonBudget(TAG_BYTES)
+    report = budget.copy({"items": [], "truncated": False})
+    result = report["items"]
     for key, tag in tags.items():
         if key[:1024].split("_", 1)[0] not in running:
             continue
@@ -190,8 +214,9 @@ def trajectory_tags(tags, running):
             break
         item = budget.copy({"key": key, "tag": tag})
         if item is not _OMIT:
-            result.append(item)
-    return {"items": result, "truncated": budget.truncated}
+            budget.append_copied(result, item)
+    report["truncated"] = budget.truncated
+    return report
 
 
 def exception_info(error):
@@ -215,7 +240,10 @@ def task_snapshot(task, budget=None):
     """
     if budget is None:
         budget = JsonBudget(24 * 1024)
-    records, queue, seen = [], [task], set()
+    report = budget.copy({"tasks": [], "truncated": False})
+    if report is _OMIT:
+        return {"tasks": [], "truncated": True}  # Covered by the caller's envelope reserve.
+    records, queue, seen = report["tasks"], [task], set()
     frames_left = MAX_FRAMES
     while queue and len(records) < MAX_TASKS and len(seen) < MAX_TASKS * 2 and budget.remaining >= 256:
         current = queue.pop(0)
@@ -253,20 +281,16 @@ def task_snapshot(task, budget=None):
                 break
             for name in ("prompt", "kwargs", "row", "trajectory"):
                 if isinstance(local.get(name), dict) and budget.remaining >= 256:
-                    budget.remaining -= len(name) + 4
-                    value = budget.copy(metadata(local[name]))
-                    if value is not _OMIT:
-                        info[name] = value
-            budget.remaining -= 1
-            record["frames"].append(info)
+                    budget.field(info, name, metadata(local[name]))
+            budget.append_copied(record["frames"], info)
             frames_left -= 1
             coro = getattr(coro, "cr_await", None) or getattr(coro, "gi_yieldfrom", None)
         waiter = getattr(current, "_fut_waiter", None)
         if waiter is not None:
             queue.append(waiter)
-        budget.remaining -= 1
-        records.append(record)
-    return {"tasks": records, "truncated": budget.truncated or bool(queue) or frames_left == 0}
+        budget.append_copied(records, record)
+    report["truncated"] = budget.truncated or bool(queue) or frames_left == 0
+    return report
 
 
 def run_bounded(function, seconds):

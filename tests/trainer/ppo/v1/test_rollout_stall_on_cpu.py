@@ -589,7 +589,49 @@ def test_manager_ray_get_errors_are_isolated_and_explicitly_timed(modules, monke
     assert report["reports"][2] == {"groups": []}
 
 
-def test_sixteen_groups_deep_stacks_large_tags_and_32_worker_aggregate_are_bounded(modules, monkeypatch, tmp_path):
+def dense_small_leaves():
+    return {str(i): [{str(k): k for k in range(64)} for _ in range(16)] for i in range(64)}
+
+
+@pytest.mark.parametrize("limit", [16 * 1024, 64 * 1024, 512 * 1024])
+def test_dense_small_leaves_respect_exact_default_json_budget(modules, limit):
+    helper, _, _, _ = modules
+    dense = dense_small_leaves()
+    assert len(json.dumps(dense, ensure_ascii=True).encode("utf-8")) > limit
+    report = helper.bounded_payload(dense, limit)
+    assert report["truncated"]
+    assert len(json.dumps(report, ensure_ascii=True).encode("utf-8")) <= limit
+    # Check construction accounting itself, without a second bounding pass.
+    budget = helper.JsonBudget(limit)
+    copied = budget.copy(dense)
+    assert len(json.dumps(copied, ensure_ascii=True).encode("utf-8")) <= limit - 128 - budget.remaining
+
+
+def test_dense_trajectory_tags_and_manual_container_accounting(modules):
+    helper, _, _, _ = modules
+    tags = {f"uid0_{i}": {str(k): k for k in range(64)} for i in range(64)}
+    report = helper.trajectory_tags(tags, {"uid0"})
+    assert report["items"] and report["truncated"]
+    assert len(json.dumps(report, ensure_ascii=True).encode("utf-8")) <= helper.TAG_BYTES
+    budget = helper.JsonBudget(4096)
+    report = budget.copy({"tasks": []})
+    for i in range(64):
+        record = budget.copy({"frames": []})
+        if not isinstance(record, dict) or "frames" not in record:
+            break
+        frame = budget.copy({str(k): k for k in range(8)})
+        if not isinstance(frame, dict):
+            break
+        budget.field(frame, "row", {str(i): i})
+        budget.append_copied(record["frames"], frame)
+        budget.append_copied(report["tasks"], record)
+    assert len(json.dumps(report, ensure_ascii=True).encode("utf-8")) <= 4096 - 128 - budget.remaining
+
+
+@pytest.mark.parametrize("dense", [False, True], ids=["large-strings", "dense-small-leaves"])
+def test_sixteen_groups_deep_stacks_large_tags_and_32_worker_aggregate_are_bounded(
+    modules, monkeypatch, tmp_path, dense
+):
     helper, _, agent, _ = modules
 
     async def run():
@@ -597,6 +639,9 @@ def test_sixteen_groups_deep_stacks_large_tags_and_32_worker_aggregate_are_bound
         worker.background_tasks = set()
         entered, never = [0], asyncio.Event()
         huge = {"audio_path": "\u4e2d" * 100000, "extra_info": {"sample_id": "x" * 100000}}
+        if dense:
+            huge = {key: i for i, key in enumerate(sorted(helper.FIELDS))}
+            huge["extra_info"] = {key: list(range(16)) for key in sorted(helper.FIELDS)}
 
         async def deep(prompt, depth):
             if depth:
@@ -615,6 +660,8 @@ def test_sixteen_groups_deep_stacks_large_tags_and_32_worker_aggregate_are_bound
             assert size <= helper.WORKER_BYTES
             assert report["truncated"]
             assert any(g.get("tasks") for g in report["groups"])
+            for path in tmp_path.glob("rollout-worker-*.json"):
+                assert path.stat().st_size <= helper.WORKER_BYTES
             return report
         finally:
             never.set()
@@ -623,6 +670,8 @@ def test_sixteen_groups_deep_stacks_large_tags_and_32_worker_aggregate_are_bound
     report = asyncio.run(run())
     huge_tag = "x" * 100000
     tags = {f"uid0_0_{i}": {"huge": huge_tag} for i in range(1000)}
+    if dense:
+        tags = {f"uid0_0_{i}": {str(k): k for k in range(64)} for i in range(64)}
     tag_report = helper.trajectory_tags(tags, {"uid0"})
     assert len(tag_report["items"]) <= 64
     assert len(json.dumps(tag_report).encode()) <= helper.TAG_BYTES
@@ -638,3 +687,8 @@ def test_sixteen_groups_deep_stacks_large_tags_and_32_worker_aggregate_are_bound
     file = next(tmp_path.glob("stress-driver-*.json"))
     assert file.stat().st_size <= helper.MAX_BYTES
     json.loads(file.read_text())
+    # Independently saturate persistence with the reviewer's small-leaf counterexample.
+    helper.persist_evidence("stress-dense", dense_small_leaves())
+    dense_file = next(tmp_path.glob("stress-dense-*.json"))
+    assert dense_file.stat().st_size <= helper.MAX_BYTES
+    assert json.loads(dense_file.read_text())["truncated"]
