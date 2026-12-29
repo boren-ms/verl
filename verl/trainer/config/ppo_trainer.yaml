@@ -76,6 +76,9 @@ algorithm:
   # Whether to normalize advantages by std (specific to GRPO)
   norm_adv_by_std_in_grpo: True
 
+  # Whether to scale ReMax advantages by the per-group RMS (no mean subtraction, keeps the sign)
+  remax_norm_by_rms: False
+
   # Group filtering configuration used by DAPO and entropy-based sampling
   filter_groups:
 

@@ -164,6 +164,10 @@ def compute_advantage_for_multi_trajectories(
     in ``batch_keys``. Non-GRPO estimators, such as GAE, are delegated to the
     original ``compute_advantage()`` unchanged.
     """
+    if core_algos.remax_norm_by_rms_enabled(config):
+        if adv_estimator != core_algos.AdvantageEstimator.REMAX:
+            raise ValueError("algorithm.remax_norm_by_rms requires adv_estimator=remax")
+        return _compute_remax_rms_advantage(data, batch_keys, gamma, lam, num_repeat, config)
     if adv_estimator != core_algos.AdvantageEstimator.GRPO:
         return compute_advantage(
             data,
@@ -214,4 +218,33 @@ def compute_advantage_for_multi_trajectories(
 
     data.batch["advantages"] = scores
     data.batch["returns"] = scores
+    return data
+
+
+def _compute_remax_rms_advantage(data: DataProto, batch_keys: list[str], gamma, lam, num_repeat, config) -> DataProto:
+    """ReMax with per-group RMS scaling (algorithm.remax_norm_by_rms): each output row is grouped by
+    ``(uid, segment)`` from its ``{uid}_{session}_{segment}`` key, so a group holds the n samples of one
+    segment of one prompt (K=1 prompts use segment 0). Metrics go to ``meta_info["remax_rms_metrics"]``."""
+    uids = data.non_tensor_batch["uid"]
+    groups = []
+    for key, uid in zip(batch_keys, uids, strict=True):
+        key_uid, _session, segment = key.rsplit("_", 2)
+        if key_uid != str(uid):
+            raise ValueError(f"Batch key {key} does not match uid {uid}")
+        groups.append(f"{key_uid}_{int(segment)}")
+    data.non_tensor_batch["uid"] = np.array(groups, dtype=object)
+    try:
+        data = compute_advantage(
+            data,
+            adv_estimator=core_algos.AdvantageEstimator.REMAX,
+            gamma=gamma,
+            lam=lam,
+            num_repeat=num_repeat,
+            config=config,
+        )
+    finally:
+        data.non_tensor_batch["uid"] = uids
+    mask = data.batch["response_mask"]
+    before = data.batch["returns"] - data.batch["reward_baselines"].unsqueeze(-1) * mask
+    data.meta_info["remax_rms_metrics"] = core_algos.remax_rms_metrics(before, data.batch["advantages"], mask, groups)
     return data

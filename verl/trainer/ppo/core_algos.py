@@ -737,6 +737,7 @@ def compute_remax_outcome_advantage(
     reward_baselines: torch.Tensor,
     response_mask: torch.Tensor,
     config: Optional[AlgoConfig] = None,
+    index: Optional[np.ndarray] = None,
     **kwargs,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """
@@ -752,6 +753,8 @@ def compute_remax_outcome_advantage(
         response_mask: `(torch.Tensor)`
             shape: (bs, response_length)
         config: (AlgoConfig) algorithm config
+        index: `(np.ndarray)`
+            shape: (bs,), group ids used only when ``config.remax_norm_by_rms`` is True
 
     Returns:
         advantages: `(torch.Tensor)`
@@ -763,8 +766,73 @@ def compute_remax_outcome_advantage(
     with torch.no_grad():
         returns = (token_level_rewards * response_mask).flip(dims=[-1]).cumsum(dim=-1).flip(dims=[-1])
         advantages = returns - reward_baselines.unsqueeze(-1) * response_mask
+        if remax_norm_by_rms_enabled(config):
+            if index is None:
+                raise ValueError("algorithm.remax_norm_by_rms requires a group index")
+            advantages = remax_rms_normalize(advantages, response_mask, index)
 
     return advantages, returns
+
+
+def remax_norm_by_rms_enabled(config) -> bool:
+    """Return algorithm.remax_norm_by_rms (default False); non-bool values fail closed."""
+    enabled = False if config is None else config.get("remax_norm_by_rms", False)
+    if not isinstance(enabled, bool):
+        raise ValueError("algorithm.remax_norm_by_rms must be a boolean")
+    return enabled
+
+
+def remax_rms_normalize(advantages: torch.Tensor, response_mask: torch.Tensor, index, epsilon: float = 1e-6):
+    """Scale each row's ReMax advantage by the RMS of its group's scalar advantages, keeping the sign.
+
+    The scalar advantage of a row is the mean of ``advantages`` over ``response_mask > 0``. Rows with an
+    empty mask (including synthetic padding) are left unchanged and excluded from the statistics. Within
+    each group the scaled value is ``A_k / (sqrt(mean_j A_j^2) + epsilon)`` (float64, no mean subtraction);
+    groups with fewer than two valid rows or zero RMS get 0. Only active tokens are rewritten.
+    """
+    mask = response_mask > 0
+    scores, valid, groups = _remax_rms_groups(advantages, mask, index)
+    scale = torch.ones(len(advantages), dtype=torch.float64)
+    for rows in groups.values():
+        rms = scores[rows].square().mean().sqrt().item()
+        scale[rows] = 0.0 if len(rows) < 2 or rms == 0.0 else 1.0 / (rms + epsilon)
+    scale = scale.to(device=advantages.device, dtype=advantages.dtype)
+    return torch.where(mask & valid.unsqueeze(-1), advantages * scale.unsqueeze(-1), advantages)
+
+
+def remax_rms_metrics(before: torch.Tensor, after: torch.Tensor, response_mask: torch.Tensor, index) -> dict:
+    """Metrics for remax_rms_normalize over valid rows: mean |A| before/after, zero-RMS group fraction,
+    group sizes, and sign_kept_frac = fraction of rows with a nonzero scalar after scaling whose sign equals
+    the sign of the scalar before scaling (expected 1.0)."""
+    mask = response_mask > 0
+    scores, valid, groups = _remax_rms_groups(before, mask, index)
+    new_scores, _, _ = _remax_rms_groups(after, mask, index)
+    if not groups:
+        return {}
+    sizes = [len(rows) for rows in groups.values()]
+    zero = sum(len(rows) < 2 or scores[rows].square().sum().item() == 0.0 for rows in groups.values())
+    metrics = {
+        "remax_rms/abs_before": scores[valid].abs().mean().item(),
+        "remax_rms/abs_after": new_scores[valid].abs().mean().item(),
+        "remax_rms/zero_rms_group_frac": zero / len(groups),
+        "remax_rms/group_size_min": float(min(sizes)),
+        "remax_rms/group_size_max": float(max(sizes)),
+    }
+    nonzero = valid & (new_scores != 0)
+    if nonzero.any():
+        kept = torch.sign(new_scores[nonzero]) == torch.sign(scores[nonzero])
+        metrics["remax_rms/sign_kept_frac"] = kept.double().mean().item()
+    return metrics
+
+
+def _remax_rms_groups(advantages: torch.Tensor, mask: torch.Tensor, index):
+    valid = mask.any(dim=-1).cpu()
+    counts = mask.sum(dim=-1).clamp(min=1)
+    scores = ((advantages * mask).sum(dim=-1) / counts).double().cpu()
+    groups = defaultdict(list)
+    for row in torch.nonzero(valid).flatten().tolist():
+        groups[index[row]].append(row)
+    return scores, valid, groups
 
 
 @register_adv_est(AdvantageEstimator.GPG)  # or simply: @register_adv_est("gpg")
