@@ -798,17 +798,17 @@ def remax_rms_normalize(advantages: torch.Tensor, response_mask: torch.Tensor, i
 
     The scalar advantage of a row is the mean of ``advantages`` over ``response_mask > 0``. Rows with an
     empty mask (including synthetic padding) or ``index[row] is None`` (e.g., prompts below
-    ``remax_norm_min_segments``) are left unchanged and excluded from the statistics. Within each group
-    the scaled value is ``A_k / (sqrt(mean_j A_j^2) + epsilon)`` (float64, no mean subtraction); groups
-    with fewer than two valid rows or zero RMS get 0. Valid applied rows are written as
-    ``scaled advantages * response_mask``.
+    ``remax_norm_min_segments``) are left unchanged and excluded from the statistics. Within each non-empty
+    group with ``rms > 0`` (including singleton groups), the scaled value is
+    ``A_k / (sqrt(mean_j A_j^2) + epsilon)`` (float64, no mean subtraction); zero-RMS groups map to 0.
+    Valid applied rows are written as ``scaled advantages * response_mask``.
     """
     mask = response_mask > 0
     scores, valid, applied, groups = _remax_rms_groups(advantages, mask, index)
     denom = torch.full((len(advantages),), math.inf, dtype=torch.float64)
     for rows in groups.values():
         rms = _rms(scores[rows])
-        if len(rows) >= 2 and rms > 0.0:
+        if rms > 0.0:
             denom[rows] = rms + epsilon
     denom = denom.to(advantages.device)
     scaled = (advantages.double() / denom.unsqueeze(-1) * mask).to(advantages.dtype)
@@ -824,8 +824,8 @@ def remax_rms_metrics(
 ) -> dict:
     """Metrics for remax_rms_normalize over non-padding rows: applied fraction, mean |A| before/after
     and for unapplied rows, group RMS median, zero/singleton group fractions, group sizes, and
-    sign_kept_frac = fraction of applied rows with a finite nonzero scalar after scaling whose sign
-    equals the sign before scaling (expected 1.0)."""
+    sign_kept_frac = fraction of applied rows with a nonzero scalar before scaling whose scaled scalar
+    is finite and keeps the same nonzero sign (expected 1.0)."""
     mask = response_mask > 0
     scores, valid, applied, groups = _remax_rms_groups(before, mask, index)
     new_scores, _, _, _ = _remax_rms_groups(after, mask, index)
@@ -851,7 +851,7 @@ def remax_rms_metrics(
             "remax_rms/group_size_max": float(max(sizes)),
         }
     )
-    nonzero = applied & (new_scores != 0)
+    nonzero = applied & (scores != 0)
     if nonzero.any():
         kept = torch.isfinite(new_scores[nonzero]) & (torch.sign(new_scores[nonzero]) == torch.sign(scores[nonzero]))
         metrics["remax_rms/sign_kept_frac"] = kept.double().mean().item()

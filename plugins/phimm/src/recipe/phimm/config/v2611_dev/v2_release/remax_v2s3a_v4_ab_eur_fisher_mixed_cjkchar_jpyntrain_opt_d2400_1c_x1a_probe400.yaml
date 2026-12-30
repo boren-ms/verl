@@ -1,6 +1,5 @@
 # @package _global_
-# Owner-approved 2026-12-29 19:17 PST (Plan A 0-GPU preparation; S1c-rmsfloor @100 stopped harmful 19:15 PST,
-# so this recipe uses pure verl core ReMax RMS 1c without rms_floor).
+# Owner-approved 2026-12-29 19:17 PST (Plan A 0-GPU preparation: pure verl core ReMax RMS 1c).
 # Plan A 400-step candidate on top of current PROD D_2400@2400 (hvzt70u5):
 # - Initialization: NEW run from D_2400@2400 merged HF export (fresh r320 LoRA, KL ref = D_2400@2400,
 #   resume_mode=disable for first launch; pass trainer.resume_mode=auto if resuming an interrupted run).
@@ -14,8 +13,8 @@
 #   * data.interleaved_long_batch packs 8 longform parents + 120 short parents into every 16th bs=128 batch
 #     (375 pure-short steps + 25 heavy steps = 200 longform parents over 400 steps), strided at indices
 #     0, 16, 32, 48, 64, 80, 96, 112 so TensorDict.chunk(8) routes 1 longform parent to each ASRWorker.
-#   * asr.segment_cf.score_workers=8 offloads counterfactual SequenceMatcher scoring to a spawn process pool
-#     inside each ASRWorker (bitwise identical to in-process scoring, bypassing Python GIL).
+#   * asr.segment_cf.score_workers=4 offloads counterfactual SequenceMatcher scoring to a spawn process pool
+#     inside each ASRWorker (4 workers x 4 ASRWorkers/node = 16 lightweight CPU workers/node, bitwise identical).
 # - Agent ja_jp punctuation guardrail (50-row + full 12,415-row audit of ja_yesno_train_B.jsonl):
 #   95.21% of rows end with Japanese punctuation (92.9% '。', 2.3% '?'; 98.0% contain punctuation).
 #   Routing jpyn_train_display (same style=display + lang_hint=true prompt as agent_ja_jp) to
@@ -113,7 +112,7 @@ asr:
     beta: 1.0
     min_segments: 4
     normalize_per_segment: false
-    score_workers: 8
+    score_workers: 4
     timeout_seconds: 660.0
 
 trainer:

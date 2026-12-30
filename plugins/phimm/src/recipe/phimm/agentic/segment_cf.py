@@ -20,6 +20,7 @@ import threading
 import time
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeoutError
+from concurrent.futures.process import BrokenProcessPool
 
 _CF_POOL_LOCK = threading.Lock()
 _CF_POOL: ProcessPoolExecutor | None = None
@@ -34,12 +35,36 @@ def cf_score_workers(config):
     return value
 
 
+def _destroy_cf_pool(pool: ProcessPoolExecutor | None) -> None:
+    """Shut down ``pool`` and terminate/reap all its worker processes cleanly."""
+    if pool is None:
+        return
+    procs = list((getattr(pool, "_processes", None) or {}).values())
+    pool.shutdown(wait=False, cancel_futures=True)
+    for proc in procs:
+        if proc.is_alive():
+            proc.terminate()
+    for proc in procs:
+        proc.join(timeout=0.5)
+        if proc.is_alive():
+            proc.kill()
+            proc.join(timeout=0.5)
+
+
 def _shutdown_cf_pool():
     global _CF_POOL, _CF_POOL_WORKERS
     with _CF_POOL_LOCK:
         pool, _CF_POOL, _CF_POOL_WORKERS = _CF_POOL, None, 0
-    if pool is not None:
-        pool.shutdown(wait=False, cancel_futures=True)
+    _destroy_cf_pool(pool)
+
+
+def _invalidate_cf_pool(pool: ProcessPoolExecutor | None) -> None:
+    """Atomically detach ``pool`` if it is still the shared pool, then terminate its workers."""
+    global _CF_POOL, _CF_POOL_WORKERS
+    with _CF_POOL_LOCK:
+        if _CF_POOL is pool:
+            _CF_POOL, _CF_POOL_WORKERS = None, 0
+    _destroy_cf_pool(pool)
 
 
 atexit.register(_shutdown_cf_pool)
@@ -47,14 +72,16 @@ atexit.register(_shutdown_cf_pool)
 
 def _get_cf_pool(workers: int) -> ProcessPoolExecutor:
     global _CF_POOL, _CF_POOL_WORKERS
+    stale = None
     with _CF_POOL_LOCK:
-        if _CF_POOL is None or _CF_POOL_WORKERS != workers:
-            old = _CF_POOL
+        if _CF_POOL is None or _CF_POOL_WORKERS != workers or getattr(_CF_POOL, "_broken", False):
+            stale = _CF_POOL
             _CF_POOL = ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn"))
             _CF_POOL_WORKERS = workers
-            if old is not None:
-                old.shutdown(wait=False, cancel_futures=True)
-        return _CF_POOL
+        pool = _CF_POOL
+    if stale is not None:
+        _destroy_cf_pool(stale)
+    return pool
 
 
 def _score_candidate_in_worker(args):
@@ -79,7 +106,9 @@ def counterfactual_scores_parallel(
     """Parallel process-pool counterpart of ``counterfactual_scores`` (bypassing Python GIL).
 
     Produces bitwise-identical deltas to ``counterfactual_scores`` while enforcing the same
-    overall ``timeout_seconds`` deadline across all candidate evaluations.
+    overall ``timeout_seconds`` deadline across all candidate evaluations. Any timeout,
+    broken pool, or cancellation atomically invalidates the shared pool and terminates its
+    worker processes so no leaked children or broken pools persist.
     """
     if not isinstance(sampled, list | tuple) or not isinstance(greedy, list | tuple):
         raise ValueError("segcf requires sampled and greedy segment lists")
@@ -106,26 +135,46 @@ def counterfactual_scores_parallel(
         labels.append(f"segment[{index}]")
 
     pool = _get_cf_pool(workers)
-    futures = [
-        (label, pool.submit(_score_candidate_in_worker, (config_dict, score_row, candidate, extra_info)))
-        for label, candidate in zip(labels, candidates, strict=True)
-    ]
+    futures = []
     values = []
+    reset_pool = False
     try:
+        for label, candidate in zip(labels, candidates, strict=True):
+            context = f"segcf uid={uid!r} K={len(sampled)} candidate={label}"
+            if deadline is not None and time.perf_counter() >= deadline:
+                reset_pool = True
+                raise TimeoutError(f"{context}: scoring deadline exceeded ({timeout_seconds}s)")
+            try:
+                futures.append(
+                    (label, pool.submit(_score_candidate_in_worker, (config_dict, score_row, candidate, extra_info)))
+                )
+            except Exception as error:
+                reset_pool = True
+                raise RuntimeError(f"{context}: scorer failed: {error}") from error
         for label, future in futures:
             context = f"segcf uid={uid!r} K={len(sampled)} candidate={label}"
             remaining = None if deadline is None else deadline - time.perf_counter()
             if remaining is not None and remaining <= 0:
+                reset_pool = True
                 raise TimeoutError(f"{context}: scoring deadline exceeded ({timeout_seconds}s)")
             try:
                 values.append(float(future.result(timeout=remaining)))
             except FuturesTimeoutError as error:
+                reset_pool = True
                 raise TimeoutError(f"{context}: scoring deadline exceeded ({timeout_seconds}s)") from error
-            except Exception as error:
+            except BrokenProcessPool as error:
+                reset_pool = True
                 raise RuntimeError(f"{context}: scorer failed: {error}") from error
-    except BaseException:
-        for _, future in futures:
-            future.cancel()
+            except Exception as error:
+                if getattr(pool, "_broken", False):
+                    reset_pool = True
+                raise RuntimeError(f"{context}: scorer failed: {error}") from error
+    except BaseException as exc:
+        if reset_pool or not isinstance(exc, Exception) or getattr(pool, "_broken", False):
+            _invalidate_cf_pool(pool)
+        else:
+            for _, future in futures:
+                future.cancel()
         raise
 
     pos = 0

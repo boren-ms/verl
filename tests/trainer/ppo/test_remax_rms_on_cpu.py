@@ -114,7 +114,7 @@ def test_remax_rms_requires_index_and_remax_estimator(monkeypatch):
 def test_remax_rms_preserves_sign_handles_leading_zero_mask_and_edge_groups():
     # Group a: two samples (+0.3, +0.1) with leading masked format tokens [0, 1, 1] -> sign preserved, mask==0 stays 0.
     # Group z: all-zero advantages -> 0.
-    # Group s: singleton -> 0.
+    # Group s: nonzero singleton (+0.5) -> scaled by |0.5| + eps (sign preserved, NOT zeroed!).
     # Row e: empty mask (real row) -> untouched and excluded from group a stats.
     # Row u: index None (unapplied / below min_segments) -> untouched!
     rewards = [0.4, 0.2, 0.1, 0.1, 0.6, 0.9, 0.8]
@@ -138,8 +138,10 @@ def test_remax_rms_preserves_sign_handles_leading_zero_mask_and_edge_groups():
     assert adv[1, 0].item() == 0.0
     assert adv[1, 1].item() == pytest.approx(0.1 / (rms_a + 1e-6), rel=1e-5)
     assert adv[1, 2].item() == 0.0
-    # Zero RMS and singleton map to 0
-    assert torch.all(adv[2] == 0.0) and torch.all(adv[3] == 0.0) and torch.all(adv[4] == 0.0)
+    # Zero RMS maps to 0; nonzero singleton keeps sign and scales to +0.5 / (0.5 + 1e-6)
+    assert torch.all(adv[2] == 0.0) and torch.all(adv[3] == 0.0)
+    assert adv[4, 0].item() == pytest.approx(0.5 / (0.5 + 1e-6), rel=1e-5)
+    assert adv[4, 1].item() == pytest.approx(0.5 / (0.5 + 1e-6), rel=1e-5)
     # Empty mask stays 0
     assert torch.all(adv[5] == 0.0)
     # Unapplied (index=None) keeps raw ReMax advantage unchanged (bit-identical to remax_norm_by_rms=False)
@@ -151,6 +153,14 @@ def test_remax_rms_preserves_sign_handles_leading_zero_mask_and_edge_groups():
     )
     assert torch.equal(adv[6], plain_adv[6])
     assert adv[6, 1].item() == pytest.approx(0.5) and adv[6, 2].item() == pytest.approx(0.5)
+
+    # sign_kept_frac uses BEFORE-nonzero applied rows as denominator (catches erroneous zeroing or sign flips).
+    metrics = remax_rms_metrics(plain_adv, adv, proto.batch["response_mask"], index)
+    assert metrics["remax_rms/sign_kept_frac"] == 1.0
+    zeroed = adv.clone()
+    zeroed[4] = 0.0
+    degraded_metrics = remax_rms_metrics(plain_adv, zeroed, proto.batch["response_mask"], index)
+    assert degraded_metrics["remax_rms/sign_kept_frac"] == pytest.approx(2 / 3)
 
 
 def test_multi_trajectory_min_segments_isolation_and_empty_trailing_segment(monkeypatch):
@@ -224,8 +234,10 @@ def test_multi_trajectory_min_segments_isolation_and_empty_trailing_segment(monk
     assert adv[5, 1].item() == pytest.approx(0.02 / (rms0 + 1e-6), rel=1e-5)
     assert adv[6, 1].item() == pytest.approx(-0.01 / (rms0 + 1e-6), rel=1e-5)
 
-    # Long prompt seg 3: row 11 is the sole valid row in group (singleton -> 0), row 12 has empty mask (0)
-    assert torch.all(adv[11] == 0.0) and torch.all(adv[12] == 0.0)
+    # Long prompt seg 3: row 11 is a nonzero singleton (+0.05) -> sign preserved; row 12 has empty mask (0)
+    assert adv[11, 0].item() == pytest.approx(0.05 / (0.05 + 1e-6), rel=1e-5)
+    assert adv[11, 1].item() == pytest.approx(0.05 / (0.05 + 1e-6), rel=1e-5)
+    assert torch.all(adv[12] == 0.0)
 
     metrics = out.meta_info["remax_rms_metrics"]
     # Real rows = 12 (excluding padding row 4); applied valid rows = 7 (rows 5..11; row 12 is empty mask)

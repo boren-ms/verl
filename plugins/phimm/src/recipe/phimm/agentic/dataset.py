@@ -305,11 +305,12 @@ def _interleave_long_batches(
 ) -> datasets.Dataset:
     """Pack configured heavy sources into periodic batches, strided across AgentLoop workers.
 
-    Every ``period``-th batch (0-indexed: ``period - 1, 2 * period - 1, ...``) receives ``heavy_per_batch``
-    heavy rows placed at strided indices ``k * (train_batch_size // heavy_per_batch)`` so that
-    ``TensorDict.chunk(num_workers)`` maps one heavy prompt per worker, while all other batches stay
-    100% non-heavy. Heavy rows cycle cleanly if exhausted before the non-heavy pool ends; unused heavy
-    rows beyond the last full period are not emitted in regular batches.
+    Pure permutation of ``ds`` (zero dropped rows, zero duplicated rows): every ``period``-th batch
+    (0-indexed: ``period - 1, 2 * period - 1, ...``) receives ``heavy_per_batch`` heavy rows placed at
+    strided indices ``k * (train_batch_size // heavy_per_batch)`` so that ``TensorDict.chunk(num_workers)``
+    maps one heavy prompt per worker, while all other batches in full cycles stay 100% non-heavy.
+    Fails closed if heavy rows are insufficient for all full cycles; leftover non-heavy and heavy rows
+    after the last full cycle are appended at the tail so ``len(out) == len(ds)``.
     """
     if not isinstance(schedule, Mapping):
         raise ValueError("data.interleaved_long_batch must be a mapping.")
@@ -341,6 +342,12 @@ def _interleave_long_batches(
             "data.interleaved_long_batch.heavy_per_batch must evenly divide data.train_batch_size "
             f"(got {heavy_per_batch} and {train_batch_size})."
         )
+    short_per_cycle = (period - 1) * train_batch_size + (train_batch_size - heavy_per_batch)
+    if short_per_cycle <= 0:
+        raise ValueError(
+            "data.interleaved_long_batch requires non-heavy slots in each cycle "
+            f"(period={period}, heavy_per_batch={heavy_per_batch}, train_batch_size={train_batch_size})."
+        )
 
     heavy_set = set(sources)
     data_sources = ds["data_source"]
@@ -353,30 +360,35 @@ def _interleave_long_batches(
 
     stride = train_batch_size // heavy_per_batch
     heavy_slots = {k * stride for k in range(heavy_per_batch)}
-    short_per_cycle = (period - 1) * train_batch_size + (train_batch_size - heavy_per_batch)
     n_cycles = len(short_indices) // short_per_cycle
     if n_cycles == 0:
         raise ValueError(
             f"Not enough non-heavy rows ({len(short_indices)}) for one interleaved cycle ({short_per_cycle})."
         )
+    required_heavy = n_cycles * heavy_per_batch
+    if len(heavy_indices) < required_heavy:
+        raise ValueError(
+            f"Not enough heavy rows ({len(heavy_indices)}) for {n_cycles} full cycles (need at least {required_heavy})."
+        )
 
     order = []
     short_pos = 0
     heavy_pos = 0
-    n_heavy = len(heavy_indices)
+    pure_short = (period - 1) * train_batch_size
     for _ in range(n_cycles):
-        pure_short = (period - 1) * train_batch_size
         order.extend(short_indices[short_pos : short_pos + pure_short])
         short_pos += pure_short
         for slot in range(train_batch_size):
             if slot in heavy_slots:
-                order.append(heavy_indices[heavy_pos % n_heavy])
+                order.append(heavy_indices[heavy_pos])
                 heavy_pos += 1
             else:
                 order.append(short_indices[short_pos])
                 short_pos += 1
     if short_pos < len(short_indices):
         order.extend(short_indices[short_pos:])
+    if heavy_pos < len(heavy_indices):
+        order.extend(heavy_indices[heavy_pos:])
     return ds.select(order)
 
 

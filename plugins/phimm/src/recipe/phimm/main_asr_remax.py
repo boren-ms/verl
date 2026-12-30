@@ -18,7 +18,7 @@ from pathlib import Path
 import hydra
 from omegaconf import OmegaConf, open_dict
 
-from recipe.phimm.agentic.opd import opd_teacher_path
+from recipe.phimm.agentic.distill import opd_teacher_path
 from recipe.phimm.agentic.segment_cf import cf_beta, cf_segment_normalize
 from recipe.phimm.utils.env import prepare_ray_env
 from verl.trainer.ppo.core_algos import remax_norm_by_rms_enabled, remax_norm_min_segments

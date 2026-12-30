@@ -168,7 +168,7 @@ def compute_advantage_for_multi_trajectories(
     if core_algos.remax_norm_by_rms_enabled(config):
         if adv_estimator != core_algos.AdvantageEstimator.REMAX:
             raise ValueError("algorithm.remax_norm_by_rms requires adv_estimator=remax")
-        return _compute_remax_rms_advantage(data, batch_keys, gamma, lam, num_repeat, config, is_padding=is_padding)
+        return _compute_remax_rms_advantage(data, batch_keys, config, is_padding=is_padding)
     if adv_estimator != core_algos.AdvantageEstimator.GRPO:
         return compute_advantage(
             data,
@@ -225,9 +225,6 @@ def compute_advantage_for_multi_trajectories(
 def _compute_remax_rms_advantage(
     data: DataProto,
     batch_keys: list[str],
-    gamma,
-    lam,
-    num_repeat,
     config,
     is_padding: list[bool] | None = None,
 ) -> DataProto:
@@ -258,14 +255,7 @@ def _compute_remax_rms_advantage(
     ]
     data.non_tensor_batch["uid"] = np.array(groups, dtype=object)
     try:
-        data = compute_advantage(
-            data,
-            adv_estimator=core_algos.AdvantageEstimator.REMAX,
-            gamma=gamma,
-            lam=lam,
-            num_repeat=num_repeat,
-            config=config,
-        )
+        data = compute_advantage(data, adv_estimator=core_algos.AdvantageEstimator.REMAX, config=config)
     finally:
         data.non_tensor_batch["uid"] = uids
     mask = data.batch["response_mask"]

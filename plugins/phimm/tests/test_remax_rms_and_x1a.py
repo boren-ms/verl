@@ -13,6 +13,7 @@
 # limitations under the License.
 """Unit tests for core ReMax RMS exclusivity, X1a interleaved batching, X1a+ parallel scoring, and Plan A recipe."""
 
+import os
 import struct
 import sys
 from pathlib import Path
@@ -28,6 +29,7 @@ from test_agent_loop import agent_loop, multi_turn_loop  # noqa: F401
 from test_segment_cf import REWARD, cf_loop, response, run_training  # noqa: F401
 
 import recipe.phimm
+from recipe.phimm.agentic import segment_cf
 from recipe.phimm.agentic.dataset import _combine_datasets, _interleave_long_batches
 from recipe.phimm.agentic.segment_cf import (
     cf_beta,
@@ -81,6 +83,37 @@ def _run_hook(monkeypatch, *, rms, min_segments=1, segnorm=False, opd=None):
     marker = object()
     assert trainer._compute_advantage(marker, {}) is marker
     assert calls == [marker]
+
+
+def test_main_asr_remax_entrypoint_import_and_validation(monkeypatch):
+    # B1 regression: importing main_asr_remax must succeed without ImportError or GPU/OPD heavy imports,
+    # and fail closed on mutually exclusive RMS + segnorm/OPD configs before touching run_ppo.
+    from recipe.phimm import main_asr_remax
+
+    assert callable(main_asr_remax.opd_teacher_path)
+    raw_main = main_asr_remax.main.__wrapped__
+    base_cfg = OmegaConf.create(
+        {
+            "algorithm": {"adv_estimator": "remax", "remax_norm_by_rms": True, "remax_norm_min_segments": 4},
+            "asr": {"segment_cf": {"enable": True, "alpha": 0.0, "beta": 1.0, "normalize_per_segment": True}},
+            "actor_rollout_ref": {"model": {"path": "az://ckpt/hf"}},
+            "trainer": {"experiment_name": "test_run"},
+        }
+    )
+    with pytest.raises(ValueError, match="mutually exclusive"):
+        raw_main(base_cfg)
+
+    # Default-off config passes validation and stops at missing model.path before importing verl.trainer.main_ppo.
+    default_off = OmegaConf.create(
+        {
+            "algorithm": {"adv_estimator": "remax", "remax_norm_by_rms": False, "remax_norm_min_segments": 1},
+            "asr": {"segment_cf": {"enable": False}},
+            "actor_rollout_ref": {"model": {"path": ""}},
+            "trainer": {"experiment_name": "test_run"},
+        }
+    )
+    with pytest.raises(ValueError, match="actor_rollout_ref.model.path"):
+        raw_main(default_off)
 
 
 def test_core_remax_rms_exclusivity_fail_closed(monkeypatch):
@@ -143,27 +176,35 @@ def test_x1a_interleave_strided_worker_distribution():
 
 
 def test_x1a_real_scale_bs128_period16_workers8():
-    # Exact Plan A geometry: bs=128, period=16, heavy_per_batch=8, num_workers=8 -> stride=16.
-    # 2 full cycles = 32 steps: 30 pure-short + 2 heavy steps (16 heavy rows).
-    n_short = 2 * (15 * 128 + 120)
-    short_ds = datasets.Dataset.from_dict({"data_source": ["short"] * n_short, "idx": list(range(n_short))})
-    long_ds = datasets.Dataset.from_dict({"data_source": ["lf"] * 20, "idx": list(range(20))})
-    combined = datasets.concatenate_datasets([short_ds, long_ds])
+    # Exact Plan A geometry & real budget: 317,878 short + 1,244 long = 319,122 rows (B2 regression).
+    # 155 full cycles (155 * 2040 = 316,200 short + 155 * 8 = 1,240 heavy) + 1,678 tail short + 4 tail heavy.
+    # Pure permutation: len(out) == 319,122 == expected_training_rows, and first 400 steps see exactly
+    # 25 heavy steps (200 longform parents) strided at [0, 16, 32, 48, 64, 80, 96, 112].
+    n_short, n_heavy = 317878, 1244
+    combined = datasets.Dataset.from_dict(
+        {"data_source": ["short"] * n_short + ["lf"] * n_heavy, "idx": list(range(n_short + n_heavy))}
+    )
     out = _interleave_long_batches(
         combined,
         {"enable": True, "sources": ["lf"], "period": 16, "heavy_per_batch": 8},
         train_batch_size=128,
     )
+    assert len(out) == n_short + n_heavy == 319122
     sources = out["data_source"]
-    assert len(out) == 32 * 128
-    for step in range(32):
+    assert sources.count("lf") == n_heavy and sources.count("short") == n_short
+
+    heavy_steps = 0
+    for step in range(400):
         batch = sources[step * 128 : (step + 1) * 128]
-        if step in (15, 31):
+        if (step + 1) % 16 == 0:
+            heavy_steps += 1
             assert [i for i, s in enumerate(batch) if s == "lf"] == [0, 16, 32, 48, 64, 80, 96, 112]
-            td = TensorDict({"is_heavy": torch.tensor([1 if s == "lf" else 0 for s in batch])}, batch_size=128)
-            assert [int(c["is_heavy"].sum().item()) for c in td.chunk(8)] == [1] * 8
+            if step == 15:
+                td = TensorDict({"is_heavy": torch.tensor([1 if s == "lf" else 0 for s in batch])}, batch_size=128)
+                assert [int(c["is_heavy"].sum().item()) for c in td.chunk(8)] == [1] * 8
         else:
             assert all(s == "short" for s in batch)
+    assert heavy_steps == 25
 
 
 def test_x1a_disabled_and_validation_errors():
@@ -175,13 +216,23 @@ def test_x1a_disabled_and_validation_errors():
         _interleave_long_batches(
             ds, {"enable": True, "sources": ["lf"], "period": 2, "heavy_per_batch": 3}, train_batch_size=8
         )
+    with pytest.raises(ValueError, match="non-heavy slots"):
+        _interleave_long_batches(
+            ds, {"enable": True, "sources": ["lf"], "period": 1, "heavy_per_batch": 8}, train_batch_size=8
+        )
     with pytest.raises(ValueError, match="matched 0 rows"):
         _interleave_long_batches(
             ds, {"enable": True, "sources": ["missing"], "period": 2, "heavy_per_batch": 2}, train_batch_size=8
         )
+    # Fail-closed when heavy rows are insufficient for all full cycles (never silently cycle/duplicate).
+    too_few = datasets.Dataset.from_dict({"data_source": ["short"] * 28 + ["lf"] * 2})
+    with pytest.raises(ValueError, match="Not enough heavy rows"):
+        _interleave_long_batches(
+            too_few, {"enable": True, "sources": ["lf"], "period": 2, "heavy_per_batch": 2}, train_batch_size=8
+        )
 
 
-def test_x1aplus_parallel_scoring_bitwise_identical_and_timeout(cf_loop):  # noqa: F811
+def test_x1aplus_parallel_scoring_bitwise_identical_and_timeout(cf_loop, monkeypatch):  # noqa: F811
     assert cf_score_workers({}) == 1
     assert cf_score_workers({"asr": {"segment_cf": {"score_workers": 4}}}) == 4
     for bad in (0, -2, True, "4", 1.5):
@@ -237,18 +288,90 @@ def test_x1aplus_parallel_scoring_bitwise_identical_and_timeout(cf_loop):  # noq
         struct.pack("!d", o.reward_score) for o in outs_serial
     ]
 
-    # Timeout enforcement on parallel path
-    with pytest.raises(TimeoutError, match="scoring deadline exceeded"):
-        counterfactual_scores_parallel(
+    # B3 regression 1: blocking scorer hits timeout -> worker processes terminated & reaped, pool rebuilt cleanly.
+    slow_module = Path(__file__).resolve().parent / "_tmp_slow_scorer_test.py"
+    try:
+        slow_module.write_text(
+            "import os, time\n"
+            "def sleep_score(solution_str, ground_truth, extra_info=None, **kw):\n"
+            "    time.sleep(30)\n"
+            "    return {'score': 1.0}\n"
+            "def crash_score(solution_str, ground_truth, extra_info=None, **kw):\n"
+            "    os._exit(1)\n"
+        )
+        monkeypatch.syspath_prepend(str(slow_module.parent))
+        # Ensure spawned children also find the temp module via PYTHONPATH.
+        old_pp = os.environ.get("PYTHONPATH", "")
+        monkeypatch.setenv("PYTHONPATH", f"{slow_module.parent}:{old_pp}" if old_pp else str(slow_module.parent))
+
+        # B3 regression 1: blocking scorer hits timeout -> worker processes terminated & reaped, pool rebuilt cleanly.
+        slow_cfg = {
+            "reward_map": {"lf": "slow"},
+            "rewards": {"slow": {"path": slow_module.stem, "name": "sleep_score", "reward_kwargs": {}}},
+        }
+        # Recycle any pre-existing pool so newly spawned children inherit the updated PYTHONPATH.
+        segment_cf._shutdown_cf_pool()
+        old_pool = segment_cf._get_cf_pool(2)
+        with pytest.raises(TimeoutError, match="scoring deadline exceeded"):
+            counterfactual_scores_parallel(
+                slow_cfg,
+                score_row,
+                extra_info,
+                sampled[:2],
+                greedy[:2],
+                timeout_seconds=0.15,
+                uid="timeout-reap",
+                workers=2,
+            )
+        # Shared pool must have been detached and all its child processes terminated/reaped.
+        assert segment_cf._CF_POOL is None
+        old_procs = list((getattr(old_pool, "_processes", None) or {}).values())
+        assert all(not p.is_alive() for p in old_procs)
+
+        # Next normal request lazily rebuilds a healthy pool and succeeds.
+        recovered = counterfactual_scores_parallel(
             minimal_cfg,
             score_row,
             extra_info,
             sampled,
             greedy,
-            timeout_seconds=1e-9,
-            uid="timeout-uid",
+            timeout_seconds=30.0,
+            uid="after-timeout",
             workers=2,
         )
+        assert [struct.pack("!d", x) for x in recovered["d"]] == [struct.pack("!d", x) for x in serial["d"]]
+
+        # B3 regression 2: crashing child triggers BrokenProcessPool -> pool invalidated, next call succeeds.
+        crash_cfg = {
+            "reward_map": {"lf": "crash"},
+            "rewards": {"crash": {"path": slow_module.stem, "name": "crash_score", "reward_kwargs": {}}},
+        }
+        with pytest.raises(RuntimeError, match="scorer failed"):
+            counterfactual_scores_parallel(
+                crash_cfg,
+                score_row,
+                extra_info,
+                sampled[:2],
+                greedy[:2],
+                timeout_seconds=30.0,
+                uid="crash-reap",
+                workers=2,
+            )
+        assert segment_cf._CF_POOL is None
+        recovered_after_crash = counterfactual_scores_parallel(
+            minimal_cfg,
+            score_row,
+            extra_info,
+            sampled,
+            greedy,
+            timeout_seconds=30.0,
+            uid="after-crash",
+            workers=2,
+        )
+        assert [struct.pack("!d", x) for x in recovered_after_crash["d"]] == [struct.pack("!d", x) for x in serial["d"]]
+    finally:
+        slow_module.unlink(missing_ok=True)
+        segment_cf._shutdown_cf_pool()
 
 
 def test_cjk_char_identity_preserves_japanese_punctuation_reward():
@@ -315,7 +438,7 @@ def test_plan_a_1c_x1a_probe400_recipe_strict_diff_vs_d2400():
         "beta": 1.0,
         "min_segments": 4,
         "normalize_per_segment": False,
-        "score_workers": 8,
+        "score_workers": 4,
         "timeout_seconds": 660.0,
     }
     assert plan_a["data"]["interleaved_long_batch"] == {
