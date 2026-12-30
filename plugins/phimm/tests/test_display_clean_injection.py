@@ -21,7 +21,7 @@ import hashlib
 import inspect
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock
 
 import pytest
 import torch
@@ -224,7 +224,7 @@ def test_real_worker_n16_delta_gate_and_generated_history(multi_turn_loop, monke
             assert output.response_ids[-1] == 101
             assert loop.tokenizer.decode(output.response_ids).startswith(HEADER)
             if chosen:
-                assert output.reward_score == pytest.approx(gain)
+                assert output.reward_score == pytest.approx(0.05 + gain)
                 assert "you know" not in loop.tokenizer.decode(output.response_ids)
                 assert output.extra_fields["min_global_steps"] in (3, 4)
                 if i:
@@ -311,6 +311,8 @@ def test_hydra_strict_two_arm_and_smoke():
     validate_clean_injection(a1)
     assert c0.trainer.total_training_steps == a1.trainer.total_training_steps == 200
     assert c0.asr.full_batch_actor_update is False
+    assert "require_positive_delta_lex" not in c0.asr.display_clean_injection
+    assert "sources" not in c0.asr.display_clean_injection
     assert c0.actor_rollout_ref.actor.optim.lr == 1.6e-6
     assert c0.actor_rollout_ref.actor.optim.lr_warmup_steps == 20
     assert c0.actor_rollout_ref.model.lora_rank == 320
@@ -428,102 +430,6 @@ def test_trainer_order_mask_advantage_and_disabled_no_tq(monkeypatch):
     assert calls == ["old", "advantage"] and writes == []
 
 
-def load_actor_probe():
-    """执行真实 loss 和 worker 探针；不用导入 GPU engine。"""
-    from functools import partial
-
-    path = Path(recipe.phimm.__file__).parent / "agentic/display_clean_actor.py"
-    nodes = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.FunctionDef | ast.ClassDef)]
-    for node in nodes:
-        if isinstance(node, ast.ClassDef):
-            for method in node.body:
-                if isinstance(method, ast.FunctionDef):
-                    method.decorator_list = []
-    namespace = {
-        "torch": torch,
-        "partial": partial,
-        "TrainingWorker": object,
-        "ActorRolloutRefWorker": object,
-        "no_padding_2_padding": lambda log_probs, data: log_probs,
-    }
-    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(path), "exec"), namespace)
-    return namespace
-
-
-def test_actual_loss_probe_observes_later_minibatch_ratio_without_changing_gradient():
-    namespace = load_actor_probe()
-    loss_fn = lambda config, output, data, dp_group: (output["log_probs"].square().sum(), {"original": 7})
-    namespace["ppo_loss"] = loss_fn
-
-    class Data(dict):
-        def select(self, *fields):
-            return SimpleNamespace(to_padded_tensor=lambda: {key: self[key] for key in fields})
-
-    data = Data(
-        extra_fields=[{"is_injected_clean": True}, {}],
-        old_log_probs=torch.tensor([[-1.0, -1.0], [-2.0, -2.0]]),
-        response_mask=torch.ones(2, 2),
-    )
-    log_probs = torch.tensor([[-0.5, -0.5], [-2.0, -2.0]], requires_grad=True)
-    chunks = []
-    cfg = SimpleNamespace(clip_ratio=0.2, clip_ratio_low=None, clip_ratio_high=None)
-    loss, metrics = namespace["clean_probe_loss"](cfg, {"log_probs": log_probs}, data, chunks=chunks)
-    loss.backward()
-    assert torch.equal(log_probs.grad, 2 * log_probs.detach())
-    assert metrics == {"original": 7}
-    assert chunks[0].tolist() == pytest.approx([torch.exp(torch.tensor(0.5)).item(), 1, 1])
-    assert not chunks[0].requires_grad
-    stats = namespace["injected_ratio_stats"](
-        data["old_log_probs"], data["old_log_probs"], data["response_mask"], torch.tensor([True, False]), 0.2, 0.2
-    )
-    assert [s.item() for s in stats] == [1, 0, 1]
-
-
-def test_actual_actor_optimizer_update_counter_and_metrics(monkeypatch):
-    namespace = load_actor_probe()
-
-    # Rebuild the production subclasses with tiny CPU runtime parents.
-    class TrainingBase:
-        def train_batch(self, data):
-            return data
-
-    class ActorBase:
-        def init_model(self):
-            self.actor = namespace["CleanProbeTrainingWorker"]()
-            self.actor.engine = SimpleNamespace(get_data_parallel_group=lambda: None)
-            self.actor.set_loss_fn = Mock()
-            self.loss_fn = SimpleNamespace(keywords={"config": object()})
-
-        def update_actor(self, data):
-            for _ in range(3):
-                self.actor.train_batch(data)
-                self.clean_chunks.append(torch.tensor([2.0, 0.0, 2.0]))
-            return {"metrics": {}}
-
-    namespace.update(
-        TrainingWorker=TrainingBase,
-        ActorRolloutRefWorker=ActorBase,
-        tu=SimpleNamespace(get=lambda data, key: data[key]),
-    )
-    path = Path(recipe.phimm.__file__).parent / "agentic/display_clean_actor.py"
-    nodes = [node for node in ast.parse(path.read_text()).body if isinstance(node, ast.ClassDef)]
-    for node in nodes:
-        for method in node.body:
-            if isinstance(method, ast.FunctionDef):
-                method.decorator_list = []
-    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(path), "exec"), namespace)
-    monkeypatch.setattr(torch.distributed, "all_reduce", lambda tensor, group: None)
-    worker = namespace["CleanProbeActorRolloutRefWorker"]()
-    worker.init_model()
-    output = worker.update_actor({})
-    assert output["metrics"] == {
-        "display_clean/seq_ratio": [1.0],
-        "display_clean/clip_frac": [0.0],
-        "display_clean/optimizer_updates": [3],
-    }
-    assert worker.clean_chunks == []
-
-
 def test_production_vote_constant_and_legal_you_know_rejection():
     from recipe.phimm.agentic.scoring import score_response
 
@@ -549,3 +455,251 @@ def test_production_vote_constant_and_legal_you_know_rejection():
     greedy_self = score_response(cfg, row, greedy, extra_info=info)
     cand_score = score_response(cfg, row, candidate, extra_info=info)
     assert lexical_delta(cand_score["score"], greedy_self["score"]) > 0
+
+
+@pytest.mark.parametrize("cap", [0, -0.1, 0.50001, 1, "nan", "inf"])
+def test_adv_cap_is_bounded(cap):
+    with pytest.raises(ValueError, match="0 < adv_cap <= 0.5"):
+        validate_clean_injection(config(overrides=[f"asr.display_clean_injection.adv_cap={cap}"]))
+
+
+@pytest.mark.parametrize(
+    "override", [[], ["asr.display_clean_injection.enable=false", "asr.display_clean_injection.probe=false"]]
+)
+def test_original_actor_path_and_disabled_hooks_unchanged(override):
+    namespace = load_trainer_hooks()
+    marker, calls = object(), []
+
+    class Base:
+        def _init_resource_pool_mgr(self):
+            calls.append("resource_pool")
+
+        def _update_actor(self, batch, metrics):
+            calls.append("actor")
+            return batch
+
+    class Trainer(namespace["ASRTrainerMixin"], Base):
+        pass
+
+    trainer = Trainer()
+    trainer.config = config("c0", overrides=override)
+    if not override:
+        del trainer.config.asr.display_clean_injection
+    trainer.role_worker_mapping = {"actor": marker}
+    trainer._init_resource_pool_mgr()
+    metrics = {}
+    assert trainer._update_actor(marker, metrics) is marker
+    assert trainer.role_worker_mapping == {"actor": marker}
+    assert calls == ["resource_pool", "actor"] and metrics == {}
+
+
+def test_c0_only_estimates_mini_batches_without_worker_replacement():
+    namespace = load_trainer_hooks()
+    marker = object()
+
+    class Base:
+        def _init_resource_pool_mgr(self):
+            pass
+
+        def _get_actor_mini_batch_size(self, batch):
+            return 2048
+
+        def _update_actor(self, batch, metrics):
+            return batch
+
+    class Trainer(namespace["ASRTrainerMixin"], Base):
+        pass
+
+    trainer = Trainer()
+    trainer.config = config("c0")
+    trainer.role_worker_mapping = {"actor": marker}
+    trainer._init_resource_pool_mgr()
+    assert trainer.role_worker_mapping == {"actor": marker}
+    metrics = {}
+    trainer._update_actor([None] * 4097, metrics)
+    assert metrics == {"display_clean/est_mini_batches": 3}
+
+
+@pytest.mark.parametrize("k", [2, 3])
+@pytest.mark.parametrize("rejection", ["too_long", "input_rejected"])
+def test_candidate_history_rejection_atomically_keeps_all_n16(multi_turn_loop, monkeypatch, k, rejection):
+    def run(enable):
+        loop, worker, records, queue, prompt = make_display_loop(multi_turn_loop, monkeypatch, enable=enable, k=k)
+        loop.server_manager.generate.reset_mock()
+        processor = loop.processor
+
+        class Processor:
+            chat_template = processor.chat_template
+
+            def apply_chat_template(self, *args, **kwargs):
+                return processor.apply_chat_template(*args, **kwargs)
+
+            def __call__(self, *, text, audios, **kwargs):
+                output = processor(text=text, audios=audios, **kwargs)
+                if (
+                    "Previous context: We are growing." in text[0]
+                    and audios[0][0] == prompt["asr_segments"][-1]["frames"]
+                ):
+                    # 模拟 delete-only history 在多模态 processor 下反而增加 token 的边界。
+                    length = loop.rollout_config.prompt_length + 1 if rejection == "too_long" else 0
+                    output["input_ids"] = torch.zeros((1, length), dtype=torch.long)
+                    output["attention_mask"] = torch.ones_like(output["input_ids"])
+                return output
+
+        # 两次运行复用 fixture 时恢复原 processor，避免嵌套包装。
+        loop.processor = Processor()
+        try:
+            asyncio.run(worker._run_prompt(prompt, {"logprobs": True}, {"validate": False}))
+        finally:
+            loop.processor = processor
+        assert queue.async_kv_put.call_args.kwargs["tag"] == {"status": "finished"}
+        assert len(records) == 16
+        assert loop.server_manager.generate.await_count == 17 * k
+        published = {kwargs["session_id"]: outputs for outputs, kwargs in records}
+        assert set(published) == set(range(16))
+        assert all(len(outputs) == k for outputs in published.values())
+        return published
+
+    ordinary, fallback = run(False), run(True)
+    last = fallback[15]
+    assert last[0].extra_fields["clean_probe"][rejection] == 1
+    assert not any(output.extra_fields["is_injected_clean"] for outputs in fallback.values() for output in outputs)
+    # 只有拒绝探针不同，原 prompt/features/response/reward 等所有字段均保留。
+    del last[0].extra_fields["clean_probe"][rejection]
+    assert summary(fallback) == summary(ordinary)
+    namespace = load_trainer_hooks()
+    trainer = namespace["ASRTrainerMixin"]()
+    extras = []
+    keys = []
+    for session, outputs in fallback.items():
+        for segment, output in enumerate(outputs):
+            extra = copy.deepcopy(output.extra_fields)
+            if session == 15 and segment == 0:
+                extra["clean_probe"][rejection] = 1
+            extras.append(extra)
+            keys.append(f"parent_{session}_{segment}")
+    metrics = {}
+    trainer._clean_metrics(SimpleNamespace(keys=keys, tags=[{}] * len(keys)), extras, metrics)
+    assert metrics[f"display_clean/{rejection}"] == 1
+
+
+@pytest.mark.parametrize("error_type", [RuntimeError, ValueError])
+def test_candidate_unclassified_errors_are_not_swallowed(multi_turn_loop, monkeypatch, error_type):
+    loop, worker, records, queue, prompt = make_display_loop(multi_turn_loop, monkeypatch, k=2)
+    processor = loop.processor
+
+    class Processor:
+        chat_template = processor.chat_template
+
+        def apply_chat_template(self, *args, **kwargs):
+            return processor.apply_chat_template(*args, **kwargs)
+
+        def __call__(self, *, text, audios, **kwargs):
+            if "Previous context: We are growing." in text[0]:
+                raise error_type("unexpected processor failure")
+            return processor(text=text, audios=audios, **kwargs)
+
+    loop.processor = Processor()
+    asyncio.run(worker._run_prompt(prompt, {"logprobs": True}, {"validate": False}))
+    assert queue.async_kv_put.call_args.kwargs["tag"] == {"status": "failure"}
+    assert len(records) == 15
+
+
+@pytest.mark.parametrize("capped", [False, True])
+def test_real_vote_run_and_remax_rewards_match_on_policy(multi_turn_loop, monkeypatch, capped):
+    from recipe.phimm.agentic.scoring import score_response
+    from verl.trainer.ppo.core_algos import compute_remax_outcome_advantage
+    from verl.utils.tensordict_utils import list_of_dict_to_tensordict
+
+    loop, rows, _ = multi_turn_loop
+    loop.config = cfg = config()
+    loop.rollout_config = cfg.actor_rollout_ref.rollout
+    loop.tokenizer = Tokenizer()
+    reference = (
+        "We are growing steadily and delivering value to our customers across the global markets today. " * 4
+    ).strip()
+    if capped:
+        reference = "We are growing."
+    greedy = reference.replace("We are", "We are," + " you know," * (3 if capped else 1), 1)
+    row = {
+        **rows[0],
+        "data_source": "earnings_org_display",
+        "extra_info": {"language": "English"},
+        "reward_model": {"ground_truth": reference},
+    }
+    sampled = [HEADER + greedy]
+
+    def outputs(texts):
+        return [
+            SimpleNamespace(
+                prompt_ids=[8],
+                response_ids=loop.tokenizer.encode(text) + [0],
+                response_mask=[0, 0] + [1] * (len(text) - 1),
+                response_logprobs=[-0.1] * (len(text) + 1),
+                multi_modal_data={},
+                metrics=SimpleNamespace(generate_sequences=0),
+                extra_fields={"asr_previous_context": "", "min_global_steps": 1, "max_global_steps": 1},
+            )
+            for text in texts
+        ]
+
+    async def generate(rows, params, *, forced_responses=None, **kwargs):
+        texts = [loop.tokenizer.decode(ids) for ids in forced_responses] if forced_responses else sampled
+        return outputs(texts), texts
+
+    loop.generate_segments = AsyncMock(side_effect=generate)
+    monkeypatch.setitem(loop.run.__globals__, "score_response", score_response)
+
+    async def evaluate():
+        _, baseline = await loop.greedy_baseline(row)
+        plan = copy.deepcopy(loop.clean_plan)
+        assert plan["candidate"] is not None
+        delta = plan["candidate"]["delta_lex"]
+        if not capped:
+            assert 0 < delta < 0.05
+        info = {**row["extra_info"], "greedy_reward": baseline}
+        kwargs = {**row, "extra_info": info, "asr_segments": [row], "asr_validate": False}
+        unclean = await loop.run({}, **kwargs, session_id=0)
+        sampled[:] = plan["candidate"]["texts"]
+        on_policy = await loop.run({}, **kwargs, session_id=1)
+        sampled[:] = [HEADER + greedy]
+        injected = await loop.run({}, **kwargs, session_id=15, asr_clean_plan=plan)
+        return baseline, unclean, on_policy, injected
+
+    baseline, unclean, on_policy, injected = asyncio.run(evaluate())
+    assert baseline["score"] == 0
+    assert unclean.reward_score == pytest.approx(0.05)
+    assert injected.reward_score == pytest.approx(on_policy.reward_score)
+    assert injected.reward_score > unclean.reward_score
+    assert injected.extra_fields["is_injected_clean"]
+    trajectories = [unclean, on_policy, injected]
+    width = max(len(o.response_ids) for o in trajectories) + 2
+    rewards, mask = torch.zeros(3, width), torch.zeros(3, width)
+    for i, output in enumerate(trajectories):
+        length = len(output.response_ids)
+        mask[i, :length] = torch.tensor(output.response_mask)
+        rewards[i, length - 1] = output.reward_score
+    advantages, _ = compute_remax_outcome_advantage(
+        rewards, torch.full((3,), baseline["score"]), mask, config=cfg.algorithm
+    )
+    fields = list_of_dict_to_tensordict(
+        [
+            {
+                "advantages": advantages[i, : len(o.response_ids)],
+                "response_mask": mask[i, : len(o.response_ids)],
+                "extra_fields": o.extra_fields,
+            }
+            for i, o in enumerate(trajectories)
+        ]
+    )
+    actual, _, _ = clamp_injected_advantages(fields, cfg.asr.display_clean_injection.adv_cap, [False] * 3)
+    for i, row_advantage in enumerate(actual.unbind()):
+        effective = row_advantage[mask[i, : len(row_advantage)].bool()]
+        expected = min(injected.reward_score, 0.5) if i == 2 else trajectories[i].reward_score
+        assert torch.allclose(effective, torch.full_like(effective, expected))
+    if capped:
+        assert injected.reward_score > 0.5
+        assert actual.unbind()[2][mask[2, : len(injected.response_ids)].bool()].max() == 0.5
+    else:
+        assert actual.unbind()[1][2] == actual.unbind()[2][2]
+        assert actual.unbind()[2][2] > 0.05

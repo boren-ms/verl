@@ -135,7 +135,15 @@ class ASRTrainerMixin:
             if probe["on_policy_you_know"] is not None:
                 groups[parent].append(probe["on_policy_you_know"])
             totals["injected_parents"] += int(probe["injected"])
-            for name in ("eligible", "triggered", "guard_rejected", "too_long", "header_rejected", "nonpositive_delta"):
+            for name in (
+                "eligible",
+                "triggered",
+                "guard_rejected",
+                "too_long",
+                "header_rejected",
+                "input_rejected",
+                "nonpositive_delta",
+            ):
                 totals[name] += probe.get(name, 0)
         totals["trigger_rate"] = totals["triggered"] / max(totals["eligible"], 1)
         totals["delta_lex_mean"] = float(np.mean(deltas)) if deltas else 0.0
@@ -158,12 +166,6 @@ class ASRTrainerMixin:
     def _init_resource_pool_mgr(self):
         validate_clean_injection(self.config)
         super()._init_resource_pool_mgr()
-        if clean_probes(self.config):
-            if opd_teacher_path(self.config):
-                raise ValueError("display clean probes do not support OPD")
-            from recipe.phimm.agentic.display_clean_actor import CleanProbeActorRolloutRefWorker
-
-            self.role_worker_mapping[Role.ActorRollout] = ray.remote(CleanProbeActorRolloutRefWorker)
         if opd_teacher_path(self.config):
             self.role_worker_mapping[Role.ActorRollout] = ray.remote(OPDActorRolloutRefWorker)
 
@@ -183,6 +185,9 @@ class ASRTrainerMixin:
         return batch
 
     def _update_actor(self, batch, metrics):
+        if clean_probes(self.config):
+            mini_batch_size = self._get_actor_mini_batch_size(batch)
+            metrics["display_clean/est_mini_batches"] = (len(batch) + mini_batch_size - 1) // mini_batch_size
         batch = super()._update_actor(batch, metrics)
         if opd_fused_old_log_prob(self.config):
             # The fused loss reports what the old log-prob stage used to: actor/entropy,

@@ -38,6 +38,14 @@ _HEADER = re.compile(
 _YOU_KNOW = re.compile(r"\byou\s+know\b", re.I)
 
 
+class CleanCandidateRejected(ValueError):
+    """候选特有、可安全保留原采样的明确输入拒绝；其他异常继续抛出。"""
+
+    def __init__(self, metric, message):
+        super().__init__(message)
+        self.metric = metric
+
+
 def clean_options(config):
     return getattr(config, "asr", {}).get("display_clean_injection", {})
 
@@ -52,12 +60,7 @@ def clean_probes(config):
 
 
 def eligible_display(config, row):
-    options = clean_options(config)
-    return (
-        row.get("data_source") in options.get("sources", DISPLAY_SOURCES)
-        and row.get("data_source") in DISPLAY_SOURCES
-        and (row.get("extra_info") or {}).get("language") == "English"
-    )
+    return row.get("data_source") in DISPLAY_SOURCES and (row.get("extra_info") or {}).get("language") == "English"
 
 
 def validate_clean_injection(config):
@@ -70,8 +73,8 @@ def validate_clean_injection(config):
         return OmegaConf.select(config, path, default=default)
 
     cap = float(clean_options(config).get("adv_cap", 0.5))
-    if not math.isfinite(cap) or cap <= 0 or not clean_options(config).get("require_positive_delta_lex", True):
-        raise ValueError("display_clean_injection requires finite adv_cap > 0 and require_positive_delta_lex=true")
+    if not math.isfinite(cap) or not 0 < cap <= 0.5:
+        raise ValueError("display_clean_injection requires finite 0 < adv_cap <= 0.5")
     fusion = select("ray_kwargs.ray_init.runtime_env.env_vars.VERL_FUSE_OLD_LOG_PROB_REF", "0")
     if os.environ.get("VERL_FUSE_OLD_LOG_PROB_REF", "0") == "1" or str(fusion) == "1":
         raise ValueError("display_clean_injection requires VERL_FUSE_OLD_LOG_PROB_REF=0 (old-logprob override)")

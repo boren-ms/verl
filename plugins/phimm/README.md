@@ -1142,15 +1142,17 @@ same normalization as reproduced outputs.
 
 ### SPGI display 方向 A：默认关闭的 clean(greedy) 候选
 
-2026-12-29 20:15 PST 批准的严格双臂配置位于 `config/v2611_dev/v2_release/`，名称为 `remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_dispclean_v4_deadlock_{c0,a1}_200.yaml`。两者继承 iter3，保留 D_2400 HF / KL ref、r320/α640、lr=1.6e-6、warmup=20、full_batch=false；共享 200 步 scheduler horizon、`VERL_FUSE_OLD_LOG_PROB_REF='0'` 和只读探针。A1 唯一训练差异是 `asr.display_clean_injection.enable=true`；实验名及派生输出/cache 路径分别隔离。`trainer.total_training_steps=20` 可用于同一配置的冒烟检查。
+2026-12-29 20:15 PST 批准的严格双臂配置位于 `config/v2611_dev/v2_release/`，名称为 `remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_dispclean_v4_deadlock_{c0,a1}_200.yaml`。两者继承 iter3，保留 D_2400 HF / KL ref、r320/α640、lr=1.6e-6、warmup=20、full_batch=false；共享 200 步 scheduler horizon、`VERL_FUSE_OLD_LOG_PROB_REF='0'` 和只读探针。A1 唯一训练差异是 `asr.display_clean_injection.enable=true`；实验名及派生输出/cache 路径分别隔离。`trainer.total_training_steps=20` 可用于同一配置的冒烟检查；因 `warmup=20`，这 20 步全程处于 warmup，且最后一步会触发终局保存/验证，只能验证管线和探针，不能代表 200 步 cosine 衰减段。
 
 生产版 `clean_v4` 来自 `asr-exp-results@847d513831f4b619e890a4f93e95d23886b70a62:reports/2026-12/prod-jprime-spgi-display-plan-20261225/scripts/clean_v4_generate.py`，包括最终生效的 `KEEP_DOUBLE` 和 surface guard。只允许六个英文 display 数据源（Earnings、Quartr、Fisher 的 org/sc23）；还要求行元数据 `language=English` 及英文结构头。`verb`、日语、其他来源不构造候选。纯空白或标点整理不触发。保留生产规则的已知边界行为，例如 `Only you know, John, the answer.` 会产生删除候选，最终是否接受仍由参考口径下的净提升门槛决定。
 
-每个 parent 仍正常生成 16 条 rollout 和已有 greedy，不增加 vLLM 请求。A1 仅在候选有效时替换最后一槽，否则保留该槽原采样；接受时会丢弃它已生成的采样结果。候选逐段保留 header、末尾 special stop IDs 和模型版本信息，并沿候选自身的 generated history 重建 prompt/audio features。任一段重 tokenize 超过 `response_length` 或无法原样 round-trip，则整组回退，不截断候选。
+每个 parent 仍正常生成 16 条 rollout 和已有 greedy，不增加 vLLM 请求。A1 仅在候选有效时替换最后一槽，否则保留该槽原采样；接受时会丢弃它已生成的采样结果。候选逐段保留 header、末尾 special stop IDs 和模型版本信息，并沿候选自身的 generated history 重建 prompt/audio features。任一段重 tokenize 超过 `response_length`、无法原样 round-trip，或候选 history 重建引起 prompt 超长/明确的候选输入拒绝时，整组原子回退，保留原第 16 条普通采样和全部分段，不截断候选；OOM、服务和未分类程序异常继续抛出。
 
-候选和 greedy 在同一个 greedy baseline 下分别重评，`Δlex = candidate_score - greedy_self_score`，抵消 `asr_vote` 的 lang/fmt 绝对分常量（当前配方为 +0.05）。仅接受 `Δlex > 0`；注入 reward 设为原 baseline + Δlex，ReMax 后只对注入物理行把实际 advantage 截到 `[0, 0.5]`。old-logprob forward 后只对这些行覆盖 `rollout_log_probs = old_log_probs`。融合 old/ref、bypass、OPD、CF、ReMax RMS 等不支持组合会明确拒绝启动。
+候选和 greedy 在同一个 greedy baseline 下分别重评，`Δlex = candidate_score - greedy_self_score`，抵消 `asr_vote` 的 lang/fmt 绝对分常量（当前配方为 +0.05）。仅接受 `Δlex > 0`；注入与普通轨迹都保留真实 scorer reward（当前配方为 `0.05 + Δlex`），原 greedy baseline tensor 不变；标准 ReMax 后只对注入物理行的有效 token 把实际 advantage 截到 `[0, adv_cap]`，严格限制 `0 < adv_cap <= 0.5`（默认 0.5）。old-logprob forward 后只对这些行覆盖 `rollout_log_probs = old_log_probs`。融合 old/ref、bypass、OPD、CF、ReMax RMS 等不支持组合会明确拒绝启动。
 
-训练指标前缀 `display_clean/` 包含 `eligible`、`triggered`、`trigger_rate`、`guard_rejected`、`too_long`、`header_rejected`、`nonpositive_delta`、`injected_parents`、`injected_rows`、`delta_lex_mean`、`advantage_mean`、`advantage_clamp_frac`、`on_policy_you_know_mean`、`on_policy_you_know_variance_frac`。parent 计数只记录一次，段行计数另列；零方差探针按 eligible parent 汇总替换前完整 16 条 on-policy 样本。只读 actor wrapper 沿用原始 loss，并从实际更新 forward 汇报 `actor/display_clean/seq_ratio`、`clip_frac`，从实际完成的 `train_batch` 汇报每步 `optimizer_updates`（每次对应一个 actor optimizer update，包含多段展开导致的多个 mini-batch）。
+训练指标前缀 `display_clean/` 包含 `eligible`、`triggered`、`trigger_rate`、`guard_rejected`、`too_long`、`header_rejected`、`input_rejected`、`nonpositive_delta`、`injected_parents`、`injected_rows`、`delta_lex_mean`、`advantage_mean`、`advantage_clamp_frac`、`on_policy_you_know_mean`、`on_policy_you_know_variance_frac`。parent 计数只记录一次，段行计数另列；零方差探针按 eligible parent 汇总替换前完整 16 条 on-policy 样本。`display_clean/est_mini_batches` 仅以物理行数和原 global actor mini-batch 大小估算每步 mini-batch 数，不表示实际 optimizer update 计数。C0 的 `probe=true` 仅增加只读 rollout 侧触发率/you know 零方差统计及上述 trainer 标量，不替换 actor worker、不包装 loss、不增加 all_reduce、不改 rollout 轨迹；旧配置或 `enable=false, probe=false` 不启用这些探针。
+
+基类 `super()._compute_old_log_prob()` 的通用 debug 指标在覆盖注入行占位 0 logprob 之前统计，可能混入合成占位误差；排查注入行 ratio 时应区分这些指标与覆盖后实际参与 rollout correction 的 logprob。
 
 定向 CPU 检查：
 

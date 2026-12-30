@@ -33,6 +33,7 @@ from recipe.phimm.agentic.context_prompt import (
 )
 from recipe.phimm.agentic.details import expand_segments, validation_detail
 from recipe.phimm.agentic.display_clean_injection import (
+    CleanCandidateRejected,
     clean_candidate,
     clean_enabled,
     clean_probes,
@@ -124,6 +125,11 @@ class ASRAgentLoop(AgentLoopBase):
         self, row, sampling_params, *, validate, previous_context="", forced_response_ids=None, forced_extra_fields=None
     ):
         """Preserve the source recipe's chat template and audio processor."""
+        if forced_response_ids is not None:
+            if not forced_response_ids:
+                raise CleanCandidateRejected("input_rejected", "Empty clean candidate response")
+            if len(forced_response_ids) > self.rollout_config.response_length:
+                raise CleanCandidateRejected("too_long", "Clean candidate exceeds response_length")
         cache_enabled = os.environ.get("ASR_PREPROCESS_CACHE", "0") == "1"
         source_key = _audio_source_key(row) if cache_enabled else None
         max_dur = self.config.data.max_audio_dur
@@ -140,6 +146,8 @@ class ASRAgentLoop(AgentLoopBase):
                     message["content"] += f"\n{previous_context}"
                     break
             else:
+                if forced_response_ids is not None:
+                    raise CleanCandidateRejected("input_rejected", "Clean candidate history requires a user prompt")
                 raise ValueError("ASR previous context requires a user prompt")
         text = chat.apply_chat_template(
             messages,
@@ -155,7 +163,12 @@ class ASRAgentLoop(AgentLoopBase):
             inputs = _copy_features(inputs)
         prompt_ids = inputs["input_ids"][0].tolist()
         if len(prompt_ids) > self.rollout_config.prompt_length:
-            raise ValueError(f"Audio prompt has {len(prompt_ids)} tokens; limit={self.rollout_config.prompt_length}")
+            message = f"Audio prompt has {len(prompt_ids)} tokens; limit={self.rollout_config.prompt_length}"
+            if forced_response_ids is not None:
+                raise CleanCandidateRejected("too_long", message)
+            raise ValueError(message)
+        if forced_response_ids is not None and not prompt_ids:
+            raise CleanCandidateRejected("input_rejected", "Empty clean candidate prompt")
         # Retain the acoustic features for actor postprocessing instead of
         # extracting them again after generation. vLLM still receives waveform.
         inputs.pop("input_ids")
@@ -359,6 +372,7 @@ class ASRAgentLoop(AgentLoopBase):
         plan = kwargs.pop("asr_clean_plan", None)
         injected = False
         delta_lex = 0.0
+        candidate_rejection = {}
         on_policy_you_know = (
             you_know_count(texts)
             if clean_probes(self.config) and not validate and eligible_display(self.config, kwargs)
@@ -372,15 +386,21 @@ class ASRAgentLoop(AgentLoopBase):
             and plan["candidate"] is not None
         ):
             candidate = plan["candidate"]
-            outputs, texts = await self.generate_segments(
-                rows,
-                sampling_params,
-                validate=False,
-                global_steps=kwargs.get("global_steps"),
-                forced_responses=candidate["ids"],
-                forced_extras=candidate["extra_fields"],
-            )
-            injected, delta_lex = True, candidate["delta_lex"]
+            try:
+                candidate_outputs, candidate_texts = await self.generate_segments(
+                    rows,
+                    sampling_params,
+                    validate=False,
+                    global_steps=kwargs.get("global_steps"),
+                    forced_responses=candidate["ids"],
+                    forced_extras=candidate["extra_fields"],
+                )
+            except CleanCandidateRejected as error:
+                # Publish only a complete candidate; the original nth sample remains intact.
+                candidate_rejection[error.metric] = 1
+            else:
+                outputs, texts = candidate_outputs, candidate_texts
+                injected, delta_lex = True, candidate["delta_lex"]
         output = outputs[0]
         if validate:
             info = copy.deepcopy(rows[0].get("extra_info") or {})
@@ -492,11 +512,10 @@ class ASRAgentLoop(AgentLoopBase):
                         "on_policy_you_know": on_policy_you_know,
                         "injected": injected,
                         **(plan["diagnostics"] if plan is not None and kwargs.get("session_id") == 0 else {}),
+                        **candidate_rejection,
                     }
                 if injected:
                     output.extra_fields["clean_delta_lex"] = delta_lex
-                    # ReMax subtracts the unmodified greedy baseline. Remove the absolute format bonus.
-                    output.reward_score = float(info["greedy_reward"]["score"]) + delta_lex
             output.extra_fields["reward_extra_info"] = reward_info
             if counterfactual is not None:
                 delta = counterfactual["d"][index]
