@@ -25,6 +25,14 @@ import transfer_queue as tq
 from omegaconf import OmegaConf
 from tensordict import TensorDict
 
+from recipe.phimm.agentic.display_clean_injection import (
+    clamp_injected_advantages,
+    clean_enabled,
+    clean_options,
+    clean_probes,
+    overwrite_injected_log_probs,
+    validate_clean_injection,
+)
 from recipe.phimm.agentic.distill import opd_fused_old_log_prob, opd_teacher_path
 from recipe.phimm.agentic.opd import OPDActorRolloutRefWorker, compute_advantage
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
@@ -108,6 +116,35 @@ class ASRTrainerMixin:
             for key, value in record.get("reward_extra_info", {}).items():
                 reward_infos[key].append(value)
         metrics.update(_compute_reward_metrics(reward_infos))
+        if clean_probes(self.config):
+            self._clean_metrics(batch, list(data["extra_fields"]), metrics)
+
+    def _clean_metrics(self, batch, extras, metrics):
+        groups, totals, deltas = defaultdict(list), defaultdict(float), []
+        for key, tag, extra in zip(batch.keys, batch.tags, extras, strict=True):
+            if tag.get("is_padding", False):
+                continue
+            injected = bool(extra.get("is_injected_clean", False))
+            totals["injected_rows"] += int(injected)
+            if injected:
+                deltas.append(extra["clean_delta_lex"])
+            probe = extra.get("clean_probe")
+            if probe is None:
+                continue
+            parent = key.rsplit("_", 2)[0]
+            if probe["on_policy_you_know"] is not None:
+                groups[parent].append(probe["on_policy_you_know"])
+            totals["injected_parents"] += int(probe["injected"])
+            for name in ("eligible", "triggered", "guard_rejected", "too_long", "header_rejected", "nonpositive_delta"):
+                totals[name] += probe.get(name, 0)
+        totals["trigger_rate"] = totals["triggered"] / max(totals["eligible"], 1)
+        totals["delta_lex_mean"] = float(np.mean(deltas)) if deltas else 0.0
+        counts = [count for group in groups.values() for count in group]
+        totals["on_policy_you_know_mean"] = float(np.mean(counts)) if counts else 0.0
+        totals["on_policy_you_know_variance_frac"] = (
+            float(np.mean([max(group) > min(group) for group in groups.values()])) if groups else 0.0
+        )
+        metrics.update({f"display_clean/{name}": value for name, value in totals.items()})
 
     def _build_replay_buffer(self):
         buffer = super()._build_replay_buffer()
@@ -119,14 +156,31 @@ class ASRTrainerMixin:
         return buffer
 
     def _init_resource_pool_mgr(self):
+        validate_clean_injection(self.config)
         super()._init_resource_pool_mgr()
+        if clean_probes(self.config):
+            if opd_teacher_path(self.config):
+                raise ValueError("display clean probes do not support OPD")
+            from recipe.phimm.agentic.display_clean_actor import CleanProbeActorRolloutRefWorker
+
+            self.role_worker_mapping[Role.ActorRollout] = ray.remote(CleanProbeActorRolloutRefWorker)
         if opd_teacher_path(self.config):
             self.role_worker_mapping[Role.ActorRollout] = ray.remote(OPDActorRolloutRefWorker)
 
     def _compute_old_log_prob(self, batch, metrics):
         if opd_fused_old_log_prob(self.config):
             return batch  # the actor update computes it (recipe.phimm.agentic.opd.opd_ppo_loss)
-        return super()._compute_old_log_prob(batch, metrics)
+        batch = super()._compute_old_log_prob(batch, metrics)
+        if clean_enabled(self.config):
+            validate_clean_injection(self.config)
+            data = tq.kv_batch_get(
+                keys=batch.keys,
+                partition_id=batch.partition_id,
+                select_fields=["extra_fields", "old_log_probs", "rollout_log_probs"],
+            )
+            fields = TensorDict({"rollout_log_probs": overwrite_injected_log_probs(data)}, batch_size=len(batch))
+            batch = tq.kv_batch_put(keys=batch.keys, partition_id=batch.partition_id, fields=fields)
+        return batch
 
     def _update_actor(self, batch, metrics):
         batch = super()._update_actor(batch, metrics)
@@ -160,6 +214,21 @@ class ASRTrainerMixin:
         if opd_teacher:
             compute_advantage(self.actor_rollout_wg, batch)
             return batch
+        if clean_enabled(self.config):
+            data = tq.kv_batch_get(
+                keys=batch.keys,
+                partition_id=batch.partition_id,
+                select_fields=["advantages", "response_mask", "extra_fields"],
+            )
+            rows, values, clamped = clamp_injected_advantages(
+                data,
+                float(clean_options(self.config).get("adv_cap", 0.5)),
+                [tag.get("is_padding", False) for tag in batch.tags],
+            )
+            metrics["display_clean/advantage_mean"] = float(np.mean(values)) if values else 0.0
+            metrics["display_clean/advantage_clamp_frac"] = float(np.mean(clamped)) if clamped else 0.0
+            fields = TensorDict({"advantages": rows}, batch_size=len(batch))
+            return tq.kv_batch_put(keys=batch.keys, partition_id=batch.partition_id, fields=fields)
         if not segnorm:
             return batch
         # ReMax outcome advantages are d_i on active response_mask tokens for rows with

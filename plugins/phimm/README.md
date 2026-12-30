@@ -1139,3 +1139,23 @@ Required quality gate: at every compared dataset, the reproduced error rate
 may regress by at most **0.1 percentage point**. Missing datasets or mismatched
 reference denominators do not count as a pass. Reference scores must use the
 same normalization as reproduced outputs.
+
+### SPGI display 方向 A：默认关闭的 clean(greedy) 候选
+
+2026-12-29 20:15 PST 批准的严格双臂配置位于 `config/v2611_dev/v2_release/`，名称为 `remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_dispclean_v4_deadlock_{c0,a1}_200.yaml`。两者继承 iter3，保留 D_2400 HF / KL ref、r320/α640、lr=1.6e-6、warmup=20、full_batch=false；共享 200 步 scheduler horizon、`VERL_FUSE_OLD_LOG_PROB_REF='0'` 和只读探针。A1 唯一训练差异是 `asr.display_clean_injection.enable=true`；实验名及派生输出/cache 路径分别隔离。`trainer.total_training_steps=20` 可用于同一配置的冒烟检查。
+
+生产版 `clean_v4` 来自 `asr-exp-results@847d513831f4b619e890a4f93e95d23886b70a62:reports/2026-12/prod-jprime-spgi-display-plan-20261225/scripts/clean_v4_generate.py`，包括最终生效的 `KEEP_DOUBLE` 和 surface guard。只允许六个英文 display 数据源（Earnings、Quartr、Fisher 的 org/sc23）；还要求行元数据 `language=English` 及英文结构头。`verb`、日语、其他来源不构造候选。纯空白或标点整理不触发。保留生产规则的已知边界行为，例如 `Only you know, John, the answer.` 会产生删除候选，最终是否接受仍由参考口径下的净提升门槛决定。
+
+每个 parent 仍正常生成 16 条 rollout 和已有 greedy，不增加 vLLM 请求。A1 仅在候选有效时替换最后一槽，否则保留该槽原采样；接受时会丢弃它已生成的采样结果。候选逐段保留 header、末尾 special stop IDs 和模型版本信息，并沿候选自身的 generated history 重建 prompt/audio features。任一段重 tokenize 超过 `response_length` 或无法原样 round-trip，则整组回退，不截断候选。
+
+候选和 greedy 在同一个 greedy baseline 下分别重评，`Δlex = candidate_score - greedy_self_score`，抵消 `asr_vote` 的 lang/fmt 绝对分常量（当前配方为 +0.05）。仅接受 `Δlex > 0`；注入 reward 设为原 baseline + Δlex，ReMax 后只对注入物理行把实际 advantage 截到 `[0, 0.5]`。old-logprob forward 后只对这些行覆盖 `rollout_log_probs = old_log_probs`。融合 old/ref、bypass、OPD、CF、ReMax RMS 等不支持组合会明确拒绝启动。
+
+训练指标前缀 `display_clean/` 包含 `eligible`、`triggered`、`trigger_rate`、`guard_rejected`、`too_long`、`header_rejected`、`nonpositive_delta`、`injected_parents`、`injected_rows`、`delta_lex_mean`、`advantage_mean`、`advantage_clamp_frac`、`on_policy_you_know_mean`、`on_policy_you_know_variance_frac`。parent 计数只记录一次，段行计数另列；零方差探针按 eligible parent 汇总替换前完整 16 条 on-policy 样本。只读 actor wrapper 沿用原始 loss，并从实际更新 forward 汇报 `actor/display_clean/seq_ratio`、`clip_frac`，从实际完成的 `train_batch` 汇报每步 `optimizer_updates`（每次对应一个 actor optimizer update，包含多段展开导致的多个 mini-batch）。
+
+定向 CPU 检查：
+
+```bash
+CUDA_VISIBLE_DEVICES='' PYTHONPATH=plugins/phimm/src:. python -m pytest plugins/phimm/tests/test_display_clean_injection.py -q
+```
+
+这些检查不验证 GPU 内核、vLLM 服务或实际识别收益；GPU 冒烟和训练应等待独立 reviewer 审阅后由调度者启动。

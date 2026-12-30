@@ -18,6 +18,7 @@ from pathlib import Path
 import hydra
 from omegaconf import OmegaConf, open_dict
 
+from recipe.phimm.agentic.display_clean_injection import validate_clean_injection
 from recipe.phimm.agentic.distill import opd_teacher_path
 from recipe.phimm.agentic.segment_cf import cf_beta, cf_segment_normalize
 from recipe.phimm.utils.env import prepare_ray_env
@@ -28,6 +29,7 @@ OmegaConf.register_new_resolver("eval", lambda expr: eval(expr, {"__builtins__":
 
 @hydra.main(config_path="config/v2611_dev/main", config_name="remax_main_base3a_2611r2", version_base=None)
 def main(config):
+    validate_clean_injection(config)
     cf_beta(config)
     segnorm = cf_segment_normalize(config)
     remax_rms = remax_norm_by_rms_enabled(config.get("algorithm"))
