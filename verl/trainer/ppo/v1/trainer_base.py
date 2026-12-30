@@ -1749,7 +1749,9 @@ class PPOTrainer(ABC):
             num_repeat=self.config.actor_rollout_ref.rollout.n,
             norm_adv_by_std_in_grpo=self.config.algorithm.get("norm_adv_by_std_in_grpo", True),
             config=self.config.algorithm,
+            is_padding=[tag.get("is_padding", False) for tag in batch.tags],
         )
+        metrics.update(data.meta_info.pop("remax_rms_metrics", {}))
 
         # 4. write nested advantages and returns back to TransferQueue
         fields = ["advantages", "returns"]

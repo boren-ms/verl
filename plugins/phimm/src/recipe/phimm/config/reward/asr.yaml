@@ -80,6 +80,17 @@ rewards:
         char: {delta: abs, beta: 1.0, vote: delta, clip: [-2, 2]}
         lang: {score: acc, beta: 0.05, vote: abs, clip: [-2, 2]}
         fmt: {score: acc, beta: 0.05, vote: abs, clip: [-2, 2]}
+  train_cjk_char_identity:
+    path: recipe/phimm/reward/asr_vote.py
+    name: compute_score
+    reward_kwargs:
+      version: 2609
+      text_norm: identity
+      reduce: {mode: average, total: 1}
+      measures:
+        char: {delta: abs, beta: 1.0, vote: delta, clip: [-2, 2]}
+        lang: {score: acc, beta: 0.05, vote: abs, clip: [-2, 2]}
+        fmt: {score: acc, beta: 0.05, vote: abs, clip: [-2, 2]}
 
   val_openasr_expansion:
     path: recipe/phimm/reward/openasr_expansion.py

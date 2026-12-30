@@ -154,6 +154,7 @@ def compute_advantage_for_multi_trajectories(
     num_repeat: int = 1,
     norm_adv_by_std_in_grpo: bool = True,
     config: Any = None,
+    is_padding: list[bool] | None = None,
 ) -> DataProto:
     """Compute GRPO advantages from each session's final output. For non-GRPO
     estimators, such as GAE, are delegated to the original compute_advantage() unchanged.
@@ -164,6 +165,10 @@ def compute_advantage_for_multi_trajectories(
     in ``batch_keys``. Non-GRPO estimators, such as GAE, are delegated to the
     original ``compute_advantage()`` unchanged.
     """
+    if core_algos.remax_norm_by_rms_enabled(config):
+        if adv_estimator != core_algos.AdvantageEstimator.REMAX:
+            raise ValueError("algorithm.remax_norm_by_rms requires adv_estimator=remax")
+        return _compute_remax_rms_advantage(data, batch_keys, config, is_padding=is_padding)
     if adv_estimator != core_algos.AdvantageEstimator.GRPO:
         return compute_advantage(
             data,
@@ -214,4 +219,48 @@ def compute_advantage_for_multi_trajectories(
 
     data.batch["advantages"] = scores
     data.batch["returns"] = scores
+    return data
+
+
+def _compute_remax_rms_advantage(
+    data: DataProto,
+    batch_keys: list[str],
+    config,
+    is_padding: list[bool] | None = None,
+) -> DataProto:
+    """ReMax with per-group RMS scaling (algorithm.remax_norm_by_rms): each output row is grouped by
+    ``(uid, segment)`` from its ``{uid}_{session}_{segment}`` key, so a group holds the n samples of one
+    segment of one prompt (K=1 prompts use segment 0). Prompts whose non-padding segment count
+    ``max(segment) + 1`` is below ``algorithm.remax_norm_min_segments`` (and synthetic padding rows)
+    receive group ``None`` and keep their original ReMax advantage untouched. Metrics go to
+    ``meta_info["remax_rms_metrics"]``."""
+    uids = data.non_tensor_batch["uid"]
+    min_segments = core_algos.remax_norm_min_segments(config)
+    padding = [False] * len(batch_keys) if is_padding is None else is_padding
+    if len(padding) != len(batch_keys):
+        raise ValueError(f"is_padding length ({len(padding)}) must match batch_keys ({len(batch_keys)})")
+    parsed: list[tuple[str, int, bool]] = []
+    uid_max_segment: dict[str, int] = {}
+    for key, uid, is_pad in zip(batch_keys, uids, padding, strict=True):
+        key_uid, _session, segment = key.rsplit("_", 2)
+        if key_uid != str(uid):
+            raise ValueError(f"Batch key {key} does not match uid {uid}")
+        seg_idx = int(segment)
+        parsed.append((key_uid, seg_idx, bool(is_pad)))
+        if not is_pad and seg_idx > uid_max_segment.get(key_uid, -1):
+            uid_max_segment[key_uid] = seg_idx
+    groups = [
+        None if (is_pad or uid_max_segment.get(key_uid, -1) + 1 < min_segments) else f"{key_uid}_{seg_idx}"
+        for key_uid, seg_idx, is_pad in parsed
+    ]
+    data.non_tensor_batch["uid"] = np.array(groups, dtype=object)
+    try:
+        data = compute_advantage(data, adv_estimator=core_algos.AdvantageEstimator.REMAX, config=config)
+    finally:
+        data.non_tensor_batch["uid"] = uids
+    mask = data.batch["response_mask"]
+    before = data.batch["returns"] - data.batch["reward_baselines"].unsqueeze(-1) * mask
+    data.meta_info["remax_rms_metrics"] = core_algos.remax_rms_metrics(
+        before, data.batch["advantages"], mask, groups, is_padding=padding
+    )
     return data
