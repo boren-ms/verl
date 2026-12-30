@@ -13,8 +13,139 @@
 # limitations under the License.
 """Whole-parent counterfactual credit with fixed greedy scorer measurements."""
 
+import atexit
 import math
+import multiprocessing
+import threading
 import time
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeoutError
+
+_CF_POOL_LOCK = threading.Lock()
+_CF_POOL: ProcessPoolExecutor | None = None
+_CF_POOL_WORKERS: int = 0
+
+
+def cf_score_workers(config):
+    """Return process-pool worker count for parallel counterfactual scoring (default 1: in-process)."""
+    value = ((config.get("asr") or {}).get("segment_cf") or {}).get("score_workers", 1)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError("asr.segment_cf.score_workers must be an integer >= 1")
+    return value
+
+
+def _shutdown_cf_pool():
+    global _CF_POOL, _CF_POOL_WORKERS
+    with _CF_POOL_LOCK:
+        pool, _CF_POOL, _CF_POOL_WORKERS = _CF_POOL, None, 0
+    if pool is not None:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
+atexit.register(_shutdown_cf_pool)
+
+
+def _get_cf_pool(workers: int) -> ProcessPoolExecutor:
+    global _CF_POOL, _CF_POOL_WORKERS
+    with _CF_POOL_LOCK:
+        if _CF_POOL is None or _CF_POOL_WORKERS != workers:
+            old = _CF_POOL
+            _CF_POOL = ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn"))
+            _CF_POOL_WORKERS = workers
+            if old is not None:
+                old.shutdown(wait=False, cancel_futures=True)
+        return _CF_POOL
+
+
+def _score_candidate_in_worker(args):
+    config, score_row, candidate, extra_info = args
+    from recipe.phimm.agentic.scoring import score_response
+
+    return float(score_response(config, score_row, candidate, extra_info=extra_info)["score"])
+
+
+def counterfactual_scores_parallel(
+    config_dict,
+    score_row,
+    extra_info,
+    sampled,
+    greedy,
+    *,
+    reward=None,
+    timeout_seconds=None,
+    uid=None,
+    workers: int = 1,
+):
+    """Parallel process-pool counterpart of ``counterfactual_scores`` (bypassing Python GIL).
+
+    Produces bitwise-identical deltas to ``counterfactual_scores`` while enforcing the same
+    overall ``timeout_seconds`` deadline across all candidate evaluations.
+    """
+    if not isinstance(sampled, list | tuple) or not isinstance(greedy, list | tuple):
+        raise ValueError("segcf requires sampled and greedy segment lists")
+    if not sampled or len(sampled) != len(greedy):
+        raise ValueError("segcf requires equal K>=1 sampled and greedy segment lists")
+    if any(not isinstance(text, str) for text in (*sampled, *greedy)):
+        raise ValueError("segcf requires string segment responses")
+    if timeout_seconds is not None and (not math.isfinite(timeout_seconds) or timeout_seconds <= 0):
+        raise ValueError("asr.segment_cf.timeout_seconds must be a finite positive number")
+    if isinstance(workers, bool) or not isinstance(workers, int) or workers < 2:
+        raise ValueError("workers must be an integer >= 2 for counterfactual_scores_parallel")
+
+    start = time.perf_counter()
+    deadline = None if timeout_seconds is None else start + timeout_seconds
+    candidates = []
+    labels = []
+    if reward is None:
+        candidates.append(list(sampled))
+        labels.append("sampled")
+    candidates.append(list(greedy))
+    labels.append("greedy")
+    for index, text in enumerate(sampled):
+        candidates.append(list(greedy[:index]) + [text] + list(greedy[index + 1 :]))
+        labels.append(f"segment[{index}]")
+
+    pool = _get_cf_pool(workers)
+    futures = [
+        (label, pool.submit(_score_candidate_in_worker, (config_dict, score_row, candidate, extra_info)))
+        for label, candidate in zip(labels, candidates, strict=True)
+    ]
+    values = []
+    try:
+        for label, future in futures:
+            context = f"segcf uid={uid!r} K={len(sampled)} candidate={label}"
+            remaining = None if deadline is None else deadline - time.perf_counter()
+            if remaining is not None and remaining <= 0:
+                raise TimeoutError(f"{context}: scoring deadline exceeded ({timeout_seconds}s)")
+            try:
+                values.append(float(future.result(timeout=remaining)))
+            except FuturesTimeoutError as error:
+                raise TimeoutError(f"{context}: scoring deadline exceeded ({timeout_seconds}s)") from error
+            except Exception as error:
+                raise RuntimeError(f"{context}: scorer failed: {error}") from error
+    except BaseException:
+        for _, future in futures:
+            future.cancel()
+        raise
+
+    pos = 0
+    sampled_reward = values[pos] if reward is None else float(reward)
+    if reward is None:
+        pos += 1
+    greedy_reward = values[pos]
+    pos += 1
+    deltas = [val - greedy_reward for val in values[pos:]]
+    gap = sampled_reward - greedy_reward
+    return {
+        "R": sampled_reward,
+        "R_greedy": greedy_reward,
+        "gap": gap,
+        "d": deltas,
+        "sum_d": sum(deltas),
+        "interaction": gap - sum(deltas),
+        "score_calls": len(candidates),
+        "seconds": time.perf_counter() - start,
+    }
 
 
 def cf_alpha(config):
@@ -45,6 +176,7 @@ def cf_beta(config):
     if (config.get("algorithm") or {}).get("adv_estimator") != "remax":
         raise ValueError("Counterfactual segment credit requires algorithm.adv_estimator=remax")
     cf_min_segments(config)
+    cf_score_workers(config)
     beta = float(options.get("beta", 0.5))
     if not math.isfinite(beta) or beta < 0:
         raise ValueError("asr.segment_cf.beta must be a finite non-negative number")

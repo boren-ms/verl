@@ -298,6 +298,88 @@ def mix_datasets(
     return datasets.concatenate_datasets(groups) if len(groups) > 1 else groups[0]
 
 
+def _interleave_long_batches(
+    ds: datasets.Dataset,
+    schedule: Mapping,
+    train_batch_size: int | None,
+) -> datasets.Dataset:
+    """Pack configured heavy sources into periodic batches, strided across AgentLoop workers.
+
+    Every ``period``-th batch (0-indexed: ``period - 1, 2 * period - 1, ...``) receives ``heavy_per_batch``
+    heavy rows placed at strided indices ``k * (train_batch_size // heavy_per_batch)`` so that
+    ``TensorDict.chunk(num_workers)`` maps one heavy prompt per worker, while all other batches stay
+    100% non-heavy. Heavy rows cycle cleanly if exhausted before the non-heavy pool ends; unused heavy
+    rows beyond the last full period are not emitted in regular batches.
+    """
+    if not isinstance(schedule, Mapping):
+        raise ValueError("data.interleaved_long_batch must be a mapping.")
+    allowed = {"enable", "sources", "period", "heavy_per_batch"}
+    if set(schedule) - allowed:
+        raise ValueError(f"data.interleaved_long_batch accepts {sorted(allowed)} only.")
+    enabled = schedule.get("enable", False)
+    if not isinstance(enabled, bool):
+        raise ValueError("data.interleaved_long_batch.enable must be a boolean.")
+    if not enabled:
+        return ds
+    if isinstance(train_batch_size, bool) or not isinstance(train_batch_size, int) or train_batch_size <= 0:
+        raise ValueError("data.train_batch_size must be a positive integer for interleaved_long_batch.")
+    sources = schedule.get("sources")
+    if (
+        isinstance(sources, str | bytes)
+        or not isinstance(sources, Sequence)
+        or not sources
+        or any(not isinstance(name, str) or not name for name in sources)
+    ):
+        raise ValueError("data.interleaved_long_batch.sources must be a non-empty list of datasource names.")
+    period = schedule.get("period")
+    heavy_per_batch = schedule.get("heavy_per_batch")
+    for field_name, val in (("period", period), ("heavy_per_batch", heavy_per_batch)):
+        if isinstance(val, bool) or not isinstance(val, int) or val < 1:
+            raise ValueError(f"data.interleaved_long_batch.{field_name} must be an integer >= 1.")
+    if heavy_per_batch > train_batch_size or train_batch_size % heavy_per_batch != 0:
+        raise ValueError(
+            "data.interleaved_long_batch.heavy_per_batch must evenly divide data.train_batch_size "
+            f"(got {heavy_per_batch} and {train_batch_size})."
+        )
+
+    heavy_set = set(sources)
+    data_sources = ds["data_source"]
+    heavy_indices = [i for i, name in enumerate(data_sources) if name in heavy_set]
+    short_indices = [i for i, name in enumerate(data_sources) if name not in heavy_set]
+    if not heavy_indices:
+        raise ValueError(f"data.interleaved_long_batch.sources matched 0 rows: {sorted(heavy_set)}")
+    if not short_indices:
+        raise ValueError("data.interleaved_long_batch requires non-heavy rows alongside heavy sources.")
+
+    stride = train_batch_size // heavy_per_batch
+    heavy_slots = {k * stride for k in range(heavy_per_batch)}
+    short_per_cycle = (period - 1) * train_batch_size + (train_batch_size - heavy_per_batch)
+    n_cycles = len(short_indices) // short_per_cycle
+    if n_cycles == 0:
+        raise ValueError(
+            f"Not enough non-heavy rows ({len(short_indices)}) for one interleaved cycle ({short_per_cycle})."
+        )
+
+    order = []
+    short_pos = 0
+    heavy_pos = 0
+    n_heavy = len(heavy_indices)
+    for _ in range(n_cycles):
+        pure_short = (period - 1) * train_batch_size
+        order.extend(short_indices[short_pos : short_pos + pure_short])
+        short_pos += pure_short
+        for slot in range(train_batch_size):
+            if slot in heavy_slots:
+                order.append(heavy_indices[heavy_pos % n_heavy])
+                heavy_pos += 1
+            else:
+                order.append(short_indices[short_pos])
+                short_pos += 1
+    if short_pos < len(short_indices):
+        order.extend(short_indices[short_pos:])
+    return ds.select(order)
+
+
 def _combine_datasets(data_sets, config, *, is_train):
     """Apply ordered training mix budgets or concatenate unbudgeted sources."""
     if not is_train or config.get("mix") is None:
@@ -305,7 +387,11 @@ def _combine_datasets(data_sets, config, *, is_train):
     if config.get("shuffle", False):
         raise ValueError("Set data.shuffle=false when using data.mix to preserve ordered mix groups.")
     # Preserve the source's effective seed: data.seed=null (or 0) uses 42.
-    return mix_datasets(data_sets, config.mix, config.train_batch_size, seed=config.get("seed") or 42)
+    ds = mix_datasets(data_sets, config.mix, config.train_batch_size, seed=config.get("seed") or 42)
+    schedule = config.get("interleaved_long_batch")
+    if schedule is not None:
+        ds = _interleave_long_batches(ds, schedule, config.train_batch_size)
+    return ds
 
 
 def group_validation_rows(rows):

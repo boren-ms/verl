@@ -859,6 +859,8 @@ algorithm:
   lam: 1.0
   adv_estimator: gae
   norm_adv_by_std_in_grpo: true
+  remax_norm_by_rms: false
+  remax_norm_min_segments: 1
   filter_groups:
     _target_: verl.trainer.config.FilterGroupsConfig
     enable: false

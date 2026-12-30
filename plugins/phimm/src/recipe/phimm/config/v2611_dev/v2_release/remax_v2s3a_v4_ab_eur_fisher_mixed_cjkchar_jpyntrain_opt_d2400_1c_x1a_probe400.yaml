@@ -1,0 +1,134 @@
+# @package _global_
+# Owner-approved 2026-12-29 19:17 PST (Plan A 0-GPU preparation; S1c-rmsfloor @100 stopped harmful 19:15 PST,
+# so this recipe uses pure verl core ReMax RMS 1c without rms_floor).
+# Plan A 400-step candidate on top of current PROD D_2400@2400 (hvzt70u5):
+# - Initialization: NEW run from D_2400@2400 merged HF export (fresh r320 LoRA, KL ref = D_2400@2400,
+#   resume_mode=disable for first launch; pass trainer.resume_mode=auto if resuming an interrupted run).
+# - Core 1c with strict 22-source isolation: algorithm.remax_norm_by_rms=true and
+#   algorithm.remax_norm_min_segments=4 in verl core (compute_remax_outcome_advantage), with plugin-layer
+#   asr.segment_cf.normalize_per_segment=false (fail-closed mutual exclusion). All 22 existing PROD sources
+#   (K=1 and sc23 K=2-3) remain on original ReMax rewards/scale; only the 23rd longform source
+#   (quartr_b2_2nd33_lf10m_rs2030, K=20-30 avg 24.6) runs segment_cf (alpha=0.0, beta=1.0, min_segments=4)
+#   + core per-segment sign-preserving RMS normalization.
+# - X1a+ parallel longform batching & scoring:
+#   * data.interleaved_long_batch packs 8 longform parents + 120 short parents into every 16th bs=128 batch
+#     (375 pure-short steps + 25 heavy steps = 200 longform parents over 400 steps), strided at indices
+#     0, 16, 32, 48, 64, 80, 96, 112 so TensorDict.chunk(8) routes 1 longform parent to each ASRWorker.
+#   * asr.segment_cf.score_workers=8 offloads counterfactual SequenceMatcher scoring to a spawn process pool
+#     inside each ASRWorker (bitwise identical to in-process scoring, bypassing Python GIL).
+# - Agent ja_jp punctuation guardrail (50-row + full 12,415-row audit of ja_yesno_train_B.jsonl):
+#   95.21% of rows end with Japanese punctuation (92.9% '。', 2.3% '?'; 98.0% contain punctuation).
+#   Routing jpyn_train_display (same style=display + lang_hint=true prompt as agent_ja_jp) to
+#   train_cjk_char_identity (char + lang + fmt, text_norm=identity) stops Japanese display punctuation
+#   collapse while keeping jpyn_train (verb) on train_aishell1_char and jpyn_test CER unaffected.
+# - Schedule & locks: 400 steps (2x8 H100), peak lr=1.2e-6 cosine to 0.1x (1.2e-7) with 20-step warmup,
+#   test_freq=100, save_freq=200, val_at_end=true, full_batch_actor_update=false, use_fused_kernels=false,
+#   fresh unique VLLM_CACHE_ROOT.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400@_global_
+- /data/train_data/offline_audio/split/quartr_b2_2nd33_lf10m_rs2030@_quartr_b2_2nd33_lf10m_train
+- _self_
+
+algorithm:
+  remax_norm_by_rms: true
+  remax_norm_min_segments: 4
+
+actor_rollout_ref:
+  model:
+    path: az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400/global_step_2400/qwen_hf/
+    use_fused_kernels: false
+  actor:
+    optim:
+      lr: 1.2e-06
+      lr_scheduler_type: cosine
+      min_lr_ratio: 0.1
+      lr_warmup_steps: 20
+      lr_warmup_steps_ratio: 0.0
+
+data:
+  train_data:
+  - ${_eur_full_org_train.0}
+  - ${_fisher_snr_org_train}
+  - ${_eur_full_sc23_train.0}
+  - ${_fisher_snr_sc23_train}
+  - ${_split_fl_train}
+  - ${_noisy_ls_train}
+  - ${_aishell_train}
+  - ${_ml1k_org_cjk_train}
+  - ${_ml1k_org_noncjk_train}
+  - ${_ml1k_sc23_cjk_train}
+  - ${_ml1k_sc23_noncjk_train}
+  - ${_eur_full_quartr_org_train}
+  - ${_eur_full_quartr_sc23_train}
+  - ${_split_display_train}
+  - ${_quartr_b2_sc23_display_train}
+  - ${_quartr_b2_org_display_train}
+  - ${_jpyn_train}
+  - ${_quartr_b2_2nd33_lf10m_train}
+  mix:
+  - shuffle: true
+    datasource:
+    - {name: earnings_org, sample: 24868, shuffle: true}
+    - {name: earnings_sc23, sample: 22481, shuffle: true}
+    - {name: fl_org, sample: 2712, shuffle: true}
+    - {name: fl_sc23, sample: 1928, shuffle: true}
+    - {name: fisher_org, sample: 25995, shuffle: true}
+    - {name: fisher_sc23, sample: 25994, shuffle: true}
+    - {name: noisy_ls, sample: 20424, shuffle: true}
+    - {name: aishell1_train_top10k, sample: 10000, shuffle: true}
+    - {name: ml1k_org_cjk, sample: 2000, shuffle: true}
+    - {name: ml1k_org_noncjk, sample: 9000, shuffle: true}
+    - {name: ml1k_sc23_cjk, sample: 2000, shuffle: true}
+    - {name: ml1k_sc23_noncjk, sample: 9000, shuffle: true}
+    - {name: quartr_b2_1st74_org, sample: 9435, shuffle: true}
+    - {name: quartr_b2_1st74_sc23, sample: 9219, shuffle: true}
+    - {name: quartr_b2_1st74_sc23_display, sample: 9219, shuffle: true}
+    - {name: quartr_b2_1st74_org_display, sample: 9435, shuffle: true}
+    - {name: earnings_org_display, sample: 24868, shuffle: true}
+    - {name: earnings_sc23_display, sample: 22481, shuffle: true}
+    - {name: fisher_org_display, sample: 25995, shuffle: true}
+    - {name: fisher_sc23_display, sample: 25994, shuffle: true}
+    - {name: jpyn_train, sample: 12415, shuffle: true}
+    - {name: jpyn_train_display, sample: 12415, shuffle: true}
+    # Isolated longform source: 4x 311 = 1,244 rows; interleaved 8 per 16th step -> 200 longform parents in 400 steps.
+    - {name: quartr_b2_2nd33_lf10m_rs2030, sample: 1244, shuffle: true}
+  interleaved_long_batch:
+    enable: true
+    sources:
+    - quartr_b2_2nd33_lf10m_rs2030
+    period: 16
+    heavy_per_batch: 8
+
+reward_map:
+  jpyn_train_display: train_cjk_char_identity
+  quartr_b2_2nd33_lf10m_rs2030: train_librispeech
+
+asr:
+  expected_training_rows: 319122  # 317,878 + 1,244; 400 steps = 51,200 rows (< 1 epoch)
+  expected_training_steps: 400
+  full_batch_actor_update: false
+  segment_cf:
+    enable: true
+    alpha: 0.0
+    beta: 1.0
+    min_segments: 4
+    normalize_per_segment: false
+    score_workers: 8
+    timeout_seconds: 660.0
+
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_1c_x1a_probe400
+  total_training_steps: 400
+  test_freq: 100
+  save_freq: 200
+  val_at_end: true
+  val_before_train: false
+  max_actor_ckpt_to_keep: null
+  resume_mode: disable
+  resume_from_path: null
+
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /tmp/vllm_cache/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_1c_x1a_probe400_af8465bbc

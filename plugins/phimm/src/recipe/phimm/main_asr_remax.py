@@ -18,8 +18,10 @@ from pathlib import Path
 import hydra
 from omegaconf import OmegaConf, open_dict
 
+from recipe.phimm.agentic.opd import opd_teacher_path
 from recipe.phimm.agentic.segment_cf import cf_beta, cf_segment_normalize
 from recipe.phimm.utils.env import prepare_ray_env
+from verl.trainer.ppo.core_algos import remax_norm_by_rms_enabled, remax_norm_min_segments
 
 OmegaConf.register_new_resolver("eval", lambda expr: eval(expr, {"__builtins__": {}}, {}), replace=True)
 
@@ -27,7 +29,13 @@ OmegaConf.register_new_resolver("eval", lambda expr: eval(expr, {"__builtins__":
 @hydra.main(config_path="config/v2611_dev/main", config_name="remax_main_base3a_2611r2", version_base=None)
 def main(config):
     cf_beta(config)
-    cf_segment_normalize(config)
+    segnorm = cf_segment_normalize(config)
+    remax_rms = remax_norm_by_rms_enabled(config.get("algorithm"))
+    remax_norm_min_segments(config.get("algorithm"))
+    if remax_rms and (segnorm or opd_teacher_path(config)):
+        raise ValueError(
+            "algorithm.remax_norm_by_rms is mutually exclusive with asr.segment_cf.normalize_per_segment and OPD"
+        )
     if not config.actor_rollout_ref.model.path:
         raise ValueError("Set actor_rollout_ref.model.path to a verified HF checkpoint")
     if not config.trainer.experiment_name or config.trainer.experiment_name == "remax_main_base3a_2611r2":

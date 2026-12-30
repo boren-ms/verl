@@ -34,7 +34,14 @@ from recipe.phimm.agentic.details import expand_segments, validation_detail
 from recipe.phimm.agentic.distill import format_header_split, mask_format_tokens, opd_teacher_path, teacher_prefix_ids
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
-from recipe.phimm.agentic.segment_cf import cf_alpha, cf_beta, cf_min_segments, counterfactual_scores
+from recipe.phimm.agentic.segment_cf import (
+    cf_alpha,
+    cf_beta,
+    cf_min_segments,
+    cf_score_workers,
+    counterfactual_scores,
+    counterfactual_scores_parallel,
+)
 from recipe.phimm.reward.asr_response import get_hyp_text
 from recipe.phimm.utils.audio import load_audio
 from verl.audio_source import AUDIO_AUGMENT_FIELDS, audio_spec_source, parse_audio_spec
@@ -355,18 +362,52 @@ class ASRAgentLoop(AgentLoopBase):
             if "segcf_greedy_texts" not in greedy:
                 raise ValueError("Counterfactual credit requires the greedy baseline's raw segment responses")
 
-            def score(texts):
-                return score_response(self.config, score_row, texts, extra_info=info)["score"]
+            workers = cf_score_workers(self.config)
+            timeout_seconds = float(self.config.asr.segment_cf.get("timeout_seconds", 60.0))
+            if workers > 1:
+                from omegaconf import OmegaConf
 
-            counterfactual = await asyncio.to_thread(
-                counterfactual_scores,
-                score,
-                texts,
-                greedy["segcf_greedy_texts"],
-                reward=result["score"],
-                timeout_seconds=float(self.config.asr.segment_cf.get("timeout_seconds", 60.0)),
-                uid=kwargs.get("uid"),
-            )
+                source = score_row["data_source"]
+                mapping = self.config.get("reward_map", {})
+                reward_name = mapping.get(source, source)
+                spec = (self.config.get("rewards") or {}).get(reward_name)
+                if spec is None:
+                    raise ValueError(f"No scorer for {source!r}")
+                minimal_cfg = {
+                    "reward_map": {source: reward_name},
+                    "rewards": {
+                        reward_name: OmegaConf.to_container(spec, resolve=True)
+                        if OmegaConf.is_config(spec)
+                        else dict(spec)
+                    },
+                }
+                minimal_row = {"data_source": source, "reward_model": score_row["reward_model"]}
+                counterfactual = await asyncio.to_thread(
+                    counterfactual_scores_parallel,
+                    minimal_cfg,
+                    minimal_row,
+                    dict(info),
+                    texts,
+                    greedy["segcf_greedy_texts"],
+                    reward=result["score"],
+                    timeout_seconds=timeout_seconds,
+                    uid=kwargs.get("uid"),
+                    workers=workers,
+                )
+            else:
+
+                def score(texts):
+                    return score_response(self.config, score_row, texts, extra_info=info)["score"]
+
+                counterfactual = await asyncio.to_thread(
+                    counterfactual_scores,
+                    score,
+                    texts,
+                    greedy["segcf_greedy_texts"],
+                    reward=result["score"],
+                    timeout_seconds=timeout_seconds,
+                    uid=kwargs.get("uid"),
+                )
         for index, output in enumerate(outputs):
             output.reward_score = float(result["score"])
             output.extra_fields["reward_extra_info"] = reward_info
