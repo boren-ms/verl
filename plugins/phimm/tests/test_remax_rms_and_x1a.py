@@ -16,6 +16,7 @@
 import os
 import struct
 import sys
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -288,12 +289,17 @@ def test_x1aplus_parallel_scoring_bitwise_identical_and_timeout(cf_loop, monkeyp
         struct.pack("!d", o.reward_score) for o in outs_serial
     ]
 
-    # B3 regression 1: blocking scorer hits timeout -> worker processes terminated & reaped, pool rebuilt cleanly.
+    # B3 regressions: real child-process PID/Process tracking on timeout, crash, and cold-start race.
     slow_module = Path(__file__).resolve().parent / "_tmp_slow_scorer_test.py"
+    pid_file = Path(__file__).resolve().parent / "_tmp_slow_scorer_pids.txt"
     try:
         slow_module.write_text(
             "import os, time\n"
             "def sleep_score(solution_str, ground_truth, extra_info=None, **kw):\n"
+            "    pid_path = (extra_info or {}).get('pid_file')\n"
+            "    if pid_path:\n"
+            "        with open(pid_path, 'a') as fh:\n"
+            "            fh.write(f'{os.getpid()}\\n')\n"
             "    time.sleep(30)\n"
             "    return {'score': 1.0}\n"
             "def crash_score(solution_str, ground_truth, extra_info=None, **kw):\n"
@@ -304,29 +310,44 @@ def test_x1aplus_parallel_scoring_bitwise_identical_and_timeout(cf_loop, monkeyp
         old_pp = os.environ.get("PYTHONPATH", "")
         monkeypatch.setenv("PYTHONPATH", f"{slow_module.parent}:{old_pp}" if old_pp else str(slow_module.parent))
 
-        # B3 regression 1: blocking scorer hits timeout -> worker processes terminated & reaped, pool rebuilt cleanly.
+        def _assert_pids_dead(pids):
+            assert pids, "Expected real child worker processes to be spawned and captured before teardown"
+            for pid in pids:
+                with pytest.raises(ProcessLookupError):
+                    os.kill(pid, 0)
+
+        # B3 regression 1: blocking scorer hits timeout -> real spawned workers terminated & reaped, pool rebuilt.
         slow_cfg = {
             "reward_map": {"lf": "slow"},
             "rewards": {"slow": {"path": slow_module.stem, "name": "sleep_score", "reward_kwargs": {}}},
         }
-        # Recycle any pre-existing pool so newly spawned children inherit the updated PYTHONPATH.
         segment_cf._shutdown_cf_pool()
-        old_pool = segment_cf._get_cf_pool(2)
+        # Warm the pool with a fast call first so we capture the live Process objects BEFORE timeout tears them down.
+        warmed = counterfactual_scores_parallel(
+            minimal_cfg, score_row, extra_info, sampled[:2], greedy[:2], timeout_seconds=30.0, uid="warm", workers=2
+        )
+        assert len(warmed["d"]) == 2
+        old_handle = segment_cf._CF_POOL
+        assert old_handle is not None
+        captured_procs = list((old_handle.pool._processes or {}).values())
+        assert len(captured_procs) == 2 and all(p.is_alive() for p in captured_procs)
+        captured_pids = [p.pid for p in captured_procs]
+
         with pytest.raises(TimeoutError, match="scoring deadline exceeded"):
             counterfactual_scores_parallel(
                 slow_cfg,
                 score_row,
-                extra_info,
+                {**extra_info, "pid_file": str(pid_file)},
                 sampled[:2],
                 greedy[:2],
-                timeout_seconds=0.15,
+                timeout_seconds=0.2,
                 uid="timeout-reap",
                 workers=2,
             )
-        # Shared pool must have been detached and all its child processes terminated/reaped.
         assert segment_cf._CF_POOL is None
-        old_procs = list((getattr(old_pool, "_processes", None) or {}).values())
-        assert all(not p.is_alive() for p in old_procs)
+        assert old_handle.closed is True
+        assert all(not p.is_alive() for p in captured_procs)
+        _assert_pids_dead(captured_pids)
 
         # Next normal request lazily rebuilds a healthy pool and succeeds.
         recovered = counterfactual_scores_parallel(
@@ -341,7 +362,69 @@ def test_x1aplus_parallel_scoring_bitwise_identical_and_timeout(cf_loop, monkeyp
         )
         assert [struct.pack("!d", x) for x in recovered["d"]] == [struct.pack("!d", x) for x in serial["d"]]
 
-        # B3 regression 2: crashing child triggers BrokenProcessPool -> pool invalidated, next call succeeds.
+        # B3 regression 2: cold-pool submit overlapping with concurrent invalidation/teardown (zero leaked children).
+        segment_cf._shutdown_cf_pool()
+        cold_handle = segment_cf._get_cf_pool(2)
+        orig_spawn = cold_handle.pool._spawn_process
+        spawned_procs = []
+        spawn_started = threading.Event()
+        release_spawn = threading.Event()
+
+        def tracked_spawn():
+            orig_spawn()
+            spawned_procs.extend(p for p in (cold_handle.pool._processes or {}).values() if p not in spawned_procs)
+            spawn_started.set()
+            # Hold inside submit()'s handle.lock while another thread calls _invalidate_cf_pool(cold_handle).
+            release_spawn.wait(timeout=5.0)
+
+        monkeypatch.setattr(cold_handle.pool, "_spawn_process", tracked_spawn)
+        submit_errors = []
+
+        def run_cold_submit():
+            try:
+                counterfactual_scores_parallel(
+                    slow_cfg,
+                    score_row,
+                    extra_info,
+                    sampled[:2],
+                    greedy[:2],
+                    timeout_seconds=0.3,
+                    uid="cold-race",
+                    workers=2,
+                )
+            except BaseException as exc:  # noqa: BLE001
+                submit_errors.append(exc)
+
+        t_submit = threading.Thread(target=run_cold_submit)
+        t_destroy = threading.Thread(target=lambda: segment_cf._invalidate_cf_pool(cold_handle))
+        t_submit.start()
+        assert spawn_started.wait(timeout=10.0), "Cold-pool _spawn_process did not start"
+        t_destroy.start()
+        # Let t_destroy block on cold_handle.lock while t_submit finishes spawning and leaves submit.
+        release_spawn.set()
+        t_submit.join(timeout=15.0)
+        t_destroy.join(timeout=15.0)
+        assert not t_submit.is_alive() and not t_destroy.is_alive()
+        assert segment_cf._CF_POOL is None and cold_handle.closed is True
+        assert spawned_procs, "Expected at least one worker spawned during cold submit"
+        assert all(not p.is_alive() for p in spawned_procs)
+        _assert_pids_dead([p.pid for p in spawned_procs])
+        assert submit_errors, "Cold submit overlapping teardown must fail closed"
+
+        # Pool cleanly rebuilds after cold-start teardown race.
+        recovered_after_race = counterfactual_scores_parallel(
+            minimal_cfg,
+            score_row,
+            extra_info,
+            sampled,
+            greedy,
+            timeout_seconds=30.0,
+            uid="after-cold-race",
+            workers=2,
+        )
+        assert [struct.pack("!d", x) for x in recovered_after_race["d"]] == [struct.pack("!d", x) for x in serial["d"]]
+
+        # B3 regression 3: crashing child triggers BrokenProcessPool -> pool invalidated, next call succeeds.
         crash_cfg = {
             "reward_map": {"lf": "crash"},
             "rewards": {"crash": {"path": slow_module.stem, "name": "crash_score", "reward_kwargs": {}}},
@@ -371,6 +454,7 @@ def test_x1aplus_parallel_scoring_bitwise_identical_and_timeout(cf_loop, monkeyp
         assert [struct.pack("!d", x) for x in recovered_after_crash["d"]] == [struct.pack("!d", x) for x in serial["d"]]
     finally:
         slow_module.unlink(missing_ok=True)
+        pid_file.unlink(missing_ok=True)
         segment_cf._shutdown_cf_pool()
 
 
