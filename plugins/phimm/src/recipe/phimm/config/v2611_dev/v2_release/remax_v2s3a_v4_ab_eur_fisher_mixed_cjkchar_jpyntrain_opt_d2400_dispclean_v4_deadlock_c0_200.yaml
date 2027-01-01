@@ -11,6 +11,9 @@ asr:
     enable: false
     probe: true
     adv_cap: 0.5
+    verb_guard:
+      enable: false
+      neg_cap: 0.10
 
 trainer:
   experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_dispclean_v4_deadlock_c0_200

@@ -1161,3 +1161,13 @@ CUDA_VISIBLE_DEVICES='' PYTHONPATH=plugins/phimm/src:. python -m pytest plugins/
 ```
 
 这些检查不验证 GPU 内核、vLLM 服务或实际识别收益；GPU 冒烟和训练应等待独立 reviewer 审阅后由调度者启动。
+
+#### A2：默认关闭的 verb 反事实护栏
+
+`config/v2611_dev/v2_release/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_dispclean_v4_deadlock_a2_200.yaml` 继承 A1，唯一训练语义差异为 `asr.display_clean_injection.verb_guard.enable=true, neg_cap=0.10`；实验名及派生输出/cache 路径隔离。C0/A1 的该开关默认关闭，旧配置缺省亦关闭，不增加 verb 字段或指标。护栏依赖主注入开关，校验有限 `0 < neg_cap <= 0.15` 并沿用全部 fail-closed 限制；不支持 standalone verb 注入。
+
+A2 仅匹配 `earnings_org`、`earnings_sc23`、`quartr_b2_1st74_org`、`quartr_b2_1st74_sc23`、`fisher_org`、`fisher_sc23` 且 `extra_info.language=English`。逐段保留 `<src=English><tgt=English>\n<VERBATIM>\n` 及可选同名关闭标签，只对正文使用原生产 cleaner；同 baseline 重评后仅 `Δlex < 0` 接受。复用第16槽普通采样兜底及多段原子回退，不增加 vLLM 请求，不构造 GT 恢复轨迹。display 候选及其 reward/advantage 口径保持 A1。
+
+verb 注入保留真实 scorer reward（可能仍是 `0.05 + Δlex > 0`）与原 greedy baseline；标准 ReMax 后仅其有效 token 显式赋 **F2：`A_verb = clamp(Δlex, -neg_cap, 0)`**，padding/非有效位置为0。这是有意的 verb advantage shaping，避免微负差被 +0.05 常量抵消；与 display 分流处理，不能先对所有注入行做非负 clamp。两类注入都在 old-logprob forward 后覆盖 rollout logprob。“对称”指候选与门槛方向，替换原 +0.05 槽位后的净梯度并非严格等幅。
+
+A2 在 `display_clean/` 下另记 `verb_eligible`、`verb_triggered`、`verb_trigger_rate`、`verb_nonnegative_delta`、`verb_guard_rejected`、`verb_too_long`、`verb_header_rejected`、`verb_input_rejected`、`verb_injected_parents`、`verb_injected_rows`、`verb_delta_lex_mean`、`verb_advantage_mean`、`verb_advantage_clamp_frac`、`verb_on_policy_you_know_mean`、`verb_on_policy_you_know_variance_frac`。parent只计一次，行/优势统计剔除padding；clamp比例检查原净差低于 `-neg_cap`，零方差探针使用替换前完整16条普通样本。原 display 桶明确排除 verb 注入，不混算正负均值；不开护栏则不输出新增 verb 指标。没有 actor worker/loss 替换或新增 all_reduce。

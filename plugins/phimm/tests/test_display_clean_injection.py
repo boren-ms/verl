@@ -37,12 +37,15 @@ from recipe.phimm.agentic.display_clean_injection import (
     clamp_injected_advantages,
     clean_candidate,
     eligible_display,
+    eligible_verb,
     lexical_delta,
     overwrite_injected_log_probs,
     validate_clean_injection,
+    verb_guard_enabled,
 )
 
 HEADER = "<src=English><tgt=English>\n<READABLE>\n"
+VERB_HEADER = "<src=English><tgt=English>\n<VERBATIM>\n"
 RELEASE = Path(recipe.phimm.__file__).parent / "config/v2611_dev/v2_release"
 PREFIX = "remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_dispclean_v4_deadlock_"
 
@@ -181,17 +184,21 @@ def make_display_loop(
     k=2,
     gain=0.9,
     trigger=True,
+    verb_guard=False,
+    header=HEADER,
 ):
     loop, original_rows, generated = multi_turn_loop
     rows = [copy.deepcopy(original_rows[i % 2]) for i in range(k)]
     loop.tokenizer.decode = lambda ids, **kwargs: "".join(chr(i - 256) for i in ids if i not in (99, 100, 101))
     loop.tokenizer.eos_token_id = 101
     loop.tokenizer.all_special_ids = [99, 100, 101]
-    text = HEADER + ("We are, you know, growing." if trigger else "We are growing.")
+    text = header + ("We are, you know, growing." if trigger else "We are growing.")
     generated[:] = [loop.tokenizer.encode(text) + [101]] * 2
     for row in rows:
         row.update(data_source=source, extra_info={"language": language})
     loop.config.asr = {"context_aware": {"enable": True}, "display_clean_injection": {"enable": enable, "probe": True}}
+    if verb_guard:
+        loop.config.asr.display_clean_injection.verb_guard = {"enable": True, "neg_cap": 0.10}
     loop.rollout_config.prompt_length = 2048
     loop.rollout_config.response_length = 768
     worker, records, queue = make_worker(loop, monkeypatch)
@@ -361,6 +368,8 @@ def load_trainer_hooks():
                 "validate_clean_injection",
                 "overwrite_injected_log_probs",
                 "clamp_injected_advantages",
+                "verb_guard_enabled",
+                "verb_guard_options",
             )
         },
     }
@@ -522,9 +531,19 @@ def test_c0_only_estimates_mini_batches_without_worker_replacement():
 
 @pytest.mark.parametrize("k", [2, 3])
 @pytest.mark.parametrize("rejection", ["too_long", "input_rejected"])
-def test_candidate_history_rejection_atomically_keeps_all_n16(multi_turn_loop, monkeypatch, k, rejection):
+@pytest.mark.parametrize("verb", [False, True])
+def test_candidate_history_rejection_atomically_keeps_all_n16(multi_turn_loop, monkeypatch, k, rejection, verb):
     def run(enable):
-        loop, worker, records, queue, prompt = make_display_loop(multi_turn_loop, monkeypatch, enable=enable, k=k)
+        loop, worker, records, queue, prompt = make_display_loop(
+            multi_turn_loop,
+            monkeypatch,
+            enable=enable,
+            k=k,
+            verb_guard=verb and enable,
+            source="earnings_org" if verb else "earnings_org_display",
+            header=VERB_HEADER if verb else HEADER,
+            gain=-0.04 if verb else 0.9,
+        )
         loop.server_manager.generate.reset_mock()
         processor = loop.processor
 
@@ -562,11 +581,20 @@ def test_candidate_history_rejection_atomically_keeps_all_n16(multi_turn_loop, m
 
     ordinary, fallback = run(False), run(True)
     last = fallback[15]
-    assert last[0].extra_fields["clean_probe"][rejection] == 1
+    probe_key = "verb_clean_probe" if verb else "clean_probe"
+    assert last[0].extra_fields[probe_key][rejection] == 1
     assert not any(output.extra_fields["is_injected_clean"] for outputs in fallback.values() for output in outputs)
+
     # 只有拒绝探针不同，原 prompt/features/response/reward 等所有字段均保留。
-    del last[0].extra_fields["clean_probe"][rejection]
-    assert summary(fallback) == summary(ordinary)
+    def training_fields(records):
+        records = summary(records)
+        for outputs in records.values():
+            for output in outputs:
+                for key in (probe_key, "is_injected_clean", "is_injected_verb_clean"):
+                    output["extra_fields"].pop(key, None)
+        return records
+
+    assert training_fields(fallback) == training_fields(ordinary)
     namespace = load_trainer_hooks()
     trainer = namespace["ASRTrainerMixin"]()
     extras = []
@@ -575,17 +603,26 @@ def test_candidate_history_rejection_atomically_keeps_all_n16(multi_turn_loop, m
         for segment, output in enumerate(outputs):
             extra = copy.deepcopy(output.extra_fields)
             if session == 15 and segment == 0:
-                extra["clean_probe"][rejection] = 1
+                extra[probe_key][rejection] = 1
             extras.append(extra)
             keys.append(f"parent_{session}_{segment}")
     metrics = {}
-    trainer._clean_metrics(SimpleNamespace(keys=keys, tags=[{}] * len(keys)), extras, metrics)
-    assert metrics[f"display_clean/{rejection}"] == 1
+    trainer._clean_metrics(SimpleNamespace(keys=keys, tags=[{}] * len(keys)), extras, metrics, verb=verb)
+    assert metrics[f"display_clean/{'verb_' if verb else ''}{rejection}"] == 1
 
 
-@pytest.mark.parametrize("error_type", [RuntimeError, ValueError])
-def test_candidate_unclassified_errors_are_not_swallowed(multi_turn_loop, monkeypatch, error_type):
-    loop, worker, records, queue, prompt = make_display_loop(multi_turn_loop, monkeypatch, k=2)
+@pytest.mark.parametrize("error_type", [RuntimeError, ValueError, torch.OutOfMemoryError])
+@pytest.mark.parametrize("verb", [False, True])
+def test_candidate_unclassified_errors_are_not_swallowed(multi_turn_loop, monkeypatch, error_type, verb):
+    loop, worker, records, queue, prompt = make_display_loop(
+        multi_turn_loop,
+        monkeypatch,
+        k=2,
+        verb_guard=verb,
+        source="earnings_org" if verb else "earnings_org_display",
+        header=VERB_HEADER if verb else HEADER,
+        gain=-0.04 if verb else 0.9,
+    )
     processor = loop.processor
 
     class Processor:
@@ -703,3 +740,358 @@ def test_real_vote_run_and_remax_rewards_match_on_policy(multi_turn_loop, monkey
     else:
         assert actual.unbind()[1][2] == actual.unbind()[2][2]
         assert actual.unbind()[2][2] > 0.05
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["earnings_org", "earnings_sc23", "quartr_b2_1st74_org", "quartr_b2_1st74_sc23", "fisher_org", "fisher_sc23"],
+)
+def test_verb_exact_source_and_language_gate(source):
+    row = {"data_source": source, "extra_info": {"language": "English"}}
+    assert eligible_verb(config("a2"), row)
+    assert not eligible_verb(config(), row)
+    assert not eligible_verb(config("a2"), {**row, "extra_info": {"language": "english"}})
+    assert not eligible_verb(config("a2"), {**row, "extra_info": {"language": "Japanese"}})
+    assert not eligible_verb(config("a2"), {**row, "data_source": "jpyn_train"})
+
+
+@pytest.mark.parametrize("tail", ["", "\n</VERBATIM>"])
+def test_verb_header_roundtrip_and_wrong_style_rejected(tail):
+    tokenizer = Tokenizer()
+    for verb, header in [(True, VERB_HEADER), (False, HEADER)]:
+        text = header + "We are, you know, growing." + tail if verb else header + "We are, you know, growing."
+        output = SimpleNamespace(response_ids=tokenizer.encode(text) + [0], extra_fields={"min_global_steps": 9})
+        plan, diagnostics = clean_candidate(tokenizer, [output], [text], 768, verb=verb)
+        assert diagnostics["triggered"] == 1
+        assert plan["texts"] == [text.replace("are, you know,", "are")]
+        assert plan["ids"][0][-1] == 0 and plan["extra_fields"] == [{"min_global_steps": 9}]
+        wrong, rejected = clean_candidate(tokenizer, [output], [text], 768, verb=not verb)
+        assert wrong is None and rejected["header_rejected"] == 1
+    text = VERB_HEADER + "We are <unknown> growing."
+    output = SimpleNamespace(response_ids=tokenizer.encode(text), extra_fields={})
+    assert clean_candidate(tokenizer, [output], [text], 768, verb=True)[1]["header_rejected"] == 1
+
+
+@pytest.mark.parametrize("arm", ["c0", "a1"])
+@pytest.mark.parametrize(
+    "source,language", [("earnings_org", "English"), ("fisher_org", "English"), ("jpyn_train", "Japanese")]
+)
+def test_verb_disabled_preserves_all_n16_fields(multi_turn_loop, monkeypatch, arm, source, language):
+    def run(explicit_guard):
+        loop, worker, records, queue, prompt = make_display_loop(
+            multi_turn_loop,
+            monkeypatch,
+            enable=arm == "a1",
+            source=source,
+            language=language,
+            header=VERB_HEADER,
+        )
+        if explicit_guard:
+            loop.config.asr.display_clean_injection.verb_guard = {"enable": False, "neg_cap": 0.10}
+        asyncio.run(worker._run_prompt(prompt, {"logprobs": True}, {"validate": False}))
+        assert queue.async_kv_put.call_args.kwargs["tag"] == {"status": "finished"}
+        assert len(records) == 16
+        assert all(
+            not any("clean" in name for name in output.extra_fields) for outputs, _ in records for output in outputs
+        )
+        return summary({kwargs["session_id"]: outputs for outputs, kwargs in records})
+
+    assert run(False) == run(True)
+
+
+@pytest.mark.parametrize("gain", [-0.04, 0.0, 0.04])
+def test_verb_signed_gate_and_unreplaced_on_policy_probe(multi_turn_loop, monkeypatch, gain):
+    loop, worker, records, queue, prompt = make_display_loop(
+        multi_turn_loop,
+        monkeypatch,
+        verb_guard=True,
+        source="earnings_org",
+        header=VERB_HEADER,
+        gain=gain,
+    )
+    asyncio.run(worker._run_prompt(prompt, {"logprobs": True}, {"validate": False}))
+    assert queue.async_kv_put.call_args.kwargs["tag"] == {"status": "finished"}
+    assert len(records) == 16 and loop.server_manager.generate.await_count == 34
+    for outputs, kwargs in records:
+        injected = gain < 0 and kwargs["session_id"] == 15
+        assert all(output.extra_fields["is_injected_verb_clean"] == injected for output in outputs)
+        assert all("clean_probe" not in output.extra_fields for output in outputs)
+        assert outputs[0].extra_fields["verb_clean_probe"]["on_policy_you_know"] == 2
+        for output in outputs:
+            assert ("you know" not in loop.tokenizer.decode(output.response_ids)) == injected
+            assert output.reward_score == pytest.approx(0.05 + gain if injected else 0.05)
+    diagnostics = next(
+        outputs[0].extra_fields["verb_clean_probe"] for outputs, kwargs in records if kwargs["session_id"] == 0
+    )
+    assert diagnostics["nonnegative_delta"] == int(gain >= 0)
+
+
+@pytest.mark.parametrize("source", ["earnings_org", "fisher_org"])
+@pytest.mark.parametrize("kind", ["you_know", "repeat"])
+@pytest.mark.parametrize("mode", ["small", "large", "nonnegative"])
+def test_real_verb_vote_run_remax_and_f2(multi_turn_loop, monkeypatch, source, kind, mode):
+    from recipe.phimm.agentic.scoring import score_response
+    from verl.trainer.ppo.core_algos import compute_remax_outcome_advantage
+    from verl.utils.tensordict_utils import list_of_dict_to_tensordict
+
+    loop, rows, _ = multi_turn_loop
+    loop.config = cfg = config("a2")
+    loop.rollout_config, loop.tokenizer = cfg.actor_rollout_ref.rollout, Tokenizer()
+    base = "We are growing steadily and delivering value to our customers across the global markets today."
+    greedy = "We are growing." if mode == "large" else " ".join([base] * 4)
+    greedy = (
+        greedy.replace("We are", "We are, you know,", 1)
+        if kind == "you_know"
+        else greedy.replace("growing", "growing growing", 1)
+    )
+    cleaned = cleaner.clean_display_body(greedy).text
+    row = {
+        **rows[0],
+        "data_source": source,
+        "extra_info": {"language": "English"},
+        "reward_model": {"ground_truth": cleaned if mode == "nonnegative" else greedy},
+    }
+
+    async def generate(rows, params, *, forced_responses=None, **kwargs):
+        texts = [loop.tokenizer.decode(ids) for ids in forced_responses] if forced_responses else [VERB_HEADER + greedy]
+        return [
+            SimpleNamespace(
+                prompt_ids=[8],
+                response_ids=loop.tokenizer.encode(text) + [0],
+                response_mask=[0] + [1] * len(text),
+                response_logprobs=[-0.1] * (len(text) + 1),
+                multi_modal_data={},
+                metrics=SimpleNamespace(generate_sequences=0),
+                extra_fields={"asr_previous_context": "", "min_global_steps": 1},
+            )
+            for text in texts
+        ], texts
+
+    loop.generate_segments = AsyncMock(side_effect=generate)
+    monkeypatch.setitem(loop.run.__globals__, "score_response", score_response)
+
+    async def evaluate():
+        _, baseline = await loop.greedy_baseline(row)
+        info = {**row["extra_info"], "greedy_reward": baseline}
+        greedy_self = score_response(cfg, row, [VERB_HEADER + greedy], extra_info=info)
+        candidate = score_response(cfg, row, [VERB_HEADER + cleaned], extra_info=info)
+        kwargs = {**row, "extra_info": info, "asr_segments": [row], "asr_validate": False}
+        outputs = [
+            await loop.run({}, **kwargs, session_id=session, asr_clean_plan=copy.deepcopy(loop.clean_plan))
+            for session in range(16)
+        ]
+        return baseline, greedy_self, candidate, outputs
+
+    baseline, greedy_self, candidate, outputs = asyncio.run(evaluate())
+    delta = candidate["score"] - greedy_self["score"]
+    assert baseline["score"] == 0 and greedy_self["score"] == pytest.approx(0.05)
+    accepted = mode != "nonnegative"
+    assert (delta < 0) == accepted
+    assert loop.generate_segments.await_count == 17 + int(accepted)
+    if mode == "small":
+        assert -0.05 < delta < 0 and candidate["score"] > 0
+    if mode == "large":
+        assert delta < -0.10
+    for i, output in enumerate(outputs):
+        injected = accepted and i == 15
+        assert output.extra_fields["is_injected_clean"] == output.extra_fields["is_injected_verb_clean"] == injected
+        assert output.reward_score == pytest.approx(candidate["score"] if injected else 0.05)
+        assert loop.tokenizer.decode(output.response_ids) == VERB_HEADER + (cleaned if injected else greedy)
+        assert output.prompt_ids == [8] and output.multi_modal_data == {}
+    if not accepted:
+        # 拒绝时第16槽除只读探针外与其他完整采样逐字段一致。
+        assert summary(outputs[15]) == summary(outputs[1])
+    width = max(len(o.response_ids) for o in outputs)
+    rewards, mask = torch.zeros(17, width), torch.zeros(17, width)
+    for i, output in enumerate(outputs):
+        length = len(output.response_ids)
+        mask[i, :length] = torch.tensor(output.response_mask)
+        rewards[i, length - 1] = output.reward_score
+    advantages, _ = compute_remax_outcome_advantage(rewards, torch.zeros(17), mask, config=cfg.algorithm)
+    fields = list_of_dict_to_tensordict(
+        [
+            {"advantages": advantages[i], "response_mask": mask[i], "extra_fields": outputs[min(i, 15)].extra_fields}
+            for i in range(17)
+        ]
+    )
+    verb_stats = {}
+    shaped, display_values, display_clamps = clamp_injected_advantages(
+        fields, 0.5, [False] * 16 + [True], verb_stats=verb_stats
+    )
+    assert display_values == display_clamps == []
+    for i, actual in enumerate(shaped.unbind()):
+        if i == 16:
+            assert not actual.any()
+        elif accepted and i == 15:
+            assert torch.allclose(actual[mask[i].bool()], torch.full_like(actual[mask[i].bool()], max(delta, -0.10)))
+            assert not actual[~mask[i].bool()].any()
+        else:
+            assert torch.equal(actual, advantages[i])
+    assert verb_stats["advantage_mean"] == pytest.approx(max(delta, -0.10) if accepted else 0)
+    assert verb_stats["advantage_clamp_frac"] == int(mode == "large")
+
+
+def test_mixed_injection_trainer_hooks_and_metric_buckets():
+    namespace = load_trainer_hooks()
+    from recipe.phimm.agentic.scoring import _compute_reward_metrics
+
+    namespace["_compute_reward_metrics"] = _compute_reward_metrics
+    nested = lambda values: torch.nested.as_nested_tensor(
+        [torch.tensor(v, dtype=torch.float32) for v in values], layout=torch.jagged
+    )
+    fields = {
+        "old_log_probs": nested([[-0.1, -0.2], [-0.3, -0.4, -0.5], [-0.6, -0.7], [-0.8]]),
+        "rollout_log_probs": nested([[0, 0], [0, 0, 0], [-4, -5], [0]]),
+        "advantages": nested([[0.9, 0.9], [0.02, 0.02, 0.02], [-0.3, 0.7], [9]]),
+        "response_mask": nested([[0, 1], [0, 1, 1], [1, 1], [0]]),
+        "extra_fields": [
+            {
+                "is_injected_clean": True,
+                "clean_delta_lex": 0.4,
+                "clean_probe": {"injected": True, "on_policy_you_know": 1, "eligible": 1, "triggered": 1},
+            },
+            {
+                "is_injected_clean": True,
+                "is_injected_verb_clean": True,
+                "clean_delta_lex": -0.2,
+                "verb_clean_probe": {"injected": True, "on_policy_you_know": 2, "eligible": 1, "triggered": 1},
+            },
+            {"verb_clean_probe": {"injected": False, "on_policy_you_know": 4}},
+            {
+                "is_injected_clean": True,
+                "is_injected_verb_clean": True,
+                "clean_delta_lex": -9,
+                "verb_clean_probe": {"injected": True, "on_policy_you_know": 99, "eligible": 99},
+            },
+        ],
+    }
+
+    class Base:
+        def _compute_old_log_prob(self, batch, metrics):
+            return batch
+
+        def _compute_advantage(self, batch, metrics):
+            return batch
+
+        def _compute_metrics(self, *args):
+            pass
+
+    class Trainer(namespace["ASRTrainerMixin"], Base):
+        pass
+
+    class Batch(SimpleNamespace):
+        def __len__(self):
+            return len(self.keys)
+
+    trainer = Trainer()
+    trainer.config = config("a2")
+    batch = Batch(
+        keys=["display_15_0", "verb_15_0", "verb_0_0", "padding_15_0"],
+        tags=[{}, {}, {}, {"is_padding": True}],
+        partition_id="train",
+    )
+    namespace["tq"].kv_batch_get = lambda **kwargs: fields
+
+    def put(**kwargs):
+        fields.update(dict(kwargs["fields"].items()))
+        return batch
+
+    namespace["tq"].kv_batch_put = put
+    trainer._compute_old_log_prob(batch, {})
+    assert fields["rollout_log_probs"].unbind()[0].tolist() == pytest.approx([-0.1, -0.2])
+    assert fields["rollout_log_probs"].unbind()[1].tolist() == pytest.approx([-0.3, -0.4, -0.5])
+    assert fields["rollout_log_probs"].unbind()[2].tolist() == [-4, -5]
+    metrics = {}
+    trainer._compute_advantage(batch, metrics)
+    assert fields["advantages"].unbind()[0].tolist() == [0, 0.5]
+    assert fields["advantages"].unbind()[1].tolist() == pytest.approx([0, -0.10, -0.10])
+    assert fields["advantages"].unbind()[2].tolist() == pytest.approx([-0.3, 0.7])
+    assert fields["advantages"].unbind()[3].tolist() == [0]
+    trainer._compute_metrics(batch, metrics, {}, 1, 0)
+    for prefix, delta, advantage, on_policy, variance in [("", 0.4, 0.5, 1, 0), ("verb_", -0.2, -0.1, 3, 1)]:
+        for key in ["eligible", "triggered", "injected_parents", "injected_rows"]:
+            assert metrics[f"display_clean/{prefix}{key}"] == 1
+        assert metrics[f"display_clean/{prefix}delta_lex_mean"] == delta
+        assert metrics[f"display_clean/{prefix}advantage_mean"] == pytest.approx(advantage)
+        assert metrics[f"display_clean/{prefix}advantage_clamp_frac"] == 1
+        assert metrics[f"display_clean/{prefix}on_policy_you_know_mean"] == on_policy
+        assert metrics[f"display_clean/{prefix}on_policy_you_know_variance_frac"] == variance
+    for key in ["trigger_rate", "nonnegative_delta", "guard_rejected", "too_long", "header_rejected", "input_rejected"]:
+        assert f"display_clean/verb_{key}" in metrics
+    trainer.config = config()
+    metrics = {}
+    trainer._compute_metrics(batch, metrics, {}, 1, 0)
+    assert not any(key.startswith("display_clean/verb_") for key in metrics)
+
+
+@pytest.mark.parametrize("cap", [0, -0.1, 0.15001, "nan", "inf"])
+def test_verb_cap_fail_closed(cap):
+    with pytest.raises(ValueError, match="0 < neg_cap <= 0.15"):
+        validate_clean_injection(config("a2", overrides=[f"asr.display_clean_injection.verb_guard.neg_cap={cap}"]))
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        "asr.display_clean_injection.enable=false",
+        "ray_kwargs.ray_init.runtime_env.env_vars.VERL_FUSE_OLD_LOG_PROB_REF=1",
+        "algorithm.rollout_correction.bypass_mode=true",
+        "algorithm.remax_norm_by_rms=true",
+        "asr.segment_cf.enable=true",
+        "asr.segment_cf.normalize_per_segment=true",
+        "trainer.v1.trainer_mode=colocate_async",
+        "actor_rollout_ref.actor.policy_loss.loss_mode=vanilla",
+        "actor_rollout_ref.rollout.n=8",
+        "+opd.fused_old_log_prob=true",
+        "+distillation.teacher_models.teacher_model.model_path=teacher",
+    ],
+)
+def test_verb_guard_retains_all_fail_closed_paths(override):
+    with pytest.raises(ValueError, match="display_clean_injection"):
+        validate_clean_injection(config("a2", overrides=[override]))
+
+
+def test_hydra_a2_only_adds_verb_guard():
+    a1, a2 = config(), config("a2")
+    for arm in ["c0", "a1"]:
+        cfg = config(arm)
+        assert cfg.asr.display_clean_injection.verb_guard == {"enable": False, "neg_cap": 0.10}
+        assert not verb_guard_enabled(cfg)
+    assert verb_guard_enabled(a2)
+    validate_clean_injection(a2)
+    assert a2.ray_kwargs.ray_init.runtime_env.env_vars.VERL_FUSE_OLD_LOG_PROB_REF == "0"
+    for cfg in [a1, a2]:
+        cfg.trainer.experiment_name = "same-name"
+        cfg.asr.display_clean_injection.verb_guard.enable = False
+    assert OmegaConf.to_container(a1, resolve=True) == OmegaConf.to_container(a2, resolve=True)
+
+
+@pytest.mark.parametrize(
+    "source,language",
+    [
+        ("earnings_org", "Japanese"),
+        ("jpyn_train", "English"),
+        ("jpyn_train_display", "Japanese"),
+        ("fisher_org", "english"),
+    ],
+)
+def test_active_verb_guard_does_not_touch_other_routes(multi_turn_loop, monkeypatch, source, language):
+    def run(guard):
+        loop, worker, records, queue, prompt = make_display_loop(
+            multi_turn_loop,
+            monkeypatch,
+            verb_guard=guard,
+            source=source,
+            language=language,
+            header=VERB_HEADER,
+        )
+        loop.server_manager.generate.reset_mock()
+        asyncio.run(worker._run_prompt(prompt, {"logprobs": True}, {"validate": False}))
+        assert queue.async_kv_put.call_args.kwargs["tag"] == {"status": "finished"}
+        assert len(records) == 16 and loop.server_manager.generate.await_count == 34
+        assert all(
+            not any("clean" in name for name in output.extra_fields) for outputs, _ in records for output in outputs
+        )
+        return summary({kwargs["session_id"]: outputs for outputs, kwargs in records})
+
+    assert run(False) == run(True)

@@ -32,6 +32,8 @@ from recipe.phimm.agentic.display_clean_injection import (
     clean_probes,
     overwrite_injected_log_probs,
     validate_clean_injection,
+    verb_guard_enabled,
+    verb_guard_options,
 )
 from recipe.phimm.agentic.distill import opd_fused_old_log_prob, opd_teacher_path
 from recipe.phimm.agentic.opd import OPDActorRolloutRefWorker, compute_advantage
@@ -118,17 +120,41 @@ class ASRTrainerMixin:
         metrics.update(_compute_reward_metrics(reward_infos))
         if clean_probes(self.config):
             self._clean_metrics(batch, list(data["extra_fields"]), metrics)
+            if verb_guard_enabled(self.config):
+                self._clean_metrics(batch, list(data["extra_fields"]), metrics, verb=True)
 
-    def _clean_metrics(self, batch, extras, metrics):
+    def _clean_metrics(self, batch, extras, metrics, *, verb=False):
         groups, totals, deltas = defaultdict(list), defaultdict(float), []
+        if verb:
+            totals.update(
+                dict.fromkeys(
+                    (
+                        "eligible",
+                        "triggered",
+                        "nonnegative_delta",
+                        "guard_rejected",
+                        "too_long",
+                        "header_rejected",
+                        "input_rejected",
+                        "injected_parents",
+                        "injected_rows",
+                    ),
+                    0.0,
+                )
+            )
         for key, tag, extra in zip(batch.keys, batch.tags, extras, strict=True):
             if tag.get("is_padding", False):
                 continue
+            is_verb = bool(extra.get("is_injected_verb_clean", False))
+            if not verb and is_verb:
+                continue
             injected = bool(extra.get("is_injected_clean", False))
+            if verb:
+                injected = is_verb
             totals["injected_rows"] += int(injected)
             if injected:
                 deltas.append(extra["clean_delta_lex"])
-            probe = extra.get("clean_probe")
+            probe = extra.get("verb_clean_probe" if verb else "clean_probe")
             if probe is None:
                 continue
             parent = key.rsplit("_", 2)[0]
@@ -142,7 +168,7 @@ class ASRTrainerMixin:
                 "too_long",
                 "header_rejected",
                 "input_rejected",
-                "nonpositive_delta",
+                "nonnegative_delta" if verb else "nonpositive_delta",
             ):
                 totals[name] += probe.get(name, 0)
         totals["trigger_rate"] = totals["triggered"] / max(totals["eligible"], 1)
@@ -152,7 +178,8 @@ class ASRTrainerMixin:
         totals["on_policy_you_know_variance_frac"] = (
             float(np.mean([max(group) > min(group) for group in groups.values()])) if groups else 0.0
         )
-        metrics.update({f"display_clean/{name}": value for name, value in totals.items()})
+        prefix = "display_clean/verb_" if verb else "display_clean/"
+        metrics.update({f"{prefix}{name}": value for name, value in totals.items()})
 
     def _build_replay_buffer(self):
         buffer = super()._build_replay_buffer()
@@ -225,13 +252,18 @@ class ASRTrainerMixin:
                 partition_id=batch.partition_id,
                 select_fields=["advantages", "response_mask", "extra_fields"],
             )
+            verb_stats = {} if verb_guard_enabled(self.config) else None
             rows, values, clamped = clamp_injected_advantages(
                 data,
                 float(clean_options(self.config).get("adv_cap", 0.5)),
                 [tag.get("is_padding", False) for tag in batch.tags],
+                neg_cap=float(verb_guard_options(self.config).get("neg_cap", 0.10)),
+                verb_stats=verb_stats,
             )
             metrics["display_clean/advantage_mean"] = float(np.mean(values)) if values else 0.0
             metrics["display_clean/advantage_clamp_frac"] = float(np.mean(clamped)) if clamped else 0.0
+            if verb_stats is not None:
+                metrics.update({f"display_clean/verb_{name}": value for name, value in verb_stats.items()})
             fields = TensorDict({"advantages": rows}, batch_size=len(batch))
             return tq.kv_batch_put(keys=batch.keys, partition_id=batch.partition_id, fields=fields)
         if not segnorm:

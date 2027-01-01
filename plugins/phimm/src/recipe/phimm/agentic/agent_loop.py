@@ -38,6 +38,7 @@ from recipe.phimm.agentic.display_clean_injection import (
     clean_enabled,
     clean_probes,
     eligible_display,
+    eligible_verb,
     lexical_delta,
     you_know_count,
 )
@@ -340,9 +341,13 @@ class ASRAgentLoop(AgentLoopBase):
         info["greedy_hyp"] = text
         result = await asyncio.to_thread(score_response, self.config, row, texts, extra_info=info)
         self.clean_plan = None
-        if clean_probes(self.config) and eligible_display(self.config, row):
-            plan, diagnostics = clean_candidate(self.tokenizer, outputs, texts, self.rollout_config.response_length)
-            diagnostics["nonpositive_delta"] = 0
+        verb = eligible_verb(self.config, row)
+        if clean_probes(self.config) and (eligible_display(self.config, row) or verb):
+            plan, diagnostics = clean_candidate(
+                self.tokenizer, outputs, texts, self.rollout_config.response_length, verb=verb
+            )
+            rejection_key = "nonnegative_delta" if verb else "nonpositive_delta"
+            diagnostics[rejection_key] = 0
             if plan is not None and clean_enabled(self.config):
                 score_info = {**info, "greedy_reward": result}
                 greedy_self = await asyncio.to_thread(score_response, self.config, row, texts, extra_info=score_info)
@@ -350,8 +355,9 @@ class ASRAgentLoop(AgentLoopBase):
                     score_response, self.config, row, plan["texts"], extra_info=score_info
                 )
                 delta = lexical_delta(candidate["score"], greedy_self["score"])
-                diagnostics["nonpositive_delta"] = int(delta <= 0)
-                plan = {**plan, "delta_lex": delta} if delta > 0 else None
+                accepted = delta < 0 if verb else delta > 0
+                diagnostics[rejection_key] = int(not accepted)
+                plan = {**plan, "delta_lex": delta} if accepted else None
             self.clean_plan = {"candidate": plan, "diagnostics": diagnostics}
         if beta is not None and len(rows) >= cf_min_segments(self.config):
             result["segcf_greedy_texts"] = texts
@@ -373,9 +379,10 @@ class ASRAgentLoop(AgentLoopBase):
         injected = False
         delta_lex = 0.0
         candidate_rejection = {}
+        verb = eligible_verb(self.config, kwargs)
         on_policy_you_know = (
             you_know_count(texts)
-            if clean_probes(self.config) and not validate and eligible_display(self.config, kwargs)
+            if clean_probes(self.config) and not validate and (eligible_display(self.config, kwargs) or verb)
             else None
         )
         if (
@@ -505,10 +512,12 @@ class ASRAgentLoop(AgentLoopBase):
                 )
         for index, output in enumerate(outputs):
             output.reward_score = float(result["score"])
-            if clean_probes(self.config) and eligible_display(self.config, kwargs):
+            if clean_probes(self.config) and (eligible_display(self.config, kwargs) or verb):
                 output.extra_fields["is_injected_clean"] = injected
+                if verb:
+                    output.extra_fields["is_injected_verb_clean"] = injected
                 if index == 0:
-                    output.extra_fields["clean_probe"] = {
+                    output.extra_fields["verb_clean_probe" if verb else "clean_probe"] = {
                         "on_policy_you_know": on_policy_you_know,
                         "injected": injected,
                         **(plan["diagnostics"] if plan is not None and kwargs.get("session_id") == 0 else {}),

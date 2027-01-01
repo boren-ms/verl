@@ -30,9 +30,15 @@ DISPLAY_SOURCES = tuple(
         "fisher_sc23",
     )
 )
+VERB_SOURCES = tuple(source.removesuffix("_display") for source in DISPLAY_SOURCES)
 _HEADER = re.compile(
     r"\A(?P<header><src=English><tgt=English>[^\S\n]*\n(?:<READABLE>[^\S\n]*\n)?)"
     r"(?P<body>.*?)(?P<tail>(?:\n?</READABLE>)?\s*)\Z",
+    re.DOTALL,
+)
+_VERB_HEADER = re.compile(
+    r"\A(?P<header><src=English><tgt=English>\n<VERBATIM>\n)"
+    r"(?P<body>.*?)(?P<tail>(?:\n?</VERBATIM>)?\s*)\Z",
     re.DOTALL,
 )
 _YOU_KNOW = re.compile(r"\byou\s+know\b", re.I)
@@ -59,12 +65,34 @@ def clean_probes(config):
     return bool(options.get("probe", False) or options.get("enable", False))
 
 
+def verb_guard_options(config):
+    return clean_options(config).get("verb_guard", {})
+
+
+def verb_guard_enabled(config):
+    return bool(verb_guard_options(config).get("enable", False))
+
+
 def eligible_display(config, row):
     return row.get("data_source") in DISPLAY_SOURCES and (row.get("extra_info") or {}).get("language") == "English"
 
 
+def eligible_verb(config, row):
+    return (
+        verb_guard_enabled(config)
+        and row.get("data_source") in VERB_SOURCES
+        and (row.get("extra_info") or {}).get("language") == "English"
+    )
+
+
 def validate_clean_injection(config):
     """不支持的训练路径直接拒绝，避免合成轨迹使用占位 logprob。"""
+    if verb_guard_enabled(config):
+        if not clean_enabled(config):
+            raise ValueError("display_clean_injection.verb_guard requires display_clean_injection.enable=true")
+        neg_cap = float(verb_guard_options(config).get("neg_cap", 0.10))
+        if not math.isfinite(neg_cap) or not 0 < neg_cap <= 0.15:
+            raise ValueError("display_clean_injection.verb_guard requires finite 0 < neg_cap <= 0.15")
     if not clean_enabled(config):
         return
     from omegaconf import OmegaConf
@@ -97,12 +125,12 @@ def validate_clean_injection(config):
         )
 
 
-def clean_candidate(tokenizer, outputs, texts, response_length):
+def clean_candidate(tokenizer, outputs, texts, response_length, *, verb=False):
     """仅改正文，保留各段 header 和末尾 special stop IDs；任一段超长则整组回退。"""
     diagnostics = dict(eligible=1, triggered=0, guard_rejected=0, too_long=0, header_rejected=0)
     candidates, candidate_ids = [], []
     for output, text in zip(outputs, texts, strict=True):
-        match = _HEADER.fullmatch(text)
+        match = (_VERB_HEADER if verb else _HEADER).fullmatch(text)
         if match is None or "<" in match["body"] or ">" in match["body"]:
             diagnostics["header_rejected"] += 1
             return None, diagnostics
@@ -166,11 +194,12 @@ def overwrite_injected_log_probs(data):
     return torch.nested.as_nested_tensor(rows, layout=torch.jagged)
 
 
-def clamp_injected_advantages(data, cap, is_padding):
+def clamp_injected_advantages(data, cap, is_padding, *, neg_cap=0.10, verb_stats=None):
     """在标准 ReMax/rollout correction 之后截断实际 advantage，不改其余行。"""
     import torch
 
     rows, values, clamped = [], [], []
+    verb_values, verb_clamped = [], []
     for row, mask, extra, padding in zip(
         data["advantages"].unbind(),
         data["response_mask"].unbind(),
@@ -178,11 +207,29 @@ def clamp_injected_advantages(data, cap, is_padding):
         is_padding,
         strict=True,
     ):
-        if extra.get("is_injected_clean", False) and not padding:
+        if extra.get("is_injected_verb_clean", False):
+            active = mask.bool()
+            if padding:
+                row = torch.zeros_like(row)
+            else:
+                delta = float(extra["clean_delta_lex"])
+                if not math.isfinite(delta) or delta >= 0:
+                    raise ValueError("verb clean injection requires finite negative clean_delta_lex")
+                advantage = max(-neg_cap, delta)
+                if active.any():
+                    verb_values.append(advantage)
+                    verb_clamped.append(float(delta < -neg_cap))
+                row = torch.where(active, torch.full_like(row, advantage), torch.zeros_like(row))
+        elif extra.get("is_injected_clean", False) and not padding:
             active = mask.bool()
             if active.any():
                 values.append(row[active].clamp(0, cap).mean().item())
                 clamped.append(((row[active] < 0) | (row[active] > cap)).float().mean().item())
             row = torch.where(active, row.clamp(0, cap), torch.zeros_like(row))
         rows.append(row)
+    if verb_stats is not None:
+        verb_stats.update(
+            advantage_mean=sum(verb_values) / max(len(verb_values), 1),
+            advantage_clamp_frac=sum(verb_clamped) / max(len(verb_clamped), 1),
+        )
     return torch.nested.as_nested_tensor(rows, layout=torch.jagged), values, clamped
