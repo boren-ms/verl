@@ -1,0 +1,12 @@
+# @package _global_
+# 唯一训练差异：开启英文 display clean(greedy) 候选注入；其余继承 C0。
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_dispclean_v4_deadlock_c0_200@_global_
+- _self_
+
+asr:
+  display_clean_injection:
+    enable: true
+
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_dispclean_v4_deadlock_a1_200

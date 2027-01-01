@@ -1,0 +1,27 @@
+# @package _global_
+# 2026-12-29 20:15 PST 批准：C0/A1 严格双臂；只读探针不改 C0 训练轨迹。
+# 冒烟只需覆盖 trainer.total_training_steps=20；未启动任何 GPU 作业。
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_dispclean_v4_600@_global_
+- _self_
+
+asr:
+  expected_training_steps: ${trainer.total_training_steps}
+  display_clean_injection:
+    enable: false
+    probe: true
+    adv_cap: 0.5
+    verb_guard:
+      enable: false
+      neg_cap: 0.10
+
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_dispclean_v4_deadlock_c0_200
+  total_training_steps: 200
+
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VERL_FUSE_OLD_LOG_PROB_REF: '0'
+        VLLM_CACHE_ROOT: /tmp/vllm_cache/${trainer.experiment_name}

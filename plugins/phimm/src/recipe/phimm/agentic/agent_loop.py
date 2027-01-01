@@ -18,6 +18,7 @@ import copy
 import json
 import os
 from collections import OrderedDict
+from types import SimpleNamespace
 from uuid import uuid4
 
 import ray
@@ -31,6 +32,16 @@ from recipe.phimm.agentic.context_prompt import (
     context_source,
 )
 from recipe.phimm.agentic.details import expand_segments, validation_detail
+from recipe.phimm.agentic.display_clean_injection import (
+    CleanCandidateRejected,
+    clean_candidate,
+    clean_enabled,
+    clean_probes,
+    eligible_display,
+    eligible_verb,
+    lexical_delta,
+    you_know_count,
+)
 from recipe.phimm.agentic.distill import format_header_split, mask_format_tokens, opd_teacher_path, teacher_prefix_ids
 from recipe.phimm.agentic.sampling import sampling_params_for_row
 from recipe.phimm.agentic.scoring import score_response
@@ -111,8 +122,15 @@ def _copy_features(inputs):
 
 @register("asr")
 class ASRAgentLoop(AgentLoopBase):
-    async def generate_row(self, row, sampling_params, *, validate, previous_context=""):
+    async def generate_row(
+        self, row, sampling_params, *, validate, previous_context="", forced_response_ids=None, forced_extra_fields=None
+    ):
         """Preserve the source recipe's chat template and audio processor."""
+        if forced_response_ids is not None:
+            if not forced_response_ids:
+                raise CleanCandidateRejected("input_rejected", "Empty clean candidate response")
+            if len(forced_response_ids) > self.rollout_config.response_length:
+                raise CleanCandidateRejected("too_long", "Clean candidate exceeds response_length")
         cache_enabled = os.environ.get("ASR_PREPROCESS_CACHE", "0") == "1"
         source_key = _audio_source_key(row) if cache_enabled else None
         max_dur = self.config.data.max_audio_dur
@@ -129,6 +147,8 @@ class ASRAgentLoop(AgentLoopBase):
                     message["content"] += f"\n{previous_context}"
                     break
             else:
+                if forced_response_ids is not None:
+                    raise CleanCandidateRejected("input_rejected", "Clean candidate history requires a user prompt")
                 raise ValueError("ASR previous context requires a user prompt")
         text = chat.apply_chat_template(
             messages,
@@ -144,7 +164,12 @@ class ASRAgentLoop(AgentLoopBase):
             inputs = _copy_features(inputs)
         prompt_ids = inputs["input_ids"][0].tolist()
         if len(prompt_ids) > self.rollout_config.prompt_length:
-            raise ValueError(f"Audio prompt has {len(prompt_ids)} tokens; limit={self.rollout_config.prompt_length}")
+            message = f"Audio prompt has {len(prompt_ids)} tokens; limit={self.rollout_config.prompt_length}"
+            if forced_response_ids is not None:
+                raise CleanCandidateRejected("too_long", message)
+            raise ValueError(message)
+        if forced_response_ids is not None and not prompt_ids:
+            raise CleanCandidateRejected("input_rejected", "Empty clean candidate prompt")
         # Retain the acoustic features for actor postprocessing instead of
         # extracting them again after generation. vLLM still receives waveform.
         inputs.pop("input_ids")
@@ -155,12 +180,19 @@ class ASRAgentLoop(AgentLoopBase):
         params = sampling_params_for_row(self.rollout_config, sampling_params, validate=validate)
         metrics = {}
         with simple_timer("generate_sequences", metrics):
-            output = await self.server_manager.generate(
-                request_id=uuid4().hex,
-                prompt_ids=inference_prompt_ids,
-                sampling_params=params,
-                audio_data=[audio],
-            )
+            if forced_response_ids is None:
+                output = await self.server_manager.generate(
+                    request_id=uuid4().hex,
+                    prompt_ids=inference_prompt_ids,
+                    sampling_params=params,
+                    audio_data=[audio],
+                )
+            else:
+                output = SimpleNamespace(
+                    token_ids=list(forced_response_ids),
+                    log_probs=[0.0] * len(forced_response_ids),
+                    extra_fields=dict(forced_extra_fields or {}),
+                )
         if not output.token_ids:
             raise ValueError("ASR generation returned an empty response")
         if sampling_params.get("logprobs") and (
@@ -187,7 +219,17 @@ class ASRAgentLoop(AgentLoopBase):
             extra_fields={**output.extra_fields, **extra_fields},
         )
 
-    async def generate_segments(self, rows, sampling_params, *, validate, training_context=None, global_steps=None):
+    async def generate_segments(
+        self,
+        rows,
+        sampling_params,
+        *,
+        validate,
+        training_context=None,
+        global_steps=None,
+        forced_responses=None,
+        forced_extras=None,
+    ):
         """Decode with no context, fixed reference context, or generated history."""
         if not rows:
             raise ValueError("ASR requires at least one segment")
@@ -196,18 +238,29 @@ class ASRAgentLoop(AgentLoopBase):
         config = context_options(getattr(self.config, "asr", {}))
         source = context_source(config, training=training, global_steps=global_steps)
 
+        async def generate(row, previous_context, index):
+            extra = (
+                {}
+                if forced_responses is None
+                else {
+                    "forced_response_ids": forced_responses[index],
+                    "forced_extra_fields": forced_extras[index],
+                }
+            )
+            return await self.generate_row(
+                row, sampling_params, validate=validate, previous_context=previous_context, **extra
+            )
+
         if source == "generated":
             chain_size = config.get("chain_size", -1)
             if not isinstance(chain_size, int) or isinstance(chain_size, bool) or (chain_size != -1 and chain_size < 1):
                 raise ValueError("asr.context_aware.chain_size must be -1 or a positive integer")
 
-            async def decode_chain(chain):
+            async def decode_chain(chain, offset=0):
                 outputs, texts = [], []
                 context = self._context_prompt(config)
-                for row in chain:
-                    output = await self.generate_row(
-                        row, sampling_params, validate=validate, previous_context=context.prompt
-                    )
+                for index, row in enumerate(chain, start=offset):
+                    output = await generate(row, context.prompt, index)
                     text = self.tokenizer.decode(output.response_ids, skip_special_tokens=True)
                     outputs.append(output)
                     texts.append(text)
@@ -219,7 +272,7 @@ class ASRAgentLoop(AgentLoopBase):
             # Each chain owns its history. Gather preserves source order even
             # when later chains finish first, keeping scoring and actor rows aligned.
             tasks = [
-                asyncio.create_task(decode_chain(rows[i : i + chain_size])) for i in range(0, len(rows), chain_size)
+                asyncio.create_task(decode_chain(rows[i : i + chain_size], i)) for i in range(0, len(rows), chain_size)
             ]
             try:
                 chains = await asyncio.gather(*tasks)
@@ -237,10 +290,7 @@ class ASRAgentLoop(AgentLoopBase):
         else:
             prompts = [""] * len(rows)
         outputs = await asyncio.gather(
-            *[
-                self.generate_row(row, sampling_params, validate=validate, previous_context=prompt)
-                for row, prompt in zip(rows, prompts, strict=True)
-            ]
+            *[generate(row, prompt, index) for index, (row, prompt) in enumerate(zip(rows, prompts, strict=True))]
         )
         texts = [self.tokenizer.decode(output.response_ids, skip_special_tokens=True) for output in outputs]
         return outputs, texts
@@ -282,7 +332,7 @@ class ASRAgentLoop(AgentLoopBase):
         # validate=True selects greedy decoding limits. This is still a
         # training trajectory: it shares fixed reference inputs with sampled
         # training, or builds its own generated history under the default policy.
-        _, texts = await self.generate_segments(
+        outputs, texts = await self.generate_segments(
             rows, params, validate=True, training_context=True, global_steps=row.get("global_steps")
         )
         text = "\n".join(texts)
@@ -290,6 +340,25 @@ class ASRAgentLoop(AgentLoopBase):
         info.pop("greedy_reward", None)
         info["greedy_hyp"] = text
         result = await asyncio.to_thread(score_response, self.config, row, texts, extra_info=info)
+        self.clean_plan = None
+        verb = eligible_verb(self.config, row)
+        if clean_probes(self.config) and (eligible_display(self.config, row) or verb):
+            plan, diagnostics = clean_candidate(
+                self.tokenizer, outputs, texts, self.rollout_config.response_length, verb=verb
+            )
+            rejection_key = "nonnegative_delta" if verb else "nonpositive_delta"
+            diagnostics[rejection_key] = 0
+            if plan is not None and clean_enabled(self.config):
+                score_info = {**info, "greedy_reward": result}
+                greedy_self = await asyncio.to_thread(score_response, self.config, row, texts, extra_info=score_info)
+                candidate = await asyncio.to_thread(
+                    score_response, self.config, row, plan["texts"], extra_info=score_info
+                )
+                delta = lexical_delta(candidate["score"], greedy_self["score"])
+                accepted = delta < 0 if verb else delta > 0
+                diagnostics[rejection_key] = int(not accepted)
+                plan = {**plan, "delta_lex": delta} if accepted else None
+            self.clean_plan = {"candidate": plan, "diagnostics": diagnostics}
         if beta is not None and len(rows) >= cf_min_segments(self.config):
             result["segcf_greedy_texts"] = texts
         return text, result
@@ -306,6 +375,39 @@ class ASRAgentLoop(AgentLoopBase):
             # Concurrent ReMax: the greedy baseline decoded alongside these samples;
             # wait for it only now, before scoring reads its extra_info.
             kwargs.update(await resolve_greedy())
+        plan = kwargs.pop("asr_clean_plan", None)
+        injected = False
+        delta_lex = 0.0
+        candidate_rejection = {}
+        verb = eligible_verb(self.config, kwargs)
+        on_policy_you_know = (
+            you_know_count(texts)
+            if clean_probes(self.config) and not validate and (eligible_display(self.config, kwargs) or verb)
+            else None
+        )
+        if (
+            not validate
+            and clean_enabled(self.config)
+            and plan is not None
+            and kwargs.get("session_id") == self.config.actor_rollout_ref.rollout.n - 1
+            and plan["candidate"] is not None
+        ):
+            candidate = plan["candidate"]
+            try:
+                candidate_outputs, candidate_texts = await self.generate_segments(
+                    rows,
+                    sampling_params,
+                    validate=False,
+                    global_steps=kwargs.get("global_steps"),
+                    forced_responses=candidate["ids"],
+                    forced_extras=candidate["extra_fields"],
+                )
+            except CleanCandidateRejected as error:
+                # Publish only a complete candidate; the original nth sample remains intact.
+                candidate_rejection[error.metric] = 1
+            else:
+                outputs, texts = candidate_outputs, candidate_texts
+                injected, delta_lex = True, candidate["delta_lex"]
         output = outputs[0]
         if validate:
             info = copy.deepcopy(rows[0].get("extra_info") or {})
@@ -410,6 +512,19 @@ class ASRAgentLoop(AgentLoopBase):
                 )
         for index, output in enumerate(outputs):
             output.reward_score = float(result["score"])
+            if clean_probes(self.config) and (eligible_display(self.config, kwargs) or verb):
+                output.extra_fields["is_injected_clean"] = injected
+                if verb:
+                    output.extra_fields["is_injected_verb_clean"] = injected
+                if index == 0:
+                    output.extra_fields["verb_clean_probe" if verb else "clean_probe"] = {
+                        "on_policy_you_know": on_policy_you_know,
+                        "injected": injected,
+                        **(plan["diagnostics"] if plan is not None and kwargs.get("session_id") == 0 else {}),
+                        **candidate_rejection,
+                    }
+                if injected:
+                    output.extra_fields["clean_delta_lex"] = delta_lex
             output.extra_fields["reward_extra_info"] = reward_info
             if counterfactual is not None:
                 delta = counterfactual["d"][index]
@@ -458,13 +573,17 @@ class ASRWorker(AgentLoopWorkerTQBase):
 
     async def _greedy_fields(self, prompt):
         """Decode the ReMax greedy baseline and return the fields it adds to the prompt."""
-        text, result = await self.make_agent().greedy_baseline(prompt)
+        agent = self.make_agent()
+        text, result = await agent.greedy_baseline(prompt)
         extra_info = copy.deepcopy(prompt.get("extra_info") or {})
         extra_info.update(greedy_hyp=text, greedy_reward=result)
         baseline = float(result["score"])
         if cf_beta(self.config) is not None and len(expand_segments(prompt)) >= cf_min_segments(self.config):
             baseline *= cf_alpha(self.config)
-        return {"extra_info": extra_info, "reward_baselines": torch.tensor(baseline, dtype=torch.float32)}
+        fields = {"extra_info": extra_info, "reward_baselines": torch.tensor(baseline, dtype=torch.float32)}
+        if clean_probes(self.config):
+            fields["asr_clean_plan"] = getattr(agent, "clean_plan", None)
+        return fields
 
     async def _run_prompt(self, prompt, sampling_params, trajectory, trace=False):
         if trajectory["validate"] or self.config.algorithm.adv_estimator != "remax":
@@ -513,6 +632,7 @@ class ASRWorker(AgentLoopWorkerTQBase):
         if task is not None:
             # Generic registered agents score here; ASR also resolves before its internal scoring.
             kwargs.update(await asyncio.shield(task))
+        kwargs.pop("asr_clean_plan", None)
         return await super()._agent_loop_postprocess(output, validate, **kwargs)
 
 

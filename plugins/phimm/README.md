@@ -1139,3 +1139,35 @@ Required quality gate: at every compared dataset, the reproduced error rate
 may regress by at most **0.1 percentage point**. Missing datasets or mismatched
 reference denominators do not count as a pass. Reference scores must use the
 same normalization as reproduced outputs.
+
+### SPGI display 方向 A：默认关闭的 clean(greedy) 候选
+
+2026-12-29 20:15 PST 批准的严格双臂配置位于 `config/v2611_dev/v2_release/`，名称为 `remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_dispclean_v4_deadlock_{c0,a1}_200.yaml`。两者继承 iter3，保留 D_2400 HF / KL ref、r320/α640、lr=1.6e-6、warmup=20、full_batch=false；共享 200 步 scheduler horizon、`VERL_FUSE_OLD_LOG_PROB_REF='0'` 和只读探针。A1 唯一训练差异是 `asr.display_clean_injection.enable=true`；实验名及派生输出/cache 路径分别隔离。`trainer.total_training_steps=20` 可用于同一配置的冒烟检查；因 `warmup=20`，这 20 步全程处于 warmup，且最后一步会触发终局保存/验证，只能验证管线和探针，不能代表 200 步 cosine 衰减段。
+
+生产版 `clean_v4` 来自 `asr-exp-results@847d513831f4b619e890a4f93e95d23886b70a62:reports/2026-12/prod-jprime-spgi-display-plan-20261225/scripts/clean_v4_generate.py`，包括最终生效的 `KEEP_DOUBLE` 和 surface guard。只允许六个英文 display 数据源（Earnings、Quartr、Fisher 的 org/sc23）；还要求行元数据 `language=English` 及英文结构头。`verb`、日语、其他来源不构造候选。纯空白或标点整理不触发。保留生产规则的已知边界行为，例如 `Only you know, John, the answer.` 会产生删除候选，最终是否接受仍由参考口径下的净提升门槛决定。
+
+每个 parent 仍正常生成 16 条 rollout 和已有 greedy，不增加 vLLM 请求。A1 仅在候选有效时替换最后一槽，否则保留该槽原采样；接受时会丢弃它已生成的采样结果。候选逐段保留 header、末尾 special stop IDs 和模型版本信息，并沿候选自身的 generated history 重建 prompt/audio features。任一段重 tokenize 超过 `response_length`、无法原样 round-trip，或候选 history 重建引起 prompt 超长/明确的候选输入拒绝时，整组原子回退，保留原第 16 条普通采样和全部分段，不截断候选；OOM、服务和未分类程序异常继续抛出。
+
+候选和 greedy 在同一个 greedy baseline 下分别重评，`Δlex = candidate_score - greedy_self_score`，抵消 `asr_vote` 的 lang/fmt 绝对分常量（当前配方为 +0.05）。仅接受 `Δlex > 0`；注入与普通轨迹都保留真实 scorer reward（当前配方为 `0.05 + Δlex`），原 greedy baseline tensor 不变；标准 ReMax 后只对注入物理行的有效 token 把实际 advantage 截到 `[0, adv_cap]`，严格限制 `0 < adv_cap <= 0.5`（默认 0.5）。old-logprob forward 后只对这些行覆盖 `rollout_log_probs = old_log_probs`。融合 old/ref、bypass、OPD、CF、ReMax RMS 等不支持组合会明确拒绝启动。
+
+训练指标前缀 `display_clean/` 包含 `eligible`、`triggered`、`trigger_rate`、`guard_rejected`、`too_long`、`header_rejected`、`input_rejected`、`nonpositive_delta`、`injected_parents`、`injected_rows`、`delta_lex_mean`、`advantage_mean`、`advantage_clamp_frac`、`on_policy_you_know_mean`、`on_policy_you_know_variance_frac`。parent 计数只记录一次，段行计数另列；零方差探针按 eligible parent 汇总替换前完整 16 条 on-policy 样本。`display_clean/est_mini_batches` 仅以物理行数和原 global actor mini-batch 大小估算每步 mini-batch 数，不表示实际 optimizer update 计数。C0 的 `probe=true` 仅增加只读 rollout 侧触发率/you know 零方差统计及上述 trainer 标量，不替换 actor worker、不包装 loss、不增加 all_reduce、不改 rollout 轨迹；旧配置或 `enable=false, probe=false` 不启用这些探针。
+
+基类 `super()._compute_old_log_prob()` 的通用 debug 指标在覆盖注入行占位 0 logprob 之前统计，可能混入合成占位误差；排查注入行 ratio 时应区分这些指标与覆盖后实际参与 rollout correction 的 logprob。
+
+定向 CPU 检查：
+
+```bash
+CUDA_VISIBLE_DEVICES='' PYTHONPATH=plugins/phimm/src:. python -m pytest plugins/phimm/tests/test_display_clean_injection.py -q
+```
+
+这些检查不验证 GPU 内核、vLLM 服务或实际识别收益；GPU 冒烟和训练应等待独立 reviewer 审阅后由调度者启动。
+
+#### A2：默认关闭的 verb 反事实护栏
+
+`config/v2611_dev/v2_release/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_dispclean_v4_deadlock_a2_200.yaml` 继承 A1，唯一训练语义差异为 `asr.display_clean_injection.verb_guard.enable=true, neg_cap=0.10`；实验名及派生输出/cache 路径隔离。C0/A1 的该开关默认关闭，旧配置缺省亦关闭，不增加 verb 字段或指标。护栏依赖主注入开关，校验有限 `0 < neg_cap <= 0.15` 并沿用全部 fail-closed 限制；不支持 standalone verb 注入。
+
+A2 仅匹配 `earnings_org`、`earnings_sc23`、`quartr_b2_1st74_org`、`quartr_b2_1st74_sc23`、`fisher_org`、`fisher_sc23` 且 `extra_info.language=English`。逐段保留 `<src=English><tgt=English>\n<VERBATIM>\n` 及可选同名关闭标签，只对正文使用原生产 cleaner；同 baseline 重评后仅 `Δlex < 0` 接受。复用第16槽普通采样兜底及多段原子回退，不增加 vLLM 请求，不构造 GT 恢复轨迹。display 候选及其 reward/advantage 口径保持 A1。
+
+verb 注入保留真实 scorer reward（可能仍是 `0.05 + Δlex > 0`）与原 greedy baseline；标准 ReMax 后仅其有效 token 显式赋 **F2：`A_verb = clamp(Δlex, -neg_cap, 0)`**，padding/非有效位置为0。这是有意的 verb advantage shaping，避免微负差被 +0.05 常量抵消；与 display 分流处理，不能先对所有注入行做非负 clamp。两类注入都在 old-logprob forward 后覆盖 rollout logprob。“对称”指候选与门槛方向，替换原 +0.05 槽位后的净梯度并非严格等幅。
+
+A2 在 `display_clean/` 下另记 `verb_eligible`、`verb_triggered`、`verb_trigger_rate`、`verb_nonnegative_delta`、`verb_guard_rejected`、`verb_too_long`、`verb_header_rejected`、`verb_input_rejected`、`verb_injected_parents`、`verb_injected_rows`、`verb_delta_lex_mean`、`verb_advantage_mean`、`verb_advantage_clamp_frac`、`verb_on_policy_you_know_mean`、`verb_on_policy_you_know_variance_frac`。parent只计一次，行/优势统计剔除padding；clamp比例检查原净差低于 `-neg_cap`，零方差探针使用替换前完整16条普通样本。原 display 桶明确排除 verb 注入，不混算正负均值；不开护栏则不输出新增 verb 指标。没有 actor worker/loss 替换或新增 all_reduce。

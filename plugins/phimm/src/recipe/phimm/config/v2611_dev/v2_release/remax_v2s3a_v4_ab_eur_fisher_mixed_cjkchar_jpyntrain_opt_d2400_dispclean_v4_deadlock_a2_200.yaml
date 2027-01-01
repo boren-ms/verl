@@ -1,0 +1,14 @@
+# @package _global_
+# 唯一训练差异：在 A1 上开启英文 verb clean(greedy) 负例护栏。
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_dispclean_v4_deadlock_a1_200@_global_
+- _self_
+
+asr:
+  display_clean_injection:
+    verb_guard:
+      enable: true
+      neg_cap: 0.10
+
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_dispclean_v4_deadlock_a2_200
