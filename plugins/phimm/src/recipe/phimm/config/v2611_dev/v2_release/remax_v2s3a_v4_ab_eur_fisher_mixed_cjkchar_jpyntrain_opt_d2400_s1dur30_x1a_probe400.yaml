@@ -1,0 +1,37 @@
+# @package _global_
+# Owner-approved 2027-01-01 01:50 PST:
+# Single-factor algorithm comparison against PlanA@400 on top of current PROD D_2400@2400 (hvzt70u5):
+# - Inherits PlanA@400 (remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_1c_x1a_probe400)
+#   100% identically for initialization (D_2400@2400 qwen_hf), 22+1 data mix & X1a+ parallel longform
+#   batching (period=16, heavy_per_batch=8, score_workers=4), Agent ja_jp punctuation guardrail
+#   (jpyn_train_display -> train_cjk_char_identity), lr/schedule (1.2e-6 cosine to 0.1x, warmup=20,
+#   400 steps, test_freq=100, save_freq=200, val_at_end=true), and locks (full_batch=false,
+#   use_fused_kernels=false, resume_mode=disable).
+# - Single algorithm change vs PlanA@400:
+#   * Disable verl core per-segment RMS normalization: algorithm.remax_norm_by_rms=false
+#     (remax_norm_min_segments reset to default 1; fail-closed mutually exclusive with duration_scale_cap).
+#   * Enable Scheme 1 duration scaling on isolated K>=4 longform segments:
+#     asr.segment_cf.duration_scale_cap=30.0 (scale_i = min(30.0, parent_dur / seg_dur) from
+#     random_split's #start%:end% ranges; logs reward-core/segcf_scale/mean, reward-aux/segcf_scale/max,
+#     and reward-core/segcf_scale_clipped/mean on heavy steps).
+# - Run identity & cache isolation: unique trainer.experiment_name and fresh VLLM_CACHE_ROOT.
+defaults:
+- remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_1c_x1a_probe400@_global_
+- _self_
+
+algorithm:
+  remax_norm_by_rms: false
+  remax_norm_min_segments: 1
+
+asr:
+  segment_cf:
+    duration_scale_cap: 30.0
+
+trainer:
+  experiment_name: remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_s1dur30_x1a_probe400
+
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VLLM_CACHE_ROOT: /tmp/vllm_cache/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_s1dur30_x1a_probe400_b8c94937f

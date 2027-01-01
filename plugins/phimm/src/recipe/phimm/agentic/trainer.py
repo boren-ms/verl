@@ -28,7 +28,12 @@ from tensordict import TensorDict
 from recipe.phimm.agentic.distill import opd_fused_old_log_prob, opd_teacher_path
 from recipe.phimm.agentic.opd import OPDActorRolloutRefWorker, compute_advantage
 from recipe.phimm.agentic.scoring import _compute_reward_metrics, aggregate_error_rates, baseline_error_rates
-from recipe.phimm.agentic.segment_cf import cf_min_segments, cf_segment_normalize, segment_group_stats
+from recipe.phimm.agentic.segment_cf import (
+    cf_duration_scale_cap,
+    cf_min_segments,
+    cf_segment_normalize,
+    segment_group_stats,
+)
 from verl.trainer.ppo.checkpoint_callback import CheckpointCallback
 from verl.trainer.ppo.core_algos import remax_norm_by_rms_enabled, remax_norm_min_segments
 from verl.trainer.ppo.utils import Role
@@ -141,6 +146,7 @@ class ASRTrainerMixin:
 
     def _compute_advantage(self, batch, metrics):
         segnorm = cf_segment_normalize(self.config)
+        dur_cap = cf_duration_scale_cap(self.config)
         opd_teacher = bool(opd_teacher_path(self.config))
         remax_rms = remax_norm_by_rms_enabled(self.config.algorithm)
         remax_norm_min_segments(self.config.algorithm)
@@ -149,6 +155,11 @@ class ASRTrainerMixin:
         if remax_rms and (segnorm or opd_teacher):
             raise ValueError(
                 "algorithm.remax_norm_by_rms is mutually exclusive with asr.segment_cf.normalize_per_segment and OPD"
+            )
+        if dur_cap is not None and (remax_rms or segnorm or opd_teacher):
+            raise ValueError(
+                "asr.segment_cf.duration_scale_cap is mutually exclusive with algorithm.remax_norm_by_rms, "
+                "asr.segment_cf.normalize_per_segment, and OPD"
             )
         if opd_fused_old_log_prob(self.config):
             # The actor update computes the advantage and the token IS weights.

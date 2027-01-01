@@ -34,9 +34,11 @@ from recipe.phimm.agentic import segment_cf
 from recipe.phimm.agentic.dataset import _combine_datasets, _interleave_long_batches
 from recipe.phimm.agentic.segment_cf import (
     cf_beta,
+    cf_duration_scale_cap,
     cf_score_workers,
     counterfactual_scores,
     counterfactual_scores_parallel,
+    duration_scales,
 )
 
 OmegaConf.register_new_resolver("eval", lambda expr: eval(expr, {"__builtins__": {}}, {}), replace=True)
@@ -522,6 +524,7 @@ def test_plan_a_1c_x1a_probe400_recipe_strict_diff_vs_d2400():
         "beta": 1.0,
         "min_segments": 4,
         "normalize_per_segment": False,
+        "duration_scale_cap": None,
         "score_workers": 4,
         "timeout_seconds": 660.0,
     }
@@ -590,3 +593,330 @@ def test_plan_a_1c_x1a_probe400_recipe_strict_diff_vs_d2400():
         flat_a["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
         != flat_d["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
     )
+
+
+def test_duration_scale_cap_validation_and_scales():
+    assert cf_duration_scale_cap({}) is None
+    assert cf_duration_scale_cap({"asr": {"segment_cf": {"enable": False, "duration_scale_cap": None}}}) is None
+    assert cf_duration_scale_cap({"asr": {"segment_cf": {"enable": True, "duration_scale_cap": 30}}}) == 30.0
+    assert cf_duration_scale_cap({"asr": {"segment_cf": {"enable": True, "duration_scale_cap": 0.5}}}) == 0.5
+
+    # Requires asr.segment_cf.enable=true when non-null.
+    with pytest.raises(ValueError, match="enable=true"):
+        cf_duration_scale_cap({"asr": {"segment_cf": {"enable": False, "duration_scale_cap": 30.0}}})
+
+    # Rejects non-positive, non-finite, bool, or non-numeric caps.
+    for bad in (0, -5, float("nan"), float("inf"), True, False, "30"):
+        with pytest.raises(ValueError, match="finite positive"):
+            cf_duration_scale_cap({"asr": {"segment_cf": {"enable": True, "duration_scale_cap": bad}}})
+        with pytest.raises(ValueError, match="finite positive"):
+            cf_beta(
+                {
+                    "algorithm": {"adv_estimator": "remax"},
+                    "asr": {"segment_cf": {"enable": True, "duration_scale_cap": bad}},
+                }
+            )
+        with pytest.raises(ValueError, match="finite positive"):
+            duration_scales(["a.wav#0%:50%", "a.wav#50%:100%"], bad)
+
+    # Exact formula: min(cap, total / segment_fraction), supporting raw paths and JSON audio specs.
+    paths = [
+        "a.wav#0%:20%",
+        "a.wav#20%:30%",
+        '{"audio_path": "a.wav!1:9#30%:99%"}',
+        "a.wav#99%:100%",
+    ]
+    assert duration_scales(paths, 30.0) == pytest.approx([5.0, 10.0, 100.0 / 69.0, 30.0])
+
+    # End-to-end check with real random_split(count=[20, 30], mode='even_jitter', jitter=0.2, seed=42)
+    # matching quartr_b2_2nd33_lf10m_rs2030.yaml.
+    from recipe.phimm.data.dataset import random_split
+
+    raw_ds = datasets.Dataset.from_dict({"audio_path": [f"az://bucket/lf_{i}.wav" for i in range(16)]})
+    split_ds = random_split(raw_ds, count=[20, 30], mode="even_jitter", jitter=0.2, seed=42)
+    all_scales = []
+    for row in split_ds:
+        seg_paths = row["audio_path"]
+        assert 20 <= len(seg_paths) <= 30
+        sc = duration_scales(seg_paths, 30.0)
+        assert len(sc) == len(seg_paths)
+        assert all(1.0 <= s <= 30.0 for s in sc)
+        all_scales.extend(sc)
+    assert 18.0 <= sum(all_scales) / len(all_scales) <= 28.0
+
+    # Invalid path formats fail closed.
+    with pytest.raises(ValueError, match="at least one"):
+        duration_scales([], 30.0)
+    with pytest.raises(ValueError, match="percentage ranges"):
+        duration_scales(["a.wav#0:2.5"], 30.0)
+    with pytest.raises(ValueError, match="positive segment duration"):
+        duration_scales(["a.wav#50%:50%"], 30.0)
+
+
+def test_duration_scale_isolation_and_parallel_bitwise_parity(cf_loop):  # noqa: F811
+    loop, base_rows = cf_loop
+    # Build K=4 rows with percentage ranges for isolation & parallel parity checks.
+    rows_k2 = [
+        {**row, "audio_path": f"a.wav#{a}%:{b}%"} for row, (a, b) in zip(base_rows, [(0, 25), (25, 100)], strict=True)
+    ]
+    rows_k4 = [
+        {**base_rows[i % 2], "audio_path": f"a.wav#{a}%:{b}%"}
+        for i, (a, b) in enumerate([(0, 10), (10, 40), (40, 95), (95, 100)])
+    ]
+    # 1. min_segments=4 isolation: K=2 rows (e.g. sc23) are completely untouched even with duration_scale_cap=30.
+    _, shared_k2 = run_training(loop, rows_k2, {})
+    _, iso_k2 = run_training(
+        loop,
+        rows_k2,
+        {"segment_cf": {"enable": True, "alpha": 0.0, "beta": 1.0, "min_segments": 4, "duration_scale_cap": 30.0}},
+    )
+    for out, ref in zip(iso_k2, shared_k2, strict=True):
+        assert out.reward_score == ref.reward_score
+        assert "segcf_scale" not in out.extra_fields["reward_extra_info"]
+
+    # 2. K=4 rows apply exact scales [10, 10/3, 100/55, 15(capped at 15)], log segcf_scale & segcf_scale_clipped,
+    #    and produce bitwise identical outputs for score_workers=1 vs score_workers=4.
+    plain_asr = {"segment_cf": {"enable": True, "alpha": 0.0, "beta": 1.0, "min_segments": 4, "score_workers": 1}}
+    scaled_serial_asr = {
+        "segment_cf": {
+            "enable": True,
+            "alpha": 0.0,
+            "beta": 1.0,
+            "min_segments": 4,
+            "duration_scale_cap": 15.0,
+            "score_workers": 1,
+        }
+    }
+    scaled_parallel_asr = {
+        "segment_cf": {
+            "enable": True,
+            "alpha": 0.0,
+            "beta": 1.0,
+            "min_segments": 4,
+            "duration_scale_cap": 15.0,
+            "score_workers": 4,
+        }
+    }
+    _, plain_k4 = run_training(loop, rows_k4, plain_asr)
+    _, serial_k4 = run_training(loop, rows_k4, scaled_serial_asr)
+    try:
+        _, parallel_k4 = run_training(loop, rows_k4, scaled_parallel_asr)
+    finally:
+        segment_cf._shutdown_cf_pool()
+
+    expected_scales = [10.0, 100.0 / 30.0, 100.0 / 55.0, 15.0]
+    for before, s_out, p_out, exp_s in zip(plain_k4, serial_k4, parallel_k4, expected_scales, strict=True):
+        s_extra = s_out.extra_fields["reward_extra_info"]
+        p_extra = p_out.extra_fields["reward_extra_info"]
+        assert s_extra["segcf_scale"] == pytest.approx(exp_s)
+        assert s_extra["segcf_scale_clipped"] == float(exp_s >= 15.0)
+        assert s_extra["segcf_d"] == before.extra_fields["reward_extra_info"]["segcf_d"]
+        assert s_out.reward_score == pytest.approx(before.reward_score * exp_s)
+        assert struct.pack("!d", p_out.reward_score) == struct.pack("!d", s_out.reward_score)
+        assert struct.pack("!d", p_extra["segcf_scale"]) == struct.pack("!d", s_extra["segcf_scale"])
+        assert struct.pack("!d", p_extra["segcf_adv_segment"]) == struct.pack("!d", s_extra["segcf_adv_segment"])
+    assert "segcf_scale" not in plain_k4[0].extra_fields["reward_extra_info"]
+
+    # Verify _compute_reward_metrics aggregates segcf_scale mean/max and segcf_scale_clipped mean.
+    from recipe.phimm.agentic.scoring import _compute_reward_metrics
+
+    agg = _compute_reward_metrics(
+        {
+            "segcf_scale": [o.extra_fields["reward_extra_info"]["segcf_scale"] for o in serial_k4],
+            "segcf_scale_clipped": [o.extra_fields["reward_extra_info"]["segcf_scale_clipped"] for o in serial_k4],
+        }
+    )
+    assert agg["reward-core/segcf_scale/mean"] == pytest.approx(sum(expected_scales) / 4)
+    assert agg["reward-aux/segcf_scale/max"] == pytest.approx(15.0)
+    assert agg["reward-core/segcf_scale_clipped/mean"] == pytest.approx(0.25)
+
+
+def test_duration_scale_cap_fail_closed_exclusivity(monkeypatch):
+    from recipe.phimm import main_asr_remax
+
+    raw_main = main_asr_remax.main.__wrapped__
+    module = _trainer_module(monkeypatch)
+
+    class Base:
+        def _compute_advantage(self, batch, metrics):
+            return batch
+
+    class Trainer(module.ASRTrainerMixin, Base):
+        pass
+
+    def check_rejected(cfg_dict):
+        cfg = OmegaConf.create(
+            {
+                **cfg_dict,
+                "actor_rollout_ref": {"model": {"path": "az://ckpt/hf"}},
+                "trainer": {"experiment_name": "test_run"},
+            }
+        )
+        with pytest.raises(ValueError, match="mutually exclusive"):
+            raw_main(cfg)
+
+        trainer = Trainer()
+        trainer.config = OmegaConf.create(cfg_dict)
+        monkeypatch.setattr(module, "opd_teacher_path", lambda c: c.get("opd", {}).get("teacher_path"))
+        monkeypatch.setattr(module, "opd_fused_old_log_prob", lambda c: False)
+        with pytest.raises(ValueError, match="mutually exclusive"):
+            trainer._compute_advantage(object(), {})
+
+    # 1. duration_scale_cap + algorithm.remax_norm_by_rms=true -> mutually exclusive.
+    check_rejected(
+        {
+            "algorithm": {"adv_estimator": "remax", "remax_norm_by_rms": True, "remax_norm_min_segments": 4},
+            "asr": {"segment_cf": {"enable": True, "alpha": 0.0, "beta": 1.0, "duration_scale_cap": 30.0}},
+        }
+    )
+    # 2. duration_scale_cap + asr.segment_cf.normalize_per_segment=true -> mutually exclusive.
+    check_rejected(
+        {
+            "algorithm": {"adv_estimator": "remax", "remax_norm_by_rms": False, "remax_norm_min_segments": 1},
+            "asr": {
+                "segment_cf": {
+                    "enable": True,
+                    "alpha": 0.0,
+                    "beta": 1.0,
+                    "normalize_per_segment": True,
+                    "duration_scale_cap": 30.0,
+                }
+            },
+        }
+    )
+    # 3. duration_scale_cap + OPD -> mutually exclusive.
+    check_rejected(
+        {
+            "algorithm": {"adv_estimator": "remax", "remax_norm_by_rms": False, "remax_norm_min_segments": 1},
+            "asr": {"segment_cf": {"enable": True, "alpha": 0.0, "beta": 1.0, "duration_scale_cap": 30.0}},
+            "opd": {"teacher_path": "az://teacher/hf"},
+            "distillation": {"teacher_models": {"teacher_model": {"model_path": "az://teacher/hf"}}},
+        }
+    )
+
+    # 4. Valid Scheme 1 config (duration_scale_cap=30.0, remax_norm_by_rms=false, segnorm=false, no OPD) passes both!
+    valid_cfg = {
+        "algorithm": {"adv_estimator": "remax", "remax_norm_by_rms": False, "remax_norm_min_segments": 1},
+        "asr": {
+            "segment_cf": {
+                "enable": True,
+                "alpha": 0.0,
+                "beta": 1.0,
+                "min_segments": 4,
+                "normalize_per_segment": False,
+                "duration_scale_cap": 30.0,
+                "score_workers": 4,
+            }
+        },
+    }
+    trainer = Trainer()
+    trainer.config = OmegaConf.create(valid_cfg)
+    monkeypatch.setattr(module, "opd_teacher_path", lambda c: None)
+    monkeypatch.setattr(module, "opd_fused_old_log_prob", lambda c: False)
+    marker = object()
+    assert trainer._compute_advantage(marker, {}) is marker
+    with pytest.raises(ValueError, match="actor_rollout_ref.model.path"):
+        raw_main(
+            OmegaConf.create(
+                {**valid_cfg, "actor_rollout_ref": {"model": {"path": ""}}, "trainer": {"experiment_name": "test_run"}}
+            )
+        )
+
+
+def test_s1dur30_x1a_probe400_strict_single_factor_diff_vs_plan_a_and_d2400():
+    with initialize_config_dir(version_base=None, config_dir=CONFIG_DIR):
+        d2400 = OmegaConf.to_container(
+            compose(config_name="v2611_dev/v2_release/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400"),
+            resolve=True,
+        )
+        plan_a = OmegaConf.to_container(
+            compose(
+                config_name="v2611_dev/v2_release/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_1c_x1a_probe400"
+            ),
+            resolve=True,
+        )
+        s1 = OmegaConf.to_container(
+            compose(
+                config_name="v2611_dev/v2_release/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_d2400_s1dur30_x1a_probe400"
+            ),
+            resolve=True,
+        )
+
+    assert cf_beta(s1) == 1.0
+    assert cf_duration_scale_cap(s1) == 30.0
+    assert s1["algorithm"]["remax_norm_by_rms"] is False
+    assert s1["algorithm"]["remax_norm_min_segments"] == 1
+    assert s1["asr"]["segment_cf"] == {
+        "enable": True,
+        "alpha": 0.0,
+        "beta": 1.0,
+        "min_segments": 4,
+        "normalize_per_segment": False,
+        "duration_scale_cap": 30.0,
+        "score_workers": 4,
+        "timeout_seconds": 660.0,
+    }
+    assert s1["data"]["interleaved_long_batch"] == plan_a["data"]["interleaved_long_batch"]
+    assert s1["data"]["train_data"] == plan_a["data"]["train_data"]
+    assert s1["data"]["mix"] == plan_a["data"]["mix"]
+    assert s1["reward_map"] == plan_a["reward_map"]
+    assert s1["actor_rollout_ref"]["model"] == plan_a["actor_rollout_ref"]["model"]
+    assert s1["actor_rollout_ref"]["actor"]["optim"] == plan_a["actor_rollout_ref"]["actor"]["optim"]
+    assert s1["asr"]["full_batch_actor_update"] is False
+    assert s1["actor_rollout_ref"]["model"]["use_fused_kernels"] is False
+
+    # 1. Strict single-factor diff vs PlanA@400: 0 added, 0 removed, exact 10 changed
+    #    (3 algorithm/segcf keys + 7 run-identity/path/cache keys).
+    flat_d, flat_a, flat_s = _flat(d2400), _flat(plan_a), _flat(s1)
+    assert set(flat_s) == set(flat_a)
+    changed_vs_plan_a = {k for k in flat_a if flat_a[k] != flat_s[k]}
+    expected_vs_plan_a = {
+        "algorithm.remax_norm_by_rms",
+        "algorithm.remax_norm_min_segments",
+        "asr.segment_cf.duration_scale_cap",
+        "trainer.experiment_name",
+        "trainer.default_local_dir",
+        "trainer.default_hdfs_dir",
+        "trainer.validation_data_dir",
+        "asr.validation_remote_dir",
+        "actor_rollout_ref.rollout.trace.experiment_name",
+        "ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT",
+    }
+    assert changed_vs_plan_a == expected_vs_plan_a, sorted(changed_vs_plan_a ^ expected_vs_plan_a)
+    assert (
+        flat_s["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
+        != flat_a["ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT"]
+    )
+
+    # 2. Strict full-flattened diff vs D_2400@2400: 44 added, 0 removed, exact 25 changed.
+    assert not (set(flat_d) - set(flat_s))
+    assert set(flat_s) - set(flat_d) == set(flat_a) - set(flat_d)
+    changed_vs_d2400 = {k for k in flat_d if flat_d[k] != flat_s[k]}
+    expected_vs_d2400 = {
+        "actor_rollout_ref.model.path",
+        "actor_rollout_ref.rollout.prometheus.served_model_name",
+        "actor_rollout_ref.actor.optim.lr",
+        "actor_rollout_ref.actor.optim.lr_warmup_steps",
+        "actor_rollout_ref.actor.optim.total_training_steps",
+        "asr.expected_training_rows",
+        "asr.expected_training_steps",
+        "asr.segment_cf.enable",
+        "asr.segment_cf.alpha",
+        "asr.segment_cf.beta",
+        "asr.segment_cf.min_segments",
+        "asr.segment_cf.duration_scale_cap",
+        "asr.segment_cf.timeout_seconds",
+        "reward_map.jpyn_train_display",
+        "trainer.total_training_steps",
+        "trainer.test_freq",
+        "trainer.resume_mode",
+        "trainer.resume_from_path",
+        "trainer.experiment_name",
+        "trainer.default_local_dir",
+        "trainer.default_hdfs_dir",
+        "trainer.validation_data_dir",
+        "asr.validation_remote_dir",
+        "actor_rollout_ref.rollout.trace.experiment_name",
+        "ray_kwargs.ray_init.runtime_env.env_vars.VLLM_CACHE_ROOT",
+    }
+    assert changed_vs_d2400 == expected_vs_d2400, sorted(changed_vs_d2400 ^ expected_vs_d2400)

@@ -506,6 +506,7 @@ def test_d2400_s1b_probe400_config_diff_and_isolation():
         "beta": 1.0,
         "min_segments": 4,
         "normalize_per_segment": True,
+        "duration_scale_cap": None,
         "timeout_seconds": 660.0,
     }
 
