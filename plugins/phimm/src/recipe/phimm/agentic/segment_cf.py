@@ -253,6 +253,7 @@ def cf_beta(config):
         raise ValueError("Counterfactual segment credit requires algorithm.adv_estimator=remax")
     cf_min_segments(config)
     cf_score_workers(config)
+    cf_duration_scale_cap(config)
     beta = float(options.get("beta", 0.5))
     if not math.isfinite(beta) or beta < 0:
         raise ValueError("asr.segment_cf.beta must be a finite non-negative number")
@@ -265,6 +266,71 @@ def cf_beta(config):
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("asr.segment_cf.timeout_seconds must be a finite positive number")
     return beta
+
+
+def cf_duration_scale_cap(config):
+    """Return the cap for scaling d_i by parent / segment audio duration, or None when off (default)."""
+    options = (config.get("asr") or {}).get("segment_cf") or {}
+    cap = options.get("duration_scale_cap")
+    if cap is None:
+        return None
+    if isinstance(cap, bool) or not isinstance(cap, int | float):
+        raise ValueError("asr.segment_cf.duration_scale_cap must be a finite positive number")
+    cap = float(cap)
+    if not math.isfinite(cap) or cap <= 0:
+        raise ValueError("asr.segment_cf.duration_scale_cap must be a finite positive number")
+    if not options.get("enable", False):
+        raise ValueError("asr.segment_cf.duration_scale_cap requires asr.segment_cf.enable=true")
+    return cap
+
+
+def duration_scales(paths, cap):
+    """Return min(cap, parent duration / segment duration) from random_split's trailing #start%:end% ranges.
+
+    Validates that the segments form a complete, contiguous, non-overlapping partition of ``[0%, 100%]``.
+    """
+    if isinstance(cap, bool) or not isinstance(cap, int | float) or not math.isfinite(float(cap)) or float(cap) <= 0:
+        raise ValueError("duration_scale_cap must be a finite positive number")
+    cap = float(cap)
+    if not paths:
+        raise ValueError("duration_scales requires at least one segment path")
+    starts, ends, fractions = [], [], []
+    for path in paths:
+        spec_path = path
+        if isinstance(path, str) and path.startswith("{"):
+            from verl.audio_source import audio_spec_source, parse_audio_spec
+
+            spec = parse_audio_spec(path)
+            if spec is not None:
+                spec_path = audio_spec_source(spec)
+        elif isinstance(path, dict):
+            from verl.audio_source import audio_spec_source, parse_audio_spec
+
+            spec = parse_audio_spec(path)
+            if spec is not None:
+                spec_path = audio_spec_source(spec)
+        start, _, end = (spec_path.rpartition("#")[2] if isinstance(spec_path, str) else "").partition(":")
+        if not (start.endswith("%") and end.endswith("%")):
+            raise ValueError(f"duration_scale_cap needs random_split percentage ranges, got {path!r}")
+        start_pct = float(start[:-1])
+        end_pct = float(end[:-1])
+        if not (math.isfinite(start_pct) and math.isfinite(end_pct) and 0.0 <= start_pct < end_pct <= 100.0):
+            raise ValueError(f"duration_scale_cap needs 0 <= start < end <= 100 percentage range, got {path!r}")
+        starts.append(start_pct)
+        ends.append(end_pct)
+        fractions.append(end_pct - start_pct)
+    if not math.isclose(starts[0], 0.0, abs_tol=1e-6) or not math.isclose(ends[-1], 100.0, abs_tol=1e-6):
+        raise ValueError(
+            f"duration_scale_cap needs a complete [0%, 100%] partition, got [{starts[0]}%, ..., {ends[-1]}%]"
+        )
+    for index in range(1, len(starts)):
+        if not math.isclose(starts[index], ends[index - 1], abs_tol=1e-6):
+            raise ValueError(
+                f"duration_scale_cap needs contiguous non-overlapping segments, "
+                f"got segment {index - 1} ending at {ends[index - 1]}% and segment {index} starting at {starts[index]}%"
+            )
+    total = sum(fractions)
+    return [min(cap, total / fraction) for fraction in fractions]
 
 
 def cf_segment_normalize(config):

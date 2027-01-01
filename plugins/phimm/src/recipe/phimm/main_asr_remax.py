@@ -19,7 +19,7 @@ import hydra
 from omegaconf import OmegaConf, open_dict
 
 from recipe.phimm.agentic.distill import opd_teacher_path
-from recipe.phimm.agentic.segment_cf import cf_beta, cf_segment_normalize
+from recipe.phimm.agentic.segment_cf import cf_beta, cf_duration_scale_cap, cf_segment_normalize
 from recipe.phimm.utils.env import prepare_ray_env
 from verl.trainer.ppo.core_algos import remax_norm_by_rms_enabled, remax_norm_min_segments
 
@@ -30,11 +30,18 @@ OmegaConf.register_new_resolver("eval", lambda expr: eval(expr, {"__builtins__":
 def main(config):
     cf_beta(config)
     segnorm = cf_segment_normalize(config)
+    dur_cap = cf_duration_scale_cap(config)
     remax_rms = remax_norm_by_rms_enabled(config.get("algorithm"))
     remax_norm_min_segments(config.get("algorithm"))
-    if remax_rms and (segnorm or opd_teacher_path(config)):
+    opd_enabled = bool(opd_teacher_path(config))
+    if remax_rms and (segnorm or opd_enabled):
         raise ValueError(
             "algorithm.remax_norm_by_rms is mutually exclusive with asr.segment_cf.normalize_per_segment and OPD"
+        )
+    if dur_cap is not None and (remax_rms or segnorm or opd_enabled):
+        raise ValueError(
+            "asr.segment_cf.duration_scale_cap is mutually exclusive with algorithm.remax_norm_by_rms, "
+            "asr.segment_cf.normalize_per_segment, and OPD"
         )
     if not config.actor_rollout_ref.model.path:
         raise ValueError("Set actor_rollout_ref.model.path to a verified HF checkpoint")
