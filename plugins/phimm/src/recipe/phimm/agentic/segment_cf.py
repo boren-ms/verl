@@ -285,13 +285,16 @@ def cf_duration_scale_cap(config):
 
 
 def duration_scales(paths, cap):
-    """Return min(cap, parent duration / segment duration) from random_split's trailing #start%:end% ranges."""
+    """Return min(cap, parent duration / segment duration) from random_split's trailing #start%:end% ranges.
+
+    Validates that the segments form a complete, contiguous, non-overlapping partition of ``[0%, 100%]``.
+    """
     if isinstance(cap, bool) or not isinstance(cap, int | float) or not math.isfinite(float(cap)) or float(cap) <= 0:
         raise ValueError("duration_scale_cap must be a finite positive number")
     cap = float(cap)
     if not paths:
         raise ValueError("duration_scales requires at least one segment path")
-    fractions = []
+    starts, ends, fractions = [], [], []
     for path in paths:
         spec_path = path
         if isinstance(path, str) and path.startswith("{"):
@@ -309,10 +312,23 @@ def duration_scales(paths, cap):
         start, _, end = (spec_path.rpartition("#")[2] if isinstance(spec_path, str) else "").partition(":")
         if not (start.endswith("%") and end.endswith("%")):
             raise ValueError(f"duration_scale_cap needs random_split percentage ranges, got {path!r}")
-        fraction = float(end[:-1]) - float(start[:-1])
-        if not math.isfinite(fraction) or fraction <= 0:
-            raise ValueError(f"duration_scale_cap needs positive segment duration range, got {path!r}")
-        fractions.append(fraction)
+        start_pct = float(start[:-1])
+        end_pct = float(end[:-1])
+        if not (math.isfinite(start_pct) and math.isfinite(end_pct) and 0.0 <= start_pct < end_pct <= 100.0):
+            raise ValueError(f"duration_scale_cap needs 0 <= start < end <= 100 percentage range, got {path!r}")
+        starts.append(start_pct)
+        ends.append(end_pct)
+        fractions.append(end_pct - start_pct)
+    if not math.isclose(starts[0], 0.0, abs_tol=1e-6) or not math.isclose(ends[-1], 100.0, abs_tol=1e-6):
+        raise ValueError(
+            f"duration_scale_cap needs a complete [0%, 100%] partition, got [{starts[0]}%, ..., {ends[-1]}%]"
+        )
+    for index in range(1, len(starts)):
+        if not math.isclose(starts[index], ends[index - 1], abs_tol=1e-6):
+            raise ValueError(
+                f"duration_scale_cap needs contiguous non-overlapping segments, "
+                f"got segment {index - 1} ending at {ends[index - 1]}% and segment {index} starting at {starts[index]}%"
+            )
     total = sum(fractions)
     return [min(cap, total / fraction) for fraction in fractions]
 

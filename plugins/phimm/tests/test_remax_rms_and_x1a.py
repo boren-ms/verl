@@ -629,10 +629,10 @@ def test_duration_scale_cap_validation_and_scales():
     assert duration_scales(paths, 30.0) == pytest.approx([5.0, 10.0, 100.0 / 69.0, 30.0])
 
     # End-to-end check with real random_split(count=[20, 30], mode='even_jitter', jitter=0.2, seed=42)
-    # matching quartr_b2_2nd33_lf10m_rs2030.yaml.
+    # across all 311 parents matching quartr_b2_2nd33_lf10m_rs2030.yaml.
     from recipe.phimm.data.dataset import random_split
 
-    raw_ds = datasets.Dataset.from_dict({"audio_path": [f"az://bucket/lf_{i}.wav" for i in range(16)]})
+    raw_ds = datasets.Dataset.from_dict({"audio_path": [f"az://bucket/lf_{i}.wav" for i in range(311)]})
     split_ds = random_split(raw_ds, count=[20, 30], mode="even_jitter", jitter=0.2, seed=42)
     all_scales = []
     for row in split_ds:
@@ -644,13 +644,40 @@ def test_duration_scale_cap_validation_and_scales():
         all_scales.extend(sc)
     assert 18.0 <= sum(all_scales) / len(all_scales) <= 28.0
 
-    # Invalid path formats fail closed.
+    # Invalid path formats and broken [0%, 100%] partitions fail closed.
     with pytest.raises(ValueError, match="at least one"):
         duration_scales([], 30.0)
     with pytest.raises(ValueError, match="percentage ranges"):
         duration_scales(["a.wav#0:2.5"], 30.0)
-    with pytest.raises(ValueError, match="positive segment duration"):
+    with pytest.raises(ValueError, match="0 <= start < end <= 100"):
         duration_scales(["a.wav#50%:50%"], 30.0)
+    # Out-of-bounds (< 0 or > 100) or reversed single segment.
+    for bad_bounds in (
+        ["a.wav#-10%:20%", "a.wav#20%:50%", "a.wav#50%:80%", "a.wav#80%:100%"],
+        ["a.wav#0%:30%", "a.wav#30%:60%", "a.wav#60%:90%", "a.wav#90%:110%"],
+        ["a.wav#0%:25%", "a.wav#50%:25%", "a.wav#50%:75%", "a.wav#75%:100%"],
+    ):
+        with pytest.raises(ValueError, match="0 <= start < end <= 100"):
+            duration_scales(bad_bounds, 30.0)
+    # Missing head (start != 0) or missing tail (end != 100).
+    for bad_endpoints in (
+        ["a.wav#10%:30%", "a.wav#30%:55%", "a.wav#55%:80%", "a.wav#80%:100%"],
+        ["a.wav#0%:20%", "a.wav#20%:40%", "a.wav#40%:60%", "a.wav#60%:90%"],
+    ):
+        with pytest.raises(ValueError, match=r"complete \[0%, 100%\] partition"):
+            duration_scales(bad_endpoints, 30.0)
+    # Gaps, overlaps, and out-of-order segments (K>=4).
+    for bad_contiguous in (
+        ["a.wav#0%:10%", "a.wav#20%:30%", "a.wav#40%:50%", "a.wav#60%:100%"],
+        ["a.wav#0%:50%", "a.wav#0%:50%", "a.wav#50%:75%", "a.wav#75%:100%"],
+        ["a.wav#0%:30%", "a.wav#20%:60%", "a.wav#60%:80%", "a.wav#80%:100%"],
+        ["a.wav#0%:25%", "a.wav#50%:75%", "a.wav#25%:50%", "a.wav#75%:100%"],
+    ):
+        with pytest.raises(ValueError, match="contiguous non-overlapping"):
+            duration_scales(bad_contiguous, 30.0)
+    # Partial partition missing both tail and interior gaps also fails closed.
+    with pytest.raises(ValueError, match=r"complete \[0%, 100%\] partition"):
+        duration_scales(["a.wav#0%:10%", "a.wav#20%:30%", "a.wav#40%:50%", "a.wav#60%:70%"], 30.0)
 
 
 def test_duration_scale_isolation_and_parallel_bitwise_parity(cf_loop):  # noqa: F811
