@@ -67,19 +67,23 @@ def single_audio(row):
         raise ValueError("Not a single underlying audio")
     if len(paths) == 1:
         return paths[0]
-    bounds = []
+    bounds, inner_sources = [], set()
     for path in paths:
         match = re.fullmatch(r"(.+)#([\d.]+)%:([\d.]+)%", path)
         if not match:
             raise ValueError("Unsupported SC23 partition")
+        inner_sources.add(match[1])
         bounds.append((float(match[2]), float(match[3])))
+    if len(inner_sources) != 1:
+        raise ValueError("SC23 partitions must share the same inner audio source")
     if (
         bounds[0][0] != 0
         or bounds[-1][1] != 100
         or any(a >= b or (index and abs(a - bounds[index - 1][1]) > 1e-8) for index, (a, b) in enumerate(bounds))
     ):
         raise ValueError("SC23 does not partition the whole clip")
-    return next(iter(canonical_paths(row))) + "#0%:100%"
+    # Keep inner time ranges; the recording-level canonical_paths key is only for deduplication.
+    return inner_sources.pop()
 
 
 def sample_candidates(sources, evaluation, *, count=3000, seed=SEED, max_duration=30.0):
@@ -236,7 +240,10 @@ def build_pairs(candidates, generations, validate, *, seed=SEED):
             rejected[str(error)] += 1
     for triggered, required in ((True, 960), (False, 320)):
         if len(buckets[triggered]) < required:
-            raise ValueError(f"Insufficient triggered={triggered}: {len(buckets[triggered])} < {required}; {rejected}")
+            raise ValueError(
+                f"Insufficient triggered={triggered}: {len(buckets[triggered])} < {required}; {rejected}。"
+                "请增加 candidates --count（六源等额，须为 6 的倍数）并重新运行 greedy；不要放宽 guard 或重复补样。"
+            )
         random.Random(f"{seed}:{triggered}").shuffle(buckets[triggered])
     s0, s1 = [], []
     for batch in range(20):

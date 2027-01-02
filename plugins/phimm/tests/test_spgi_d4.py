@@ -111,9 +111,15 @@ def source_rows(size=1100):
             }
             for i in range(size)
         ]
+        if family == "fisher":
+            for i, row in enumerate(rows[source]):
+                row["audio_path"] = [f"/{family}/{i}.audio!17:9599290#0.28:20.05"]
+                row["audio_length"] = 19.77
         if source.endswith("sc23"):
             for row in rows[source]:
-                path = row["audio_path"][0].split("#")[0]
+                path = row["audio_path"][0]
+                if family != "fisher":
+                    path = path.rsplit("#", 1)[0]
                 row["audio_path"] = [path + "#0%:40%", path + "#40%:100%"]
     return rows
 
@@ -122,7 +128,7 @@ def test_balanced_dedup_eval_exclusion_and_reproducibility():
     sources = source_rows()
     evaluation = [
         {"audio_path": "/earnings_org/other.wav", "id": "earnings-1"},
-        {"audio_path": "/fisher/2.wav#20%:40%", "extra_info": {"id": "other-id"}},
+        {"audio_path": "/fisher/2.audio!17:9599290#1:2", "extra_info": {"id": "other-id"}},
     ]
     selected, stats = d4.sample_candidates(sources, evaluation)
     assert Counter(row["source"] for row in selected) == dict.fromkeys(d4.SOURCES, 500)
@@ -151,6 +157,37 @@ def test_candidate_rejections_and_shortage():
         d4.sample_candidates(rows, [], max_duration=31)
     with pytest.raises(ValueError, match="partition"):
         d4.single_audio({"audio_path": ["/a#0%:30%", "/a#40%:100%"]})
+
+
+@pytest.mark.parametrize(
+    "inner_source,boundary", [("file.wav", "50"), ("archive.audio!17:9599290#0.28:20.05", "27.9446083435")]
+)
+def test_sc23_collapse_preserves_complete_inner_source(inner_source, boundary):
+    paths = [inner_source + f"#0%:{boundary}%", inner_source + f"#{boundary}%:100%"]
+    assert d4.single_audio({"audio_path": paths}) == inner_source
+    assert d4.single_audio({"audio_path": [inner_source]}) == inner_source
+
+
+def test_sc23_nested_collapse_loads_exact_original_waveform(tmp_path):
+    from recipe.phimm.utils.audio import load_audio
+
+    recording = tmp_path / "recording.wav"
+    sf.write(recording, np.linspace(-0.5, 0.5, 160000, dtype=np.float32), 16000, subtype="FLOAT")
+    original = f"{recording}#2:4"
+    collapsed = d4.single_audio({"audio_path": [original + "#0%:40%", original + "#40%:100%"]})
+    expected, expected_rate = load_audio({"audio_path": original})
+    actual, actual_rate = load_audio({"audio_path": collapsed})
+    assert collapsed == original
+    assert actual_rate == expected_rate == 16000
+    assert len(actual) == 32000 and len(actual) / actual_rate == 2.0
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_sc23_rejects_different_inner_ranges_with_same_dedup_key():
+    paths = ["recording.wav#2:4#0%:50%", "recording.wav#5:7#50%:100%"]
+    assert d4.canonical_paths({"audio_path": paths}) == {"recording.wav"}
+    with pytest.raises(ValueError, match="same inner audio source"):
+        d4.single_audio({"audio_path": paths})
 
 
 @pytest.fixture(scope="module")
@@ -233,6 +270,15 @@ def test_bad_greedy_fails_closed(synthetic, problem):
             results[0]["raw"] = d4.get_task_output("display", "English", text=body)
     with pytest.raises(ValueError):
         d4.build_pairs(candidates, results, validate)
+
+
+def test_insufficient_pair_quota_explains_safe_pool_expansion(synthetic):
+    candidates, results = synthetic
+    with pytest.raises(ValueError, match="candidates --count") as error:
+        d4.build_pairs(candidates[:-1], results[:-2], lambda row: None)
+    assert "须为 6 的倍数" in str(error.value)
+    assert "重新运行 greedy" in str(error.value)
+    assert "不要放宽 guard 或重复补样" in str(error.value)
 
 
 def test_pair_validator_rejects_metadata_and_target_changes(paired):

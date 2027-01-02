@@ -35,7 +35,7 @@ CUDA_VISIBLE_DEVICES='' python -m recipe.phimm.tools.spgi_d4 candidates \
   --output-dir /root/data/d4-candidates
 ```
 
-org/sc23 按原音频 ID 和底层文件做全局去重。SC23 多路径只接受同一个文件、从0%到100%连续覆盖的完整分段，折回一个 `#0%:100%` 请求，原路径列表仍留在 candidates 中。每条候选音频 duration 必须有限且 `0 < duration <=30`；未知时长、多文件拼接、损坏范围、空参考直接排除。等额轮转抽样避免 org 先抢完 sc23 配额；某源不足则报错，不降低配额或重复补样。
+org/sc23 按原音频 ID 和底层文件做全局去重。SC23 多路径只接受完整内层 source 完全相同、外层百分比从0%到100%连续覆盖的分段，折回该共同内层 source；例如 `archive.audio!17:9599290#0.28:20.05#百分比` 保留为 `archive.audio!17:9599290#0.28:20.05`。同文件但内层秒级范围不同的分段明确拒绝；`canonical_paths()` 仅用于保守去重，不用于重建可播放路径，原路径列表仍留在 candidates 中。每条候选音频 duration 必须有限且 `0 < duration <=30`；未知时长、多文件拼接、损坏范围、空参考直接排除。等额轮转抽样避免 org 先抢完 sc23 配额；某源不足则报错，不降低配额或重复补样。
 
 输出 `candidates.jsonl`、`tasks.parquet`、`statistics.json`、`SHA256SUMS`。3000条音频分别生成 display/verb 共6000个独立任务；prompt 直接调用 `V/data/prompts.py::get_task_prompt(style, "English", lang_hint=True)`。parquet 使用 `prompt`、标量 `audio_path`、`data_source=d4_display/d4_verb`、`reward_model.ground_truth` 与 `extra_info.id=<audio_id>:<style>`，没有 parent 字段，所以现有 batch tool 不会合并两个 style。reference 仅供现有 scorer 运行，绝不作为 SFT target。
 
@@ -131,5 +131,7 @@ CUDA_VISIBLE_DEVICES='' OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
 ```
 
 2027-01-02 03:55 PST 本地验证：Python 3.12.13、torch 2.6.0+cpu、transformers 4.57.1、datasets 3.6.0；D4 定向38项通过，完整上述集合 **178 passed，575 warnings，75.75秒**。改动文件全部 pre-commit hooks 与 `git diff --check` 通过。现有 GitHub CPU CI 使用 torch 2.11 / transformers 5.3，不能用本地版本结果代替；本次尝试接入新增测试时，GitHub因OAuth缺少 workflow scope拒绝推送，因此撤回workflow改动，以上新增测试需手动运行，待有权限的人类提交者另行接入CI。
+
+2027-01-02 04:09 PST 首轮独立审阅修复：P0-1 保留 Fisher SC23 完整内层秒级范围并拒绝不同内层 source；P2-1 在配额不足时提示增加 `candidates --count`、六源等额且为6的倍数、重新运行greedy，禁止放宽guard或重复补样。D4定向43项通过；上述完整CPU集合 **183 passed，575 warnings，76.17秒**，包括真实 `load_audio()` 对本地10秒WAV的2秒裁剪逐样本一致性回归；改动文件hooks与diff检查通过，待独立二轮复审。
 
 独立 Codex reviewer 重点核对：原 cleaner AST/guard、org/sc23 与 eval 去重的身份假设、batch tool 单例分组与 raw schema、真实 processor预算过滤和配额不足停止、20批完整配对顺序、完整 Hydra resolve 单因素，以及通用导出省略 preserve flag 的历史精度契约。CPU 检查不能证明真实训练源触发覆盖、GPU 数值稳定性或识别收益。人类提交者仍须逐行理解改动并在目标环境运行相关测试后决定推进；本 Draft 未自审、未 merge。
