@@ -1,0 +1,39 @@
+{
+  "source_commit": "847d513831f4b619e890a4f93e95d23886b70a62",
+  "source": "reports/2026-12/prod-jprime-spgi-display-plan-20261225/scripts/clean_v4_generate.py + clean_v3.py final KEEP_DOUBLE",
+  "pure_ast_sha256": "66f5a556bdb415f651f5b5929d395e3f1779fb98047689ed361f92a9cd10a7b8",
+  "original_cases": [
+    [
+      "The price of, uh, uh, um, um, growth is er, 35.2%.",
+      "The price of, uh, uh, um, um, growth is er, 35.2%."
+    ],
+    [
+      "Revenue in 2020, 2020 was 2%, 2% and USD 10, 10 million.",
+      "Revenue in 2020, 2020 was 2%, 2% and USD 10, 10 million."
+    ],
+    [
+      "Revenue ex- TSB grew p- near 10%.",
+      "Revenue ex- TSB grew p- near 10%."
+    ],
+    [
+      "So I mean, we, we saw growth.",
+      "So I mean, we saw growth."
+    ],
+    [
+      "We are, you know, looking at USD 8,200 or 35.2%.",
+      "We are looking at USD 8,200 or 35.2%."
+    ],
+    [
+      "As you know, we continue. It grew, you know. You know, we saw growth.",
+      "As you know, we continue. It grew, you know. You know, we saw growth."
+    ],
+    [
+      "You know, I saw growth.",
+      "I saw growth."
+    ],
+    [
+      "The, the company grew in in Q3 when you when you look.",
+      "The company grew in Q3 when you look."
+    ]
+  ]
+}

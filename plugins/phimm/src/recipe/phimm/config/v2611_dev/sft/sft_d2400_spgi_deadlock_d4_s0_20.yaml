@@ -1,0 +1,43 @@
+# @package _global_
+# D4 paired self-SFT control. No add_task_info / post_process on preformatted rows.
+defaults:
+  - sft_base3a_2611r2
+  - _self_
+
+model:
+  path: az://orngwus2cresco/data/boren/outputs/v2611/remax_v2s3a_v4_ab_eur_fisher_mixed_cjkchar_jpyntrain_opt_2400/global_step_2400/qwen_hf/
+  lora_rank: 320
+  lora_alpha: 640
+  target_modules: model.layers.*(gate_proj|up_proj|down_proj|q_proj|k_proj|v_proj|o_proj|out_proj).*
+
+optim:
+  lr: 6.0e-07
+  lr_warmup_steps: 0
+  lr_scheduler_type: constant
+
+data:
+  train_files: /verified/d4/s0.jsonl
+  train_data:
+    - dataset_name: jsonl
+      jsonl_paths: ${data.train_files}
+  val_files: null
+  val_data: []
+  shuffle: false
+  mix: null
+  seed: 42
+  train_batch_size: 128
+  micro_batch_size_per_gpu: 4
+  max_length: 8192
+  max_token_len_per_gpu: 8192
+
+trainer:
+  experiment_name: sft_d2400_spgi_deadlock_d4_s0_20
+  nnodes: 1
+  n_gpus_per_node: 8
+  total_epochs: 1
+  total_training_steps: 20
+  save_freq: 20
+  test_freq: -1
+  seed: 42
+  resume_mode: disable
+  resume_from_path: null

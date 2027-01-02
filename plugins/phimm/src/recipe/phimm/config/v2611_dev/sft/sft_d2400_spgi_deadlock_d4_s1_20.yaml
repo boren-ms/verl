@@ -1,0 +1,10 @@
+# @package _global_
+defaults:
+  - sft_d2400_spgi_deadlock_d4_s0_20
+  - _self_
+
+data:
+  train_files: /verified/d4/s1.jsonl
+
+trainer:
+  experiment_name: sft_d2400_spgi_deadlock_d4_s1_20
